@@ -80,7 +80,7 @@ Every class lands one markdown file; the `class:` frontmatter names which one:
 | Class | `class:` frontmatter | Purpose |
 |---|---|---|
 | `Note` | `class: Note` | A free note |
-| `Literature` | `class: Literature` | A reference; bib fields in frontmatter, PDFs pointed at, never copied |
+| `Literature` | `class: Literature` | A reference; bib fields in frontmatter. `pdf_path` points at a PDF in place, `pdf_asset_id` names an imported one |
 | `Report` | `class: Report` | A written-up analysis, including a failed run's |
 | `Finding` | `class: Finding` | A harvested scientific outcome |
 | `Plan` | `class: Plan` | An experiment's or project's plan book |
@@ -88,6 +88,36 @@ Every class lands one markdown file; the `class:` frontmatter names which one:
 
 `Report`, `Finding`, `Plan` and `Observation` require at least one `SourceRef`
 at construction — they are sourced documents; `Note` and `Literature` do not.
+
+## Importing literature
+
+`molab knowledge import literature` writes `Literature` records. Give one source:
+`--pdf` or `--zotero`.
+
+`--pdf` imports one work, and the file becomes a project asset. `--action` says what
+happens to the source file: `copy` (the default) keeps it, `move` removes it.
+
+```bash
+molab knowledge import literature petravic-delhommelle-2003 \
+  --project nacl-nemd --pdf paper.pdf --action copy \
+  --title "..." --author "Petravic, Janka" --author "Delhommelle, Jérôme" \
+  --year 2003 --doi 10.1063/1.1562612 --venue "J. Chem. Phys." \
+  --volume 118 --issue 16 --pages 7477-7485
+```
+
+The bytes are the asset's payload, and the record names the asset in
+`pdf_asset_id`. Re-running merges the fields you give. The same bytes are not
+imported twice, and other bytes under the same name are refused. A `move` of
+bytes that are already imported leaves the source in place. `--from FILE`
+writes the body; without it an existing body is kept.
+
+`--zotero` imports a local Zotero library, one document per item. Records land on the
+workspace, or on `--project`. The library is only read, and its PDFs are pointed at
+in place (`pdf_path`).
+
+```bash
+molab knowledge import literature --zotero ~/Zotero
+```
 
 ## Cross-reference is what ties knowledge together
 

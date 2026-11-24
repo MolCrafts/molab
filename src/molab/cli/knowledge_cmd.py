@@ -1,24 +1,26 @@
 """``molab knowledge`` — notes and literature from the CLI.
 
 Commands open a tree with :class:`molab.knowledge.Knowledge` and read one file
-as the class named in its frontmatter. ``import-zotero`` writes :class:`Literature`
-markdown files under the workspace's ``knowledges/`` directory; PDFs are
-pointed at, never copied.
+as the class named in its frontmatter. ``import literature`` writes
+:class:`Literature` documents. ``--pdf`` stores one work's file as a project asset
+(copied or moved, as asked); ``--zotero`` reads a library whose PDFs are pointed
+at, never copied.
 """
 
 from __future__ import annotations
 
 import os
 import sqlite3
+from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 
 from molab.cli._common import rprint
 
 if TYPE_CHECKING:
-    from molab.workspace import Workspace
+    from molab.workspace import Project, Workspace
 
 knowledge_app = typer.Typer(
     name="knowledge",
@@ -49,52 +51,41 @@ def _resolve_zotero_db(database: Path) -> Path:
     return db
 
 
-def _load_dest_workspace(dest: Path) -> Workspace:
-    """Load the destination workspace, failing with a human message.
+class SourceAction(StrEnum):
+    """What an import does with the source file."""
 
-    Raises:
-        typer.Exit: code 1 when *dest* is not inside a workspace.
-    """
-    from molab.workspace import Workspace
+    COPY = "copy"
+    MOVE = "move"
+
+
+def _bib_fields(**options: object) -> dict[str, object]:
+    """The bibliographic fields that were given. An omitted one is left alone."""
+    return {key: value for key, value in options.items() if value not in (None, [], ())}
+
+
+def _fail(message: str) -> NoReturn:
+    """Print *message* as an error and exit 1."""
+    rprint(f"[red]Error:[/red] {message}")
+    raise typer.Exit(1)
+
+
+def _owner(workspace: Workspace, project: str) -> Project:
+    """The project *project* names, failing with a human message."""
+    from molab.workspace.errors import ProjectNotFoundError
 
     try:
-        return Workspace.load(dest)
-    except FileNotFoundError:
-        rprint(f"[red]Error:[/red] Destination is not a molab workspace: {dest}")
-        rprint(f"Initialise one first with [bold]molab init {dest}[/bold].")
-        raise typer.Exit(1) from None
+        return workspace.project(project)
+    except ProjectNotFoundError as exc:
+        _fail(str(exc))
 
 
-@knowledge_app.command("import-zotero")
-def import_zotero(
-    database: Annotated[
-        Path,
-        typer.Argument(
-            help="Path to Zotero's zotero.sqlite (or the Zotero data directory containing it).",
-        ),
-    ],
-    dest: Annotated[
-        Path,
-        typer.Option(
-            "--dest",
-            help="Destination workspace root (default: current directory).",
-        ),
-    ] = Path(),
-) -> None:
-    """Link a local Zotero library as Literature (read-only import).
-
-    Each Zotero item becomes a ``Literature`` markdown file under
-    ``<dest>/knowledges/``. PDFs are pointed at in place (never copied).
-    Re-running merges frontmatter and does not duplicate files.
-    """
+def _import_zotero(workspace: Workspace, host: Workspace | Project, db: Path) -> None:
+    """Link the library at *db* as Literature documents under *host*."""
     from molab.knowledge import Knowledge
 
-    db = _resolve_zotero_db(database)
-    ws = _load_dest_workspace(dest)
-
-    tree = Knowledge(ws.root, fs=ws.fs)
+    tree = Knowledge(workspace.root, fs=workspace.fs)
     try:
-        refs = tree.import_zotero(db, under=ws)
+        refs = tree.import_zotero(db, under=host)
     except sqlite3.Error as exc:
         if "locked" in str(exc).lower():
             rprint(
@@ -109,13 +100,210 @@ def import_zotero(
             )
         raise typer.Exit(1) from exc
 
-    rprint(f"[green]OK[/green] Imported {len(refs)} literature record(s) into {tree.path}")
+    rprint(f"[green]OK[/green] Imported {len(refs)} literature record(s) into {host.resolve()}")
     for ref in refs:
         meta = ref.record
         title = meta.title or "(untitled)"
         year = f" ({meta.year})" if meta.year else ""
-        rel = Path(ref.path).relative_to(tree.path).as_posix()
-        rprint(f"  {rel}  [dim]{title}{year}[/dim]")
+        rprint(f"  {_rel_to_workspace(workspace, ref.path)}  [dim]{title}{year}[/dim]")
+
+
+def _import_pdf(
+    workspace: Workspace,
+    owner: Project,
+    *,
+    name: str,
+    pdf: Path,
+    action: SourceAction,
+    bib: dict[str, object],
+    text: str,
+    created_by: str,
+) -> None:
+    """Store *pdf* as an asset of *owner* and write its Literature document."""
+    from molab.ids import slugify
+    from molab.knowledge import KnowledgeNotFoundError, Literature
+    from molab.knowledge.concepts import _open_document
+    from molab.knowledge.write import write_knowledge
+    from molab.workspace.artifact_repository import content_ref
+
+    # Every refusal comes before the import: a move cannot be taken back.
+    with pdf.open("rb") as handle:
+        if handle.read(5) != b"%PDF-":
+            _fail(f"not a PDF: {pdf}")
+    if action is SourceAction.MOVE and pdf.is_symlink():
+        _fail(f"{pdf} is a symlink; move its target, or use --action copy.")
+    # The slug is the name, so one name never reaches two documents.
+    if slugify(name) != name:
+        _fail(f"NAME must be a slug, e.g. {slugify(name)!r}.")
+    try:
+        located = Literature(owner, name)  # ty: ignore[invalid-argument-type]
+        existing = _open_document(located.path, fs=workspace.fs)
+    except KnowledgeNotFoundError:
+        existing = None
+    if existing is not None and not isinstance(existing, Literature):
+        _fail(f"{name!r} is a {type(existing).__name__}, not Literature.")
+    if existing is None and "title" not in bib:
+        _fail("a new record needs --title.")
+
+    repo = owner.data_assets
+    asset = next((item for item in repo.list() if item.title == name), None)
+    if asset is not None:
+        held = repo.versions(asset.id)[-1].content
+        if held is None or held.digest != content_ref(workspace.fs, pdf).digest:
+            _fail(f"asset {name!r} already holds other bytes ({asset.id}).")
+        print(f"present\t{name}\t{asset.id}")
+        if action is SourceAction.MOVE:
+            rprint(f"[yellow]Note:[/yellow] already imported; source left at {pdf}")
+    else:
+        try:
+            asset = repo.import_asset(
+                name,
+                pdf.resolve(),
+                action=action.value,
+                meta={"role": "literature", "media_type": "application/pdf"},
+            )
+        except (FileNotFoundError, NotImplementedError, ValueError, OSError) as exc:
+            _fail(str(exc))
+        print(f"{action.value}\t{name}\t{asset.id}")
+
+    record = {**bib, "pdf_asset_id": asset.id}
+    if existing is None:
+        record["source"] = "manual"
+    doc = write_knowledge(
+        owner,
+        name=name,
+        of=Literature,
+        created_by=created_by,
+        text=text,
+        title=str(bib.get("title") or name),
+        record=record,
+        fs=workspace.fs,
+    )
+    rprint(f"[green]OK[/green] Literature {_rel_to_workspace(workspace, doc.path)}")
+
+
+import_app = typer.Typer(
+    name="import",
+    help="Bring existing material in as knowledge.",
+    no_args_is_help=True,
+)
+knowledge_app.add_typer(import_app, name="import")
+
+
+@import_app.command("literature")
+def import_literature(
+    name: Annotated[
+        str | None,
+        typer.Argument(help="With --pdf: document and asset name, e.g. petravic-delhommelle-2003."),
+    ] = None,
+    pdf: Annotated[
+        Path | None,
+        typer.Option("--pdf", help="One work as a PDF file.", exists=True, dir_okay=False),
+    ] = None,
+    zotero: Annotated[
+        Path | None,
+        typer.Option(
+            "--zotero", help="A library: zotero.sqlite, or the Zotero data directory holding it."
+        ),
+    ] = None,
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project that owns the records. Required with --pdf; "
+            "--zotero defaults to the workspace.",
+        ),
+    ] = None,
+    action: Annotated[
+        SourceAction | None,
+        typer.Option(
+            "--action",
+            help="With --pdf: copy keeps the source file; move removes it. Default: copy.",
+        ),
+    ] = None,
+    title: Annotated[str | None, typer.Option("--title", help="Work title.")] = None,
+    author: Annotated[
+        list[str] | None, typer.Option("--author", help="One author, in order (repeatable).")
+    ] = None,
+    year: Annotated[int | None, typer.Option("--year", help="Publication year.")] = None,
+    doi: Annotated[str | None, typer.Option("--doi", help="Digital Object Identifier.")] = None,
+    venue: Annotated[str | None, typer.Option("--venue", help="Journal or publisher.")] = None,
+    volume: Annotated[str | None, typer.Option("--volume", help="Volume.")] = None,
+    issue: Annotated[str | None, typer.Option("--issue", help="Issue.")] = None,
+    pages: Annotated[
+        str | None, typer.Option("--pages", help="Page range or article number.")
+    ] = None,
+    url: Annotated[str | None, typer.Option("--url", help="Canonical URL.")] = None,
+    body: Annotated[
+        Path | None,
+        typer.Option(
+            "--from",
+            help="File holding the document body. Omitted: an existing body is kept.",
+            exists=True,
+            dir_okay=False,
+        ),
+    ] = None,
+    created_by: Annotated[
+        str | None,
+        typer.Option(
+            "--created-by",
+            help="With --pdf: author recorded in the frontmatter (a person or tool). Default: cli.",
+        ),
+    ] = None,
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+    ] = None,
+) -> None:
+    """Import literature: one work from a file, or a Zotero library.
+
+    Give one source. ``--pdf`` imports the work NAME. The file becomes a
+    project asset: ``--action copy`` (the default) leaves the source where it
+    is, ``--action move`` removes it once the asset holds the bytes. The
+    document is ``<project>/knowledges/<name>.md`` and names the asset in
+    ``pdf_asset_id``. The same bytes are not imported twice, and other bytes
+    under the same name are refused.
+
+    ``--zotero`` writes one document per item, named by the item key. The
+    library is only read, and its PDFs are pointed at in place.
+
+    Re-running merges frontmatter and does not duplicate documents.
+    """
+    if (pdf is None) == (zotero is None):
+        _fail("give one source: --pdf FILE or --zotero DB.")
+    bib = _bib_fields(
+        title=title,
+        authors=author,
+        year=year,
+        doi=doi,
+        venue=venue,
+        volume=volume,
+        issue=issue,
+        pages=pages,
+        url=url,
+    )
+    if zotero is not None:
+        if bib or any(item is not None for item in (name, action, body, created_by)):
+            _fail(
+                "--zotero takes names, fields and files from the library; "
+                "NAME, --action, --from, --created-by and the field options go with --pdf."
+            )
+        db = _resolve_zotero_db(zotero)
+        workspace = _require_workspace(path)
+        _import_zotero(workspace, _owner(workspace, project) if project else workspace, db)
+        return
+    if pdf is None or name is None or project is None:
+        _fail("--pdf needs NAME and --project.")
+    workspace = _require_workspace(path)
+    _import_pdf(
+        workspace,
+        _owner(workspace, project),
+        name=name,
+        pdf=pdf,
+        action=action or SourceAction.COPY,
+        bib=bib,
+        text=body.read_text(encoding="utf-8") if body is not None else "",
+        created_by=created_by or "cli",
+    )
 
 
 sources_app = typer.Typer(

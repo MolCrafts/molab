@@ -77,7 +77,7 @@ assert Note(experiment, "Analysis Notes").path == doc.path
 | 类 | `class:` frontmatter | 用途 |
 |---|---|---|
 | `Note` | `class: Note` | 自由笔记 |
-| `Literature` | `class: Literature` | 一条文献记录；书目字段在 frontmatter 里，PDF 只记路径，从不拷贝 |
+| `Literature` | `class: Literature` | 一条文献记录；书目字段在 frontmatter 里。`pdf_path` 指向原地的 PDF，`pdf_asset_id` 是导入后的 asset |
 | `Report` | `class: Report` | 成文分析，包括失败 Run 的分析 |
 | `Finding` | `class: Finding` | 收获的科学结论 |
 | `Plan` | `class: Plan` | 实验或项目的计划书 |
@@ -85,6 +85,33 @@ assert Note(experiment, "Analysis Notes").path == doc.path
 
 `Report`、`Finding`、`Plan`、`Observation` 在构造时至少需要一个 `SourceRef` —— 它们
 是有出处的文档；`Note` 与 `Literature` 不需要。
+
+## 导入文献
+
+`molab knowledge import literature` 写出 `Literature` 记录。来源给一个：`--pdf` 或
+`--zotero`。
+
+`--pdf` 导入一篇文献，文件成为项目 asset。`--action` 说明源文件怎么处理：`copy`（默认）
+保留，`move` 移走。
+
+```bash
+molab knowledge import literature petravic-delhommelle-2003 \
+  --project nacl-nemd --pdf paper.pdf --action copy \
+  --title "..." --author "Petravic, Janka" --author "Delhommelle, Jérôme" \
+  --year 2003 --doi 10.1063/1.1562612 --venue "J. Chem. Phys." \
+  --volume 118 --issue 16 --pages 7477-7485
+```
+
+字节在 asset 的 payload 里，记录用 `pdf_asset_id` 指向这个 asset。重复运行会合并给出的
+字段；相同的字节不会再导入一次，同名但字节不同会被拒绝。已经导入过的字节再 `move`，源文件
+留在原处。`--from FILE` 写正文；不给就保留已有正文。
+
+`--zotero` 导入本地 Zotero 库，每个条目一份文档，落在 workspace，或 `--project` 指定的项目。
+库只读，PDF 只记原路径（`pdf_path`）。
+
+```bash
+molab knowledge import literature --zotero ~/Zotero
+```
 
 ## 交叉引用才是粘合机制
 
