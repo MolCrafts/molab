@@ -4,7 +4,8 @@
   "description": "Workflow and agent platform for research experiment management",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "!apps/dsh"
   ],
   "scripts": {
     "prepare": "node -e \"process.exit(process.env.CI ? 0 : 1)\" || pre-commit install --hook-type pre-commit --hook-type pre-push",
