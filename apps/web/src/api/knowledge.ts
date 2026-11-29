@@ -1,5 +1,6 @@
 import type { DocCreateRequest } from "@/api/generated/models/DocCreateRequest";
-import type { DocSource } from "@/api/generated/models/DocSource";
+import type { DocFieldsUpdate } from "@/api/generated/models/DocFieldsUpdate";
+import type { DocRelationUpdate as ApiDocRelationUpdate } from "@/api/generated/models/DocRelationUpdate";
 import { EmbedRequest } from "@/api/generated/models/EmbedRequest";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
@@ -8,7 +9,28 @@ import { KnowledgeService } from "@/api/generated/services/KnowledgeService";
 export type { EntityCard } from "@/api/generated/models/EntityCard";
 
 export type EmbedTargetKind = "run" | "experiment" | "asset" | "reference";
-export type EmbedRole = "derived_from" | "cites" | "supersedes" | "records" | "references";
+/** An edge role, as the server's vocabulary spells it (generated from its OpenAPI). */
+export type EmbedRole = NonNullable<EmbedRequest["role"]>;
+
+export interface DocRelation {
+  id: number;
+  target: string;
+  role: EmbedRole;
+  label: string;
+  kind: "document" | "ref" | "external" | "missing";
+}
+
+export interface DocRelations {
+  relPath: string;
+  digest: string;
+  relations: DocRelation[];
+}
+
+export type DocRelationUpdate = { ifMatch: string } & (
+  | { action: "add"; target: string; role: EmbedRole; text?: string }
+  | { action: "replace"; id: number; role: EmbedRole }
+  | { action: "remove"; id: number }
+);
 
 const EMBED_TARGET_KIND: Record<EmbedTargetKind, EmbedRequest.target_kind> = {
   run: EmbedRequest.target_kind.RUN,
@@ -18,11 +40,17 @@ const EMBED_TARGET_KIND: Record<EmbedTargetKind, EmbedRequest.target_kind> = {
 };
 
 export const knowledgeApi = {
+  getDocRelations: (path: string) => KnowledgeService.getDocRelations(path),
+  updateDocRelation: (path: string, body: DocRelationUpdate) =>
+    KnowledgeService.updateDocRelation(path, body as ApiDocRelationUpdate),
   listKnowledge: (options: { tag?: string | null; status?: string | null } = {}) =>
     KnowledgeService.listKnowledge(options.tag ?? undefined, options.status ?? undefined),
-  getNote: (path: string) => KnowledgeService.getNote(path),
-  searchKnowledge: (q: string, options: { type?: string | null; tag?: string | null } = {}) =>
-    KnowledgeService.searchKnowledge(q, options.type ?? undefined, options.tag ?? undefined),
+  /** One document; with *version*, that git version in the same shape. */
+  getNote: (path: string, version: number | null = null) => KnowledgeService.getNote(path, version),
+  searchKnowledge: (
+    q: string,
+    options: { cls?: `${DocCreateRequest.cls}` | null; tag?: string | null } = {},
+  ) => KnowledgeService.searchKnowledge(q, options.cls ?? undefined, options.tag ?? undefined),
   getNoteCards: async (path: string): Promise<EntityCard[]> => {
     const detail = await KnowledgeService.getNote(path);
     return detail.cards ?? [];
@@ -43,35 +71,31 @@ export const knowledgeApi = {
       text: request.text ?? null,
     }),
   editDoc: (path: string, body: string) => KnowledgeService.editDoc(path, { body }),
-  updateDocMeta: (path: string, patch: { tags?: string[]; status?: string }) =>
+  updateDocMeta: (path: string, patch: { tags?: string[] }) =>
     KnowledgeService.updateDocMeta(path, patch),
+  getDocFields: (path: string) => KnowledgeService.getDocFields(path),
+  replaceDocFields: (path: string, update: DocFieldsUpdate) =>
+    KnowledgeService.replaceDocFields(path, update),
   createDoc: (
     name: string,
     options: {
       hostPath?: string | null;
+      format?: "md" | "html" | "tex";
       body?: string;
       cls?: DocCreateRequest.cls;
-      sources?: DocSource[];
-      title?: string | null;
-      authors?: string[] | null;
-      year?: number | null;
-      doi?: string | null;
-      venue?: string | null;
-      url?: string | null;
+      /** Entity refs, URLs or DOIs, workspace files; a sourced class given none names its host. */
+      sources?: string[];
+      fields?: Record<string, unknown>;
     } = {},
   ): Promise<NoteSummary> =>
     KnowledgeService.createDoc({
       name,
       hostPath: options.hostPath ?? null,
+      ...(options.format ? { format: options.format } : {}),
       body: options.body ?? "",
       cls: options.cls,
       sources: options.sources,
-      title: options.title,
-      authors: options.authors,
-      year: options.year,
-      doi: options.doi,
-      venue: options.venue,
-      url: options.url,
+      fields: options.fields,
     }),
   uploadDocMedia: async (path: string, file: File): Promise<string> => {
     const body = new FormData();
@@ -95,6 +119,9 @@ export const knowledgeApi = {
     await KnowledgeService.deleteDoc(path);
   },
   getBacklinks: (path: string) => KnowledgeService.getBacklinks(path),
+  /** A Manuscript's BibTeX, written by molab from the Literature it cites. */
+  docBibliography: async (path: string): Promise<string> =>
+    String(await KnowledgeService.getDocBibliography(path)),
   docExportUrl: (path: string): string =>
     `/api/knowledge/doc/export?path=${encodeURIComponent(path)}`,
 };

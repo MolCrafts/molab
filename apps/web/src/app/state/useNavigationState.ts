@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { experimentPath, legacyCompareRedirect, projectPath, runPath } from "@/app/entities/paths";
+import {
+  experimentPath,
+  knowledgePath,
+  legacyCompareRedirect,
+  projectPath,
+  runPath,
+} from "@/app/entities/paths";
 import { getNavigationContribution, leftPanelViewFromPath } from "@/app/navigation/sections";
 import type {
   ExperimentView,
@@ -47,15 +53,32 @@ const parseObjectView = (raw: string | null): ObjectView | undefined => {
   return raw;
 };
 
+/** `?attempt=e02&line=1184` on a run URL: which attempt the page shows, where Logs opens. */
+const parseRunFocus = (searchParams: URLSearchParams): { attemptId?: string; logLine?: number } => {
+  const attempt = searchParams.get("attempt");
+  const line = Number(searchParams.get("line"));
+  return {
+    ...(attempt && /^[A-Za-z0-9_-]{1,64}$/.test(attempt) ? { attemptId: attempt } : {}),
+    ...(Number.isInteger(line) && line > 0 ? { logLine: line } : {}),
+  };
+};
+
 const parseExperimentView = (raw: string | undefined): ExperimentView | undefined => {
-  if (raw === "workflow" || raw === "runs" || raw === "parameters" || raw === "notebook") {
+  if (
+    raw === "workflow" ||
+    raw === "runs" ||
+    raw === "parameters" ||
+    raw === "notebook" ||
+    raw === "products"
+  ) {
     return raw;
   }
   return undefined;
 };
 
 const parseProjectView = (raw: string | undefined): ProjectView | undefined => {
-  if (raw === "experiments" || raw === "assets" || raw === "settings") return raw;
+  if (raw === "experiments" || raw === "assets") return raw;
+  // attention / timeline / settings left the project in L02: their links open the Overview.
   return undefined;
 };
 
@@ -63,7 +86,20 @@ export const buildSelectionFromLocation = (
   pathname: string,
   searchParams: URLSearchParams,
 ): Selection | null => {
+  const pluginView = parseObjectView(searchParams.get("plugin"));
+  const projectId = searchParams.get("project");
+  if (pluginView && projectId && ["/knowledge", "/workspace", "/projects"].includes(pathname)) {
+    return {
+      objectType: "project",
+      objectId: projectId,
+      pluginView,
+      ...(searchParams.get("focus") ? { pluginFocus: searchParams.get("focus") ?? undefined } : {}),
+      pluginExplorer:
+        pathname === "/workspace" ? "files" : pathname === "/knowledge" ? "knowledge" : "projects",
+    };
+  }
   const objectView = parseObjectView(searchParams.get("tab"));
+  const runFocus = parseRunFocus(searchParams);
 
   const loneTaskMatch = pathname.match(/^\/run\/([^/]+)\/tasks\/([^/]+)$/);
   if (loneTaskMatch) {
@@ -81,6 +117,7 @@ export const buildSelectionFromLocation = (
       objectType: "run",
       objectId: decodeURIComponent(loneRunMatch[1]),
       objectView,
+      ...runFocus,
     };
   }
 
@@ -100,11 +137,12 @@ export const buildSelectionFromLocation = (
       objectType: "run",
       objectId: decodeURIComponent(scopedRunMatch[2]),
       objectView,
+      ...runFocus,
     };
   }
 
   const scopedExperimentViewMatch = pathname.match(
-    /^\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook)$/,
+    /^\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook|products)$/,
   );
   if (scopedExperimentViewMatch) {
     return {
@@ -142,11 +180,12 @@ export const buildSelectionFromLocation = (
       objectType: "run",
       objectId: decodeURIComponent(projectRunMatch[3]),
       objectView,
+      ...runFocus,
     };
   }
 
   const experimentViewMatch = pathname.match(
-    /^\/projects\/([^/]+)\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook)$/,
+    /^\/projects\/([^/]+)\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook|products)$/,
   );
   if (experimentViewMatch) {
     return {
@@ -164,7 +203,9 @@ export const buildSelectionFromLocation = (
     };
   }
 
-  const projectViewMatch = pathname.match(/^\/projects\/([^/]+)\/(experiments|assets|settings)$/);
+  const projectViewMatch = pathname.match(
+    /^\/projects\/([^/]+)\/(experiments|assets|attention|timeline|settings)$/,
+  );
   if (projectViewMatch) {
     return {
       objectType: "project",
@@ -181,15 +222,6 @@ export const buildSelectionFromLocation = (
     };
   }
 
-  const workflowMatch = pathname.match(/^\/workflows\/([^/]+)$/);
-  if (workflowMatch) {
-    return {
-      objectType: "workflow",
-      objectId: decodeURIComponent(workflowMatch[1]),
-      workflowId: decodeURIComponent(workflowMatch[1]),
-    };
-  }
-
   const assetMatch = pathname.match(/^\/assets\/([^/]+)$/);
   if (assetMatch) {
     return {
@@ -202,7 +234,12 @@ export const buildSelectionFromLocation = (
     // The concept's bundle-relative path (which may contain "/") is the rest
     // after "/knowledge/"; bare "/knowledge" is the browse overview.
     const rest = pathname === "/knowledge" ? "" : pathname.slice("/knowledge/".length);
-    return { objectType: "knowledge", objectId: decodeURIComponent(rest) };
+    const version = Number(searchParams.get("version"));
+    return {
+      objectType: "knowledge",
+      objectId: decodeURIComponent(rest),
+      ...(rest && Number.isInteger(version) && version > 0 ? { version } : {}),
+    };
   }
 
   if (pathname.startsWith("/workspace")) {
@@ -222,6 +259,20 @@ export const getSelectionPath = (
 
   switch (selection.objectType) {
     case "project":
+      if (selection.pluginView) {
+        const root =
+          selection.pluginExplorer === "files"
+            ? "/workspace"
+            : selection.pluginExplorer === "projects"
+              ? "/projects"
+              : "/knowledge";
+        const params = new URLSearchParams({
+          project: selection.objectId,
+          plugin: selection.pluginView,
+        });
+        if (selection.pluginFocus) params.set("focus", selection.pluginFocus);
+        return `${root}?${params}`;
+      }
       return projectPath(selection.objectId, selection.projectView ?? "overview");
     case "experiment": {
       const experiment = snapshot.experiments.find((item) => item.id === selection.objectId);
@@ -239,7 +290,10 @@ export const getSelectionPath = (
       if (!run) {
         return "/projects";
       }
-      const path = runPath(run.projectId, run.experimentId, run.id, selection.objectView);
+      const path = runPath(run.projectId, run.experimentId, run.id, selection.objectView, {
+        attempt: selection.attemptId,
+        line: selection.logLine,
+      });
       return path;
     }
     case "task": {
@@ -256,16 +310,16 @@ export const getSelectionPath = (
         : undefined;
       return experiment
         ? experimentPath(experiment.projectId, experiment.id, "workflow")
-        : `/workflows/${encodeURIComponent(selection.workflowId)}`;
+        : "/projects";
     }
     case "asset":
       return `/assets/${encodeURIComponent(selection.objectId)}`;
     case "knowledge":
       // objectId is a bundle-relative path (may contain "/"); keep the slashes
       // readable in the URL by encoding each segment, not the whole string.
-      return selection.objectId
-        ? `/knowledge/${selection.objectId.split("/").map(encodeURIComponent).join("/")}`
-        : "/knowledge";
+      return selection.version
+        ? `${knowledgePath(selection.objectId)}?version=${selection.version}`
+        : knowledgePath(selection.objectId);
     case "workspace-file": {
       const params = new URLSearchParams({
         file: selection.filePath,

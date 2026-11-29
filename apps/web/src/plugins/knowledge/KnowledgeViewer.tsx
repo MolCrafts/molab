@@ -1,10 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BookOpen, Download, ExternalLink, FileText, NotebookPen } from "lucide-react";
-import { type JSX, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Download, ExternalLink, FileText } from "lucide-react";
+import { type JSX, useMemo, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
-import type { NoteDetailResponse } from "@/api/generated/models/NoteDetailResponse";
 import type { ReferenceSummary } from "@/api/generated/models/ReferenceSummary";
 import { DashboardCanvas, EntityPage } from "@/app/components/entity";
 import { useNavigationState } from "@/app/state/useNavigationState";
@@ -14,19 +11,17 @@ import {
   WorkbenchOperationState,
   WorkbenchRetryAction,
 } from "@/components/workbench";
-import { buildMolabRefIndex } from "@/lib/entity-linkify";
-import { resolveMolabRef } from "@/lib/molab-ref";
-import { DocumentControls } from "@/plugins/knowledge/DocumentControls";
-import { EntityRefCard } from "@/plugins/knowledge/EntityRefCard";
-import { KnowledgeDashboard } from "@/plugins/knowledge/KnowledgeDashboard";
-import { NoteEditor } from "@/plugins/knowledge/NoteEditor";
+import { KNOWLEDGE_CLASS_ICON } from "@/plugins/knowledge/knowledgeClassIcon";
 import {
-  knowledgeKeys,
+  useKnowledgeBibliographyQuery,
   useKnowledgeListQuery,
   useKnowledgeNoteQuery,
+  useKnowledgeVersionsQuery,
 } from "@/plugins/knowledge/queries";
 import { TexDocumentView } from "@/plugins/knowledge/TexDocumentView";
-import { isTexDocument } from "@/plugins/knowledge/texDocument";
+import { bibliographyName, isTexDocument, withBibliography } from "@/plugins/knowledge/texDocument";
+import { DocPage } from "./doc/DocPage";
+import { VersionBanner, VersionDiff, VersionSwitcher } from "./doc/DocVersions";
 
 const formatReference = (ref: ReferenceSummary): string => {
   const authors =
@@ -40,14 +35,11 @@ const formatReference = (ref: ReferenceSummary): string => {
 };
 
 /**
- * Knowledge browser. With no selection it shows a class dashboard; selecting
- * a document opens its narrative as Notion-style cells (double-click to edit).
+ * File-based knowledge browser. Project plugins open separately; selecting
+ * a document opens its narrative as editable cells.
  */
 export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Element => {
   const nav = useNavigationState(snapshot);
-  const navigate = useNavigate();
-  const refIndex = useMemo(() => buildMolabRefIndex(snapshot), [snapshot]);
-  const queryClient = useQueryClient();
   const listQuery = useKnowledgeListQuery();
   const data = listQuery.data;
   const needsAuth = activeNeedsAuth(snapshot.workspaces);
@@ -57,6 +49,10 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   });
 
   const relPath = selection.objectId;
+  /** The git version the URL asks for; null is the live file. */
+  const version = selection.objectType === "knowledge" ? (selection.version ?? null) : null;
+  /** The `path@version` whose diff is open in place of the Manuscript. */
+  const [comparing, setComparing] = useState<string | null>(null);
 
   // The selected reference (if the path names one) comes from the list directly.
   const selectedReference = useMemo(
@@ -67,8 +63,15 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
     () => Boolean(relPath) && Boolean(data?.notes.some((n) => n.relPath === relPath)),
     [data, relPath],
   );
-  const noteQuery = useKnowledgeNoteQuery(relPath, isNotePath);
+  const noteQuery = useKnowledgeNoteQuery(relPath, isNotePath, version);
   const note = noteQuery.data ?? null;
+  const isManuscript = relPath !== "" && isNotePath && isTexDocument(relPath);
+  const versionsQuery = useKnowledgeVersionsQuery(relPath, isManuscript);
+  const history = versionsQuery.data?.available ? versionsQuery.data : null;
+  const bibliographyQuery = useKnowledgeBibliographyQuery(
+    relPath,
+    isManuscript && note !== null && bibliographyName(note.body) !== null,
+  );
   const noteError = shouldShowFailure(noteQuery.error, {
     fetching: noteQuery.isFetching,
     needsAuth,
@@ -78,104 +81,108 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
       : "Failed to load note."
     : null;
 
-  const handleSaved = (updated: NoteDetailResponse): void => {
-    queryClient.setQueryData(knowledgeKeys.note(relPath), updated);
-    void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
-  };
+  const open = (path: string): void =>
+    nav.setSelection({ objectType: "knowledge", objectId: path });
+  const showVersion = (next: number | null): void =>
+    nav.setSelection({
+      objectType: "knowledge",
+      objectId: relPath,
+      ...(next === null ? {} : { version: next }),
+    });
+  const versionKey = `${relPath}@${version}`;
 
-  const back = (): void => nav.setSelection({ objectType: "knowledge", objectId: "" });
-
-  // --- TeX manuscript ----------------------------------------------------
-  // Listed beside notes, opened with the file-preview plugin. Not a markdown note.
+  // --- Manuscript ----------------------------------------------------------
+  // A LaTeX document: opened with the file-preview plugin, not the markdown page.
   if (relPath && isNotePath && isTexDocument(relPath)) {
     const fileName = relPath.split("/").pop() ?? relPath;
     return (
       <EntityPage
-        icon={FileText}
+        icon={KNOWLEDGE_CLASS_ICON.Manuscript}
         title={note?.name ?? fileName}
         actions={
           <>
+            {history && history.versions.length > 0 ? (
+              <VersionSwitcher
+                history={history}
+                viewing={version}
+                disabledReason={null}
+                onSelect={showVersion}
+              />
+            ) : null}
             <WorkbenchIconAction label="Download TeX" asChild>
               <a href={knowledgeApi.docExportUrl(relPath)} download>
                 <Download className="size-4" />
               </a>
             </WorkbenchIconAction>
-            <WorkbenchIconAction label="Back to knowledge" onClick={back}>
-              <ArrowLeft className="size-4" />
-            </WorkbenchIconAction>
           </>
         }
       >
-        <div className="min-h-0 flex-1">
-          {noteError ? (
-            <p className="px-4 py-6 text-body-lg text-destructive">{noteError}</p>
-          ) : noteQuery.isPending || !note ? (
-            <p className="px-4 py-6 text-body-lg italic text-muted-foreground">Loading…</p>
+        <div className="flex min-h-0 flex-1 flex-col">
+          {version !== null ? (
+            <div className="px-4 pt-4">
+              <VersionBanner
+                history={history}
+                version={version}
+                comparing={comparing === versionKey}
+                onCompare={(on) => setComparing(on ? versionKey : null)}
+                onLatest={() => showVersion(null)}
+              />
+            </div>
+          ) : null}
+          {version !== null && comparing === versionKey ? (
+            <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+              <VersionDiff relPath={relPath} version={version} />
+            </div>
           ) : (
-            <TexDocumentView content={note.body} name={fileName} path={relPath} />
+            <div className="min-h-0 flex-1">
+              {noteError ? (
+                <p className="px-4 py-6 text-body-lg text-destructive">{noteError}</p>
+              ) : noteQuery.isPending || !note ? (
+                <p className="px-4 py-6 text-body-lg italic text-muted-foreground">Loading…</p>
+              ) : (
+                <TexDocumentView
+                  content={
+                    bibliographyQuery.data === undefined
+                      ? note.body
+                      : withBibliography(note.body, bibliographyQuery.data)
+                  }
+                  name={fileName}
+                  path={relPath}
+                />
+              )}
+            </div>
           )}
         </div>
       </EntityPage>
     );
   }
 
-  // --- Note detail --------------------------------------------------------
+  // --- Note detail: one doc page (L10) ------------------------------------
   if (relPath && isNotePath) {
+    if (noteError) {
+      return (
+        <WorkbenchOperationState
+          kind="error"
+          title="Could not load the document"
+          detail={noteError}
+          action={<WorkbenchRetryAction onClick={() => void noteQuery.refetch()} />}
+        />
+      );
+    }
+    if (noteQuery.isPending || !note) {
+      return <WorkbenchOperationState kind="loading" title="Loading document…" skeletonRows={6} />;
+    }
     return (
-      <EntityPage
-        icon={NotebookPen}
-        title={note?.name ?? relPath}
-        afterTitle={<DocumentControls key={relPath} relPath={relPath} placement="title" />}
-        actions={
-          <>
-            <WorkbenchIconAction label="Export document" asChild>
-              <a href={knowledgeApi.docExportUrl(relPath)} download>
-                <Download className="size-4" />
-              </a>
-            </WorkbenchIconAction>
-            <WorkbenchIconAction label="Back to knowledge" onClick={back}>
-              <ArrowLeft className="size-4" />
-            </WorkbenchIconAction>
-          </>
-        }
-      >
-        <div className="min-h-0 flex-1 overflow-auto">
-          <DashboardCanvas>
-            {noteError ? (
-              <p className="text-body-lg text-destructive">{noteError}</p>
-            ) : noteQuery.isPending || !note ? (
-              <p className="text-body-lg italic text-muted-foreground">Loading…</p>
-            ) : (
-              <div className="space-y-4">
-                <NoteEditor
-                  note={note}
-                  onSaved={handleSaved}
-                  onOpenHref={(href) => {
-                    const hit = resolveMolabRef(href, refIndex);
-                    if (hit) navigate(hit.path);
-                  }}
-                />
-                {note.cards && note.cards.length > 0 && (
-                  <section className="space-y-2 border-t border-border/50 pt-4">
-                    <h3 className="text-label font-semibold uppercase tracking-wide text-muted-foreground">
-                      Embedded entities ({note.cards.length})
-                    </h3>
-                    <div className="space-y-2">
-                      {note.cards.map((card) => (
-                        <EntityRefCard
-                          key={`${card.kind}:${card.id}`}
-                          card={card}
-                          snapshot={snapshot}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-          </DashboardCanvas>
-        </div>
-      </EntityPage>
+      <DocPage
+        key={versionKey}
+        version={version}
+        onVersion={showVersion}
+        note={note}
+        summary={data?.notes.find((row) => row.relPath === relPath) ?? null}
+        notes={data?.notes ?? []}
+        snapshot={snapshot}
+        onOpen={open}
+      />
     );
   }
 
@@ -183,15 +190,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   if (relPath && selectedReference) {
     const ref = selectedReference;
     return (
-      <EntityPage
-        icon={FileText}
-        title={ref.title ?? ref.name}
-        actions={
-          <WorkbenchIconAction label="Back to knowledge" onClick={back}>
-            <ArrowLeft className="size-4" />
-          </WorkbenchIconAction>
-        }
-      >
+      <EntityPage icon={FileText} title={ref.title ?? ref.name}>
         <div className="min-h-0 flex-1 overflow-auto text-body-lg">
           <DashboardCanvas>
             <p className="text-muted-foreground">{formatReference(ref)}</p>
@@ -227,33 +226,24 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
     );
   }
 
-  const notes = data?.notes ?? [];
-  const references = data?.references ?? [];
-
+  if (listQuery.isPending || (needsAuth && !data)) {
+    return <WorkbenchOperationState kind="loading" title="Loading knowledge…" skeletonRows={4} />;
+  }
+  if (knowledgeFailed) {
+    return (
+      <WorkbenchOperationState
+        kind="error"
+        title="Could not load knowledge"
+        detail={listQuery.error instanceof Error ? listQuery.error.message : "Unknown query error"}
+        action={<WorkbenchRetryAction onClick={() => void listQuery.refetch()} />}
+      />
+    );
+  }
   return (
-    <EntityPage icon={BookOpen} title="Knowledge">
-      <div className="min-h-0 flex-1 overflow-auto">
-        <DashboardCanvas>
-          {listQuery.isPending || (needsAuth && !data) ? (
-            <WorkbenchOperationState kind="loading" title="Loading knowledge…" skeletonRows={4} />
-          ) : knowledgeFailed ? (
-            <WorkbenchOperationState
-              kind="error"
-              title="Could not load knowledge"
-              detail={
-                listQuery.error instanceof Error ? listQuery.error.message : "Unknown query error"
-              }
-              action={<WorkbenchRetryAction onClick={() => void listQuery.refetch()} />}
-            />
-          ) : (
-            <KnowledgeDashboard
-              notes={notes}
-              references={references}
-              onOpen={(path) => nav.setSelection({ objectType: "knowledge", objectId: path })}
-            />
-          )}
-        </DashboardCanvas>
-      </div>
-    </EntityPage>
+    <WorkbenchOperationState
+      kind="empty"
+      title="No document selected"
+      detail="Choose a file from the explorer. Select a project to open its Relations tab."
+    />
   );
 };

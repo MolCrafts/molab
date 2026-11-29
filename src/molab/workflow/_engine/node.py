@@ -23,6 +23,7 @@ Module surface:
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
@@ -32,7 +33,7 @@ from typing import TYPE_CHECKING, Any, cast
 from molab.workspace import tracking
 
 from ..context import TaskContext
-from ..outputs import RegisterArtifact, RegisterMetric
+from ..outputs import RegisterAsset, RegisterMetric
 from ..protocols import (
     Runnable,
     Streamable,
@@ -52,6 +53,12 @@ from ..types import (
 from .node_params import _resolve_dependent_params
 from .state import WorkflowDeps, WorkflowState
 
+# Element index of the wf.parallel invocation currently running this task.
+# Unset outside a fan-out, where a subworkflow journal uses index 0.
+SUB_INDEX: contextvars.ContextVar[int | None] = contextvars.ContextVar(
+    "molab_sub_index", default=None
+)
+
 # Sentinel for ``run_task_body(effective_config=…)``: distinguishes "resolve it
 # here" from an already-resolved effective config that is legitimately ``None``.
 _UNRESOLVED_CONFIG: Any = object()
@@ -62,6 +69,7 @@ if TYPE_CHECKING:
     from .._graph_decl import TaskRegistration
     from ..compiled import CompiledWorkflow
     from ..protocols import JSONMapping
+    from .executors import SyncCaller
 
 
 # ── Dispatch sum type — "what to do after this task" ────────────────────────
@@ -288,7 +296,7 @@ async def run_task_body(
             or name in state.root_inputs
             or bool(registration.depends_on)
         )
-        inputs = _make_sub_runner(deps, root_input=inputs, forward=has_input)
+        inputs = _make_sub_runner(deps, root_input=inputs, forward=has_input, task_name=name)
 
     task_ctx: TaskContext[Any, TaskInput] = TaskContext(
         inputs=inputs,
@@ -310,16 +318,34 @@ async def run_task_body(
     # covers ``_promote_outputs`` too, so deferred markers name this task.
     try:
         with tracking.task_scope(name):
-            raw = await _invoke_body_with_ctx(
-                registration, task_ctx, inputs, effective_config or {}
-            )
-            from .node_cache import _upstream_asset_ids
+            if deps.executor_of(name) == "process":
+                from .process_dispatch import run_in_worker
 
-            try:
-                consumed = _upstream_asset_ids(deps, registration)
-            except Exception:
-                consumed = ()
-            return _promote_outputs(raw, deps.run_context, task_ctx, consumed=consumed)
+                raw = await run_in_worker(
+                    name,
+                    deps,
+                    state,
+                    task_ctx,
+                    inputs,
+                    effective_config or {},
+                    element=element,
+                    delivered=delivered,
+                )
+            else:
+                from .persistence import mark_task_status
+
+                raw = await _invoke_body_with_ctx(
+                    registration,
+                    task_ctx,
+                    inputs,
+                    effective_config or {},
+                    runner=deps.runners.get(deps.executor_of(name)),
+                    on_start=lambda: mark_task_status(
+                        deps.journal_dir, name, "running", started=True
+                    ),
+                    on_end=lambda: mark_task_status(deps.journal_dir, name, "running", ended=True),
+                )
+            return _promote_outputs(raw, deps.run_context, task_ctx)
     finally:
         if not keep_metrics:
             take_task_metrics(deps.run_context, name)
@@ -353,51 +379,39 @@ def _promote_outputs(
     output: TaskOutput,
     run_context: object,
     task_ctx: TaskContext | None = None,
-    *,
-    consumed: tuple[str, ...] = (),
 ) -> TaskOutput:
-    """Resolve ``RegisterArtifact`` / ``RegisterMetric`` markers.
+    """Resolve ``RegisterAsset`` / ``RegisterMetric`` markers.
 
-    Markers come from the returned value **and** from ``ctx.register_*``
-    pending calls. The engine performs the side effect (copy+register under
-    ``<run_dir>/artifacts/``; append the scalar) and replaces markers in the
-    recorded output with a plain value (artifact run path / metric number).
-    Without a workspace ``run_context`` the markers degrade to their bare value.
+    Markers come from the returned value and from ``ctx.register`` /
+    ``ctx.register_metric``. The engine registers the file (the recorded
+    value becomes ``molab:asset/<id>``) or appends the scalar. Without a
+    workspace ``run_context`` a file marker degrades to its path string.
     """
-    pending: list[RegisterArtifact | RegisterMetric] = list(
-        getattr(task_ctx, "_pending", None) or []
-    )
+    pending: list[RegisterAsset | RegisterMetric] = list(getattr(task_ctx, "_pending", None) or [])
 
     def _ids_in_output(value: object) -> set[int]:
-        if isinstance(value, (RegisterArtifact, RegisterMetric)):
+        if isinstance(value, (RegisterAsset, RegisterMetric)):
             return {id(value)}
         if isinstance(value, dict):
-            return {
-                id(v) for v in value.values() if isinstance(v, (RegisterArtifact, RegisterMetric))
-            }
+            return {id(v) for v in value.values() if isinstance(v, (RegisterAsset, RegisterMetric))}
         return set()
 
     in_output = _ids_in_output(output)
 
-    def _promote_one(marker: RegisterArtifact | RegisterMetric) -> object:
-        if isinstance(marker, RegisterArtifact):
+    def _promote_one(marker: RegisterAsset | RegisterMetric) -> object:
+        if isinstance(marker, RegisterAsset):
             path = Path(marker.path)
-            emit = getattr(run_context, "emit_artifact", None)
-            if callable(emit):
-                artifact = emit(
+            register = getattr(run_context, "register", None)
+            if callable(register):
+                asset = register(
                     path,
-                    name=marker.name,
+                    title=marker.title,
                     tags=marker.tags,
                     mime=marker.mime,
-                    consumed=list(consumed) or None,
                 )
-                if marker.asset:
-                    _register_project_asset(run_context, artifact, marker.asset)
-                source_path = getattr(artifact, "source_path", None)
-                execution_dir = getattr(run_context, "execution_dir", None)
-                if execution_dir is not None and source_path is not None:
-                    return str(Path(execution_dir) / source_path)
-                return str(path)
+                ref = getattr(asset, "ref", None)
+                if isinstance(ref, str):
+                    return ref
             return str(path)
         register_metric = getattr(run_context, "register_metric", None)
         if callable(register_metric):
@@ -412,38 +426,54 @@ def _promote_outputs(
         if id(marker) not in in_output:
             _promote_one(marker)
 
-    if isinstance(output, (RegisterArtifact, RegisterMetric)):
+    if isinstance(output, (RegisterAsset, RegisterMetric)):
         return _promote_one(output)
     if isinstance(output, dict) and any(
-        isinstance(v, (RegisterArtifact, RegisterMetric)) for v in output.values()
+        isinstance(v, (RegisterAsset, RegisterMetric)) for v in output.values()
     ):
         return {
-            key: _promote_one(value)
-            if isinstance(value, (RegisterArtifact, RegisterMetric))
-            else value
+            key: (
+                _promote_one(value) if isinstance(value, (RegisterAsset, RegisterMetric)) else value
+            )
             for key, value in output.items()
         }
     return output
 
 
-def _register_project_asset(run_context: object, artifact: object, title: str) -> None:
-    """File *artifact* in the project asset library under *title*.
+_ROOT_ENVELOPE = frozenset({"params", "workdir", "inputs", "asset_bindings"})
 
-    :meth:`AssetRepository.promote` decides, under its lock, whether *title*
-    is a new asset, the next version of the one asset with that title, or
-    already current. The task body never sees the workspace. A missing
-    project library leaves the run artifact as it is. A library error
-    propagates, so the task fails in the open.
+
+def _resolve_asset_value(value: object) -> object:
+    """Replace ``molab:asset/<id>`` strings with the file's path.
+
+    A task opens a path. The journal keeps the ref. Without a current
+    execution the string is left as it is.
     """
-    run = getattr(run_context, "run", None)
-    experiment = getattr(run, "experiment", None) if run is not None else None
-    project = getattr(experiment, "project", None) if experiment is not None else None
-    repo = getattr(project, "assets", None) if project is not None else None
-    if repo is None:
-        return
-    from molab.workspace.history import SYSTEM_AGENT
+    if isinstance(value, str):
+        from molab.workspace.refs import InvalidRefError, is_ref, parse_ref
 
-    repo.promote(artifact, created_by=SYSTEM_AGENT, title=title)
+        if not is_ref(value):
+            return value
+        try:
+            ref = parse_ref(value, kind="asset")
+        except InvalidRefError:
+            return value
+        if ref.asset_id is None:
+            return value
+        tracker = tracking.current()
+        run = getattr(tracker, "run", None) if tracker is not None else None
+        if run is None:
+            return value
+        from molab.workspace.asset_repository import payload_path_for
+
+        return Path(payload_path_for(run.experiment.project.workspace, ref.asset_id))
+    if isinstance(value, dict):
+        return {key: _resolve_asset_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_resolve_asset_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_resolve_asset_value(item) for item in value)
+    return value
 
 
 class MissingTaskInputError(TypeError):
@@ -453,8 +483,8 @@ class MissingTaskInputError(TypeError):
 def _binding_source(inputs: TaskInput, depends_on: list[str]) -> Any:  # noqa: ANN401 (dynamic binding map)
     """The flat ``name → value`` map a task body's parameters bind from.
 
-    - Root task: the engine envelope ``{"params": <run params>, "workdir": Path}``
-      — bind from the run params, so unwrap to ``inputs["params"]``.
+    - Root task: the engine envelope ``{"params", "workdir", "inputs",
+      "asset_bindings"}``. Bind from the run params, then the asset paths.
     - Multiple upstreams: ``inputs`` is ``{dep → output}``; the by-name model
       merges the per-dep dict outputs into one flat map (the ``task(**a, **b)``
       shape). Later deps win on key collisions.
@@ -473,8 +503,20 @@ def _binding_source(inputs: TaskInput, depends_on: list[str]) -> Any:  # noqa: A
                 merged[dep] = value
         return merged
     if isinstance(inputs, dict):
-        if set(inputs) <= {"params", "workdir"} and isinstance(inputs.get("params"), dict):
-            return inputs["params"]
+        if set(inputs) <= _ROOT_ENVELOPE and isinstance(inputs.get("params"), dict):
+            bound = dict(inputs["params"])
+            asset_inputs = inputs.get("inputs")
+            if asset_inputs:
+                if "inputs" in bound:
+                    raise ValueError(
+                        "run parameter 'inputs' overlaps the asset paths bound as inputs"
+                    )
+                bound["inputs"] = asset_inputs
+            for title, ref in (inputs.get("asset_bindings") or {}).items():
+                if title in bound:
+                    raise ValueError(f"asset title {title!r} overlaps a run parameter")
+                bound[title] = ref
+            return bound
         return inputs
     return inputs
 
@@ -529,11 +571,12 @@ def _bind_call_args(
     base = dict(config) if isinstance(config, Mapping) else {}
     raw = _binding_source(inputs, depends_on)
     if isinstance(raw, dict):
-        name_source = {**base, **raw}  # dynamic inputs win over build-time config
+        # Dynamic inputs win over build-time config. Asset refs become paths.
+        name_source = {**base, **{key: _resolve_asset_value(value) for key, value in raw.items()}}
         single: Any = None
     else:
         name_source = base
-        single = raw  # a single non-dict upstream value (or None for no input)
+        single = _resolve_asset_value(raw) if raw is not None else raw
 
     bound: set[str] = set()
     for p in named:
@@ -579,20 +622,43 @@ async def _call_batch_body(
     inputs: TaskInput,
     config: JSONMapping,
     depends_on: list[str],
+    runner: SyncCaller | None = None,
+    on_start: Callable[[], None] | None = None,
+    on_end: Callable[[], None] | None = None,
 ) -> TaskOutput:
     """Invoke a batch task body — sync or async — bound by name.
 
-    Async bodies are awaited in place. Sync bodies run in a worker thread
-    (``asyncio.to_thread``, mirroring ``promote._EntryTask``) so a blocking
-    body — pure computation, ``time.sleep``-style I/O — never stalls
-    same-level siblings sharing the event loop. A sync callable that returns
-    an awaitable (e.g. an un-marked coroutine factory) is still awaited,
-    preserving the promoted-callable semantics.
+    Async bodies are awaited in place. Sync bodies run through *runner* — the
+    task's ``thread`` or ``inline`` executor (:mod:`.executors`); without one,
+    in a worker thread (``asyncio.to_thread``) so a blocking body — pure
+    computation, ``time.sleep``-style I/O — never stalls same-level siblings
+    sharing the event loop. A sync callable that returns an awaitable (e.g.
+    an un-marked coroutine factory) is still awaited, preserving the
+    promoted-callable semantics.
     """
     if inspect.iscoroutinefunction(func):
-        return await _bound_call(func, task_ctx, inputs, config, depends_on)
+        if on_start is not None:
+            on_start()
+        try:
+            return await _bound_call(func, task_ctx, inputs, config, depends_on)
+        finally:
+            if on_end is not None:
+                on_end()
     args, kwargs = _bind_call_args(func, task_ctx, inputs, config, depends_on)
-    result = await asyncio.to_thread(func, *args, **kwargs)
+    if runner is None:
+
+        def timed_body() -> Any:  # noqa: ANN401
+            if on_start is not None:
+                on_start()
+            try:
+                return func(*args, **kwargs)
+            finally:
+                if on_end is not None:
+                    on_end()
+
+        result = await asyncio.to_thread(timed_body)
+    else:
+        result = await runner.call(func, args, kwargs, on_start, on_end)
     if inspect.isawaitable(result):
         return await result
     return result
@@ -627,8 +693,14 @@ async def _invoke_body_with_ctx(
     task_ctx: TaskContext[Any, TaskInput],
     inputs: TaskInput,
     config: JSONMapping,
+    *,
+    runner: SyncCaller | None = None,
+    on_start: Callable[[], None] | None = None,
+    on_end: Callable[[], None] | None = None,
 ) -> TaskOutput:
     """Dispatch a registered task's body against a *pre-built* TaskContext.
+
+    *on_start* is called when the body begins (see :meth:`SyncCaller.call`).
 
     ``registration.fn_or_class`` is the user-supplied object (Task / Actor
     instance, third-party Runnable / Streamable, or plain callable). No
@@ -642,21 +714,39 @@ async def _invoke_body_with_ctx(
     # may be declared sync or async (see _call_batch_body).
     if isinstance(body, Task):
         return await _call_batch_body(
-            body.execute, task_ctx, inputs, config, registration.depends_on
+            body.execute,
+            task_ctx,
+            inputs,
+            config,
+            registration.depends_on,
+            runner,
+            on_start,
+            on_end,
         )
 
     # OOP Actor subclass — drain the async generator (inputs bind by name).
     if isinstance(body, Actor):
+        if on_start is not None:
+            on_start()
         return await _drain_stream(body.run, task_ctx, inputs, config, registration.depends_on)
 
     # Third-party Runnable (anything with .execute) — protocol path.
     if isinstance(body, Runnable):
         return await _call_batch_body(
-            body.execute, task_ctx, inputs, config, registration.depends_on
+            body.execute,
+            task_ctx,
+            inputs,
+            config,
+            registration.depends_on,
+            runner,
+            on_start,
+            on_end,
         )
 
     # Third-party Streamable (anything with .run async generator).
     if isinstance(body, Streamable):
+        if on_start is not None:
+            on_start()
         return await _drain_stream(body.run, task_ctx, inputs, config, registration.depends_on)
 
     # Decorator-actor: async-generator function. ``is_actor=True`` is the
@@ -665,12 +755,16 @@ async def _invoke_body_with_ctx(
     # are in (the runtime check above is the actual guard).
     if getattr(registration, "is_actor", False) and callable(body):
         actor_fn = cast("Callable[..., AsyncIterator[TaskOutput]]", body)
+        if on_start is not None:
+            on_start()
         return await _drain_stream(actor_fn, task_ctx, inputs, config, registration.depends_on)
 
     # Decorator-task: plain function (sync or async) — bind params by name
     # (ctx optional).
     if callable(body):
-        return await _call_batch_body(body, task_ctx, inputs, config, registration.depends_on)
+        return await _call_batch_body(
+            body, task_ctx, inputs, config, registration.depends_on, runner, on_start, on_end
+        )
 
     raise TypeError(
         f"Task '{registration.name}' is neither Task / Actor / Runnable / "
@@ -701,7 +795,7 @@ def _workdir_for(deps: WorkflowDeps, name: str):  # noqa: ANN202
     return None
 
 
-def _make_sub_runner(deps: WorkflowDeps, *, root_input: TaskInput, forward: bool):  # noqa: ANN202
+def _make_sub_runner(deps: WorkflowDeps, *, root_input: TaskInput, forward: bool, task_name: str):  # noqa: ANN202
     """Build the ``sub_runner`` capability for a :class:`SubWorkflow` body.
 
     Returns an ``async (inner_spec, config=None) -> WorkflowResult`` closure that
@@ -714,28 +808,63 @@ def _make_sub_runner(deps: WorkflowDeps, *, root_input: TaskInput, forward: bool
     the inner spec's single entry task as its ``ctx.inputs``. When false (a bare
     root SubWorkflow with no input), the inner spec runs unchanged.
 
-    Inner runs execute with ``persist=False``: they inherit the OUTER
-    ``run_context`` (same run dir + active execution id), so letting them
-    persist would rewrite ``executions/<exec_id>/workflow.json`` with the
-    INNER spec's document — clobbering the parent's graph/statuses, polluting
-    resume seeds, and racing under ``wf.parallel`` fan-out. The parent
-    execution's document must describe the outer graph only; the SubWorkflow
-    node itself is statused there by the outer run.
+    Inner runs do not write the outer ``workflow.json``. Their journal is
+    ``executions/<id>/nodes/<task>/<index>/workflow.json``, so a failed inner
+    task can seed the next attempt without clobbering the outer graph.
     """
 
     async def _sub_runner(inner: CompiledWorkflow, config: JSONMapping | None = None):  # noqa: ANN202
+        from .persistence import read_attempt_seeds
         from .runtime import WorkflowRuntime
 
         extra = {"root_input": root_input} if forward else {}
+        nested = _nested_journal(deps, task_name)
+        seeds = None
+        if nested is not None:
+            predecessor = _predecessor_nested_journal(deps, task_name)
+            if predecessor is not None:
+                run = getattr(deps.run_context, "run", None)
+                based_on = getattr(deps.run_context, "predecessor", None)
+                if run is not None and based_on:
+                    seeds = read_attempt_seeds(run, based_on, inner, journal_path=predecessor)
         return await WorkflowRuntime().execute(
             inner,
             run_context=deps.run_context,
             config=config if config is not None else deps.config,
             persist=False,
+            nested_journal=nested,
+            attempt_seeds=seeds,
             **extra,
         )
 
     return _sub_runner
+
+
+def _nested_slot(task_name: str) -> tuple[str, str]:
+    index = SUB_INDEX.get()
+    return task_name, "0" if index is None else str(index)
+
+
+def _nested_journal(deps: WorkflowDeps, task_name: str) -> Path | None:
+    """Directory of this subworkflow's journal, or None when the outer run has none."""
+    if deps.journal_dir is None:
+        return None
+    task, slot = _nested_slot(task_name)
+    return Path(deps.journal_dir) / "nodes" / task / slot
+
+
+def _predecessor_nested_journal(deps: WorkflowDeps, task_name: str) -> Path | None:
+    """The predecessor attempt's inner journal file, when that attempt wrote one."""
+    run_context = deps.run_context
+    run = getattr(run_context, "run", None)
+    based_on = getattr(run_context, "predecessor", None)
+    if run is None or not based_on:
+        return None
+    from .persistence import JOURNAL_NAME
+
+    task, slot = _nested_slot(task_name)
+    path = run.execution_dir(based_on) / "nodes" / task / slot / JOURNAL_NAME
+    return path if path.is_file() else None
 
 
 def _collect_upstream_outputs(registration: TaskRegistration, state: WorkflowState) -> TaskInput:

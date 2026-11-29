@@ -11,11 +11,11 @@ script and retrieve all registered workspaces.
 Example (user script)::
 
     import molab as me
-    from molab.workflow import Workflow, WorkflowCompiler
+    from molab.workflow import Workflow
 
 
     def build_workflow():
-        return WorkflowCompiler().compile(Workflow(name="train").add(...))
+        return Workflow(name="train").add(...).compile()
 
 
     (
@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from molab.fs import LocalFS
+from molab.source_loader import spec_from_source
 from molab.workspace.experiment import set_workflow_executor
 
 if TYPE_CHECKING:
@@ -106,13 +107,12 @@ def _execute_experiment(experiment: Experiment, workflow: object) -> None:
     from molab.workflow import (
         CompiledWorkflow,
         Workflow,
-        WorkflowCompiler,
         default_binding_registry,
     )
 
     authored = workflow
     if isinstance(workflow, Workflow):
-        workflow = WorkflowCompiler().compile(workflow)
+        workflow = workflow.compile()
     if not isinstance(workflow, CompiledWorkflow):
         raise TypeError(
             f"Experiment.define expects a Workflow or CompiledWorkflow, "
@@ -207,7 +207,7 @@ def _import_script(script: Path) -> None:
     imports the same file under a private module name so this guard does
     not re-run.
     """
-    spec = importlib.util.spec_from_file_location("__main__", script)
+    spec = spec_from_source("__main__", script)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load script: {script}")
     module = importlib.util.module_from_spec(spec)

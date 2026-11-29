@@ -18,7 +18,8 @@ data, not from matching names: it is the directories whose
 ``work/``, ``jobs/`` and ``checkpoints/``). Solver output under ``out/`` and
 scheduler stdout/stderr under ``jobs/`` therefore go with the bulk. Other
 entries survive, including ``execution.json``, the node journal
-(``workflow.json``), the attempt's ``run.log`` and ``artifacts/``. So does the
+(``workflow.json``), the attempt's ``run.log`` and ``metrics.mlp.jsonl``.
+A registered asset lives outside the attempt, so it is not pruned. So does the
 run-level ``source/``, which lies outside every execution directory. Because
 the record survives, the next attempt's id (``max(seq) + 1``) never reuses a
 pruned one.
@@ -58,7 +59,11 @@ __all__ = [
     "ExecutionPrunePlan",
     "LivePruneRefusedError",
     "apply_execution_prune",
+    "discard_failed_attempts",
+    "discard_superseded_attempts",
     "plan_execution_prune",
+    "plan_failed_discard",
+    "plan_superseded_discard",
 ]
 
 
@@ -196,14 +201,15 @@ def apply_execution_prune(run: Run, plan: ExecutionPrunePlan) -> int:
     """Remove exactly the directories *plan* lists; return the removed count.
 
     Entries are applied in order. An entry with no ``dirs`` is skipped. For
-    every other entry, the attempt's seal is re-checked first. Then each
-    directory in ``entry.dirs`` that still exists is removed, and the sealed
+    every other entry, the attempt's seal is re-checked first. The sealed
     record is stamped with ``entry.dirs`` through
-    ``ExecutionRepository.mark_pruned``. The plan, not the disk, is the
+    ``ExecutionRepository.mark_pruned`` before any directory is removed, then
+    each directory that still exists is removed. The plan, not the disk, is the
     contract: a directory that vanished since planning is still recorded as
     pruned, but it is not counted. No record is deleted. ``execution.json`` is
     only updated with the stamp, and ``workflow.json``, ``run.log`` and
-    ``artifacts/`` are left alone.
+    ``metrics.mlp.jsonl`` are left alone. A registered asset lives outside
+    the attempt.
 
     Pass a plan from :func:`plan_execution_prune`. A hand-built entry is
     re-validated before removal: one that names a non-prunable directory
@@ -249,11 +255,153 @@ def apply_execution_prune(run: Run, plan: ExecutionPrunePlan) -> int:
                 f"Execution {entry.execution_id!r} of run {run.id!r} is not sealed; "
                 "refusing to remove its bulk"
             )
+        # Stamp first. A crash after the bytes are gone used to leave
+        # ``pruned_at`` empty, and the next plan saw no directories to stamp.
+        # ``mark_pruned`` unions names, so a later plan still deletes whatever
+        # is left and stamps it again.
+        repo.mark_pruned(entry.execution_id, entry.dirs)
         execution_dir = repo.execution_dir(entry.execution_id)
         for name in entry.dirs:
             path = fs.join(execution_dir, name)
             if fs.exists(path):
                 fs.rm(path, recursive=True)
                 removed_dirs += 1
-        repo.mark_pruned(entry.execution_id, entry.dirs)
     return removed_dirs
+
+
+def _seeding_closure(repo: object, execution_id: str) -> set[str]:
+    """*execution_id* and every attempt whose task results it reused (``seeded_from``), transitively."""
+    import json
+
+    kept: set[str] = set()
+    pending = [execution_id]
+    while pending:
+        current = pending.pop()
+        if current in kept:
+            continue
+        kept.add(current)
+        journal = repo.fs.join(repo.execution_dir(current), "workflow.json")  # ty: ignore[unresolved-attribute]
+        try:
+            seeded = json.loads(repo.fs.read_text(journal)).get("seeded_from") or {}  # ty: ignore[unresolved-attribute]
+        except (OSError, ValueError):
+            continue
+        for source in seeded.values():
+            if isinstance(source, dict) and isinstance(source.get("execution_id"), str):
+                pending.append(source["execution_id"])
+    return kept
+
+
+def _refuse_active(run: Run) -> None:
+    active = [item.id for item in run.executions if item.status in ACTIVE_EXECUTION_STATUSES]
+    if active:
+        raise LivePruneRefusedError(
+            f"run {run.id!r} has active attempt(s) {', '.join(active)}; cancel or finish them first"
+        )
+
+
+def _not_kept(run: Run, anchors: list[str]) -> tuple[str, ...]:
+    """Every attempt of *run* outside *anchors* and the attempts they were seeded from."""
+    repo = run._execution_repository()
+    kept: set[str] = set()
+    for anchor in anchors:
+        kept |= _seeding_closure(repo, anchor)
+    return tuple(item.id for item in run.executions if item.id not in kept)
+
+
+def plan_failed_discard(run: Run) -> tuple[str, ...]:
+    """The attempts :func:`discard_failed_attempts` would delete. Read-only.
+
+    Every succeeded attempt is kept, with every attempt it reused task results
+    from (``seeded_from``), transitively. A run with no succeeded attempt keeps
+    its newest attempt as the evidence of why it has no result.
+
+    Raises:
+        LivePruneRefusedError: An attempt of *run* is still active.
+    """
+    from .domain import ExecutionStatus
+
+    _refuse_active(run)
+    executions = run.executions
+    anchors = [item.id for item in executions if item.status is ExecutionStatus.SUCCEEDED]
+    if not anchors and executions:
+        anchors = [executions[-1].id]
+    return _not_kept(run, anchors)
+
+
+def discard_failed_attempts(run: Run) -> tuple[str, ...]:
+    """Delete the attempts :func:`plan_failed_discard` names; return their ids.
+
+    Zombie attempts are reaped first. What goes is what
+    :func:`discard_superseded_attempts` removes: record, logs, bulk
+    directories and the assets only that attempt registered, in one history
+    commit.
+
+    Raises:
+        LivePruneRefusedError: An attempt of *run* is still active.
+    """
+    from .run_reaper import reap_zombie_run
+
+    reap_zombie_run(run)
+    return _discard_attempts(run, plan_failed_discard(run))
+
+
+def discard_superseded_attempts(run: Run) -> tuple[str, ...]:
+    """Delete every attempt of *run* the newest one does not stand on; return their ids.
+
+    The newest attempt stays, and so does every attempt it reused task
+    results from (``seeded_from`` in its journal), transitively: a resumed
+    attempt's result is partly theirs.
+
+    A superseded attempt is stale evidence once a later one exists: its record,
+    logs, bulk directories and any asset it registered that the newest attempt
+    did not replace all go. The deletion is one history commit, so git keeps
+    the committed records. Zombie attempts are reaped first.
+
+    Raises:
+        LivePruneRefusedError: An attempt of *run* is still active.
+    """
+    from .run_reaper import reap_zombie_run
+
+    reap_zombie_run(run)
+    return _discard_attempts(run, plan_superseded_discard(run))
+
+
+def plan_superseded_discard(run: Run) -> tuple[str, ...]:
+    """The attempts :func:`discard_superseded_attempts` would delete. Read-only.
+
+    Raises:
+        LivePruneRefusedError: An attempt of *run* is still active.
+    """
+    _refuse_active(run)
+    executions = run.executions
+    return _not_kept(run, [executions[-1].id] if executions else [])
+
+
+def _discard_attempts(run: Run, stale: tuple[str, ...]) -> tuple[str, ...]:
+    """Delete the sealed attempts *stale* of *run* in one history commit."""
+    from .asset_repository import assets_produced_by
+    from .domain import ExecutionOrigin
+    from .history import EntityRef
+
+    if not stale:
+        return ()
+    repo = run._execution_repository()
+    workspace = run.experiment.project.workspace
+    touched: list[str] = [str(repo.run_dir)]
+    for execution_id in stale:
+        for asset in assets_produced_by(workspace, execution_id, run_id=run.id):
+            if isinstance(asset.origin, ExecutionOrigin) and asset.origin.run_id == run.id:
+                removed = workspace.assets_at(asset.scope).remove(asset.id)
+                if removed is not None:
+                    touched.append(removed)
+        repo.fs.rm(repo.execution_dir(execution_id), recursive=True)
+        for lock in (repo._seal_lock(execution_id), repo._state_lock(execution_id)):
+            lock.unlink(missing_ok=True)
+    run_name = repo.fs.basename(str(repo.run_dir))
+    repo.history.record(
+        "ExecutionsDiscarded",
+        subject=EntityRef(id=run.id, type="run"),
+        summary=f"{run_name} discarded {', '.join(stale)}",
+        paths=tuple(touched),
+    )
+    return stale

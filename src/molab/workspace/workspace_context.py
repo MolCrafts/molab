@@ -16,7 +16,7 @@ Design invariants:
 - **Focus is caller-supplied.** :class:`ContextFocus` (active project/experiment/run +
   selected refs) is passed in, never persisted; it defaults to empty.
 - **Health flags are computed, never stored** — and only the workspace-computable subset
-  is produced here (``failed_run`` / ``stale_running`` / ``orphan_artifact``).
+  is produced here (``failed_run`` / ``stale_running`` / ``orphan_asset``).
 """
 
 from __future__ import annotations
@@ -29,7 +29,12 @@ from pydantic import BaseModel
 
 from molab._typing import JSONValue
 
+from .experiment import Experiment
+from .folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
+from .project import Project
+from .run import Run
 from .run_heartbeat import is_alive_stale
+from .scope import as_folder, descendants, display_name
 
 if TYPE_CHECKING:
     from .workspace import Workspace
@@ -37,7 +42,7 @@ if TYPE_CHECKING:
 # Aware-UTC floor for ordering runs that carry no timestamp (they sort last).
 _TS_FLOOR = datetime(1970, 1, 1, tzinfo=UTC)
 
-HealthFlagKind = Literal["failed_run", "stale_running", "orphan_artifact"]
+HealthFlagKind = Literal["failed_run", "stale_running", "orphan_asset"]
 
 
 class WorkspaceRef(BaseModel, frozen=True):
@@ -84,18 +89,17 @@ class RunRef(BaseModel, frozen=True):
     experiment_id: str
     project_id: str
     status: str
-    config_hash: str | None = None
+    definition_hash: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
     current_execution_id: str | None = None
 
 
-class ContextArtifact(BaseModel, frozen=True):
-    """One emitted Artifact in the workspace read-model.
+class ContextAsset(BaseModel, frozen=True):
+    """One registered asset in the workspace read-model.
 
-    ``path`` is workspace-relative and comes from ``walk_artifacts`` (the
-    same location ``ArtifactRepository.locate`` returns). This is not
-    :class:`molab.workspace.domain.ArtifactRef`, which is only an id pointer.
+    ``path`` is workspace-relative and is the asset's payload, checked
+    against its digest when the bytes can be resolved.
     """
 
     asset_id: str
@@ -136,7 +140,7 @@ class WorkspaceContext(BaseModel, frozen=True):
     recent_runs: list[RunRef] = []
     failed_runs: list[RunRef] = []
     running_runs: list[RunRef] = []
-    artifacts: list[ContextArtifact] = []
+    assets: list[ContextAsset] = []
     stale_or_missing: list[HealthFlag] = []
 
 
@@ -179,119 +183,130 @@ def assemble_workspace_context(
     running_runs: list[RunRef] = []
     flags: list[HealthFlag] = []
 
-    for project in workspace.list_projects():
+    folder = as_folder(workspace)
+    for project in descendants(folder, Project):
         projects.append(ProjectRef(id=project.id, name=project.name))
-        for experiment in project.list_experiments():
-            experiments.append(
-                ExperimentRef(
-                    id=experiment.id,
-                    name=experiment.name,
-                    project_id=project.id,
-                    parameter_space=dict(experiment.parameter_space),
+    for experiment in descendants(folder, Experiment):
+        experiments.append(
+            ExperimentRef(
+                id=experiment.id,
+                name=experiment.name,
+                project_id=experiment.ancestor_id(WORKSPACE_PROJECT_KIND),
+                parameter_space=dict(experiment.parameter_space),
+            )
+        )
+        if experiment.workflow_kind is not None:
+            workflows.append(WorkflowRef(experiment_id=experiment.id, name=experiment.name))
+    for run in descendants(folder, Run):
+        # Ids above the serve boundary are not exposed: they read "" (a client
+        # routes with "-" there).
+        experiment_id = run.ancestor_id(WORKSPACE_EXPERIMENT_KIND)
+        project_id = run.ancestor_id(WORKSPACE_PROJECT_KIND)
+        executions = run.executions
+        latest = executions[-1] if executions else None
+        err = latest.error if latest else None
+        err_text = (
+            f"{err.get('type', 'Error')}: {err.get('message', '')}" if err is not None else None
+        )
+        status = run.status_label
+        started = min(
+            (e.started_at for e in executions if e.started_at is not None),
+            default=None,
+        )
+        ref = RunRef(
+            run_id=run.id,
+            experiment_id=experiment_id,
+            project_id=project_id,
+            status=status,
+            definition_hash=run.metadata.definition_hash,
+            started_at=started,
+            finished_at=latest.finished_at if latest else None,
+            current_execution_id=latest.id if latest else None,
+        )
+        run_refs.append(ref)
+        run_ids.add(run.id)
+        if run.is_retryable:
+            failed_runs.append(ref)
+            # Say WHY, not just that it failed — the captured error is the
+            # one signal a user needs to act (integration.md §1.4 "no
+            # silent invalid state").
+            reason = f": {err_text}" if err_text else ""
+            flags.append(
+                HealthFlag(
+                    kind="failed_run",
+                    ref=run.id,
+                    detail=f"run {run.id} is {status} (retryable){reason}",
                 )
             )
-            if experiment.workflow_kind is not None:
-                workflows.append(WorkflowRef(experiment_id=experiment.id, name=experiment.name))
-            for run in experiment.list_runs():
-                executions = run.executions
-                latest = executions[-1] if executions else None
-                err = latest.error if latest else None
-                err_text = (
-                    f"{err.get('type', 'Error')}: {err.get('message', '')}"
-                    if err is not None
-                    else None
-                )
-                status = run.status_label
-                started = min(
-                    (e.started_at for e in executions if e.started_at is not None),
-                    default=None,
-                )
-                ref = RunRef(
-                    run_id=run.id,
-                    experiment_id=experiment.id,
-                    project_id=project.id,
-                    status=status,
-                    config_hash=run.metadata.definition_hash,
-                    started_at=started,
-                    finished_at=latest.finished_at if latest else None,
-                    current_execution_id=latest.id if latest else None,
-                )
-                run_refs.append(ref)
-                run_ids.add(run.id)
-                if run.is_retryable:
-                    failed_runs.append(ref)
-                    # Say WHY, not just that it failed — the captured error is the
-                    # one signal a user needs to act (integration.md §1.4 "no
-                    # silent invalid state").
-                    reason = f": {err_text}" if err_text else ""
-                    flags.append(
-                        HealthFlag(
-                            kind="failed_run",
-                            ref=run.id,
-                            detail=f"run {run.id} is {status} (retryable){reason}",
-                        )
+        # Any live attempt (queued / running / finalizing) counts. The
+        # heartbeat check targets that attempt; a queued one has no
+        # ``alive`` yet, and a missing ``alive`` is never stale.
+        active_id = run.execution_id
+        if active_id is not None:
+            running_runs.append(ref)
+            if is_alive_stale(run, active_id):
+                flags.append(
+                    HealthFlag(
+                        kind="stale_running",
+                        ref=run.id,
+                        detail=f"run {run.id} is {status} but its heartbeat is stale",
                     )
-                # Any live attempt (queued / running / finalizing) counts. The
-                # heartbeat check targets that attempt; a queued one has no
-                # ``alive`` yet, and a missing ``alive`` is never stale.
-                active_id = run.execution_id
-                if active_id is not None:
-                    running_runs.append(ref)
-                    if is_alive_stale(run, active_id):
-                        flags.append(
-                            HealthFlag(
-                                kind="stale_running",
-                                ref=run.id,
-                                detail=f"run {run.id} is {status} but its heartbeat is stale",
-                            )
-                        )
+                )
 
     recent_runs = sorted(run_refs, key=_run_sort_key, reverse=True)
 
-    artifacts: list[ContextArtifact] = []
-    # Emitted products, read from the Executions that own them.
-    from .artifact_repository import walk_artifacts
+    assets: list[ContextAsset] = []
+    from .asset_repository import payload_path_for, scan_asset_repositories
+    from .domain import ExecutionOrigin
 
     root_path = Path(root).resolve()
-    for located in walk_artifacts(workspace):
-        art = located.artifact
-        task_id = art.metadata.get("task_id") if isinstance(art.metadata, dict) else None
-        relative = ""
-        if located.location is not None:
+    for repository in scan_asset_repositories(workspace):
+        for asset in repository.list():
+            origin = asset.origin
+            run_id = origin.run_id if isinstance(origin, ExecutionOrigin) else None
+            execution_id = origin.execution_id if isinstance(origin, ExecutionOrigin) else None
+            task_id = origin.task if isinstance(origin, ExecutionOrigin) else None
+            relative = ""
             try:
-                relative = Path(located.location).resolve().relative_to(root_path).as_posix()
-            except ValueError:
-                relative = ""
-        artifacts.append(
-            ContextArtifact(
-                asset_id=art.id,
-                scope=f"artifact:{art.project_id}:{art.run_id}:{art.execution_id}",
-                kind=art.semantic_type or "artifact",
-                path=relative,
-                content_hash=art.content.digest,
-                run_id=art.run_id,
-                execution_id=art.execution_id,
-                task_id=str(task_id) if task_id is not None else None,
-            )
-        )
-        if art.run_id not in run_ids:
-            flags.append(
-                HealthFlag(
-                    kind="orphan_artifact",
-                    ref=art.id,
-                    detail=(
-                        f"artifact {art.id} names producer run "
-                        f"{art.run_id!r}, which no longer resolves"
-                    ),
+                location = payload_path_for(workspace, asset.id)
+            except (KeyError, ValueError, OSError):
+                location = None
+            if location is not None:
+                try:
+                    relative = Path(location).resolve().relative_to(root_path).as_posix()
+                except ValueError:
+                    relative = ""
+            assets.append(
+                ContextAsset(
+                    asset_id=asset.id,
+                    scope=asset.scope.urn,
+                    kind="asset",
+                    path=relative,
+                    content_hash=asset.content.digest,
+                    run_id=run_id,
+                    execution_id=execution_id,
+                    task_id=task_id,
                 )
             )
+            if run_id is not None and run_id not in run_ids:
+                flags.append(
+                    HealthFlag(
+                        kind="orphan_asset",
+                        ref=asset.id,
+                        detail=(
+                            f"asset {asset.id} names producer run {run_id!r}, which no longer resolves"
+                        ),
+                    )
+                )
 
+    host = folder.asset_host()
+    targets = getattr(getattr(host, "metadata", None), "targets", None) or []
     return WorkspaceContext(
         workspace=WorkspaceRef(
-            id=workspace.id,
-            name=workspace.name,
+            id=str(folder.metadata.id),
+            name=display_name(folder),
             root=root,
-            targets=[t.name for t in workspace.metadata.targets],
+            targets=[t.name for t in targets],
         ),
         focus=focus,
         projects=projects,
@@ -300,13 +315,13 @@ def assemble_workspace_context(
         recent_runs=recent_runs,
         failed_runs=failed_runs,
         running_runs=running_runs,
-        artifacts=artifacts,
+        assets=assets,
         stale_or_missing=flags,
     )
 
 
 __all__ = [
-    "ContextArtifact",
+    "ContextAsset",
     "ContextFocus",
     "ExperimentRef",
     "HealthFlag",

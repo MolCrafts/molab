@@ -11,8 +11,11 @@ opened via :func:`.persistence.open_execution_document` in the directory the
 run context names (``run_context.execution_dir``); node completions and
 failures flush synchronously, ``running`` marks are coalesced, and a
 ``finally``-path :func:`.persistence.close_execution_document` guarantees the
-last write even when the engine raises. Resume is caller-driven via
-``execute(seed_outputs=…)``; the seeds are verified against the
+last write even when the engine raises. The journal cites task inputs and
+outputs by ref into the run's value store, ``run_context.values_dir``.
+Resume and partial rerun are caller-driven via ``execute(attempt_seeds=…)``
+(built by :func:`.persistence.read_attempt_seeds`, the one seeding path);
+programmatic ``execute(seed_outputs=…)`` seeds are verified against the
 predecessor attempt's journal by the one seed gate.
 
 Each ``CompiledWorkflow`` carries a frozen
@@ -28,6 +31,7 @@ import asyncio
 import contextlib
 import traceback
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -45,7 +49,11 @@ if TYPE_CHECKING:
 
     from ..cache import Caching
     from ..compiled import CompiledWorkflow, _ExperimentLike
+    from .executors import SyncCaller
+    from .persistence import AttemptSeeds
     from .plan import ExecutionPlan
+    from .process_pool import ProcessPool
+    from .values import ValueStore
 
 
 # Sentinel for ``execute(root_input=…)``: distinguishes "no forwarding" from a
@@ -136,6 +144,39 @@ def _auto_cache_from_run_context(run_context: RunContextLike | None) -> Caching 
     from ..cache_store import FileCacheStore
 
     return Caching(store=FileCacheStore(store_dir))
+
+
+def _apply_resume_from(
+    compiled: CompiledWorkflow,
+    *,
+    resume_from: Run | None,
+    seed_outputs: Mapping[str, TaskOutput] | None,
+    cache: Caching | None,
+    run_context: RunContextLike | None,
+) -> tuple[Mapping[str, TaskOutput] | None, Caching | None, dict[str, str]]:
+    """Merge an earlier run's outputs under *seed_outputs*, and layer its cache.
+
+    Explicit seeds win. The earlier run's outputs pass the same seed gate as
+    a ``RESUME`` before they are trusted. The earlier run's cache is consulted
+    only when this call did not pass its own ``cache``.
+    """
+    if resume_from is None:
+        return seed_outputs, cache, {}
+    from ..handoff import handoff_cache, handoff_seeds
+    from .persistence import _records, _verify_seeds, apply_resume_policy, read_journal
+
+    merged, source_id = handoff_seeds(resume_from, compiled)
+    routes: dict[str, str] = {}
+    if merged and source_id is not None:
+        document = read_journal(resume_from, source_id)
+        verified = _verify_seeds(document, merged, compiled, execution_id=source_id)
+        merged, routes = apply_resume_policy(
+            verified, _records(document) if document is not None else {}, compiled
+        )
+    if seed_outputs:
+        merged.update(seed_outputs)
+    layered = cache if cache is not None else handoff_cache(resume_from, run_context)
+    return (merged or None), layered, routes
 
 
 logger = get_logger(__name__)
@@ -249,11 +290,173 @@ def _record_run_success(run_context: RunContextLike | None) -> None:
         mark_succeeded()
 
 
+def _value_store(run_context: RunContextLike | None, journal_dir: Path | None) -> ValueStore | None:
+    """The run's value store when this execution writes a journal.
+
+    The directory comes only from ``run_context.values_dir`` (the workspace
+    owns the layout). A context without one records statuses only.
+    """
+    if journal_dir is None or run_context is None:
+        return None
+    values_dir = getattr(run_context, "values_dir", None)
+    if values_dir is None:
+        return None
+    from .values import ValueStore
+
+    return ValueStore(values_dir)
+
+
+def _apply_attempt_seeds(state: WorkflowState, seeds: AttemptSeeds) -> None:
+    """Load a predecessor's :class:`AttemptSeeds` into a fresh *state*."""
+    state.excluded = set(seeds.excluded)
+    state.selected = frozenset(seeds.selected)
+    state.delivered = dict(seeds.delivered)
+    state.output_records = {name: dict(fields) for name, fields in seeds.records.items()}
+    state.expected_inputs = dict(seeds.expected_inputs)
+    state.seed_routes = dict(seeds.routes)
+
+
+def _premark(
+    journal_dir: Path | None,
+    compiled: CompiledWorkflow,
+    seeds: AttemptSeeds | None,
+) -> None:
+    """Journal the seeded tasks (completed) and the excluded ones (skipped) up front.
+
+    A partial rerun never launches either, so this is their only record; a
+    resume re-marks its seeds as they route, with the same fields.
+    """
+    if journal_dir is None or seeds is None:
+        return
+    from .persistence import NOT_SELECTED_REASON, mark_task_status
+
+    for name in seeds.outputs:
+        mark_task_status(
+            journal_dir,
+            name,
+            "completed",
+            output=dict(seeds.records.get(name, {})),
+            seeded_from=seeds.based_on_execution_id,
+            snapshot_key=getattr(compiled.snapshots.get(name), "key", None),
+            dependent_params_hash=compiled.dependent_params_hashes.get(name),
+            route=seeds.routes.get(name),
+        )
+    for name in sorted(seeds.excluded):
+        mark_task_status(journal_dir, name, "skipped", reason=NOT_SELECTED_REASON)
+
+
+@dataclass
+class _Executors:
+    """The task executors one execution opened (closed in its ``finally``)."""
+
+    by_task: dict[str, str]
+    runners: dict[str, SyncCaller]
+    pool: ProcessPool | None
+    entrypoint: str | None
+
+    def close(self) -> None:
+        for runner in self.runners.values():
+            runner.close()
+        if self.pool is not None:
+            self.pool.close()
+
+
+def _code_locator(run_context: RunContextLike | None) -> str | None:
+    """The bound experiment's code locator, one way a worker finds a task."""
+    experiment = getattr(getattr(run_context, "run", None), "experiment", None)
+    if getattr(experiment, "workflow_kind", None) != "code":
+        return None
+    locator = getattr(experiment, "entrypoint", None)
+    return locator if isinstance(locator, str) and locator else None
+
+
+def _open_executors(
+    compiled: CompiledWorkflow,
+    *,
+    executor: str | None,
+    max_workers: int | None,
+    run_context: RunContextLike | None,
+) -> _Executors:
+    """Resolve every task's executor and open what they need.
+
+    Raises:
+        ValueError: *executor* or *max_workers* is invalid.
+    """
+    from .executors import (
+        SyncCaller,
+        check_executor,
+        check_max_workers,
+        default_max_workers,
+        resolve_executors,
+    )
+    from .process_pool import ProcessPool
+
+    check_executor(executor, where="execute(executor=...)")
+    check_max_workers(max_workers)
+    by_task = resolve_executors(
+        compiled.registration_by_name,
+        workflow_default=compiled.executor,
+        run_override=executor,
+    )
+    runners = {
+        "thread": SyncCaller("thread", max_workers=max_workers),
+        "inline": SyncCaller("inline"),
+    }
+    pool = (
+        ProcessPool(max_workers or default_max_workers("process"))
+        if "process" in by_task.values()
+        else None
+    )
+    return _Executors(by_task, runners, pool, _code_locator(run_context))
+
+
+def _declared_asset_inputs(run_context: object) -> tuple[tuple[str, ...], dict[str, str]]:
+    """Asset refs a run declares, plus titles that can bind as parameters.
+
+    A title binds only when it is a unique Python identifier. A title that
+    matches a run parameter is an error, as is a parameter named ``inputs``
+    when the run names any asset input.
+
+    Returns:
+        ``(refs, bindings)``. Both are empty when the run names no inputs.
+    """
+    run = getattr(run_context, "run", None)
+    if run is None:
+        return (), {}
+    ids = tuple(getattr(run, "inputs", ()) or ())
+    if not ids:
+        return (), {}
+    from molab.workspace.asset_repository import asset_by_id
+
+    workspace = run.experiment.project.workspace
+    refs: list[str] = []
+    by_title: dict[str, list[str]] = {}
+    for asset_id in ids:
+        asset = asset_by_id(workspace, asset_id)
+        if asset is None:
+            raise KeyError(f"run input {asset_id} is not an asset")
+        ref = asset.ref
+        refs.append(ref)
+        by_title.setdefault(asset.title, []).append(ref)
+    bindings = {
+        title: owners[0]
+        for title, owners in by_title.items()
+        if len(owners) == 1 and title.isidentifier()
+    }
+    params = dict(getattr(run_context, "params", None) or {})
+    if "inputs" in params:
+        raise ValueError("run parameter 'inputs' overlaps the asset paths bound as inputs")
+    for title in bindings:
+        if title in params:
+            raise ValueError(f"asset title {title!r} overlaps a run parameter")
+    return tuple(refs), bindings
+
+
 class WorkflowRuntime:
     """Workflow runtime over the structural values-on-edges engine.
 
     Takes a pre-compiled :class:`~molab.workflow.compiled.CompiledWorkflow`
-    (lowered once by :meth:`WorkflowCompiler.compile`) and executes its
+    (lowered once by :meth:`Workflow.compile`) and executes its
     ``.graph`` (an :class:`ExecutionPlan`) via :func:`.engine.run_plan`; no
     recompilation happens here. This class owns the execution facade —
     ``execute`` / ``start`` / ``run_on`` — that used to live on the
@@ -270,10 +473,17 @@ class WorkflowRuntime:
     def __init__(self) -> None:
         self.cache: Caching | None = None
 
+    def dry_run(self, compiled: CompiledWorkflow) -> object:
+        """Walk *compiled* and report the task waves. No task body runs."""
+        from ..dry_run import simulate
+
+        return simulate(compiled)
+
     @staticmethod
     def _build_initial_state(
         compiled: CompiledWorkflow,
         seed_outputs: Mapping[str, TaskOutput] | None,
+        routes: Mapping[str, str] | None = None,
     ) -> WorkflowState:
         """Construct the initial :class:`WorkflowState`, optionally seeded.
 
@@ -296,7 +506,10 @@ class WorkflowRuntime:
                 f"execute(seed_outputs=...): unknown task name(s) "
                 f"{unknown!r}; registered tasks: {sorted(registered)}"
             )
-        return WorkflowState.from_seed(seed_outputs)
+        state = WorkflowState.from_seed(seed_outputs)
+        if routes:
+            state.seed_routes = dict(routes)
+        return state
 
     @staticmethod
     def _build_deps(
@@ -310,6 +523,8 @@ class WorkflowRuntime:
         cache: Caching | None = None,
         bypass_cache: bool = False,
         scratch_root: Path | None = None,
+        values: ValueStore | None = None,
+        executors: _Executors | None = None,
     ) -> WorkflowDeps:
         """Build a fresh :class:`WorkflowDeps` for one execution.
 
@@ -358,6 +573,11 @@ class WorkflowRuntime:
             snapshots=compiled.snapshots,
             dependent_params_hashes=compiled.dependent_params_hashes,
             scratch_root=scratch_root,
+            values=values,
+            executors=dict(executors.by_task) if executors is not None else {},
+            runners=dict(executors.runners) if executors is not None else {},
+            process_pool=executors.pool if executors is not None else None,
+            process_entrypoint=executors.entrypoint if executors is not None else None,
         )
 
     @staticmethod
@@ -371,11 +591,12 @@ class WorkflowRuntime:
         """Inject root-task inputs (capabilities-as-inputs + SubWorkflow forwarding).
 
         For each ROOT task (no upstream deps, not a ``wf.parallel`` body, not
-        seeded) of a *workspace* run the engine pre-sets ``ctx.inputs = {"params":
-        <run params>, "workdir": <task scratch Path>}``. The workdir is a bare
-        ``pathlib.Path`` (NEVER a navigable handle) under the execution slot;
-        this half is a no-op without a ``run_context`` so non-workspace runs are
-        unaffected.
+        seeded) of a *workspace* run the engine pre-sets ``{"params": <run
+        params>, "workdir": <task scratch Path>}``. When the run names asset
+        inputs, ``inputs`` is those refs in order and ``asset_bindings`` maps
+        a unique identifier title to its ref. Bind time turns the refs into
+        paths. The workdir is a bare ``pathlib.Path`` under the execution
+        slot; this half is a no-op without a ``run_context``.
 
         When ``root_input`` is provided (a :class:`SubWorkflow` forwarding its node
         input — the fan-out element, upstream output, or root params — into this
@@ -389,12 +610,18 @@ class WorkflowRuntime:
         body_names = {par.body for par in compiled._parallels}
         if run_context is not None:
             params = getattr(run_context, "params", None) or {}
+            asset_inputs, asset_bindings = _declared_asset_inputs(run_context)
             for reg in compiled._tasks:
                 name = reg.name
                 if reg.depends_on or name in body_names or name in state.seeded:
                     continue
                 workdir = _workdir_for(deps, name)
-                state.root_inputs[name] = {"params": dict(params), "workdir": workdir}
+                envelope: dict[str, Any] = {"params": dict(params), "workdir": workdir}
+                if asset_inputs:
+                    envelope["inputs"] = asset_inputs
+                    if asset_bindings:
+                        envelope["asset_bindings"] = asset_bindings
+                state.root_inputs[name] = envelope
         if root_input is not _NO_ROOT_INPUT:
             entry = _resolve_single_root(compiled)
             existing = state.root_inputs.get(entry)
@@ -419,7 +646,12 @@ class WorkflowRuntime:
         bypass_cache: bool = False,
         root_input: Any = _NO_ROOT_INPUT,  # noqa: ANN401
         persist: bool = True,
+        nested_journal: Path | None = None,
         scratch_root: str | Path | None = None,
+        resume_from: Run | None = None,
+        attempt_seeds: AttemptSeeds | None = None,
+        executor: str | None = None,
+        max_workers: int | None = None,
     ) -> WorkflowResult:
         """Run the workflow to completion and return a WorkflowResult.
 
@@ -463,6 +695,18 @@ class WorkflowRuntime:
                 are still written back to the cache. Effective when this
                 kwarg is true OR the Execution record requests it
                 (``run_context.bypass_cache``).
+            attempt_seeds: What this attempt takes from its predecessor's
+                records (:func:`.persistence.read_attempt_seeds`, already
+                through the seed gate): the seeds, and for a partial rerun the
+                selected and excluded tasks. Its predecessor must be the
+                context's. Recorded in the journal header (``selected_tasks``
+                / ``seeded_from``). Mutually exclusive with ``seed_outputs``
+                and ``resume_from``.
+            executor: How every task body of this execution runs
+                (``"thread"`` / ``"process"`` / ``"inline"``), overriding the
+                tasks' and the workflow's choice; ``None`` keeps theirs.
+            max_workers: Worker threads (``thread``) or processes
+                (``process``, default: the CPU count) at most.
 
         Returns:
             The terminal :class:`WorkflowResult`; ``execution_id`` is
@@ -472,17 +716,42 @@ class WorkflowRuntime:
             TypeError: ``run_context`` lacks ``id``, ``execution_dir`` or
                 ``predecessor``.
             ValueError: ``execution_id=`` is given without a ``run_context``;
-                ``execution_id=`` differs from ``run_context.id``; or
-                ``seed_outputs`` names unknown tasks. Raised before any IO,
-                so nothing is written.
+                ``execution_id=`` differs from ``run_context.id``;
+                ``seed_outputs`` names unknown tasks; or ``attempt_seeds`` is
+                combined with ``seed_outputs`` / ``resume_from`` or names
+                another predecessor. Raised before any IO, so nothing is
+                written.
         """
+        if attempt_seeds is not None and (seed_outputs or resume_from is not None):
+            raise ValueError("attempt_seeds cannot be combined with seed_outputs or resume_from")
+        from .executors import check_executor, check_max_workers
 
+        check_executor(executor, where="execute(executor=...)")
+        check_max_workers(max_workers)
+
+        seed_outputs, cache, routes = _apply_resume_from(
+            compiled,
+            resume_from=resume_from,
+            seed_outputs=seed_outputs,
+            cache=cache,
+            run_context=run_context,
+        )
+        if attempt_seeds is not None:
+            seed_outputs = attempt_seeds.outputs
+            routes = None
         # Validate seed_outputs FAIL-FAST before any IO / scheduling work.
-        state = self._build_initial_state(compiled, seed_outputs)
+        state = self._build_initial_state(compiled, seed_outputs, routes)
 
         execution_id, execution_dir, based_on = _read_context(
             run_context, execution_id=execution_id
         )
+        if attempt_seeds is not None:
+            if attempt_seeds.based_on_execution_id != based_on:
+                raise ValueError(
+                    f"attempt_seeds come from {attempt_seeds.based_on_execution_id!r}, "
+                    f"but this attempt's predecessor is {based_on!r}"
+                )
+            _apply_attempt_seeds(state, attempt_seeds)
         run_id = _get_run_id(run_context)
         # The Execution record carries the cache-bypass request; an explicit
         # kwarg still ORs in.
@@ -490,23 +759,34 @@ class WorkflowRuntime:
             bypass_cache = bypass_cache or run_context.bypass_cache
 
         # The journal lives only in the directory the workspace hands out; a
-        # bare run and a SubWorkflow inner run (``persist=False``) write none.
-        journal_dir = execution_dir if persist else None
+        # bare run writes none. A SubWorkflow writes its own journal under
+        # ``nodes/`` and must not open the outer ``workflow.json``.
+        if nested_journal is not None:
+            journal_dir = nested_journal
+        else:
+            journal_dir = execution_dir if persist else None
+        owns_attempt = nested_journal is None and persist
 
         # The one seed gate, against the predecessor's journal — before this
         # attempt's journal is opened. Unknown names already failed fast above.
-        if seed_outputs and run_context is not None and based_on:
-            from .persistence import _verify_seeds, read_journal
+        # ``attempt_seeds`` already passed it in ``read_attempt_seeds``.
+        if seed_outputs and run_context is not None and based_on and attempt_seeds is None:
+            from .persistence import _records, _verify_seeds, apply_resume_policy, read_journal
 
+            document = read_journal(cast("Run", run_context.run), based_on)
             verified = _verify_seeds(
-                read_journal(cast("Run", run_context.run), based_on),
+                document,
                 seed_outputs,
                 compiled,
                 execution_id=based_on,
             )
-            if set(verified) != set(seed_outputs):
-                seed_outputs = verified
-                state = self._build_initial_state(compiled, seed_outputs)
+            verified, policy_routes = apply_resume_policy(
+                verified,
+                _records(document) if document is not None else {},
+                compiled,
+            )
+            seed_outputs = verified
+            state = self._build_initial_state(compiled, seed_outputs, policy_routes)
 
         if journal_dir is not None and execution_id is not None:
             from .persistence import open_execution_document
@@ -516,8 +796,14 @@ class WorkflowRuntime:
                 execution_id=execution_id,
                 compiled=compiled,
                 based_on_execution_id=based_on,
+                selected_tasks=attempt_seeds.selected if attempt_seeds is not None else None,
+                seeded_from=attempt_seeds.seeded_from() if attempt_seeds is not None else None,
             )
+            _premark(journal_dir, compiled, attempt_seeds)
 
+        executors = _open_executors(
+            compiled, executor=executor, max_workers=max_workers, run_context=run_context
+        )
         try:
             workflow_deps = self._build_deps(
                 compiled,
@@ -531,6 +817,8 @@ class WorkflowRuntime:
                 cache=_resolve_cache(cache, self.cache, run_context),
                 bypass_cache=bypass_cache,
                 scratch_root=Path(scratch_root) if scratch_root is not None else None,
+                values=_value_store(run_context, journal_dir),
+                executors=executors,
             )
 
             self._populate_root_inputs(compiled, state, workflow_deps, run_context, root_input)
@@ -546,9 +834,9 @@ class WorkflowRuntime:
             # previously-failed run back to succeeded (run-recovery bug 1), so
             # a genuinely completed workflow must say so. Only the OUTER run
             # signals success (``persist`` is False for SubWorkflow inner runs).
-            if result_state.failed and run_context is not None:
+            if result_state.failed and owns_attempt and run_context is not None:
                 _record_run_failure(run_context, result_state.error)
-            elif not result_state.failed and persist and run_context is not None:
+            elif not result_state.failed and owns_attempt and run_context is not None:
                 _record_run_success(run_context)
             from .persistence import mark_workflow_finished
 
@@ -603,6 +891,7 @@ class WorkflowRuntime:
             # persistence-off (SubWorkflow inner) executions.
             from .persistence import close_execution_document
 
+            executors.close()
             close_execution_document(journal_dir)
 
     # ── start ────────────────────────────────────────────────────────────────
@@ -618,6 +907,9 @@ class WorkflowRuntime:
         seed_outputs: Mapping[str, TaskOutput] | None = None,
         cache: Caching | None = None,
         bypass_cache: bool = False,
+        resume_from: Run | None = None,
+        executor: str | None = None,
+        max_workers: int | None = None,
     ) -> WorkflowExecution:
         """Launch workflow as background asyncio task.
 
@@ -647,95 +939,53 @@ class WorkflowRuntime:
                 before any IO and before the background task is created.
         """
         # Fail-fast on bad seeds so the caller observes the ValueError
-        # synchronously, not via an awaited handle.
-        seed_state = self._build_initial_state(compiled, seed_outputs)
-        execution_id, journal_dir, based_on = _read_context(run_context, execution_id=execution_id)
+        # synchronously. The background task is :meth:`execute` — one run path.
+        # This preview writes nothing.
+        preview, _preview_cache, _preview_routes = _apply_resume_from(
+            compiled,
+            resume_from=resume_from,
+            seed_outputs=seed_outputs,
+            cache=cache,
+            run_context=run_context,
+        )
+        self._build_initial_state(compiled, preview)
+        execution_id, _, _ = _read_context(run_context, execution_id=execution_id)
         run_id = _get_run_id(run_context)
-        if run_context is not None:
-            bypass_cache = bypass_cache or run_context.bypass_cache
-
-        # The one seed gate — see ``execute()``.
-        if seed_outputs and run_context is not None and based_on:
-            from .persistence import _verify_seeds, read_journal
-
-            verified = _verify_seeds(
-                read_journal(cast("Run", run_context.run), based_on),
-                seed_outputs,
-                compiled,
-                execution_id=based_on,
-            )
-            if set(verified) != set(seed_outputs):
-                seed_state = self._build_initial_state(compiled, verified)
-
-        # ``start`` always persists when a context names the attempt; the
-        # writer is closed in ``_bg``'s ``finally``.
-        if journal_dir is not None and execution_id is not None:
-            from .persistence import open_execution_document
-
-            open_execution_document(
-                journal_dir,
-                execution_id=execution_id,
-                compiled=compiled,
-                based_on_execution_id=based_on,
-            )
-
         handle = _GraphWorkflowExecution(
             execution_id=execution_id,
-            workflow_digest=compiled.workflow_digest,
+            workflow_hash=compiled.workflow_hash,
             run_id=run_id,
         )
 
-        resolved_cache = _resolve_cache(cache, self.cache, run_context)
-
         async def _bg() -> None:
             try:
-                workflow_deps = self._build_deps(
+                handle._result = await self.execute(
                     compiled,
                     run_context=run_context,
-                    execution_id=execution_id,
-                    journal_dir=journal_dir,
                     config=config,
                     deps=deps,
-                    cache=resolved_cache,
+                    execution_id=execution_id,
+                    seed_outputs=seed_outputs,
+                    cache=cache,
                     bypass_cache=bypass_cache,
+                    resume_from=resume_from,
+                    executor=executor,
+                    max_workers=max_workers,
                 )
-                result_state: WorkflowState = await _run_compiled(
-                    compiled.graph, seed_state, workflow_deps
+            except Exception as exc:
+                _record_run_failure(
+                    run_context,
+                    f"{type(exc).__name__}: {exc}",
+                    traceback.format_exc(),
                 )
-                if result_state.failed:
-                    _record_run_failure(run_context, result_state.error)
-                else:
-                    _record_run_success(run_context)
                 handle._result = WorkflowResult(
-                    status="failed" if result_state.failed else "succeeded",
-                    outputs=result_state.results,
+                    status="failed",
+                    outputs={},
                     run_id=run_id,
                     execution_id=execution_id,
                 )
-                from .persistence import mark_workflow_finished
-
-                mark_workflow_finished(journal_dir, succeeded=not result_state.failed)
-            except Exception:
-                # ``seed_state`` is mutated in place by the graph runner — it
-                # carries the results of every task that completed before the
-                # raise. Preserve them for ``seed_outputs=`` resume.
-                handle._result = WorkflowResult(
-                    status="failed",
-                    outputs=dict(seed_state.results),
-                    run_id=handle.run_id,
-                    execution_id=execution_id,
-                )
-                from .persistence import mark_workflow_finished
-
-                mark_workflow_finished(journal_dir, succeeded=False)
                 logger.exception(f"Background workflow {compiled.name!r} failed")
             finally:
-                # Terminal-flush guarantee for paths the except-arm never sees
-                # (cancellation): land the last document state, end the writer
-                # lifecycle. No-op when mark_workflow_finished already closed.
-                from .persistence import close_execution_document
-
-                close_execution_document(journal_dir)
                 handle._done_event.set()
 
         handle._task = asyncio.create_task(_bg())
@@ -753,20 +1003,26 @@ class WorkflowRuntime:
         profile_config: object | None = None,
         config: JSONMapping | None = None,
         cache: Caching | None = None,
+        resume_from: Run | None = None,
     ) -> WorkflowResult:
         """Build a fresh Run on *experiment*, execute *compiled*, return the result.
 
         Relocated from the old ``Workflow.run_on``. Does NOT bind the
         workflow to the experiment; register it explicitly via a
         :class:`~molab.workflow.binding.WorkflowBindingRegistry` (or pass
-        ``experiment=`` to :meth:`WorkflowCompiler.compile`) if you need it
+        ``experiment=`` to :meth:`Workflow.compile`) if you need it
         recoverable after process restart.
         """
         params_dict = dict(params) if params is not None else None
         run = cast("Any", experiment).add_run(params=params_dict)
         with run.start(profile_config=profile_config) as run_ctx:
             result = await self.execute(
-                compiled, run_context=run_ctx, config=config, deps=deps, cache=cache
+                compiled,
+                run_context=run_ctx,
+                config=config,
+                deps=deps,
+                cache=cache,
+                resume_from=resume_from,
             )
         if result.status != "succeeded":
             err = run.execution(run_ctx.id).error
@@ -785,10 +1041,10 @@ class WorkflowRuntime:
 class _GraphWorkflowExecution(WorkflowExecution):
     """Concrete WorkflowExecution returned by start()."""
 
-    def __init__(self, execution_id: str | None, workflow_digest: str, run_id: str | None) -> None:
+    def __init__(self, execution_id: str | None, workflow_hash: str, run_id: str | None) -> None:
         super().__init__(
             execution_id=execution_id,
-            workflow_digest=workflow_digest,
+            workflow_hash=workflow_hash,
             run_id=run_id,
         )
         self._result: WorkflowResult | None = None
@@ -807,4 +1063,11 @@ class _GraphWorkflowExecution(WorkflowExecution):
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
+        if self._result is None:
+            self._result = WorkflowResult(
+                status="cancelled",
+                outputs={},
+                run_id=self.run_id,
+                execution_id=self.execution_id,
+            )
         self._done_event.set()

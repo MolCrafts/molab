@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { assetsApi, projectsApi, runsApi, workspaceApi } from "@/api";
+import { isActiveStatus } from "@/app/status/vocabulary";
 import { getWorkspaceQueryScope } from "./workspaceSwitchEvents";
 
 export const projectKeys = {
@@ -12,12 +13,14 @@ export const assetKeys = {
   all: ["assets"] as const,
   detail: (projectId: string, assetId: string) =>
     [...assetKeys.all, getWorkspaceQueryScope(), projectId, assetId, "detail"] as const,
-  versions: (projectId: string, assetId: string) =>
-    [...assetKeys.all, getWorkspaceQueryScope(), projectId, assetId, "versions"] as const,
+  text: (projectId: string, assetId: string, limit: number) =>
+    [...assetKeys.all, getWorkspaceQueryScope(), projectId, assetId, "text", limit] as const,
 };
 
 export const runKeys = {
   all: ["runs"] as const,
+  /** The workspace run inventory the project and experiment Overviews read. */
+  inventory: () => [...runKeys.all, getWorkspaceQueryScope(), "inventory"] as const,
   metrics: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     [
       ...runKeys.all,
@@ -28,14 +31,16 @@ export const runKeys = {
       executionId,
       "metrics",
     ] as const,
-  tensorboard: (projectId: string, experimentId: string, runId: string) =>
+  /** An attempt's file listing (the run views' files, L14). */
+  files: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     [
       ...runKeys.all,
       getWorkspaceQueryScope(),
       projectId,
       experimentId,
       runId,
-      "tensorboard",
+      executionId,
+      "files",
     ] as const,
   outputs: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     [
@@ -89,7 +94,7 @@ export const runKeys = {
       experimentId,
       runId,
       executionId,
-      "artifacts",
+      "assets",
       artifactId,
       "content",
     ] as const,
@@ -131,16 +136,34 @@ export const runKeys = {
 
 const ARTIFACT_PREVIEW_CAP = 300_000;
 
+/** A structure is loaded whole. Cutting one mid-record makes the parser fail. */
+export const STRUCTURE_PREVIEW_CAP = 8_000_000;
+
 /** Poll the journal while an attempt is still active. A hidden tab does not poll. */
-export const journalRefetchInterval = (status: string | undefined): number | false => {
-  const folded = status?.toLowerCase();
-  return folded === "running" || folded === "queued" || folded === "finalizing" ? 1500 : false;
-};
+export const journalRefetchInterval = (status: string | undefined): number | false =>
+  isActiveStatus(status) ? 1500 : false;
+
+const artifactBodyText = (body: unknown): string =>
+  body == null ? "" : typeof body === "string" ? body : JSON.stringify(body, null, 2);
 
 /** Turn artifact bytes into preview text, capped at 300 000 characters. */
 export const artifactPreviewText = (body: unknown): string => {
-  const text = body == null ? "" : typeof body === "string" ? body : JSON.stringify(body, null, 2);
+  const text = artifactBodyText(body);
   return text.length > ARTIFACT_PREVIEW_CAP ? text.slice(0, ARTIFACT_PREVIEW_CAP) : text;
+};
+
+/**
+ * Structure files are not logs. A cap in the middle of a bond table is a
+ * corrupt file, so this returns the whole text or refuses.
+ */
+export const structurePreviewText = (body: unknown): string => {
+  const text = artifactBodyText(body);
+  if (text.length > STRUCTURE_PREVIEW_CAP) {
+    throw new Error(
+      `Structure is ${text.length} characters, past the ${STRUCTURE_PREVIEW_CAP} preview limit.`,
+    );
+  }
+  return text;
 };
 
 export const projectAssetsQueryOptions = (projectId: string) =>
@@ -152,13 +175,32 @@ export const projectAssetsQueryOptions = (projectId: string) =>
 export const assetDetailQueryOptions = (projectId: string, assetId: string) =>
   queryOptions({
     queryKey: assetKeys.detail(projectId, assetId),
-    queryFn: () => assetsApi.getProjectAsset(projectId, assetId),
+    queryFn: () => assetsApi.getAsset(assetId),
   });
 
-export const assetVersionsQueryOptions = (projectId: string, assetId: string) =>
+/** An asset's bytes as text, cut at `limit` (the asset preview, L08). Bytes never change. */
+export const assetTextQueryOptions = (projectId: string, assetId: string, limit: number) =>
   queryOptions({
-    queryKey: assetKeys.versions(projectId, assetId),
-    queryFn: () => assetsApi.listVersions(projectId, assetId),
+    queryKey: assetKeys.text(projectId, assetId, limit),
+    queryFn: () => assetsApi.getText(projectId, assetId, limit),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+/** Whole registered-asset bytes, including imports without a producing attempt. */
+export const assetBytesQueryOptions = (projectId: string, assetId: string) =>
+  queryOptions({
+    queryKey: [...assetKeys.detail(projectId, assetId), "bytes"] as const,
+    queryFn: async (): Promise<Uint8Array> => {
+      const response = await fetch(assetsApi.downloadUrl(projectId, assetId), {
+        credentials: "same-origin",
+      });
+      if (!response.ok) {
+        throw new Error(`Could not read the asset (HTTP ${response.status})`);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    structuralSharing: false,
   });
 
 export const executionJournalQueryOptions = (
@@ -181,13 +223,25 @@ export const artifactContentQueryOptions = (
   runId: string,
   executionId: string,
   artifactId: string,
+  complete = false,
 ) =>
   queryOptions({
-    queryKey: runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
-    queryFn: async () =>
-      artifactPreviewText(
-        await runsApi.getArtifactContent(projectId, experimentId, runId, executionId, artifactId),
-      ),
+    queryKey: complete
+      ? ([
+          ...runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
+          "complete",
+        ] as const)
+      : runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
+    queryFn: async () => {
+      const body = await runsApi.getAssetContent(
+        projectId,
+        experimentId,
+        runId,
+        executionId,
+        artifactId,
+      );
+      return complete ? structurePreviewText(body) : artifactPreviewText(body);
+    },
     staleTime: Number.POSITIVE_INFINITY,
   });
 
@@ -229,6 +283,19 @@ export const executionOutputsQueryOptions = (
  * The attempt directory comes from the server's file listing (`runDir`); the
  * client only appends the attempt-relative path the server already reported.
  */
+/** An attempt's files (`runDir` + nodes), as the server lists them. */
+export const runFilesQueryOptions = (
+  projectId: string,
+  experimentId: string,
+  runId: string,
+  executionId: string,
+) =>
+  queryOptions({
+    queryKey: runKeys.files(projectId, experimentId, runId, executionId),
+    queryFn: () => runsApi.getRunFiles(projectId, experimentId, runId, executionId),
+    staleTime: 10_000,
+  });
+
 export const runFileBlobQueryOptions = (
   projectId: string,
   experimentId: string,
@@ -243,4 +310,94 @@ export const runFileBlobQueryOptions = (
       return workspaceApi.getWorkspaceFileBlob(`${listing.runDir.replace(/\/+$/, "")}/${path}`);
     },
     staleTime: Number.POSITIVE_INFINITY,
+  });
+
+const attemptFileUrl = (runDir: string, path: string): string =>
+  `${runDir.replace(/\/+$/, "")}/${path}`;
+
+/**
+ * Whole bytes of one attempt file. DCD is binary; the text route would decode
+ * it as UTF-8. `download` lifts the image/PDF allow-list on the blob route.
+ */
+export const runFileBytesQueryOptions = (
+  projectId: string,
+  experimentId: string,
+  runId: string,
+  executionId: string,
+  path: string,
+) =>
+  queryOptions({
+    queryKey: [...runKeys.fileBlob(projectId, experimentId, runId, executionId, path), "bytes"],
+    queryFn: async (): Promise<Uint8Array> => {
+      const listing = await runsApi.getRunFiles(projectId, experimentId, runId, executionId);
+      const blob = await workspaceApi.getWorkspaceFileBlob(attemptFileUrl(listing.runDir, path), {
+        download: true,
+      });
+      return new Uint8Array(await blob.arrayBuffer());
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    structuralSharing: false,
+  });
+
+/** Whole bytes of one registered asset. The text content client would decode a DCD. */
+export const artifactBytesQueryOptions = (
+  projectId: string,
+  experimentId: string,
+  runId: string,
+  executionId: string,
+  artifactId: string,
+) =>
+  queryOptions({
+    queryKey: [
+      ...runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
+      "bytes",
+    ],
+    queryFn: async (): Promise<Uint8Array> => {
+      const url =
+        `/api/projects/${encodeURIComponent(projectId)}` +
+        `/experiments/${encodeURIComponent(experimentId)}` +
+        `/runs/${encodeURIComponent(runId)}` +
+        `/executions/${encodeURIComponent(executionId)}` +
+        `/assets/${encodeURIComponent(artifactId)}/content`;
+      const response = await fetch(url, { credentials: "same-origin" });
+      if (!response.ok) {
+        throw new Error(`Could not read the asset (HTTP ${response.status})`);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    structuralSharing: false,
+  });
+
+/** A workspace file's text (the Workflow view's Source of a code workflow, L06). */
+export const fileKeys = {
+  all: ["workspace-file"] as const,
+  text: (path: string) => [...fileKeys.all, getWorkspaceQueryScope(), path, "text"] as const,
+};
+
+export const workspaceFileTextQueryOptions = (path: string) =>
+  queryOptions({
+    queryKey: fileKeys.text(path),
+    queryFn: () => workspaceApi.getWorkspaceFileText(path),
+    staleTime: 30_000,
+  });
+
+/** A workspace file's bytes (the image viewer, L07). */
+export const workspaceFileBlobQueryOptions = (path: string) =>
+  queryOptions({
+    queryKey: [...fileKeys.all, getWorkspaceQueryScope(), path, "blob"] as const,
+    queryFn: () => workspaceApi.getWorkspaceFileBlob(path),
+    staleTime: 60_000,
+  });
+
+/** Plugin-requested binary content, without the image/PDF preview allow-list. */
+export const workspaceFileBytesQueryOptions = (path: string) =>
+  queryOptions({
+    queryKey: [...fileKeys.all, getWorkspaceQueryScope(), path, "bytes"] as const,
+    queryFn: async (): Promise<Uint8Array> => {
+      const blob = await workspaceApi.getWorkspaceFileBlob(path, { download: true });
+      return new Uint8Array(await blob.arrayBuffer());
+    },
+    staleTime: 30_000,
+    structuralSharing: false,
   });

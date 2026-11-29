@@ -28,14 +28,15 @@ the same slug already exists, it is loaded and returned).
 from __future__ import annotations
 
 import json
+import posixpath
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from molab.param import ParamSpace
 
-    from .artifact_repository import AssetRepository
+    from .asset_repository import AssetRepository
     from .project import Project
     from .runset import RunSet
     from .workspace import Workspace
@@ -61,6 +62,7 @@ from .folder import (
     register_entity_class,
 )
 from .fs import PathArg
+from .fs_local import LocalFS
 from .models import ExperimentMetadata, FolderMetadata, WorkflowKind
 from .naming import EXPERIMENT_CONTAINER, RUN_CONTAINER, disambiguate, entity_slug, run_slug
 from .run import Run, compute_run_definition_hash
@@ -134,6 +136,49 @@ def _experiment_definition_hash(
             "workflow_document": folded,
         }
     )
+
+
+def _trial_space(params: object):  # noqa: ANN202
+    """The one-cell grid a trial runs before the rest of the sweep."""
+    from molab.param import GridSpace, ParamSpace
+
+    if params is None:
+        return GridSpace({})
+    if isinstance(params, ParamSpace):
+        try:
+            cell = next(iter(params))
+        except StopIteration as exc:
+            raise ValueError("trial needs a parameter space with at least one cell") from exc
+        return GridSpace({key: [value] for key, value in dict(cell).items()})
+    if not isinstance(params, dict):
+        raise TypeError(
+            f"trial params must be a grid dict or a ParamSpace, got {type(params).__name__}"
+        )
+    grid: dict[str, list[object]] = {}
+    for axis, values in params.items():
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"trial params must map every axis to a non-empty list; got {axis!r}")
+        grid[axis] = [values[0]]
+    return GridSpace(grid)
+
+
+def _parameter_space(
+    params: ParamSpace | Mapping[str, JSONValue] | None,
+) -> ParamSpace:
+    """A grid of cells. A mapping must give every axis a list; a scalar fails."""
+    from molab.param import GridSpace, ParamSpace
+
+    if params is None or isinstance(params, ParamSpace):
+        return params if params is not None else GridSpace({})
+    grid = dict(params)
+    scalars = [axis for axis, values in grid.items() if not isinstance(values, list)]
+    if scalars:
+        raise ValueError(
+            f"sweep params must map every axis to a list of values; "
+            f"got a scalar for {', '.join(repr(a) for a in scalars)} — "
+            f"wrap it in a list (e.g. {scalars[0]!r}: [{grid[scalars[0]]!r}])."
+        )
+    return GridSpace({axis: values for axis, values in grid.items() if isinstance(values, list)})
 
 
 @register_entity_class
@@ -363,10 +408,72 @@ class Experiment(Folder):
     def entrypoint(self) -> str | None:
         """``"<file>:<qualname>"`` of a code workflow, or ``None`` when unbound.
 
-        Written when a code workflow is bound. A document workflow leaves this
+        The record stores a file inside the workspace relative to this
+        experiment, so the tree can move; this property resolves it against
+        the experiment's current directory. A document workflow leaves this
         empty and keeps its IR in :attr:`workflow_document`.
         """
-        return self._entity_metadata.workflow_entrypoint
+        locator = self._entity_metadata.workflow_entrypoint
+        if not locator or ":" not in locator:
+            return locator
+        source, qualname = locator.rsplit(":", 1)
+        if posixpath.isabs(source):
+            return locator
+        return f"{posixpath.normpath(posixpath.join(str(self.resolve()), source))}:{qualname}"
+
+    @property
+    def entrypoint_file(self) -> Path | None:
+        """The file this experiment's code workflow is imported from.
+
+        Every attempt captures it, with its first-party imports, as its
+        source (``Run._create_execution``), read through the workspace
+        filesystem; on a remote one the path is the remote path, never
+        resolved here. ``None`` for a document or unbound experiment and a
+        package (directory) locator. A missing file is still returned: its
+        capture fails rather than recording no source.
+
+        Raises:
+            SourceCaptureError: The workspace is reached through a remote
+                filesystem and the script lies outside it. A local workspace
+                reads such a script from its own disk, the one its attempts
+                import from; for a remote workspace an absolute path recorded
+                at bind names no file of that tree, so it is refused rather
+                than read from either machine.
+        """
+        locator = self.entrypoint
+        if self.workflow_kind != "code" or not locator or ":" not in locator:
+            return None
+        disk = self._disk()
+        stored = self._entity_metadata.workflow_entrypoint or ""
+        if not isinstance(disk, LocalFS) and posixpath.isabs(
+            (self._portable_locator(stored) or "").rsplit(":", 1)[0]
+        ):
+            from .source_snapshot import SourceCaptureError
+
+            raise SourceCaptureError(
+                f"workflow script {locator.rsplit(':', 1)[0]} is outside the workspace, which "
+                "is reached through a remote filesystem; move the script into the experiment "
+                "directory and bind it there"
+            )
+        path = Path(locator.rsplit(":", 1)[0])
+        return None if disk.is_dir(path) else path
+
+    def _portable_locator(self, locator: str | None) -> str | None:
+        """*locator* with a file inside the workspace made relative to this experiment.
+
+        A file outside the workspace keeps its absolute path: it belongs to no
+        tree that could move with it.
+        """
+        if not locator or ":" not in locator:
+            return locator
+        source, qualname = locator.rsplit(":", 1)
+        if not posixpath.isabs(source):
+            return locator
+        root = posixpath.normpath(str(self.asset_host().resolve()))
+        target = posixpath.normpath(source)
+        if not target.startswith(root.rstrip("/") + "/"):
+            return locator
+        return f"{posixpath.relpath(target, str(self.resolve()))}:{qualname}"
 
     @property
     def target(self) -> str | None:
@@ -393,20 +500,35 @@ class Experiment(Folder):
 
     @property
     def assets(self) -> AssetRepository:
-        """Named, versioned assets at this experiment's scope."""
-        from .artifact_repository import AssetRepository
+        """Assets owned by this experiment."""
+        from .asset_repository import AssetRepository
 
         return AssetRepository(
             cast("Workspace", self.asset_host()), self.scope, self.experiment_dir
         )
 
-    @property
-    def data_assets(self) -> AssetRepository:
-        """Alias of :attr:`assets`.
+    def declared_runs(self) -> list[Run]:
+        """Runs whose parameters are the cell, not a legacy replica expansion.
 
-        Kept because ``{scope}.data_assets.import_asset`` is a frozen CLAUDE.md contract.
+        A replica run written by ``molab run`` carries ``replica`` in its
+        parameters. Any other run is one a person or ``sweep`` added, and it
+        is the cell ``molab run`` dispatches. This is the only split between
+        those two shapes.
         """
-        return self.assets
+        return [run for run in self.list_runs() if "replica" not in run.parameters]
+
+    def replica_cells(self) -> list[dict[str, JSONValue]]:
+        """One parameter cell per seed, for an experiment that has no declared runs.
+
+        Each cell is the experiment's parameters plus ``seed`` and ``replica``.
+        ``molab run`` looks these up with :meth:`find_run` (and the legacy id)
+        and creates a missing one with :meth:`ensure_run`. It does not invent
+        a second parameter shape.
+        """
+        return [
+            {**self.params, "seed": seed, "replica": index}
+            for index, seed in enumerate(self.get_seeds())
+        ]
 
     def get_seeds(self) -> list[int]:
         """Return replica seeds (length == ``n_replicas``)."""
@@ -487,7 +609,9 @@ class Experiment(Folder):
         ) or (prev.workflow_kind == "document" and kind != "document")
         return {
             "workflow_kind": kind,
-            "workflow_entrypoint": None if kind == "document" else entrypoint,
+            "workflow_entrypoint": None
+            if kind == "document"
+            else self._portable_locator(entrypoint),
         }, revise
 
     def _stage_definition(
@@ -786,6 +910,7 @@ class Experiment(Folder):
         space: ParamSpace,
         *,
         target: str | None = None,
+        inputs: tuple[str, ...] = (),
     ) -> list[Run]:
         """Seed one fresh Run per *not yet present* cell (idempotent).
 
@@ -806,7 +931,7 @@ class Experiment(Folder):
                     cast("dict[str, JSONValue]", dict(cell)),
                     config_hash=None,
                     target=target,
-                    inputs=(),
+                    inputs=inputs,
                     index=index,
                 )
                 if created:
@@ -818,11 +943,14 @@ class Experiment(Folder):
         workflow: object,
         *,
         params: ParamSpace | Mapping[str, JSONValue] | None = None,
+        inputs: Sequence[str] = (),
     ) -> Experiment:
         """Define that this experiment executes *workflow* over *params*.
 
         Seeds one content-addressed :class:`Run` per param cell (idempotent)
-        and binds *workflow* through the workflow executor seam.
+        and binds *workflow* through the workflow executor seam. Every seeded
+        run declares *inputs*, the asset ids another run registered, as
+        ``add_run(inputs=…)`` would.
 
         Returns:
             ``self`` for chaining (``.list_runs()`` …).
@@ -832,7 +960,7 @@ class Experiment(Folder):
         space = (
             params if isinstance(params, ParamSpace) else GridSpace(dict(params or {}))  # ty: ignore[invalid-argument-type]
         )
-        self._seed_missing_runs(space)
+        self._seed_missing_runs(space, inputs=tuple(inputs))
         if _workflow_executor is None:
             raise RuntimeError(
                 "Experiment.define needs the workflow layer; `import molab` "
@@ -882,27 +1010,9 @@ class Experiment(Folder):
         parameter-free run. *workflow* may be an uncompiled
         ``Workflow``; the workflow-layer executor compiles it.
         """
-        from molab.param import GridSpace, ParamSpace
-
         from .runset import RunSet
 
-        if params is None or isinstance(params, ParamSpace):
-            space: ParamSpace = params if params is not None else GridSpace({})
-        else:
-            grid = dict(params)
-            scalars = [axis for axis, values in grid.items() if not isinstance(values, list)]
-            if scalars:
-                raise ValueError(
-                    f"sweep params must map every axis to a list of values; "
-                    f"got a scalar for {', '.join(repr(a) for a in scalars)} — "
-                    f"wrap it in a list (e.g. {scalars[0]!r}: [{grid[scalars[0]]!r}])."
-                )
-            # Rebuild through the isinstance filter the guard above already
-            # proved exhaustive, so the axis type is carried, not asserted.
-            space = GridSpace(
-                {axis: values for axis, values in grid.items() if isinstance(values, list)}
-            )
-        runs = self._seed_missing_runs(space)
+        runs = self.seed(params)
         if _workflow_executor is None:
             raise RuntimeError(
                 "Experiment.sweep needs the workflow layer; `import molab` "
@@ -910,6 +1020,70 @@ class Experiment(Folder):
             )
         _workflow_executor(self, workflow)
         return RunSet(runs, workflow=workflow)
+
+    def seed(
+        self,
+        params: ParamSpace | Mapping[str, JSONValue] | None = None,
+    ) -> list[Run]:
+        """Seed one run per grid cell. A cell that already exists is skipped.
+
+        Unlike :meth:`sweep`, this does not bind a workflow. The UI uses it
+        to fill a parameter grid on an experiment that already has one.
+        """
+        return self._seed_missing_runs(_parameter_space(params))
+
+    def trial(
+        self,
+        workflow: object,
+        params: ParamSpace | Mapping[str, JSONValue] | None = None,
+    ) -> Run:
+        """Seed the first cell of *params* and bind *workflow*.
+
+        The cell is the first value of every axis. :meth:`expand` seeds the
+        rest. The trial cell is the same run a later sweep would create for
+        those values, so expanding does not duplicate it.
+
+        Args:
+            workflow: Compiled workflow, or one the executor compiles.
+            params: A ``{axis: [values]}`` grid, or any parameter space.
+                ``None`` seeds the one parameter-free run.
+
+        Returns:
+            The trial run, whether this call created it or it already existed.
+
+        Raises:
+            ValueError: An axis is not a non-empty list, or the space is empty.
+            RuntimeError: The workflow layer is not loaded.
+        """
+        space = _trial_space(params)
+        cell = next(iter(space))
+        index = self._definition_index()
+        with self._batched_index():
+            run, _created = self._ensure_run(
+                dict(cell),
+                config_hash=None,
+                target=None,
+                inputs=(),
+                index=index,
+            )
+        if _workflow_executor is None:
+            raise RuntimeError(
+                "Experiment.trial needs the workflow layer; `import molab` "
+                "(not just `molab.workspace`) registers the executor."
+            )
+        _workflow_executor(self, workflow)
+        return run
+
+    def expand(
+        self,
+        workflow: object,
+        params: ParamSpace | Mapping[str, JSONValue] | None = None,
+    ) -> RunSet:
+        """Seed every cell of *params*. The trial cell is not duplicated.
+
+        This is :meth:`sweep`. The name is the step after :meth:`trial`.
+        """
+        return self.sweep(workflow, params)
 
     def runset(self) -> RunSet:
         """All existing runs as a :class:`~molab.workspace.runset.RunSet`.
@@ -947,7 +1121,15 @@ class Experiment(Folder):
         )
 
     def del_run(self, run_id: str) -> None:
-        """Delete a run directory."""
+        """Delete a run directory.
+
+        Raises:
+            AttemptNotHomeError: An attempt of the run is still away on a
+                compute target (:func:`~molab.workspace.lifecycle_ops.refuse_attempts_away`).
+        """
+        from .lifecycle_ops import refuse_attempts_away
+
+        refuse_attempts_away([self.get_folder(run_id, cls=Run)])
         self.remove_folder(run_id, cls=Run)
 
     def has_run(self, run_id: str) -> bool:

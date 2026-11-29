@@ -1,57 +1,47 @@
-import { ListTodo, PanelsTopLeft, TriangleAlert } from "lucide-react";
-import { type JSX, useEffect, useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+/**
+ * The workspace Dashboard (Figma L01): the Overview view, at `/`. New project
+ * and ⋯ sit at the right of the editor tab row. The runs that need a person, the ones going and
+ * the ones just finished are the side bar's lists (`DashboardExplorer`), so the
+ * page itself holds instruments only. Workspace problems are one band above it.
+ */
+
+import { Activity, LayoutDashboard, TriangleAlert } from "lucide-react";
+import { type JSX, useCallback, useMemo, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { activeNeedsAuth } from "@/api/errors";
-import { DashboardCanvas, StatusLedger } from "@/app/components/entity";
+import { CreateProjectDialog } from "@/app/components/CreateProjectDialog";
+import { EntityPage, ViewLabel } from "@/app/components/entity";
 import { DashboardAttention } from "@/app/dashboard/DashboardAttention";
-import { DashboardGrid, DashboardToolbar } from "@/app/dashboard/DashboardGrid";
+import { DashboardEditorActions } from "@/app/dashboard/DashboardEditorActions";
 import {
   buildDashboardModel,
-  hasMeasurableExecutions,
   isInventoryBlocked,
-  showDashboardGrid,
   showDashboardSkeleton,
   showTruncationStrip,
 } from "@/app/dashboard/dashboardModel";
-import { DashboardWidgetBody, rollupExecutions } from "@/app/dashboard/dashboardWidgets";
-import {
-  DASHBOARD_LAYOUT_KEY,
-  type DashboardWidget,
-  defaultWidgets,
-  parseLayout,
-  serializeLayout,
-} from "@/app/dashboard/layout";
 import { useWorkspaceTabVisible } from "@/app/dashboard/useWorkspaceTab";
+import { WorkspaceOverview } from "@/app/dashboard/WorkspaceOverview";
 import type { NavigationLandingProps } from "@/app/navigation/sections";
+import { usePreview } from "@/app/preview/PreviewContext";
+import { runsHref } from "@/app/renderers/scopeStory";
+import { runPresentationStatus } from "@/app/runs/projections";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
-import { WorkbenchIconAction, WorkbenchOperationState } from "@/components/workbench";
+import { isActiveStatus } from "@/app/status/vocabulary";
+import { WorkbenchOperationState } from "@/components/workbench";
 
-const useWideDashboard = (): boolean => {
-  const query = "(min-width: 1024px)";
-  const [wide, setWide] = useState(() =>
-    typeof window === "undefined" ? true : window.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const apply = (): void => setWide(media.matches);
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, []);
-  return wide;
-};
-
-const readLayout = (): DashboardWidget[] => {
-  if (typeof window === "undefined") return defaultWidgets();
-  return parseLayout(window.localStorage.getItem(DASHBOARD_LAYOUT_KEY));
-};
-
-export const DashboardPage = ({ snapshot }: NavigationLandingProps): JSX.Element => {
+export const DashboardPage = ({ snapshot, onRefresh }: NavigationLandingProps): JSX.Element => {
   const { rows, loading, error, refresh, truncated, unreachable, lastSyncedAt } =
     useWorkspaceRuns();
-  const [widgets, setWidgets] = useState<DashboardWidget[]>(readLayout);
-  const [arranging, setArranging] = useState(false);
-  const wide = useWideDashboard();
+  const navigate = useNavigate();
+  const preview = usePreview();
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const openRuns = useCallback(
+    (filter?: string) => {
+      void navigate(runsHref(filter));
+    },
+    [navigate],
+  );
+
   const waitingForCode = activeNeedsAuth(snapshot.workspaces);
   const reportRunsError = loading || waitingForCode ? null : error;
   const blocked = isInventoryBlocked(snapshot, {
@@ -67,6 +57,14 @@ export const DashboardPage = ({ snapshot }: NavigationLandingProps): JSX.Element
       }),
     [snapshot, rows, reportRunsError, truncated, unreachable],
   );
+  const projects = useMemo(
+    () => snapshot.projects.map((project) => ({ id: project.id, name: project.name })),
+    [snapshot.projects],
+  );
+  const active = useMemo(
+    () => rows.some((row) => isActiveStatus(runPresentationStatus(row))),
+    [rows],
+  );
   const skeleton =
     (waitingForCode && rows.length === 0) ||
     showDashboardSkeleton({
@@ -76,101 +74,79 @@ export const DashboardPage = ({ snapshot }: NavigationLandingProps): JSX.Element
       blocked,
     });
   const workspaceTab = useWorkspaceTabVisible(snapshot);
-  const instruments = showDashboardGrid(blocked, rows.length) && hasMeasurableExecutions(rows);
-
-  useEffect(() => {
-    window.localStorage.setItem(DASHBOARD_LAYOUT_KEY, serializeLayout(widgets));
-  }, [widgets]);
-
-  useEffect(() => {
-    if (!wide || !instruments) setArranging(false);
-  }, [wide, instruments]);
 
   if (!workspaceTab) {
     return <Navigate to="/projects" replace />;
   }
 
-  const quiet = !skeleton && !instruments && !blocked;
-  const counts = rollupExecutions(rows);
+  const partial = blocked || showTruncationStrip(truncated, error);
+  const overview = skeleton ? (
+    <WorkbenchOperationState kind="loading" title="Loading workspace status" skeletonRows={5} />
+  ) : (
+    <WorkspaceOverview
+      rows={rows}
+      projects={projects}
+      known={snapshot.runs}
+      partial={partial}
+      inventoryBlocked={blocked}
+      onOpenRuns={openRuns}
+      onPreviewProject={(projectId) => preview.preview({ kind: "project", projectId })}
+      onNewProject={() => setNewProjectOpen(true)}
+    />
+  );
+
+  const tabs = [
+    {
+      value: "overview",
+      label: <ViewLabel icon={Activity}>Overview</ViewLabel>,
+      content: overview,
+    },
+  ];
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {skeleton ? (
-          <WorkbenchOperationState
-            kind="loading"
-            title="Loading workspace status"
-            skeletonRows={5}
-          />
-        ) : (
-          <>
-            <DashboardAttention
-              items={model.operational}
-              overflow={model.operationalOverflow}
-              retrying={loading}
-              onRetry={refresh}
+      <DashboardAttention
+        items={model.operational}
+        overflow={model.operationalOverflow}
+        retrying={loading}
+        onRetry={refresh}
+      />
+      {showTruncationStrip(truncated, error) ? (
+        <div className="flex h-7 min-w-0 shrink-0 items-center gap-2 border-b border-status-warning/30 bg-status-warning-soft px-6 text-label text-status-warning-foreground">
+          <TriangleAlert className="size-icon-sm shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">
+            Partial results · the newest {rows.length} runs are counted
+          </span>
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1">
+        <EntityPage
+          icon={LayoutDashboard}
+          title="Dashboard"
+          actions={
+            <DashboardEditorActions
+              active={active}
+              syncing={loading}
+              onNewProject={() => setNewProjectOpen(true)}
+              onOpenRuns={() => openRuns()}
+              onOpenProjects={() => void navigate("/projects")}
+              onSync={() => {
+                refresh();
+                onRefresh();
+              }}
             />
-            {showTruncationStrip(truncated, error) ? (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-status-warning/30 bg-status-warning-soft px-6 py-2 text-label text-status-warning-foreground">
-                <TriangleAlert className="size-icon-sm shrink-0" aria-hidden />
-                <p className="min-w-0 flex-1 basis-48 break-words">
-                  Partial results. Filter runs to see more.
-                </p>
-                <WorkbenchIconAction label="Open runs" asChild>
-                  <Link to="/runs">
-                    <ListTodo aria-hidden />
-                  </Link>
-                </WorkbenchIconAction>
-              </div>
-            ) : null}
-            <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between min-h-8 gap-x-3 gap-y-1 border-b border-border bg-background px-4 py-1">
-              <h1 className="min-w-0 text-body font-medium text-foreground">Dashboard</h1>
-              {instruments ? (
-                <DashboardToolbar
-                  arranging={arranging}
-                  wide={wide}
-                  widgets={widgets}
-                  onArranging={setArranging}
-                  onWidgets={setWidgets}
-                />
-              ) : null}
-            </header>
-            {quiet ? (
-              <div className="px-6 py-8">
-                <p className="max-w-[65ch] text-body text-foreground">No executions yet.</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <WorkbenchIconAction label="Open projects" asChild>
-                    <Link to="/projects">
-                      <PanelsTopLeft aria-hidden />
-                    </Link>
-                  </WorkbenchIconAction>
-                  <WorkbenchIconAction label="Open runs" asChild>
-                    <Link to="/runs">
-                      <ListTodo aria-hidden />
-                    </Link>
-                  </WorkbenchIconAction>
-                </div>
-              </div>
-            ) : null}
-            {instruments ? (
-              <div id="dashboard-charts">
-                <DashboardCanvas className="max-w-none space-y-4 px-4 py-3">
-                  <StatusLedger counts={counts} unit={["execution", "executions"]} />
-                  <DashboardGrid
-                    widgets={widgets}
-                    arranging={arranging}
-                    wide={wide}
-                    onWidgets={setWidgets}
-                    renderWidget={(widget) => (
-                      <DashboardWidgetBody widget={widget} rows={rows} inventoryBlocked={blocked} />
-                    )}
-                  />
-                </DashboardCanvas>
-              </div>
-            ) : null}
-          </>
-        )}
+          }
+          activeTab="overview"
+          onActiveTabChange={() => void navigate("/")}
+          tabs={tabs}
+        />
       </div>
+      <CreateProjectDialog
+        open={newProjectOpen}
+        onOpenChange={setNewProjectOpen}
+        showTrigger={false}
+        onProjectCreated={onRefresh}
+      />
     </div>
   );
 };

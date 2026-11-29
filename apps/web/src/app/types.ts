@@ -32,9 +32,12 @@ export type SemanticStatus =
   | "archived"
   | "draft"
   | "pending"
+  | "queued"
   | "running"
+  | "finalizing"
   | "succeeded"
   | "failed"
+  | "interrupted"
   | "cancelled"
   | "skipped"
   | "waiting_for_review"
@@ -82,13 +85,12 @@ export type ApiRunResponse = Pick<
     }>;
     error?: ({ message?: string } & Record<string, unknown>) | null;
   };
-/** Transitional UI projection for Project Assets. Artifacts use their own type. */
+/** One registered file, as the project asset routes return it. */
 export interface ApiAssetResponse {
   id: string;
   projectId: string;
   title: string;
   createdAt: string;
-  versionCount?: number;
   name: string;
   kind: string;
   path: string;
@@ -98,9 +100,8 @@ export interface ApiAssetResponse {
   extra?: Record<string, unknown>;
   tags?: Record<string, string>;
   hasPreviewSidecar?: boolean;
-  /** Legacy mock-only metadata; production Project Assets use versions. */
+  ref?: string;
   producer?: Record<string, unknown> | null;
-  /** Legacy mock-only content field. */
   contentHash?: string | null;
 }
 export type ApiWorkflowSnapshot = WorkflowSnapshotResponse;
@@ -174,16 +175,16 @@ export interface ExecutionRecordSummary {
   finishedAt: string | null;
   status: string;
   basedOnExecutionId: string | null;
-  checkpointArtifactId: string | null;
   executor: Record<string, unknown>;
   environment: Record<string, unknown>;
-  artifactIds: string[];
   error: Record<string, unknown> | null;
 }
 
 export interface RunSummary {
   id: string;
   name: string;
+  /** What the run is called on screen: its experiment's varying parameter values (`runTitle`). */
+  title?: string;
   /** Workspace-relative directory, as the server reported it — never composed. */
   path: string;
   status: SemanticStatus;
@@ -193,6 +194,8 @@ export interface RunSummary {
   experimentId: string;
   definitionHash: string;
   experimentRevisionId: string;
+  /** Asset ids this run opens. */
+  inputs?: string[];
   statusSummary: RunStatusSummaryResponse;
   parameters: Record<string, unknown>;
   workflowSource: string | null;
@@ -224,6 +227,24 @@ export interface AssetSummary {
   scopeKind?: string;
   /** Server-composed molab reference. */
   ref?: string;
+  /** Media type the server recorded, when it did. */
+  mediaType?: string | null;
+  /** The payload's file name inside its asset directory (it carries the extension). */
+  file?: string;
+  /** Where the bytes came from: the producing attempt, or an import (L08). */
+  origin?: AssetOrigin;
+}
+
+/** An asset's origin, as the server records it (`ManagedAssetResponse`). */
+export interface AssetOrigin {
+  kind: string;
+  /** The immutable producing scope; distinct from the asset owner. */
+  projectId?: string | null;
+  experimentId?: string | null;
+  runId: string | null;
+  executionId: string | null;
+  task: string | null;
+  uri: string | null;
 }
 
 export interface WorkflowSummary {
@@ -310,17 +331,34 @@ export type CoreObjectView = "overview" | "executions" | "logs" | "metrics" | "s
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 
-export type ExperimentView = "overview" | "workflow" | "runs" | "parameters" | "notebook";
-export type ProjectView = "overview" | "experiments" | "assets" | "settings";
+export type ExperimentView =
+  | "overview"
+  | "workflow"
+  | "runs"
+  | "parameters"
+  | "notebook"
+  | "products";
+/** A project's views (L02). Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
+export type ProjectView = "overview" | "experiments" | "assets";
 
 export interface ObjectSelection {
   objectType: BaseObjectType;
   objectId: string;
   objectView?: ObjectView;
+  /** Run only: the attempt the page shows (`?attempt=e02`); absent means the latest. */
+  attemptId?: string;
+  /** Run only: the log line the Logs view opens at (`?line=1184`). */
+  logLine?: number;
   /** Route-backed view within an experiment. Only meaningful for experiment selections. */
   experimentView?: ExperimentView;
   /** Route-backed view within a project. Only meaningful for project selections. */
   projectView?: ProjectView;
+  /** A contributed project view opened as its own workbench editor tab. */
+  pluginView?: string;
+  /** Document to select when opening a knowledge relation view. */
+  pluginFocus?: string;
+  /** Keep the explorer that launched a project plugin. */
+  pluginExplorer?: "knowledge" | "files" | "projects";
 }
 
 export interface WorkflowSelection {
@@ -348,6 +386,8 @@ export interface TaskSelection {
 export interface KnowledgeSelection {
   objectType: "knowledge";
   objectId: string; // the concept's bundle-relative path, or "" for the browse overview
+  /** The git version the page shows (`?version=2`, v1 the oldest); absent means the live file. */
+  version?: number;
 }
 
 export type Selection =
@@ -416,6 +456,8 @@ export type ScopedRendererProps<K extends keyof RendererSnapshot> = Omit<
 };
 
 export interface BreadcrumbItem {
+  /** What the segment names; the breadcrumb row draws the kind's icon. */
+  kind: SemanticObjectType | "section" | "attempt";
   label: string;
   to?: string;
 }

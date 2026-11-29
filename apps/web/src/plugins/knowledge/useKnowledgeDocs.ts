@@ -3,7 +3,6 @@ import { useCallback, useMemo } from "react";
 import { knowledgeApi } from "@/api";
 import { isSoftRemoteWait } from "@/api/errors";
 import type { DocCreateRequest } from "@/api/generated/models/DocCreateRequest";
-import type { DocSource } from "@/api/generated/models/DocSource";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import {
   type KnowledgeListFilters,
@@ -31,15 +30,11 @@ export interface UseKnowledgeDocs {
     name: string,
     hostPath?: string | null,
     options?: {
+      format?: "md" | "html" | "tex";
       body?: string;
       cls?: DocCreateRequest.cls;
-      sources?: DocSource[];
-      title?: string | null;
-      authors?: string[] | null;
-      year?: number | null;
-      doi?: string | null;
-      venue?: string | null;
-      url?: string | null;
+      sources?: string[];
+      fields?: Record<string, unknown>;
     },
   ) => Promise<string>;
   renameDoc: (path: string, name: string) => Promise<void>;
@@ -60,8 +55,8 @@ export const useKnowledgeDocs = (filters: KnowledgeDocFilters = {}): UseKnowledg
     await listQuery.refetch();
   }, [listQuery.refetch]);
 
-  const invalidateLists = useCallback(async (): Promise<void> => {
-    await queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
+  const invalidateKnowledge = useCallback(async (): Promise<void> => {
+    await queryClient.invalidateQueries({ queryKey: knowledgeKeys.all });
   }, [queryClient]);
 
   const createDoc = useCallback(
@@ -74,26 +69,26 @@ export const useKnowledgeDocs = (filters: KnowledgeDocFilters = {}): UseKnowledg
         hostPath: hostPath ?? null,
         ...options,
       });
-      await invalidateLists();
+      await invalidateKnowledge();
       return created.relPath;
     },
-    [invalidateLists],
+    [invalidateKnowledge],
   );
 
   const renameDoc = useCallback(
     async (path: string, name: string): Promise<void> => {
       await knowledgeApi.renameDoc(path, name);
-      await invalidateLists();
+      await invalidateKnowledge();
     },
-    [invalidateLists],
+    [invalidateKnowledge],
   );
 
   const moveDoc = useCallback(
     async (path: string, hostPath: string): Promise<void> => {
       await knowledgeApi.moveDoc(path, hostPath);
-      await invalidateLists();
+      await invalidateKnowledge();
     },
-    [invalidateLists],
+    [invalidateKnowledge],
   );
 
   const deleteDoc = useCallback(

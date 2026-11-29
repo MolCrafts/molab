@@ -172,7 +172,7 @@ Click any run in the tree to open the run page:
 - **Logs** — captured stdout/stderr per attempt, with a "view latest"
   shortcut.
 
-Result-type plugins (e.g. LAMMPS logs, TensorBoard) contribute extra
+Result-type plugins (e.g. MolPlot for LAMMPS logs, MolVis for structures) contribute extra
 tabs automatically when matching files exist in the run directory.
 
 For a fleet-level view, switch to the **Runs** panel and filter the
@@ -237,7 +237,7 @@ existing Compare / Aggregate views.
 | Register compute targets / remote workspaces | ✅ | Settings, or inline from dialogs |
 | Assets and lineage browsing | ✅ | Asset panel |
 | Export run as ZIP from the run page | ✅ | Uses `archive_folder_zip_iter` (streamed) |
-| Harvest run → Knowledge from UI | ✅ | Terminal runs; `POST …/harvest` → `harvest_run` |
+| Harvest run → Knowledge from UI | ✅ | Terminal runs; `POST …/harvest` → `Finding.harvest` |
 | Create parameter sweep from UI | ✅ | Single-axis Sweep dialog (full DOE still Python/CLI) |
 | Rename / archive objects | **TODO** | Create + delete only |
 | Bulk multi-select lifecycle | **TODO** | Multi-select mainly for metrics aggregate |

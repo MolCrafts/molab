@@ -13,21 +13,28 @@ the class (``class: Finding``), the rest is the narrative. Path is identity::
     note.write("# Cooling\n")
     Note("/data/group/wiki/cooling.md")
 
-The six subclasses are ``Note``, ``Literature``, ``Report``, ``Finding``,
-``Plan``, ``Observation``. Failure analysis is a Report; harvest of a scientific
-outcome is a Finding.
+The subclasses are ``Note``, ``Literature``, ``Report``, ``Finding``,
+``Plan``, ``Roadmap``, ``Todo``, ``Milestone``, ``Observation``,
+``Hypothesis``, ``Decision``, and ``Manuscript`` (a LaTeX paper,
+``knowledges/<name>.tex``). Each answers one question (the first line
+of its docstring). A Plan is the question, scope and constraints; the
+Roadmap, Todo and Milestone that cite it hold its stage order, its work items
+and its acceptance criteria. Failure analysis is a Report; harvest of a
+scientific outcome is a Finding.
 
 A path, or a **host plus a name**: ``Note(experiment, "Tg Cooling")`` derives
 ``<experiment>/knowledges/tg-cooling.md`` (and the host's own disk) without
 touching disk. ``.path`` is that file. The base class does not construct a
 subclass, and it has no ``folder`` or ``parse`` method.
 
-What lives here: the Knowledge handle, the six classes, ``SourceRef``, typed
+What lives here: the Knowledge handle, the document classes, ``SourceRef``, typed
 edges, BM25F retrieval, named wiki sources, and the read-only Zotero importer.
 Construct the document you mean: ``Note(host, name)``,
-``Finding(host, name, sources=...)``. ``Finding.harvest(run, ...)`` and
-``GeneratedParts(run).view(...)`` write one.
-``ZoteroLibrary(path).items()`` reads a library.
+``Finding(host, name, sources=...)``. ``Finding.harvest(run, ...)`` writes one.
+A sourced document's ``inputs`` are the asset ids it cites. ``read_cited``
+reads the value at a span, and ``read`` returns the narrative.
+``GeneratedParts(run).list()`` reads the image assets that attempt registered.
+``ZoteroLibrary(path).items()`` reads a library as Literature fields.
 ``KnowledgeSourceStore(root).search(query)`` and
 ``SourceRef.normalize(sources, default_host=...)`` stay.
 A new document's ``knowledge.created`` history is recorded by
@@ -44,18 +51,24 @@ cannot supply a git history or an id simply observes nothing.
 
 from .concept import Knowledge
 from .concepts import (
+    Decision,
     Finding,
+    Hypothesis,
     Literature,
+    LiteratureFields,
+    Manuscript,
+    Milestone,
     Note,
     Observation,
     Plan,
     Report,
+    Roadmap,
+    Todo,
 )
 from .edges import Edge, EdgeRole
 from .errors import KnowledgeNotFoundError
 from .knowledge_item import SourceKind, SourceRef
 from .parts import GeneratedPart, GeneratedParts
-from .reference_meta import ReferenceMeta
 from .search import (
     SearchHit,
     SearchResult,
@@ -67,30 +80,34 @@ from .sources import (
     SourceNotFoundError,
     WikiSource,
 )
-from .zotero import ZoteroItem
 
 __all__ = [
+    "Decision",
     "Edge",
     "EdgeRole",
     "Finding",
     "GeneratedPart",
     "GeneratedParts",
+    "Hypothesis",
     "Knowledge",
     "KnowledgeNotFoundError",
     "KnowledgeScope",
     "KnowledgeSourceStore",
     "Literature",
+    "LiteratureFields",
+    "Manuscript",
+    "Milestone",
     "Note",
     "Observation",
     "Plan",
-    "ReferenceMeta",
     "Report",
+    "Roadmap",
     "SearchHit",
     "SearchResult",
     "SourceKind",
     "SourceNotFoundError",
     "SourceRef",
     "SourcedHit",
+    "Todo",
     "WikiSource",
-    "ZoteroItem",
 ]

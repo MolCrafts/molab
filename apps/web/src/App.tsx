@@ -12,6 +12,7 @@ import { prefetchPrimaryNavigationOnIdle } from "@/app/navigation/prefetch";
 import { navigationVisibleAtScope } from "@/app/navigation/sections";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
+import { isSharingPath, SharingApp } from "@/app/sharing/SharingApp";
 import {
   getLeftPanelViewFromPath,
   hierarchyRouteContextFromPath,
@@ -118,23 +119,6 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
     setInspectorTarget(buildDefaultInspectorTarget(selection));
   }, [selection]);
 
-  // Preserve old shared links without keeping Workflow as a competing top-level
-  // workspace. Once its owner is available, replace `/workflows/:id` with the
-  // canonical experiment-scoped Workflow tab.
-  useEffect(() => {
-    if (selection?.objectType !== "workflow") return;
-    const workflow = snapshot.workflows.find((item) => item.id === selection.workflowId);
-    const experiment = workflow
-      ? snapshot.experiments.find((item) => item.id === workflow.experimentId)
-      : undefined;
-    if (!experiment) return;
-    setSelection({
-      objectType: "experiment",
-      objectId: experiment.id,
-      experimentView: "workflow",
-    });
-  }, [selection, setSelection, snapshot.experiments, snapshot.workflows]);
-
   const handleSelectionChange = (nextSelection: Selection): void => {
     setSelection(nextSelection);
   };
@@ -201,7 +185,7 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
   );
 };
 
-const App = (): JSX.Element => {
+const WorkspaceRoot = (): JSX.Element => {
   const location = useLocation();
   const workspaceScope = useSyncExternalStore(
     onWorkspaceSwitching,
@@ -220,6 +204,11 @@ const App = (): JSX.Element => {
     </AuthProvider>
   );
   return <RouteProfiler id={location.pathname}>{content}</RouteProfiler>;
+};
+
+const App = (): JSX.Element => {
+  const location = useLocation();
+  return isSharingPath(location.pathname) ? <SharingApp /> : <WorkspaceRoot />;
 };
 
 export default App;

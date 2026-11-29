@@ -21,9 +21,8 @@ from molab.workspace import (
 )
 from molab.workspace.domain import (
     ACTIVE_EXECUTION_STATUSES,
-    ArtifactOrigin,
     Asset,
-    AssetVersion,
+    ExecutionOrigin,
     ImportOrigin,
     RunStatusSummary,
 )
@@ -77,6 +76,63 @@ class WorkflowDocumentResponse(ApiModel):
     project_id: str = Field(..., description="Owning project id")
     experiment_id: str = Field(..., description="Owning experiment id")
     document: dict[str, Any] = Field(..., description="Normalized workflow IR document")
+
+
+class WorkflowDryRunExperiment(ApiModel):
+    """The experiment a dry run is about."""
+
+    id: str = Field(..., description="Experiment id")
+    name: str = Field(..., description="Experiment name")
+    path: str = Field(..., description="Workspace-relative experiment path")
+
+
+class WorkflowDryRunWorkflow(ApiModel):
+    """The workflow a dry run walked."""
+
+    name: str = Field(..., description="Workflow name")
+
+
+class WorkflowDryRunBranch(ApiModel):
+    """One declared branch route. A dry run takes none."""
+
+    source: str
+    label: str
+    target: str
+
+
+class WorkflowDryRunRun(ApiModel):
+    """One source-declared or registered run, according to the selected view."""
+
+    params: dict[str, Any] = Field(..., description="The run's parameters")
+
+
+class WorkflowDryRunTask(ApiModel):
+    """One task and the dependencies the compiler settled on."""
+
+    name: str
+    depends_on: list[str] = Field(default_factory=list)
+
+
+class WorkflowDryRunResponse(ApiModel):
+    """The walk of an experiment's stored workflow, without running a task.
+
+    ``source=code`` shares the CLI's source preview. ``source=stored`` is
+    the saved graph and registered inventory, not a current source sweep.
+    """
+
+    experiment: WorkflowDryRunExperiment
+    workflow: WorkflowDryRunWorkflow
+    waves: list[list[str]] = Field(
+        ..., description="Ready tasks per step, earliest first; a wave can run together"
+    )
+    branches: list[WorkflowDryRunBranch] = Field(default_factory=list)
+    runs: list[WorkflowDryRunRun] = Field(default_factory=list)
+    tasks: list[WorkflowDryRunTask] = Field(default_factory=list)
+    source: Literal["stored", "code"] = "stored"
+    definition_hash: str | None = None
+    workflow_hash: str | None = None
+    entrypoint: str | None = None
+    registered_runs: list[WorkflowDryRunRun] = Field(default_factory=list)
 
 
 # ── Project ─────────────────────────────────────────────────────────────────
@@ -237,11 +293,13 @@ class ExecutionResponse(ApiModel):
     startedAt: str | None = None
     finishedAt: str | None = None
     basedOnExecutionId: str | None = None
-    checkpointArtifactId: str | None = None
     executor: dict[str, Any] = Field(default_factory=dict)
     environment: dict[str, Any] = Field(default_factory=dict)
-    artifactIds: list[str] = Field(default_factory=list)
     error: dict[str, Any] | None = None
+    selectedTasks: list[str] = Field(
+        default_factory=list,
+        description="Tasks a partial rerun re-executes; empty when the attempt runs every task.",
+    )
 
 
 def workspace_relative(root: object, full: object) -> str:
@@ -278,6 +336,7 @@ class RunResponse(ApiModel):
     experimentId: str
     definitionHash: str
     experimentRevisionId: str
+    inputs: list[str] = Field(default_factory=list)
     statusSummary: RunStatusSummaryResponse
     created: str
     finished: str | None = None
@@ -329,7 +388,7 @@ class RunResponse(ApiModel):
             wf_snap = WorkflowSnapshotResponse(
                 source=source,
                 gitCommit=_latest_source_commit(records),
-                codeHash=None if latest is None else latest.workflow_digest,
+                codeHash=None if latest is None else latest.workflow_hash,
                 configHash=(
                     None if latest is None else _str_or_none(latest.environment.get("config_hash"))
                 ),
@@ -344,11 +403,10 @@ class RunResponse(ApiModel):
                 startedAt=rec.started_at.isoformat() if rec.started_at else None,
                 finishedAt=rec.finished_at.isoformat() if rec.finished_at else None,
                 basedOnExecutionId=rec.based_on_execution_id,
-                checkpointArtifactId=rec.checkpoint_artifact_id,
                 executor=rec.executor,
                 environment=rec.environment,
-                artifactIds=list(rec.artifact_ids),
                 error=rec.error,
+                selectedTasks=list(rec.selected_tasks),
             )
             for rec in records
         ]
@@ -366,6 +424,7 @@ class RunResponse(ApiModel):
             experimentId=run.ancestor_id(WORKSPACE_EXPERIMENT_KIND),
             definitionHash=run.metadata.definition_hash,
             experimentRevisionId=run.metadata.experiment_revision_id,
+            inputs=list(run.metadata.inputs),
             statusSummary=RunStatusSummaryResponse(
                 total=summary.total,
                 active=summary.active,
@@ -450,7 +509,6 @@ class MessageResponse(ApiModel):
 class HealthResponse(ApiModel):
     status: str
     workspace_available: bool
-    capabilities: dict[str, bool] = Field(default_factory=dict)
     auth_required: bool = Field(
         default=False,
         description="True when the server process has auth enabled (UI should gate on login).",
@@ -502,31 +560,6 @@ class RunFileTextResponse(ApiModel):
     path: str
     content: str
     size: int
-
-
-class TensorboardScalarPoint(ApiModel):
-    """One scalar sample read from a tfevents file."""
-
-    step: int
-    wallTime: float
-    value: float
-
-
-class TensorboardScalarSeries(ApiModel):
-    """All scalar samples for a single tag inside one logdir."""
-
-    tag: str
-    logdir: str  # path relative to run_dir
-    points: list[TensorboardScalarPoint] = Field(default_factory=list)
-
-
-class TensorboardScalarsResponse(ApiModel):
-    """Parsed scalars across every tfevents logdir found under a run."""
-
-    runId: str
-    runDir: str
-    logdirs: list[str] = Field(default_factory=list)
-    series: list[TensorboardScalarSeries] = Field(default_factory=list)
 
 
 class RunExecutionResponse(ApiModel):
@@ -640,24 +673,6 @@ class RunFilesResponse(ApiModel):
     name under scratch is a half-written intermediate."""
 
 
-class ArtifactResponse(ApiModel):
-    id: str
-    executionId: str
-    runId: str
-    projectId: str
-    name: str
-    sourcePath: str
-    digest: str
-    size: int
-    contentKind: str
-    mediaType: str | None = None
-    semanticType: str | None = None
-    declarationId: str | None = None
-    inputEntityIds: list[str] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    createdAt: str
-
-
 class ExecutionEvidenceResponse(ApiModel):
     kind: str
     path: str
@@ -670,103 +685,74 @@ class ExecutionOutputsResponse(ApiModel):
     stdout: str | None = None
     stderr: str | None = None
     runtime: str | None = None
-    artifacts: list[ArtifactResponse] = Field(default_factory=list)
+    assets: list[ManagedAssetResponse] = Field(default_factory=list)
     evidence: list[ExecutionEvidenceResponse] = Field(default_factory=list)
     unregistered: list[RunFileNode] = Field(default_factory=list)
     results: dict[str, Any] = Field(default_factory=dict)
 
 
 class ManagedAssetResponse(ApiModel):
+    """One registered file."""
+
     id: str
-    projectId: str
+    projectId: str | None = None
     title: str
     createdAt: str
-    versionCount: int = 0
     ref: str
+    mediaType: str | None = None
+    digest: str
+    size: int
+    file: str
+    originKind: str
+    originProjectId: str | None = None
+    originExperimentId: str | None = None
+    runId: str | None = None
+    executionId: str | None = None
+    task: str | None = None
+    uri: str | None = None
 
     @classmethod
-    def from_model(cls, asset: Asset, version_count: int) -> ManagedAssetResponse:
+    def from_model(cls, asset: Asset) -> ManagedAssetResponse:
         """Map a domain asset onto the wire.
 
         Args:
             asset: The asset. ``projectId`` comes from its scope.
-            version_count: How many versions the asset has.
 
         Returns:
             The response model.
         """
-        from molab.workspace.refs import ref_of
-
+        origin = asset.origin
+        origin_project_id = origin_experiment_id = None
+        run_id = execution_id = task = uri = None
+        if isinstance(origin, ExecutionOrigin):
+            origin_project_id = origin.project_id
+            origin_experiment_id = origin.experiment_id
+            run_id = origin.run_id
+            execution_id = origin.execution_id
+            task = origin.task
+        elif isinstance(origin, ImportOrigin):
+            uri = origin.uri
         return cls(
             id=asset.id,
-            projectId=asset.project_id or "",
+            projectId=asset.project_id,
             title=asset.title,
             createdAt=asset.created_at.isoformat(),
-            versionCount=version_count,
-            ref=str(ref_of(asset)),
-        )
-
-
-class AssetVersionResponse(ApiModel):
-    id: str
-    assetId: str
-    sourceArtifactId: str | None = None
-    originKind: Literal["artifact", "import"]
-    originRef: str | None = None
-    originUri: str | None = None
-    importAction: str | None = None
-    version: int
-    digest: str | None = None
-    size: int | None = None
-    contentKind: str | None = None
-    mediaType: str | None = None
-    semanticType: str | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    createdAt: str
-
-    @classmethod
-    def from_model(cls, version: AssetVersion) -> AssetVersionResponse:
-        """Map one asset version, including its origin, onto the wire.
-
-        Args:
-            version: The version record.
-
-        Returns:
-            The response model. Digest fields are ``None`` when the version
-            has no content reference.
-        """
-        origin = version.origin
-        content = version.content
-        origin_ref: str | None = None
-        origin_uri: str | None = None
-        import_action: str | None = None
-        if isinstance(origin, ArtifactOrigin):
-            origin_ref = origin.ref
-        elif isinstance(origin, ImportOrigin):
-            origin_uri = origin.uri
-            import_action = origin.action
-        return cls(
-            id=version.id,
-            assetId=version.asset_id,
-            sourceArtifactId=version.source_artifact_id,
+            ref=asset.ref,
+            mediaType=asset.media_type,
+            digest=asset.content.digest,
+            size=asset.content.size,
+            file=asset.file,
             originKind=origin.kind,
-            originRef=origin_ref,
-            originUri=origin_uri,
-            importAction=import_action,
-            version=version.version,
-            digest=None if content is None else content.digest,
-            size=None if content is None else content.size,
-            contentKind=None if content is None else content.kind,
-            mediaType=version.media_type,
-            semanticType=version.semantic_type,
-            metadata=dict(version.metadata),
-            createdAt=version.created_at.isoformat(),
+            originProjectId=origin_project_id,
+            originExperimentId=origin_experiment_id,
+            runId=run_id,
+            executionId=execution_id,
+            task=task,
+            uri=uri,
         )
 
 
-class ArtifactPromotionResponse(ApiModel):
-    asset: ManagedAssetResponse
-    version: AssetVersionResponse
+ExecutionOutputsResponse.model_rebuild()
 
 
 # ── Experiment comparison ───────────────────────────────────────────────────
@@ -778,7 +764,7 @@ class ComparisonRunRow(ApiModel):
     runId: str
     definitionHash: str
     experimentRevisionId: str
-    inputAssetIds: list[str] = Field(default_factory=list)
+    inputs: list[str] = Field(default_factory=list)
     statusSummary: RunStatusSummaryResponse
     parameters: dict[str, Any] = Field(default_factory=dict)
     created: str

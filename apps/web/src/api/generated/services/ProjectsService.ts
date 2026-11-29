@@ -2,7 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
-import type { AssetVersionResponse } from '../models/AssetVersionResponse';
+import type { AssetImportRequest } from '../models/AssetImportRequest';
 import type { ManagedAssetResponse } from '../models/ManagedAssetResponse';
 import type { MessageResponse } from '../models/MessageResponse';
 import type { ProjectCreateRequest } from '../models/ProjectCreateRequest';
@@ -137,6 +137,38 @@ export class ProjectsService {
         });
     }
     /**
+     * Import Project Asset
+     * Import a workspace file as a project asset — the same verb as ``molab asset import``.
+     *
+     * 422 when the path is not a file inside the served directory.
+     * @param projectId
+     * @param requestBody
+     * @param molabSession
+     * @returns ManagedAssetResponse Successful Response
+     * @throws ApiError
+     */
+    public static importProjectAsset(
+        projectId: string,
+        requestBody: AssetImportRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<ManagedAssetResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/assets',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
      * Get Project Asset
      * @param projectId
      * @param assetId
@@ -152,35 +184,6 @@ export class ProjectsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/projects/{project_id}/assets/{asset_id}',
-            path: {
-                'project_id': projectId,
-                'asset_id': assetId,
-            },
-            cookies: {
-                'molab_session': molabSession,
-            },
-            errors: {
-                422: `Validation Error`,
-            },
-        });
-    }
-    /**
-     * List Project Asset Versions
-     * List immutable versions of a Project Asset.
-     * @param projectId
-     * @param assetId
-     * @param molabSession
-     * @returns AssetVersionResponse Successful Response
-     * @throws ApiError
-     */
-    public static listProjectAssetVersions(
-        projectId: string,
-        assetId: string,
-        molabSession?: (string | null),
-    ): CancelablePromise<Array<AssetVersionResponse>> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/projects/{project_id}/assets/{asset_id}/versions',
             path: {
                 'project_id': projectId,
                 'asset_id': assetId,
@@ -366,6 +369,41 @@ export class ProjectsService {
         });
     }
     /**
+     * Import Project Asset
+     * Import a workspace file as a project asset — the same verb as ``molab asset import``.
+     *
+     * 422 when the path is not a file inside the served directory.
+     * @param projectId
+     * @param ws
+     * @param requestBody
+     * @param molabSession
+     * @returns ManagedAssetResponse Successful Response
+     * @throws ApiError
+     */
+    public static importProjectAssetWs(
+        projectId: string,
+        ws: string,
+        requestBody: AssetImportRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<ManagedAssetResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/assets',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
      * Get Project Asset
      * @param projectId
      * @param assetId
@@ -383,38 +421,6 @@ export class ProjectsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/workspaces/{ws}/projects/{project_id}/assets/{asset_id}',
-            path: {
-                'project_id': projectId,
-                'asset_id': assetId,
-                'ws': ws,
-            },
-            cookies: {
-                'molab_session': molabSession,
-            },
-            errors: {
-                422: `Validation Error`,
-            },
-        });
-    }
-    /**
-     * List Project Asset Versions
-     * List immutable versions of a Project Asset.
-     * @param projectId
-     * @param assetId
-     * @param ws
-     * @param molabSession
-     * @returns AssetVersionResponse Successful Response
-     * @throws ApiError
-     */
-    public static listProjectAssetVersionsWs(
-        projectId: string,
-        assetId: string,
-        ws: string,
-        molabSession?: (string | null),
-    ): CancelablePromise<Array<AssetVersionResponse>> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/workspaces/{ws}/projects/{project_id}/assets/{asset_id}/versions',
             path: {
                 'project_id': projectId,
                 'asset_id': assetId,

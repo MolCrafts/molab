@@ -93,12 +93,16 @@ class RunLike(Protocol):
         """The directory of one attempt; the workspace owns the layout."""
         ...
 
-    def artifact_location(self, execution_id: str, artifact: object) -> str:
-        """Resolve one artifact to a path on this run's filesystem.
+    def values_dir(self) -> Path:
+        """The run's recorded-value store, shared by every attempt.
 
-        The workspace owns both the execution-relative form and the legacy
-        workspace-relative form. Callers do not join a root onto ``artifact.path``.
+        The node journal cites task inputs and outputs by ref into it; the
+        workspace owns the layout.
         """
+        ...
+
+    def asset_path(self, asset_id: str) -> str:
+        """Path of a registered asset's bytes, checked against its digest."""
         ...
 
     def machine_dir(self) -> Path:
@@ -160,6 +164,16 @@ class RunContextLike(Protocol):
         ...
 
     @property
+    def values_dir(self) -> Path:
+        """The run's recorded-value store, supplied by the workspace.
+
+        The runtime writes every task input and output there by content
+        (it composes no path itself). A context that does not provide it
+        records no values: its journal carries statuses only.
+        """
+        ...
+
+    @property
     def run_dir(self) -> Path: ...
 
     @property
@@ -175,7 +189,7 @@ class RunContextLike(Protocol):
         """
         ...
 
-    def emit_artifact(self, data: object, *, name: str | None = ...) -> object: ...
+    def register(self, data: object, *, title: str, mime: str | None = ...) -> object: ...
 
     def task_workdir(self, task_name: str) -> Path: ...
 

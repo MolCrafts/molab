@@ -13,15 +13,16 @@ rather than an empty directory. History stays a soft dependency.
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
 
 from molab.ids import compute_content_hash
 from molab.profile import ProfileConfig
-from molab.workspace import Project, Run, Workspace
+from molab.workspace import Run, Workspace
+from molab.workspace.asset_repository import assets_produced_by, content_ref
 from molab.workspace.domain import (
-    Artifact,
     ExecutionMode,
     ExecutionStatus,
     SourceFile,
@@ -203,12 +204,13 @@ class TestRunCreateExecution:
 
     # --- arch-own-02b §3: source capture per execution ----------------------
 
-    def test_source_entrypoint_records_manifest_and_copies_per_execution(
+    def test_bound_entrypoint_records_manifest_and_copies_per_execution(
         self, run: Run, tmp_path_factory: pytest.TempPathFactory
     ) -> None:
         entry = _source_tree(tmp_path_factory)
+        run.experiment.bind_workflow("code", entrypoint=f"{entry}:wf")
 
-        rec = run._create_execution(source_entrypoint=entry)
+        rec = run._create_execution()
 
         assert rec.id == "e01"
         assert rec.status is ExecutionStatus.QUEUED
@@ -219,7 +221,24 @@ class TestRunCreateExecution:
         assert rec.source.files[0].sha256 == compute_content_hash(copied)
         assert not (run.run_dir / "source").exists()
 
-    def test_without_source_entrypoint_nothing_is_captured(self, run: Run) -> None:
+    @pytest.mark.parametrize("mode", [ExecutionMode.RERUN, ExecutionMode.RESUME])
+    def test_every_later_attempt_captures_the_bound_entrypoint(
+        self, run: Run, tmp_path_factory: pytest.TempPathFactory, mode: ExecutionMode
+    ) -> None:
+        """``molab runs rerun --fresh`` recorded ``source: null``; ``molab run`` did not."""
+        entry = _source_tree(tmp_path_factory)
+        run.experiment.bind_workflow("code", entrypoint=f"{entry}:wf")
+        first = run._create_execution()
+        run.cancel(first.id)
+
+        rec = run.create_execution(mode=mode, bypass_cache=True)
+
+        assert rec.source is not None
+        assert [item.name for item in rec.source.files] == ["entry.py", "helper.py"]
+        assert rec.source.files == first.source.files
+        assert (run.execution_dir(rec.id) / "source" / "helper.py").is_file()
+
+    def test_without_a_bound_entrypoint_nothing_is_captured(self, run: Run) -> None:
         rec = run._create_execution()
 
         assert rec.source is None
@@ -249,8 +268,9 @@ class TestRunCreateExecution:
 
         monkeypatch.setattr("molab.workspace.run.source_manifest", forged_manifest)
 
+        run.experiment.bind_workflow("code", entrypoint=f"{entry}:wf")
         with pytest.raises(SourceCaptureError):
-            run._create_execution(source_entrypoint=entry)
+            run._create_execution()
 
         last = run.executions[-1]
         assert last.status is ExecutionStatus.FAILED
@@ -262,9 +282,10 @@ class TestRunCreateExecution:
         self, run: Run, tmp_path_factory: pytest.TempPathFactory
     ) -> None:
         missing = tmp_path_factory.mktemp("nosrc") / "entry.py"
+        run.experiment.bind_workflow("code", entrypoint=f"{missing}:wf")
 
         with pytest.raises(FileNotFoundError):
-            run._create_execution(source_entrypoint=missing)
+            run._create_execution()
 
         assert run.executions == []
 
@@ -280,9 +301,10 @@ class TestRunCreateExecution:
             raise KeyboardInterrupt
 
         monkeypatch.setattr("molab.workspace.run.copy_sources", interrupted)
+        run.experiment.bind_workflow("code", entrypoint=f"{entry}:wf")
 
         with pytest.raises(KeyboardInterrupt):
-            run._create_execution(source_entrypoint=entry)
+            run._create_execution()
 
         last = run.executions[-1]
         assert last.status is ExecutionStatus.FAILED
@@ -320,26 +342,26 @@ class TestRunStart:
 
         assert run.executions[-1].bypass_cache is False
 
-    def test_workflow_digest_is_recorded(self, run: Run) -> None:
-        with run.start(workflow_digest=_DIGEST):
+    def test_workflow_hash_is_recorded(self, run: Run) -> None:
+        with run.start(workflow_hash=_DIGEST):
             pass
 
-        assert run.executions[-1].workflow_digest == _DIGEST
+        assert run.executions[-1].workflow_hash == _DIGEST
 
-    def test_workflow_digest_defaults_none(self, run: Run) -> None:
+    def test_workflow_hash_defaults_none(self, run: Run) -> None:
         with run.start():
             pass
 
-        assert run.executions[-1].workflow_digest is None
+        assert run.executions[-1].workflow_hash is None
 
-    def test_workflow_digest_with_explicit_id(self, run: Run) -> None:
+    def test_workflow_hash_with_explicit_id(self, run: Run) -> None:
         rec = run._create_execution()
-        assert rec.workflow_digest is None
+        assert rec.workflow_hash is None
 
-        with run.start(execution_id=rec.id, workflow_digest=_DIGEST):
+        with run.start(execution_id=rec.id, workflow_hash=_DIGEST):
             pass
 
-        assert run.execution(rec.id).workflow_digest == _DIGEST
+        assert run.execution(rec.id).workflow_hash == _DIGEST
         assert len(run.executions) == 1
 
 
@@ -441,26 +463,16 @@ class TestRunFinishedAt:
         assert run.finished_at is None
 
 
-def _one_result(run: Run, execution_id: str) -> Artifact:
+def _results_asset(run: Run, execution_id: str):
     found = [
-        artifact
-        for artifact in run.execution(execution_id).artifacts
-        if artifact.semantic_type == "result"
+        asset
+        for asset in assets_produced_by(
+            run.experiment.project.workspace, execution_id, run_id=run.id
+        )
+        if asset.title == "results"
     ]
     assert len(found) == 1
     return found[0]
-
-
-def _patch_result_bytes(monkeypatch: pytest.MonkeyPatch, payload: bytes) -> None:
-    """Replace ``ArtifactRepository.read_bytes``, the seam ``Run.results`` calls."""
-
-    def read_bytes(self: object, artifact: object, *, execution_dir: object) -> bytes:
-        return payload
-
-    monkeypatch.setattr(
-        "molab.workspace.artifact_repository.ArtifactRepository.read_bytes",
-        read_bytes,
-    )
 
 
 class TestRunResults:
@@ -488,68 +500,70 @@ class TestRunResults:
     def test_unknown_execution_is_empty(self, run: Run) -> None:
         assert run.results("no-such") == {}
 
-    def test_corrupt_result_artifact_raises(
-        self, run: Run, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_corrupt_result_bytes_raise(self, run: Run) -> None:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             eid = ctx.id
-        artifact = _one_result(run, eid)
-        _patch_result_bytes(monkeypatch, b"{not json")
-        with pytest.raises(ValueError) as excinfo:
+        asset = _results_asset(run, eid)
+        path = Path(run.experiment.assets.payload_path(asset.id))
+        path.write_bytes(b"{not json")
+        with pytest.raises(ValueError, match=asset.id):
             run.results(eid)
-        assert artifact.id in str(excinfo.value)
 
-    def test_non_dict_result_artifact_raises(
-        self, run: Run, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_non_dict_result_raises(self, run: Run) -> None:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             eid = ctx.id
-        artifact = _one_result(run, eid)
-        _patch_result_bytes(monkeypatch, b"[1]")
-        with pytest.raises(ValueError) as excinfo:
+        asset = _results_asset(run, eid)
+        workspace = run.experiment.project.workspace
+        path = workspace.assets_at(asset.scope).payload_path(asset.id)
+        Path(path).write_bytes(b"[1]")
+        fresh = content_ref(workspace.fs, path)
+        record = Path(path).parent / "asset.json"
+        raw = json.loads(record.read_text(encoding="utf-8"))
+        raw["content"]["digest"] = fresh.digest
+        raw["content"]["size"] = fresh.size
+        record.write_text(json.dumps(raw), encoding="utf-8")
+        with pytest.raises(ValueError, match=asset.id):
             run.results(eid)
-        assert artifact.id in str(excinfo.value)
 
-    def test_missing_result_bytes_raises(self, run: Run) -> None:
+    def test_missing_result_bytes_raise(self, run: Run) -> None:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             eid = ctx.id
-        artifact = _one_result(run, eid)
-        (run.execution_dir(eid) / "artifacts" / "_molab" / "results.json").unlink()
-        with pytest.raises(ValueError) as excinfo:
+        asset = _results_asset(run, eid)
+        Path(run.experiment.assets.payload_path(asset.id)).unlink()
+        with pytest.raises(ValueError, match=asset.id):
             run.results(eid)
-        assert artifact.id in str(excinfo.value)
 
-    def test_multiple_result_artifacts_raise(self, run: Run) -> None:
-        import json
+    def test_set_result_replaces_a_registered_results_asset(self, run: Run) -> None:
+        with run.start() as ctx:
+            ctx.register(b'{"other": 1}', title="results")
+            ctx.set_result("a", 1)
+            eid = ctx.id
+        produced = [
+            asset
+            for asset in assets_produced_by(run.experiment.project.workspace, eid, run_id=run.id)
+            if asset.title == "results"
+        ]
+        assert len(produced) == 1
+        assert run.results(eid) == {"a": 1}
 
+    def test_reads_through_payload_path(self, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             eid = ctx.id
-        path = run.execution_dir(eid) / "execution.json"
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        recorded = [item for item in raw["artifacts"] if item.get("semantic_type") == "result"]
-        assert len(recorded) == 1
-        original_id = recorded[0]["id"]
-        assert isinstance(original_id, str)
-        copied = dict(recorded[0])
-        copied["id"] = "copy-result"
-        raw["artifacts"].append(copied)
-        path.write_text(json.dumps(raw), encoding="utf-8")
+        alt = Path(run.run_dir) / "alt-results.json"
+        alt.write_text('{"x": 1}', encoding="utf-8")
 
-        with pytest.raises(ValueError) as excinfo:
-            run.results(eid)
-        message = str(excinfo.value)
-        assert original_id in message
-        assert "copy-result" in message
+        def payload_path(self: object, asset_id: str) -> str:
+            del self, asset_id
+            return str(alt)
 
-    def test_reads_through_read_bytes(self, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
-        with run.start() as ctx:
-            ctx.set_result("a", 1)
-            eid = ctx.id
-        _patch_result_bytes(monkeypatch, b'{"x": 1}')
+        monkeypatch.setattr(
+            "molab.workspace.asset_repository.AssetRepository.payload_path",
+            payload_path,
+        )
         assert run.results(eid) == {"x": 1}
 
     def test_reads_through_workspace_fs(self, tmp_path: Path) -> None:
@@ -562,11 +576,10 @@ class TestRunResults:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             eid = ctx.id
-        artifact = _one_result(run, eid)
         fs.reset()
         assert run.results(eid) == {"a": 1}
-        assert fs.for_basename("results.json", "read_bytes") == 1
-        assert artifact.path.endswith("artifacts/_molab/results.json")
+        assert fs.for_basename("payload.json", "read_text") == 1
+        assert fs.for_basename("payload.json", "open") >= 1
 
 
 class TestRunGetResult:
@@ -711,37 +724,20 @@ class TestRunLoad:
         assert parents == []
 
 
-class TestRun:
-    """``Run.artifact_location`` is the bound resolver."""
-
-    def test_artifact_location_is_execution_relative(self, run: Run) -> None:
+class TestPayloadPath:
+    def test_path_reads_the_bytes(self, run: Run) -> None:
         with run.start() as ctx:
-            artifact = ctx.emit_artifact(b"m", name="metrics.json")
+            asset = ctx.register(b"m", title="metrics.json")
+        path = run.experiment.assets.payload_path(asset.id)
+        assert Path(path).read_bytes() == b"m"
 
-        assert run.artifact_location("e01", artifact) == str(
-            run.execution_dir("e01") / "artifacts" / "metrics.json"
-        )
+    def test_unknown_id_raises(self, run: Run) -> None:
+        with pytest.raises(KeyError):
+            run.experiment.assets.payload_path("missing")
 
-    def test_rejects_other_attempt_and_other_run(self, project: Project) -> None:
-        exp = project.add_experiment("loc")
-        run = exp.add_run()
-        other = exp.add_run(params={"n": 2})
+    def test_tampered_bytes_raise(self, run: Run) -> None:
         with run.start() as ctx:
-            artifact = ctx.emit_artifact(b"m", name="metrics.json")
-
-        with pytest.raises(ValueError):
-            run.artifact_location("e02", artifact)
-        foreign = artifact.model_copy(update={"run_id": other.id})
-        with pytest.raises(ValueError):
-            run.artifact_location("e01", foreign)
-
-    def test_legacy_form_matches_new_form(self, workspace: Workspace, run: Run) -> None:
-        with run.start() as ctx:
-            artifact = ctx.emit_artifact(b"m", name="metrics.json")
-
-        new = run.artifact_location("e01", artifact)
-        legacy_path = (
-            Path(new).resolve().relative_to(Path(str(workspace.root)).resolve()).as_posix()
-        )
-        legacy = artifact.model_copy(update={"path": legacy_path})
-        assert run.artifact_location("e01", legacy) == new
+            asset = ctx.register(b"m", title="metrics.json")
+        Path(run.experiment.assets.payload_path(asset.id)).write_bytes(b"nope")
+        with pytest.raises(ValueError, match="bytes are"):
+            run.experiment.assets.payload_path(asset.id)

@@ -17,8 +17,11 @@ merely incomplete one:
 
 Every level has a closed set of legal names (:func:`classify_entry`), derived
 from the naming constants: anything else at that level — a directory **or a
-file** — is ``layout.stray``. A layer above workspace may declare a container
-of its own at the host levels through ``extra``; workspace does not name it.
+file** — is ``layout.stray``. Beside an experiment's workflow script, the modules
+it imports are legal too: the names source capture ships
+(:func:`experiment_source_names`). A layer above workspace may declare a
+container of its own at the host levels through ``extra``; workspace does
+not name it.
 The directory tree *is* the index: a level's children are exactly its entity
 subdirectories. The one derived thing is the ``index:`` block of each record
 (D89), and the checker holds it to a fresh projection of the tree
@@ -31,6 +34,7 @@ does not quietly become storage (``scratch.stale``, D90).
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
@@ -61,6 +65,9 @@ from .naming import (
     PROJECT_CONTAINER,
     RUN_CONTAINER,
     SCRATCH_CONTAINER,
+    VALUE_CONTAINER,
+    VALUE_FILE_RE,
+    WORKFLOW_LIB_CONTAINER,
     WORKFLOW_SCRIPT_FILENAME,
     run_slug,
 )
@@ -74,8 +81,8 @@ if TYPE_CHECKING:
 Severity = Literal["error", "warning"]
 
 #: A position in the tree whose entries have a closed set of legal names.
-#: The four record levels, the three child containers, an attempt container
-#: and one attempt.
+#: The four record levels, the three child containers, an attempt container,
+#: one attempt, and a run's value store.
 Level = Literal[
     "workspace",
     "project",
@@ -86,6 +93,7 @@ Level = Literal[
     "runs",
     "executions",
     "execution",
+    "values",
 ]
 
 #: The levels that host records (and may host a container declared through
@@ -141,6 +149,10 @@ _RULE_HINTS: dict[str, str] = {
         "Rename the experiment directory to its kebab-case slug (no prefix), then "
         "run `molab index sync`."
     ),
+    "experiment.absolute_entrypoint": (
+        "Rebind the code workflow with a path relative to the experiment directory "
+        "(e.g. workflow.py:wf); an absolute path names one machine's checkout."
+    ),
     "run.entity": (
         "No index.md record with type workspace.run. Create runs with "
         "`molab runs create PROJECT EXPERIMENT --params '{...}'`; do not leave a "
@@ -180,6 +192,11 @@ _RULE_HINTS: dict[str, str] = {
         "<experiment>/scratch/, record finished results with `molab runs adopt`, "
         "and move or remove anything else."
     ),
+    "values.name": (
+        "A run's values/ holds only the content-addressed records molab writes "
+        "(<sha256-hex>.json / .pkl). Remove anything else; never edit a value in "
+        "place, its name is its digest."
+    ),
     "scratch.stale": (
         "scratch/ holds quick tests only. Clear old entries with "
         "`molab scratch clean --older-than 14d`; anything worth keeping becomes a "
@@ -211,14 +228,74 @@ def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
     if level == "experiment":
         return (
             # ``__pycache__`` is what importing ``workflow.py`` leaves beside it.
-            frozenset({RUN_CONTAINER, SCRATCH_CONTAINER, ASSET_CONTAINER, "__pycache__"}),
+            frozenset(
+                {
+                    RUN_CONTAINER,
+                    SCRATCH_CONTAINER,
+                    ASSET_CONTAINER,
+                    WORKFLOW_LIB_CONTAINER,
+                    "__pycache__",
+                }
+            ),
             frozenset({INDEX_FILENAME, WORKFLOW_SCRIPT_FILENAME, WORKFLOW_DOC_FILENAME}),
         )
     if level == "run":
-        return frozenset({EXECUTION_CONTAINER}), frozenset({INDEX_FILENAME})
+        return frozenset({EXECUTION_CONTAINER, VALUE_CONTAINER}), frozenset({INDEX_FILENAME})
     if level == "execution":
         return execution_dir_names(), ATTEMPT_FILES
     raise ValueError(f"unknown level {level!r}")
+
+
+def experiment_source_names(
+    fs: FileSystem,
+    directory: str,
+    canonical: Mapping[str, object],
+    *,
+    pending: tuple[str, str | None] | None = None,
+) -> frozenset[str]:
+    """The entries of an experiment directory that its attempts capture as source.
+
+    The workflow script is the bound code entrypoint, else the experiment's
+    ``workflow.py``; its first-party import closure is
+    :func:`~molab.workspace.source_snapshot.captured_names`, the same rule
+    source capture stores by, so a module the script imports (``helper.py``,
+    a ``pkg/`` package) is legal exactly when an attempt ships it. The closure
+    is read through *fs*, as source capture reads it, so a tree on a remote
+    filesystem gets the same answer. Empty for a script outside the
+    experiment directory or a document workflow.
+
+    Args:
+        fs: The tree's filesystem.
+        directory: The experiment directory.
+        canonical: The canonical zone of its ``index.md`` record.
+        pending: ``(path, text)`` of a file about to be written: the names
+            are those of the tree after the write (the pre-write path check
+            asks this, so it and validation cannot disagree).
+
+    Returns:
+        Top-level names (``nacl_model.py``, ``helpers``) under *directory*.
+    """
+    from pathlib import Path
+
+    from .index_projection import entrypoint_of
+    from .source_snapshot import SourceCaptureError, captured_names
+
+    bound = (
+        entrypoint_of(directory, canonical) if canonical.get("workflow_kind") == "code" else None
+    )
+    script = Path(directory, bound or WORKFLOW_SCRIPT_FILENAME)
+    written = pending is not None and fs.resolve(pending[0]) == fs.resolve(script)
+    if fs.resolve(script.parent) != fs.resolve(directory):
+        return frozenset()
+    if not (written or fs.is_file(script)):
+        return frozenset()
+    try:
+        names = captured_names(script, pending=pending, fs=fs)
+    except SourceCaptureError:
+        # The script's closure cannot be captured (an import climbs out of
+        # the experiment); nothing beside it is shipped.
+        return frozenset()
+    return frozenset(name.split("/", 1)[0] for name in names)
 
 
 def classify_entry(
@@ -227,6 +304,7 @@ def classify_entry(
     is_dir: bool,
     *,
     extra: Mapping[str, frozenset[str]] = _NO_EXTRA,
+    shipped: frozenset[str] = frozenset(),
 ) -> str | None:
     """Whether *name* may sit at *level*; the rule it breaks, or ``None``.
 
@@ -236,16 +314,21 @@ def classify_entry(
         level: A :data:`Level` — a record level (``workspace`` / ``project`` /
             ``experiment`` / ``run``), a child container (``projects`` /
             ``experiments`` / ``runs``), the attempt container
-            (``executions``) or one attempt (``execution``).
+            (``executions``), one attempt (``execution``) or a run's value
+            store (``values``).
         name: The entry's name.
         is_dir: Whether the entry is a directory.
         extra: Level -> extra directory names a layer above workspace declares
             at that level (a container of its own). Workspace never names them.
+        shipped: At the ``experiment`` level, the entries an attempt captures
+            as source beside the workflow script (:func:`experiment_source_names`).
 
     Returns:
         ``None`` when the entry is legal. Otherwise ``layout.stray``, or, under
         ``executions/``, ``execution.legacy_name`` (a legacy UUID attempt) /
-        ``execution.name`` (any other non-attempt directory).
+        ``execution.name`` (any other non-attempt directory); under
+        ``values/``, ``values.name`` (anything but a ``<sha256-hex>.json`` /
+        ``.pkl`` file).
 
     Raises:
         ValueError: *level* is not a known level.
@@ -261,7 +344,11 @@ def classify_entry(
         if _LEGACY_EXECUTION_RE.match(name):
             return "execution.legacy_name"
         return "execution.name"
+    if level == VALUE_CONTAINER:
+        return None if not is_dir and VALUE_FILE_RE.match(name) else "values.name"
     directories, files = _legal_names(level)
+    if level == "experiment" and name in shipped:
+        return None
     if is_dir and (name in directories or name in extra.get(level, frozenset())):
         return None
     if not is_dir and name in files:
@@ -437,11 +524,15 @@ class _Checker:
             return []
         return sorted(entries, key=lambda entry: entry.name)
 
-    def _check_level(self, path: str, level: str) -> list[DirEntry]:
+    def _check_level(
+        self, path: str, level: str, *, shipped: frozenset[str] = frozenset()
+    ) -> list[DirEntry]:
         """Classify every entry of *path* at *level*; return the entries."""
         entries = self._entries(path)
         for entry in entries:
-            rule = classify_entry(level, entry.name, entry.is_dir, extra=self._extra)
+            rule = classify_entry(
+                level, entry.name, entry.is_dir, extra=self._extra, shipped=shipped
+            )
             if rule is None:
                 continue
             child = self._fs.join(path, entry.name)
@@ -587,15 +678,36 @@ class _Checker:
             if _EXECUTION_RE.match(entry.name):
                 self._check_attempt_id(attempt)
             self._check_level(attempt, "execution")
+        self._check_level(self._fs.join(path, VALUE_CONTAINER), VALUE_CONTAINER)
 
     def _check_experiment(self, path: str) -> None:
-        self._check_concept(path, "experiment")
-        self._check_level(path, "experiment")
+        record = self._check_concept(path, "experiment")
+        if record is not None:
+            self._check_entrypoint(path, record)
+        canonical = record.canonical if record is not None else {}
+        self._check_level(
+            path, "experiment", shipped=experiment_source_names(self._fs, path, canonical)
+        )
         self._check_scratch(path)
         runs_dir = self._fs.join(path, RUN_CONTAINER)
         for entry in self._check_level(runs_dir, RUN_CONTAINER):
             if entry.is_dir:
                 self._check_run(self._fs.join(runs_dir, entry.name))
+
+    def _check_entrypoint(self, path: str, record: EntityRecord) -> None:
+        """A code workflow's file is named relative to its experiment, so the tree can move."""
+        locator = record.canonical.get("workflow_entrypoint")
+        if not isinstance(locator, str) or locator == "":
+            return
+        file_part = locator.rsplit(":", 1)[0] if ":" in locator.lstrip("/") else locator
+        if posixpath.isabs(file_part):
+            self._add(
+                path,
+                "experiment.absolute_entrypoint",
+                f"workflow_entrypoint {locator!r} is an absolute path; it breaks when the "
+                "workspace is moved or cloned",
+                severity="warning",
+            )
 
     def _check_project(self, path: str) -> None:
         self._check_concept(path, "project")

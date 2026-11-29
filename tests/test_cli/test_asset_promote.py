@@ -1,4 +1,4 @@
-"""``molab asset import`` and ``molab asset promote`` register workspace assets."""
+"""``molab asset import`` registers a project asset. The same bytes stay one asset."""
 
 from __future__ import annotations
 
@@ -9,29 +9,17 @@ from typer.testing import CliRunner
 
 from molab.cli import app
 from molab.workspace import Workspace
-from molab.workspace.domain import ArtifactOrigin
+from molab.workspace.domain import ImportOrigin
 
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
 
 
-def _lab_with_hair(tmp_path: Path) -> tuple[Workspace, str]:
+def test_import_prints_imported_and_keeps_one_asset(tmp_path: Path) -> None:
     workspace = Workspace(root=tmp_path / "lab", name="Test Lab")
     workspace.materialize()
-    run = workspace.add_project("portraits").add_experiment("portrait").add_run(params={"seed": 1})
-    with run.start() as ctx:
-        image = ctx.get_dir("work") / "hair.png"
-        image.write_bytes(_PNG)
-        ctx.emit_artifact(image, name="hair.png", media_type="image/png", tags={"part": "hair"})
-        notes = ctx.get_dir("work") / "parts.json"
-        notes.write_text("{}\n", encoding="utf-8")
-        ctx.emit_artifact(notes, name="parts.json", media_type="application/json")
-    return workspace, run.id
-
-
-def test_import_copies_once_and_promote_keeps_the_image(tmp_path: Path) -> None:
-    workspace, run_id = _lab_with_hair(tmp_path)
+    workspace.add_project("portraits")
     source = tmp_path / "c001.png"
     source.write_bytes(_PNG)
     root = str(workspace.root)
@@ -46,23 +34,94 @@ def test_import_copies_once_and_promote_keeps_the_image(tmp_path: Path) -> None:
         app, ["asset", "import", "c001", str(source), "--project", "portraits", "-ws", root]
     )
     assert again.exit_code == 0, again.output
-    assert again.output.startswith("present\tc001\t")
+    assert again.output.startswith("imported\tc001\t")
+    assert again.output.split()[-1] == imported.output.split()[-1]
 
-    promoted = CliRunner().invoke(app, ["asset", "promote", run_id, "-ws", root])
-    assert promoted.exit_code == 0, promoted.output
-    assert promoted.output.startswith("promoted\thair\t")
-    assert "parts.json" not in promoted.output
+    assets = workspace.project("portraits").assets.list()
+    assert [asset.title for asset in assets] == ["c001"]
+    assert isinstance(assets[0].origin, ImportOrigin)
+    assert assets[0].ref.startswith("molab:asset/")
 
-    repeat = CliRunner().invoke(app, ["asset", "promote", run_id, "-ws", root])
-    assert repeat.exit_code == 0, repeat.output
-    assert repeat.output.startswith("present\thair\t")
+    info = CliRunner().invoke(app, ["asset", "info", assets[0].id, "-ws", root])
+    assert info.exit_code == 0, info.output
+    assert assets[0].ref in info.output
+    assert "image/png" in info.output
+    assert assets[0].content.digest in info.output
+    assert "import" in info.output
 
-    assets = workspace.project("portraits").data_assets.list()
-    titles = {asset.title for asset in assets}
-    assert titles == {"c001", "hair"}
-    hair = next(asset for asset in assets if asset.title == "hair")
-    origin = workspace.project("portraits").data_assets.versions(hair.id)[-1].origin
-    assert isinstance(origin, ArtifactOrigin)
+
+def test_import_same_title_new_bytes_keeps_the_id(tmp_path: Path) -> None:
+    workspace = Workspace(root=tmp_path / "lab", name="Test Lab")
+    workspace.materialize()
+    workspace.add_project("portraits")
+    source = tmp_path / "c001.png"
+    source.write_bytes(_PNG)
+    root = str(workspace.root)
+    first = CliRunner().invoke(
+        app, ["asset", "import", "c001", str(source), "--project", "portraits", "-ws", root]
+    )
+    assert first.exit_code == 0, first.output
+    asset_id = first.output.split()[-1]
+    source.write_bytes(_PNG + b"\n")
+
+    again = CliRunner().invoke(
+        app, ["asset", "import", "c001", str(source), "--project", "portraits", "-ws", root]
+    )
+
+    assert again.exit_code == 0, again.output
+    assert again.output.startswith("replaced\tc001\t")
+    assert again.output.split()[-1] == asset_id
+    assert [asset.id for asset in workspace.project("portraits").assets.list()] == [asset_id]
+
+
+def test_list_prints_the_full_id_and_info_accepts_the_slot(tmp_path: Path) -> None:
+    workspace = Workspace(root=tmp_path / "lab", name="Test Lab")
+    workspace.materialize()
+    run = workspace.add_project("p").add_experiment("e").add_run(params={"seed": 1})
+    with run.start() as ctx:
+        asset = ctx.register(b"old\n", title="network.data")
+    root = str(workspace.root)
+    slot = next(
+        path.relative_to(Path(root)).as_posix() for path in Path(root).rglob("asset.json")
+    ).removesuffix("/asset.json")
+
+    listed = CliRunner().invoke(app, ["asset", "list", "-ws", root])
+    assert listed.exit_code == 0, listed.output
+    assert asset.id in listed.output
+    assert f"{asset.id[:12]}..." not in listed.output
+
+    info = CliRunner().invoke(app, ["asset", "info", slot, "-ws", root])
+    assert info.exit_code == 0, info.output
+    assert asset.id in info.output
+    assert slot in info.output
+
+    by_ref = CliRunner().invoke(app, ["asset", "info", asset.ref, "-ws", root])
+    assert by_ref.exit_code == 0, by_ref.output
+    assert asset.content.digest in by_ref.output
+
+    lineage = CliRunner().invoke(app, ["asset", "lineage", slot, "-ws", root])
+    assert lineage.exit_code == 0, lineage.output
+    assert "ancestors" in lineage.output
+
+
+def test_replace_prints_the_same_id(tmp_path: Path) -> None:
+    workspace = Workspace(root=tmp_path / "lab", name="Test Lab")
+    workspace.materialize()
+    run = workspace.add_project("p").add_experiment("e").add_run(params={"seed": 1})
+    with run.start() as ctx:
+        asset = ctx.register(b"old\n", title="network.data")
+    source = tmp_path / "network.data"
+    source.write_bytes(b"new\n")
+    root = str(workspace.root)
+
+    replaced = CliRunner().invoke(app, ["asset", "replace", asset.id, str(source), "-ws", root])
+
+    assert replaced.exit_code == 0, replaced.output
+    assert replaced.output.startswith(f"replaced\tnetwork.data\t{asset.id}\t")
+    info = CliRunner().invoke(app, ["asset", "info", asset.id, "-ws", root])
+    assert info.exit_code == 0, info.output
+    assert "assets/" in info.output
+    assert asset.content.digest not in info.output
 
 
 def test_import_refuses_a_path_that_is_not_a_workspace(tmp_path: Path) -> None:

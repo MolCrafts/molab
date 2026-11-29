@@ -1,3 +1,4 @@
+import { runLabel } from "@/app/runs/runTitle";
 import type {
   AssetSummary,
   ExperimentSummary,
@@ -101,7 +102,7 @@ export const buildMetadataFields = (
       // Parent project/experiment/workflow live under inspector Lineage — ids
       // stay here only as copyable coordinates, not as the navigation surface.
       const fields: MetadataField[] = [
-        { label: "Name", value: run.name || run.id },
+        { label: "Name", value: runLabel(run) },
         { label: "Run ID", value: run.id },
         { label: "Status", value: run.status },
         { label: "Updated", value: run.updatedAt },
@@ -128,13 +129,18 @@ export const buildMetadataFields = (
       if (!asset) {
         return emptyFields("asset", selection.objectId);
       }
-      return [
+      const fields: MetadataField[] = [
         { label: "Asset", value: asset.name },
+        { label: "Asset ID", value: asset.id },
         { label: "Status", value: asset.status },
         { label: "Summary", value: asset.summary },
         { label: "Updated", value: asset.updatedAt },
         { label: "Size", value: `${asset.sizeBytes} bytes` },
       ];
+      if (asset.projectId) {
+        fields.push({ label: "Project ID", value: asset.projectId });
+      }
+      return fields;
     },
     workflow: () => {
       const workflow = findWorkflow(snapshot, selection.objectId);

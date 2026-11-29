@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from molab import frontmatter
+from molab import frontmatter, htmldoc
 from molab.knowledge import Note
 from molab.knowledge.write import write_knowledge
 from molab.services.workspace_check import (
@@ -22,6 +22,7 @@ from molab.services.workspace_check import (
     Verdict,
     baseline_path,
     changed_scope,
+    check_command,
     check_path,
     check_tree,
     check_workspace,
@@ -162,7 +163,7 @@ class TestCheckPathDeny:
             "run.log",
             "traceback.txt",
             "source/workflow.py",
-            "artifacts/fit.png",
+            "metrics.mlp.jsonl",
             "jobs/slurm-1.out",
             "checkpoints/c1.pt",
         ],
@@ -171,6 +172,23 @@ class TestCheckPathDeny:
         verdict = _verdict(lab["attempt"] / rel)
         _deny(verdict, "execution.owned")
         assert "molab runs adopt" in verdict.command
+
+    @pytest.mark.parametrize("rel", ["out/nve/log.lammps", "out/new.json", "work/tmp.txt"])
+    def test_the_task_tier_of_a_sealed_attempt(self, lab: dict[str, Any], rel: str) -> None:
+        # What a finished attempt wrote is the evidence of what ran.
+        target = lab["attempt"] / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _deny(_verdict(target), "execution.sealed")
+        target.write_text("old")
+        verdict = _verdict(target, "new", "edit")
+        _deny(verdict, "execution.sealed")
+        assert "--rerun" in verdict.command
+
+    def test_an_attempt_record_that_is_not_a_record_reads_as_unsealed(
+        self, lab: dict[str, Any]
+    ) -> None:
+        (lab["attempt"] / "execution.json").write_text("[]", encoding="utf-8")
+        assert _verdict(lab["attempt"] / "out" / "x.dat").allowed
 
     def test_a_new_attempt_by_hand(self, lab: dict[str, Any]) -> None:
         _deny(_verdict(lab["run"] / "executions" / "e02" / "out" / "x.dat"), "execution.owned")
@@ -215,9 +233,11 @@ class TestCheckPathAllow:
     @pytest.mark.parametrize(
         "rel", ["out/nve/meta.json", "out/nve/run.json", "out/nve/log.lammps", "work/tmp.txt"]
     )
-    def test_a_task_tier_of_an_attempt(self, lab: dict[str, Any], rel: str) -> None:
+    def test_a_task_tier_of_a_running_attempt(self, lab: dict[str, Any], rel: str) -> None:
         # A solver's own meta.json / run.json is science payload, not a record.
-        assert _verdict(lab["attempt"] / rel).allowed
+        run = lab["ws"].get_project("alpha").get_experiment("sweep").add_run(params={"t": 2})
+        with run.start():
+            assert _verdict(Path(str(run.resolve())) / "executions" / "e01" / rel).allowed
 
     def test_a_body_only_change_of_a_record(self, lab: dict[str, Any]) -> None:
         index = lab["exp"] / "index.md"
@@ -236,9 +256,63 @@ class TestCheckPathAllow:
         doc = lab["exp"] / "knowledges" / "idea.md"
         assert _verdict(doc, "---\nclass: Note\n---\n# Idea\n").allowed
 
+    def test_an_html_knowledge_document_with_a_class(self, lab: dict[str, Any]) -> None:
+        doc = lab["exp"] / "knowledges" / "idea.html"
+        assert _verdict(doc, htmldoc.dump({"class": "Note"}, "<p>x</p>")).allowed
+        _deny(_verdict(doc, "<p>no record</p>"), "knowledge.class")
+
+    def test_a_figure_under_knowledges_figs(self, lab: dict[str, Any]) -> None:
+        assert _verdict(lab["exp"] / "knowledges" / "figs" / "plot.png").allowed
+        _deny(_verdict(lab["exp"] / "knowledges" / "figs" / "a" / "b.png"), "knowledge.stray")
+        _deny(_verdict(lab["exp"] / "knowledges" / "notes" / "a.md"), "knowledge.stray")
+
+    def test_one_name_in_a_second_format_is_refused(self, lab: dict[str, Any]) -> None:
+        container = lab["exp"] / "knowledges"
+        container.mkdir(parents=True, exist_ok=True)
+        (container / "idea.md").write_text("---\nclass: Note\n---\n")
+        verdict = _verdict(container / "idea.html", htmldoc.dump({"class": "Note"}, ""))
+        _deny(verdict, "knowledge.duplicate")
+        assert "idea.md" in verdict.reason
+
     def test_an_invalid_op_is_refused(self, lab: dict[str, Any]) -> None:
         with pytest.raises(ValueError, match="op must be"):
             check_path(lab["root"] / "x", "delete", None)
+
+
+class TestCheckPathAgreesWithValidateOnSource:
+    """A file beside workflow.py is legal exactly when an attempt would capture it.
+
+    check_path judges the tree as it will be after the write, so its verdict is
+    what ``validate`` says once the file is there.
+    """
+
+    SCRIPT = "from helper import k\nfrom pkg import units\nwf = None\n"
+
+    @pytest.mark.parametrize(
+        ("rel", "content"),
+        [
+            ("helper.py", "k = 1\n"),
+            ("pkg/__init__.py", ""),
+            ("pkg/units.py", "KB = 1.0\n"),
+            ("notes.py", "print('not imported')\n"),
+            ("loose/data.py", "X = 1\n"),
+        ],
+    )
+    def test_check_path_says_what_validate_says_after_the_write(
+        self, lab: dict[str, Any], rel: str, content: str
+    ) -> None:
+        exp = lab["exp"]
+        (exp / "workflow.py").write_text(self.SCRIPT)
+        target = exp / rel
+
+        verdict = _verdict(target, content)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+        top = (exp / rel.split("/")[0]).relative_to(lab["root"]).as_posix()
+        stray = any(v.rule == "layout.stray" and v.path == top for v in lab["ws"].validate().errors)
+
+        assert verdict.allowed is not stray, verdict
+        assert stray is (rel.split("/")[0] in {"notes.py", "loose"})
 
 
 class TestSnapshots:
@@ -388,3 +462,210 @@ class TestHookCost:
         scoped = check_workspace(ws, scope={"projects/alpha/experiments/sweep"})
         assert {v.path for v in scoped.errors} == {"projects/alpha/experiments/sweep/new.txt"}
         assert len(check_workspace(ws).errors) == 2
+
+
+class TestCheckCommand:
+    def test_a_move_beside_the_experiment_is_refused(self, lab: dict[str, Any]) -> None:
+        target = lab["exp"] / "plot.py"
+        verdict = check_command(f"mv /tmp/a.py {target}", lab["root"])
+        _deny(verdict, "layout.stray")
+        assert verdict.root == os.path.realpath(lab["root"])
+
+    def test_a_move_into_scratch_is_allowed(self, lab: dict[str, Any]) -> None:
+        target = lab["exp"] / "scratch" / "plot.py"
+        verdict = check_command(f"mv /tmp/a.py {target}", lab["root"])
+        assert verdict.allowed
+        assert verdict.in_workspace
+        assert verdict.root == os.path.realpath(lab["root"])
+
+    def test_an_unparsed_command_is_allowed_and_names_the_workspace(
+        self, lab: dict[str, Any]
+    ) -> None:
+        verdict = check_command("mv 'unterminated", lab["root"])
+        assert verdict.allowed
+        assert verdict.in_workspace
+        assert "could not be parsed" in verdict.reason
+        assert verdict.root == os.path.realpath(lab["root"])
+
+    def test_outside_a_workspace_an_unparsed_command_is_allowed(self, tmp_path: Path) -> None:
+        verdict = check_command("mv 'unterminated", tmp_path)
+        assert verdict.allowed
+        assert verdict.in_workspace is False
+        assert verdict.root is None
+
+
+class TestHygiene:
+    def _ws(self, tmp_path: Path) -> Workspace:
+        ws = Workspace(root=tmp_path / "ws", name="W")
+        ws.materialize()
+        return ws
+
+    def test_a_stale_agent_guide_is_an_error(self, tmp_path: Path) -> None:
+        from molab.services.agent_guide import sync_agent_files
+
+        ws = self._ws(tmp_path)
+        sync_agent_files(ws)
+        assert "layout.guide_stale" not in {v.rule for v in check_workspace(ws).errors}
+        guide = Path(str(ws.resolve())) / "AGENTS.md"
+        guide.write_text(
+            guide.read_text(encoding="utf-8").replace("Layout", "Old layout"), encoding="utf-8"
+        )
+        assert "layout.guide_stale" in {v.rule for v in check_workspace(ws).errors}
+
+    def test_a_product_outside_its_run_slot_is_an_error(self, tmp_path: Path) -> None:
+        ws = self._ws(tmp_path)
+        run = ws.add_project("p").add_experiment("e").add_run(params={"model": "a"})
+        with run.start() as ctx:
+            asset = ctx.register(b"bytes", title="network.data")
+        assets = Path(str(run.experiment.path)) / "assets"
+        (slot,) = [path for path in assets.iterdir() if path.is_dir()]
+        assert slot.name == "model-a--network-data"
+        assert not {v.rule for v in check_workspace(ws).errors} & {"asset.slot", "asset.evidence"}
+        slot.rename(assets / "networkdata-2")
+        found = [v for v in check_workspace(ws).errors if v.rule == "asset.slot"]
+        assert [v.path for v in found] == ["projects/p/experiments/e/assets/networkdata-2"]
+        assert asset.id
+
+
+class TestMixedWorkflow:
+    """Runs of one experiment are compared; code that differs between them is a variable."""
+
+    @pytest.fixture
+    def exp(self, lab: dict[str, Any]) -> Any:
+        return lab["ws"].get_project("alpha").add_experiment("fresh")
+
+    @staticmethod
+    def _ran(exp: Any, t: int, digest: str | None, **start: Any) -> Any:
+        run = exp.add_run(params={"t": t})
+        with run.start(workflow_hash=digest, **start):
+            pass
+        return run
+
+    @staticmethod
+    def _mixed(lab: dict[str, Any], **kwargs: Any) -> list[Any]:
+        report = check_workspace(lab["ws"], **kwargs)
+        assert report.ok, report.errors
+        return [item for item in report.warnings if item.rule == "experiment.mixed_workflow"]
+
+    def test_runs_that_two_workflow_versions_executed_warn(
+        self, lab: dict[str, Any], exp: Any
+    ) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._ran(exp, 2, "sha256:" + "a" * 64)
+        self._ran(exp, 3, "sha256:" + "b" * 64)
+
+        (found,) = self._mixed(lab)
+
+        assert found.path == "projects/alpha/experiments/fresh"
+        assert "2 workflow versions" in found.detail
+        assert "aaaaaaaa (2 runs)" in found.detail
+        assert "bbbbbbbb (1 run)" in found.detail
+        assert found.hint
+
+    def test_one_version_is_clean(self, lab: dict[str, Any], exp: Any) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._ran(exp, 2, "sha256:" + "a" * 64)
+        assert self._mixed(lab) == []
+
+    def test_a_run_no_workflow_executed_counts_as_its_own_version(
+        self, lab: dict[str, Any], exp: Any
+    ) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._ran(exp, 2, None)
+        (found,) = self._mixed(lab)
+        assert "no recorded workflow (1 run)" in found.detail
+
+    def test_the_latest_succeeded_attempt_of_a_run_decides(
+        self, lab: dict[str, Any], exp: Any
+    ) -> None:
+        from molab.workspace.domain import ExecutionMode
+
+        first = self._ran(exp, 1, "sha256:" + "a" * 64)
+        with first.start(mode=ExecutionMode.RERUN, workflow_hash="sha256:" + "b" * 64):
+            pass
+        self._ran(exp, 2, "sha256:" + "b" * 64)
+        assert self._mixed(lab) == []
+
+    @staticmethod
+    def _adopt(run: Any, tmp_path: Path, **kwargs: Any) -> None:
+        from datetime import UTC, datetime
+
+        from molab.workspace.domain import ExecutionStatus
+
+        log = tmp_path / f"{run.id}.log"
+        log.write_text("done\n", encoding="utf-8")
+        now = datetime.now(UTC)
+        run.adopt_execution(
+            status=ExecutionStatus.SUCCEEDED,
+            started_at=now,
+            finished_at=now,
+            log=str(log),
+            **kwargs,
+        )
+
+    def test_an_adopted_attempt_does_not_hide_the_workflow_that_built_the_run(
+        self, lab: dict[str, Any], exp: Any, tmp_path: Path
+    ) -> None:
+        from molab.workspace.domain import ExecutionMode
+
+        for t, digest in ((1, "a"), (2, "b")):
+            run = self._ran(exp, t, "sha256:" + digest * 64)
+            self._adopt(run, tmp_path, mode=ExecutionMode.RERUN)
+
+        (found,) = self._mixed(lab)
+
+        assert "aaaaaaaa (1 run)" in found.detail
+        assert "bbbbbbbb (1 run)" in found.detail
+
+    def test_results_taken_from_adopted_attempts_warn(
+        self, lab: dict[str, Any], exp: Any, tmp_path: Path
+    ) -> None:
+        from molab.workspace.domain import ExecutionMode
+
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._adopt(self._ran(exp, 2, "sha256:" + "a" * 64), tmp_path, mode=ExecutionMode.RERUN)
+        self._adopt(exp.add_run(params={"t": 3}), tmp_path)
+
+        report = check_workspace(lab["ws"])
+        (found,) = [item for item in report.warnings if item.rule == "experiment.adopted_results"]
+
+        assert found.path == "projects/alpha/experiments/fresh"
+        assert "2 of 3 runs" in found.detail
+        assert "t=2" in found.detail and "t=3" in found.detail
+        assert found.hint
+        assert report.ok
+
+    def test_runs_molab_ran_itself_raise_no_adopted_warning(
+        self, lab: dict[str, Any], exp: Any
+    ) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        report = check_workspace(lab["ws"])
+        assert [item for item in report.warnings if item.rule == "experiment.adopted_results"] == []
+
+    def test_a_failed_attempt_is_not_compared(self, lab: dict[str, Any], exp: Any) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        run = exp.add_run(params={"t": 2})
+        with run.start(workflow_hash="sha256:" + "b" * 64) as ctx:
+            ctx.mark_failed("diverged")
+        assert self._mixed(lab) == []
+
+    def test_an_unmigrated_experiment_is_left_to_the_layout_rules(
+        self, lab: dict[str, Any], exp: Any
+    ) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        (lab["exp"] / "meta.json").write_text("{}", encoding="utf-8")
+
+        report = check_workspace(lab["ws"])
+
+        assert "layout.legacy_record" in {item.rule for item in report.errors}
+
+    def test_the_errors_only_report_skips_it(self, lab: dict[str, Any], exp: Any) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._ran(exp, 2, "sha256:" + "b" * 64)
+        assert self._mixed(lab, errors_only=True) == []
+
+    def test_an_experiment_out_of_scope_is_skipped(self, lab: dict[str, Any], exp: Any) -> None:
+        self._ran(exp, 1, "sha256:" + "a" * 64)
+        self._ran(exp, 2, "sha256:" + "b" * 64)
+        assert self._mixed(lab, scope=["projects/alpha/experiments/sweep"]) == []
+        assert len(self._mixed(lab, scope=["projects/alpha"])) == 1

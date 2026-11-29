@@ -111,13 +111,13 @@ class TestFluentExperimentChain:
 
     @staticmethod
     def _workflow() -> object:
-        from molab.workflow import Task, TaskContext, Workflow, WorkflowCompiler
+        from molab.workflow import Task, TaskContext, Workflow
 
         class Step(Task):
             async def execute(self, ctx: TaskContext) -> int:
                 return 1
 
-        return WorkflowCompiler().compile(Workflow(name="wf").add(Step(), name="step"))
+        return (Workflow(name="wf").add(Step(), name="step")).compile()
 
     def test_execute_binds_workflow_and_registers_entry(self, tmp_path):
         from molab.workflow import default_binding_registry
@@ -144,6 +144,25 @@ class TestFluentExperimentChain:
 
         assert [w for w in _registry if w is ws] == [ws]
         assert len(_registry) == 1
+
+    def test_define_seeds_each_cell_with_the_declared_input_assets(self, tmp_path):
+        # A script hands a registered file to the next experiment through
+        # ``inputs``; a seeded run without them would never see the file.
+        ws = Workspace(tmp_path / "ws", name="ws")
+        project = ws.add_project("p")
+        source = tmp_path / "frame.xyz"
+        source.write_text("1\n\nNa 0 0 0\n", encoding="utf-8")
+        frame = project.add_experiment("eq").assets.import_asset("frame", source)
+
+        exp = project.add_experiment("prod").define(
+            self._workflow(), params={"seed": [1, 2]}, inputs=(frame.id,)
+        )
+        exp.define(self._workflow(), params={"seed": [1, 2]}, inputs=(frame.id,))
+
+        assert sorted((run.parameters["seed"], run.inputs) for run in exp.list_runs()) == [
+            (1, (frame.id,)),
+            (2, (frame.id,)),
+        ]
 
     def test_execute_without_registered_executor_fails_fast(self, tmp_path, monkeypatch):
         # The seam is required; without it execute() must not silently no-op.
@@ -181,13 +200,13 @@ class TestExecuteExperiment:
 
     @staticmethod
     def _compiled() -> object:
-        from molab.workflow import Task, TaskContext, Workflow, WorkflowCompiler
+        from molab.workflow import Task, TaskContext, Workflow
 
         class Step(Task):
             async def execute(self, ctx: TaskContext) -> int:
                 return 1
 
-        return WorkflowCompiler().compile(Workflow(name="wf").add(Step(), name="step"))
+        return (Workflow(name="wf").add(Step(), name="step")).compile()
 
     @staticmethod
     def _exp(tmp_path: Path) -> Experiment:
@@ -276,3 +295,26 @@ class TestExecuteExperiment:
         assert exp.metadata.revision_id != before
         assert "tasks" in document and "edges" in document
         assert "task_configs" not in document
+
+
+class TestScriptIsCompiledFromSource:
+    def test_same_second_same_size_edit_is_not_served_from_a_stale_pyc(self, tmp_path, monkeypatch):
+        """``python`` would trust a ``.pyc`` whose mtime (whole seconds) and size match;
+        an edit like ``= 1`` → ``= 2`` within one second then runs stale bytecode."""
+        import os
+        import sys
+
+        from molab.entry import _import_script
+
+        script = tmp_path / "script.py"
+        script.write_text("VALUE = 1\n")
+        monkeypatch.setattr(sys, "dont_write_bytecode", False)
+        _import_script(script)
+        assert sys.modules["__main__"].VALUE == 1
+        # Force the cache-validation inputs to collide: same length, same mtime.
+        stat = script.stat()
+        script.write_text("VALUE = 2\n")
+        os.utime(script, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        _import_script(script)
+        assert sys.modules["__main__"].VALUE == 2
+        assert not (tmp_path / "__pycache__").exists()

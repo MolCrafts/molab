@@ -14,8 +14,8 @@ export namespace EmbedResponse {
     export enum role {
         DERIVED_FROM = 'derived_from',
         CITES = 'cites',
-        SUPERSEDES = 'supersedes',
-        RECORDS = 'records',
+        SUPPORTS = 'supports',
+        CONTRADICTS = 'contradicts',
         REFERENCES = 'references',
     }
 }

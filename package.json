@@ -4,7 +4,8 @@
   "description": "Workflow and agent platform for research experiment management",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "!apps/dsh"
   ],
   "scripts": {
     "prepare": "node -e \"process.exit(process.env.CI ? 0 : 1)\" || pre-commit install --hook-type pre-commit --hook-type pre-push",
@@ -26,7 +27,8 @@
     "lint": "npm run lint -w molab-web --",
     "lint:fix": "npm run lint:fix -w molab-web --",
     "format": "npm run format -w molab-web --",
-    "generate:api": "npm run generate:api -w molab-web --"
+    "generate:api": "npm run generate:api -w molab-web --",
+    "generate:sharing": "uv run python scripts/dump_sharing_openapi.py && npm run generate:sharing -w molab-web"
   },
   "devDependencies": {
     "@rsbuild/core": "^2.2.5"

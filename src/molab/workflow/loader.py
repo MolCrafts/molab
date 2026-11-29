@@ -22,8 +22,9 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
+from molab.source_loader import spec_from_source
 from molab.workflow.compiled import CompiledWorkflow
-from molab.workflow.compiler import Workflow, WorkflowCompiler
+from molab.workflow.compiler import Workflow
 
 _LOAD_LOCK = threading.Lock()
 _loading = threading.local()
@@ -96,7 +97,7 @@ def _load_locked(entrypoint: str) -> CompiledWorkflow:
 
 
 def _load_file(path: Path, key: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(key, path)
+    spec = spec_from_source(key, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load workflow file: {path}")
     module = importlib.util.module_from_spec(spec)
@@ -146,13 +147,13 @@ def _materialize(resolved: object, entrypoint: str) -> CompiledWorkflow:
     if isinstance(resolved, CompiledWorkflow):
         return resolved
     if isinstance(resolved, Workflow):
-        return WorkflowCompiler().compile(resolved)
+        return resolved.compile()
     if callable(resolved):
         produced = cast(Callable[[], object], resolved)()
         if isinstance(produced, CompiledWorkflow):
             return produced
         if isinstance(produced, Workflow):
-            return WorkflowCompiler().compile(produced)
+            return produced.compile()
     raise TypeError(
         f"Entrypoint {entrypoint!r} resolved to {type(resolved).__name__}, "
         "expected a CompiledWorkflow, a Workflow, or a zero-arg callable returning one."

@@ -10,6 +10,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from molab.cli._common import (
     rprint,
@@ -361,19 +362,33 @@ def run_adopt(
             "--params", help="JSON or file: create the run first when RUN does not exist."
         ),
     ] = None,
+    mode: Annotated[
+        str,
+        typer.Option(
+            "--mode",
+            help="How this attempt relates to earlier ones: initial, rerun, resume, reproduce.",
+        ),
+    ] = "initial",
     json_out: Annotated[bool, typer.Option("--json", help="Print the result as JSON.")] = False,
     target_spec: TargetOption = ".",
 ) -> None:
     """Record a finished job that ran outside molab as a sealed attempt, moving its files in.
 
+    The record says ``observed: false``: molab holds what was handed over, not
+    what it saw run, so no Milestone check is measured from it. A succeeded
+    job is adopted with the script that ran it (``--source``, or ``--from``).
+
     The files are moved (renamed, same filesystem) into the run's next
     ``executions/eNN/``: products into ``out/<task>/``, scheduler files into
     ``jobs/``, the log as ``run.log``, scripts into ``source/``. ``--from DIR``
-    folds a ``molab.track()`` directory: ``stdout.log`` / ``stderr.log`` at the
-    attempt root, its metrics and staged artifacts registered in ``artifacts/``.
+    folds a ``molab.track()`` directory: ``stdout.log`` / ``stderr.log`` and
+    ``metrics.mlp.jsonl`` at the attempt root, and registers staged files
+    as assets. ``--mode`` is ``initial`` for the run's first attempt. A later
+    one is ``rerun``, ``resume``, or ``reproduce``, under the same rules as
+    ``molab run``.
     """
     from molab.workspace import ExperimentNotFoundError, ProjectNotFoundError
-    from molab.workspace.domain import ExecutionStatus
+    from molab.workspace.domain import ExecutionMode, ExecutionStatus
     from molab.workspace.tracking import TrackedDirectory, read_tracked
 
     try:
@@ -381,6 +396,12 @@ def run_adopt(
     except ValueError:
         rprint(f"[red]Error:[/red] unknown status {status!r}")
         raise typer.Exit(2) from None
+    if state == ExecutionStatus.SUCCEEDED and not source and tracked is None:
+        rprint(
+            "[red]Error:[/red] a succeeded job is adopted with the script that ran it: "
+            "pass --source FILE (repeatable), or --from a molab.track() directory"
+        )
+        raise typer.Exit(2)
     products: dict[str, list[str]] = {}
     for spec in product or []:
         task, sep, path = spec.partition("=")
@@ -422,6 +443,13 @@ def run_adopt(
         rprint("[red]Error:[/red] nothing to take times from; pass --started and --finished")
         raise typer.Exit(2)
 
+    try:
+        attempt_mode = ExecutionMode(mode)
+    except ValueError:
+        names = ", ".join(item.value for item in ExecutionMode)
+        rprint(f"[red]Error:[/red] --mode must be one of {names}, got {mode!r}")
+        raise typer.Exit(2) from None
+
     ws = _open_ws(target_spec)
     try:
         experiment = ws.get_project(project_id).get_experiment(experiment_id)
@@ -445,6 +473,7 @@ def run_adopt(
             status=state,
             started_at=started_at,
             finished_at=finished_at,
+            mode=attempt_mode,
             # One path per task keeps adopt's rule: a directory becomes out/TASK/.
             products={
                 task: paths[0] if len(paths) == 1 else list(paths)
@@ -469,6 +498,8 @@ def run_adopt(
         "execution_id": execution.id,
         "path": f"{run_rel}/executions/{execution.id}",
         "status": execution.status.value,
+        "mode": execution.mode.value,
+        "observed": execution.observed,
         "started_at": execution.started_at.isoformat() if execution.started_at else None,
         "finished_at": execution.finished_at.isoformat() if execution.finished_at else None,
     }
@@ -478,6 +509,15 @@ def run_adopt(
     rprint(f"[green]OK[/green] adopted {payload['path']} ({payload['status']})")
     if created:
         rprint(f"  created run {run_rel}")
+
+
+def _reconcile(r: Run) -> None:
+    """Bring a finished remote submission home before its status is shown."""
+    from molab.plugins.submit_molq.submit import reconcile_latest
+
+    outcome = reconcile_latest(r)
+    if outcome is not None and outcome.error is not None:
+        rprint(f"[yellow]{outcome.error}[/yellow]")
 
 
 @run_app.command("list")
@@ -506,6 +546,9 @@ def run_list(
         rprint(f"[yellow]No runs found in {project_id}/{experiment_id}[/yellow]")
         return
     from molab._run_display import elapsed
+
+    for r in runs:
+        _reconcile(r)
 
     table = Table(title=f"Runs in {project_id}/{experiment_id}")
     table.add_column("Run", style="cyan", overflow="fold")
@@ -690,7 +733,7 @@ def run_cancel(
     from molab.workspace.lifecycle_ops import cancel_run as cancel_core
 
     def _signal(run: Run) -> str | None:
-        return try_cancel(run, seal=False)
+        return try_cancel(run)
 
     cancelled = 0
     errors = 0
@@ -703,6 +746,8 @@ def run_cancel(
         if warning is not None:
             rprint(f"  [yellow]Warning:[/yellow] {warning} (workspace state updated)")
             errors += 1
+        # A remote attempt is sealed when it comes home; bring it now if its job has ended.
+        _reconcile(r)
         rprint(f"  [green]OK[/green] Cancelled {r.id}")
         cancelled += 1
 
@@ -713,103 +758,6 @@ def run_cancel(
         rprint(".")
 
 
-def _retry_run(
-    project_id: str,
-    experiment_id: str,
-    run_id: str,
-    target_spec: str,
-    *,
-    resume: bool = False,
-    rerun: bool = False,
-    fresh: bool = False,
-) -> None:
-    """Shared body of ``runs resume`` / ``runs rerun`` — the CLI twins of
-    ``POST .../{run_id}/resume|rerun``, executing in-process on this host
-    (same path as ``molab run --resume/--rerun``)."""
-    ws = _open_ws(target_spec)
-    from molab.workspace import ExperimentNotFoundError as _ExpNotFound
-    from molab.workspace import ProjectNotFoundError as _ProjNotFound
-    from molab.workspace import RunNotFoundError as _RunNotFound
-    from molab.workspace.run_reaper import reap_zombie_run
-    from molab.workspace.targets import LOCAL_TARGET_NAME
-
-    try:
-        project = ws.get_project(project_id)
-        experiment = project.get_experiment(experiment_id)
-        run = experiment.get_run(run_id)
-    except (_ProjNotFound, _ExpNotFound, _RunNotFound) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
-
-    target = getattr(run.metadata, "target", None)
-    if target and target != LOCAL_TARGET_NAME:
-        rprint(
-            f"[red]Error:[/red] run {run.id} targets {target!r} — this command "
-            "executes in-process on this host only. Use the server's "
-            "POST /runs/{id}/resume|rerun (or `molab run` on that host)."
-        )
-        raise typer.Exit(1)
-
-    reap_zombie_run(run)
-    from molab.workflow import (
-        RunFailedError,
-        RunNotExecutableError,
-        compiled_workflow_for_run,
-    )
-
-    try:
-        workflow = compiled_workflow_for_run(run)
-    except Exception as exc:
-        rprint(f"[red]Error:[/red] cannot reconstruct the run's workflow: {exc}")
-        raise typer.Exit(1) from None
-    verb = "Resumed" if resume else "Reran"
-    try:
-        run.execute(workflow, resume=resume, rerun=rerun, fresh=fresh)
-    except RunNotExecutableError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
-    except RunFailedError as exc:
-        rprint(f"[red]FAILED[/red] {exc}")
-        raise typer.Exit(1) from None
-    rprint(f"[green]OK[/green] {verb} run {run.id} — status: {run.status_label}")
-
-
-@run_app.command("resume")
-def run_resume(
-    project_id: Annotated[str, typer.Argument(help="Project ID")],
-    experiment_id: Annotated[str, typer.Argument(help="Experiment ID")],
-    run_id: Annotated[str, typer.Argument(help="Run ID")],
-    target_spec: TargetOption = ".",
-) -> None:
-    """Open a new RESUME execution based on the latest attempt.
-
-    CLI twin of ``POST .../{run_id}/resume`` and ``molab run --resume``.
-    Completed nodes are seeded from that attempt's journal.
-    """
-    _retry_run(project_id, experiment_id, run_id, target_spec, resume=True)
-
-
-@run_app.command("rerun")
-def run_rerun(
-    project_id: Annotated[str, typer.Argument(help="Project ID")],
-    experiment_id: Annotated[str, typer.Argument(help="Experiment ID")],
-    run_id: Annotated[str, typer.Argument(help="Run ID")],
-    fresh: Annotated[
-        bool,
-        typer.Option(
-            "--fresh",
-            help="Also bypass content-addressed cache reads (results are still written back).",
-        ),
-    ] = False,
-    target_spec: TargetOption = ".",
-) -> None:
-    """Rerun a failed/cancelled run from the top in a fresh execution.
-
-    CLI twin of ``POST .../{run_id}/rerun`` and ``molab run --rerun``.
-    """
-    _retry_run(project_id, experiment_id, run_id, target_spec, rerun=True, fresh=fresh)
-
-
 @run_app.command("harvest")
 def run_harvest(
     project_id: Annotated[str, typer.Argument(help="Project ID")],
@@ -818,19 +766,18 @@ def run_harvest(
     narrative: Annotated[str, typer.Argument(help="Interpretation of the run outcome")],
     of: Annotated[
         str,
-        typer.Option("--of", help="Finding, Observation, or Report"),
+        typer.Option("--of", help="The class to harvest into; an unknown name lists them."),
     ] = "Finding",
     created_by: Annotated[str, typer.Option("--created-by")] = "cli",
     target_spec: TargetOption = ".",
 ) -> None:
-    """Harvest a terminal run into Finding, Observation, or Report."""
+    """Harvest a terminal run into a sourced knowledge document (Finding by default)."""
     ws = _open_ws(target_spec)
     from molab.knowledge.concepts import HARVEST_TARGETS
     from molab.workspace import ExperimentNotFoundError as _ExpNotFound
     from molab.workspace import ProjectNotFoundError as _ProjNotFound
     from molab.workspace import RunNotFoundError as _RunNotFound
 
-    harvest_targets = HARVEST_TARGETS
     try:
         project = ws.get_project(project_id)
         experiment = project.get_experiment(experiment_id)
@@ -838,11 +785,11 @@ def run_harvest(
     except (_ProjNotFound, _ExpNotFound, _RunNotFound) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    cls = harvest_targets.get(of)
+    cls = HARVEST_TARGETS.get(of)
     if cls is None:
         rprint(
-            "[red]Error:[/red] harvest --of must be Finding, Observation, or Report "
-            f"(got {of!r}). Failed runs: molab runs analyze-failure (writes Report)."
+            f"[red]Error:[/red] harvest --of must be one of {', '.join(HARVEST_TARGETS)} "
+            f"(got {of!r})."
         )
         raise typer.Exit(1)
     try:
@@ -902,47 +849,46 @@ def run_ingest_metrics(
         rprint(f"  [dim]skip[/dim] {skip.format}: {skip.path.name} — {skip.reason}")
 
 
-@run_app.command("analyze-failure")
-def run_analyze_failure(
+@run_app.command("reconcile")
+def run_reconcile(
     project_id: Annotated[str, typer.Argument(help="Project ID")],
     experiment_id: Annotated[str, typer.Argument(help="Experiment ID")],
     run_id: Annotated[str, typer.Argument(help="Run ID")],
-    narrative: Annotated[
+    execution_id: Annotated[
         str | None,
-        typer.Option("--narrative", help="Optional interpretation (else deterministic)"),
+        typer.Option("--execution", "-x", help="The attempt (eNN); default: the newest."),
     ] = None,
-    force: Annotated[
-        bool,
-        typer.Option("--force", help="Also accept cancelled runs (default: failed only)"),
-    ] = False,
-    created_by: Annotated[str, typer.Option("--created-by")] = "cli",
     target_spec: TargetOption = ".",
 ) -> None:
-    """Analyze a failed run into a Report (shared service)."""
-    ws = _open_ws(target_spec)
-    from molab.services.run_failure import analyze_run_failure
+    """Bring one of the run's remote attempts home now (default: the newest).
+
+    Every status read does this for a queued attempt. This also brings home a
+    cancelled attempt an older molab sealed before it came home, once its job
+    has ended, and removes its job files from the target.
+    """
+    from molab.plugins.submit_molq.submit import reconcile_submission
     from molab.workspace import ExperimentNotFoundError as _ExpNotFound
     from molab.workspace import ProjectNotFoundError as _ProjNotFound
     from molab.workspace import RunNotFoundError as _RunNotFound
 
+    ws = _open_ws(target_spec)
     try:
-        project = ws.get_project(project_id)
-        experiment = project.get_experiment(experiment_id)
-        run = experiment.get_run(run_id)
+        r = ws.get_project(project_id).get_experiment(experiment_id).get_run(run_id)
     except (_ProjNotFound, _ExpNotFound, _RunNotFound) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
+    if not r.executions:
+        rprint(f"[yellow]Run {r.id} has no attempt — nothing to bring home.[/yellow]")
+        return
     try:
-        item = analyze_run_failure(
-            run,
-            created_by=created_by,
-            narrative=narrative,
-            force=force,
-        )
-    except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        outcome = reconcile_submission(r, execution_id or r.executions[-1].id, cancelled_away=True)
+    except KeyError as exc:
+        rprint(f"[red]Error:[/red] run {r.id} has no attempt {exc}")
         raise typer.Exit(1) from None
-    rprint(f"[green]OK[/green] Report: {item.name}")
+    if outcome.error is not None:
+        rprint(f"[red]Error:[/red] {outcome.error}")
+        raise typer.Exit(1)
+    rprint(f"[green]OK[/green] {r.id} {outcome.record.id}: {outcome.record.status.value}")
 
 
 @run_app.command("info")
@@ -974,6 +920,7 @@ def run_info(
         rprint(f"[red]Error:[/red] Run not found: {run_id}")
         raise typer.Exit(1) from None
 
+    _reconcile(r)
     rprint(f"[bold]Run:[/bold] {r.name}  [dim]{r.id}[/dim]")
     rprint(f"  Path: {r.run_dir}")
     status = r.status_label
@@ -1058,8 +1005,10 @@ def asset_list(
 ) -> None:
     """List assets across ALL scopes (workspace, project, experiment, run).
 
-    Named assets are listed with a Scope column. Use ``--scope`` to restrict
-    to one scope kind. ``run`` is accepted and matches nothing.
+    Named assets are listed with a Scope column. The Asset ID column is the
+    full id, so it can be passed to ``info``, ``replace``, and ``delete``.
+    Use ``--scope`` to restrict to one scope kind. ``run`` is accepted and
+    matches nothing.
     """
     ws = _open_ws(target_spec)
 
@@ -1070,7 +1019,7 @@ def asset_list(
         )
         raise typer.Exit(1)
 
-    from molab.workspace.artifact_repository import scan_asset_repositories
+    from molab.workspace.asset_repository import scan_asset_repositories
 
     assets = [asset for repo in scan_asset_repositories(ws) for asset in repo.list()]
     total = len(assets)
@@ -1090,18 +1039,25 @@ def asset_list(
         return
     title = "Assets (all scopes)" if scope is None else f"Assets ({scope} scope)"
     table = Table(title=title)
-    table.add_column("Asset ID", style="cyan")
-    table.add_column("Title", style="green")
-    table.add_column("Kind")
-    table.add_column("Scope", style="magenta")
-    table.add_column("Created")
+    table.add_column("Asset ID", style="cyan", no_wrap=True, overflow="ignore")
+    compact = _console.width < 100
+    if compact:
+        table.add_column("Title / Kind / Scope / Created")
+    else:
+        table.add_column("Title", style="green")
+        table.add_column("Kind")
+        table.add_column("Scope", style="magenta")
+        table.add_column("Created")
     for asset in shown:
+        details = [
+            Text(asset.title, style="green"),
+            Text(asset.media_type or ""),
+            Text(_format_asset_scope(asset.scope), style="magenta"),
+            Text(asset.created_at.strftime("%Y-%m-%d %H:%M")),
+        ]
         table.add_row(
-            asset.id[:12] + "...",
-            asset.title,
-            asset.kind,
-            _format_asset_scope(asset.scope),
-            asset.created_at.strftime("%Y-%m-%d %H:%M"),
+            asset.id,
+            *([Text("\n").join(details)] if compact else details),
         )
     _console.print(table)
     if len(assets) > len(shown):
@@ -1110,42 +1066,63 @@ def asset_list(
 
 @asset_app.command("info")
 def asset_info(
-    asset_id: Annotated[str, typer.Argument(help="The asset id to inspect.")],
+    spec: Annotated[
+        str,
+        typer.Argument(
+            help=(
+                "The asset: its id, its molab:asset/<id> ref, or its workspace-relative "
+                "slot directory (projects/P/experiments/E/assets/<run>--<title>)."
+            )
+        ),
+    ],
     target_spec: TargetOption = ".",
 ) -> None:
-    """Show one named asset: identity, scope, and versions."""
-    from molab.workspace.domain import ArtifactOrigin, ImportOrigin
+    """Show one asset: identity, content, and where the bytes came from."""
+    from molab.services.asset_delete import resolve_asset
+    from molab.workspace.domain import ExecutionOrigin, ImportOrigin
     from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
-    from molab.workspace.refs import MolabRef
+    from molab.workspace.refs import InvalidRefError
 
     ws = _open_ws(target_spec)
     try:
-        asset = ws.find(MolabRef(asset_id=asset_id))
-    except (RefNotFoundError, AmbiguousRefError) as exc:
+        asset, _repository = resolve_asset(ws, spec)
+    except (RefNotFoundError, AmbiguousRefError, InvalidRefError, OSError, ValueError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
+    origin = asset.origin
+    if isinstance(origin, ImportOrigin):
+        origin_text = f"import {origin.uri}"
+    elif isinstance(origin, ExecutionOrigin):
+        task = origin.task or "-"
+        origin_text = f"execution {origin.execution_id} task {task} run {origin.run_id}"
+    else:
+        origin_text = origin.kind
     rprint(f"[bold]{asset.title}[/bold]  ({asset.id})")
-    rprint(f"  kind         : {asset.kind}")
+    rprint(f"  ref          : {asset.ref}")
+    rprint(f"  media type   : {asset.media_type or ''}")
     rprint(f"  scope        : {_format_asset_scope(asset.scope)}")
+    rprint(f"  digest       : {asset.content.digest}")
+    rprint(f"  size         : {asset.content.size}")
+    rprint(f"  file         : {asset.file}")
+    slug = ws.assets_at(asset.scope).find_slug(asset.id)
+    if slug is not None:
+        slot = Path(ws.assets_at(asset.scope).assets_dir) / slug
+        rprint(f"  slot         : {slot.relative_to(Path(str(ws.root))).as_posix()}")
+    rprint(f"  origin       : {origin_text}")
     rprint(f"  created      : {asset.created_at.isoformat()}")
-    for version in ws.assets_at(asset.scope).versions(asset.id):
-        digest = version.content.digest if version.content is not None else "(none)"
-        origin = version.origin
-        if isinstance(origin, ImportOrigin):
-            origin_text = f"import:{origin.action} {origin.uri}"
-        elif isinstance(origin, ArtifactOrigin):
-            origin_text = f"artifact:{origin.artifact_id}"
-        else:
-            origin_text = origin.kind
-        rprint(f"  v{version.version:03d}  {digest}  {origin_text}")
-        if isinstance(origin, ImportOrigin):
-            for input_id in origin.input_ids:
-                rprint(f"  input {input_id}")
 
 
 @asset_app.command("lineage")
 def asset_lineage(
-    asset_id: Annotated[str, typer.Argument(help="The asset id to trace.")],
+    spec: Annotated[
+        str,
+        typer.Argument(
+            help=(
+                "The asset: its id, its molab:asset/<id> ref, or its workspace-relative "
+                "slot directory (projects/P/experiments/E/assets/<run>--<title>)."
+            )
+        ),
+    ],
     direction: Annotated[
         str,
         typer.Option("--direction", help="ancestors | descendants | both."),
@@ -1153,11 +1130,12 @@ def asset_lineage(
     target_spec: TargetOption = ".",
 ) -> None:
     """Trace an asset's provenance — wraps ``assets.lineage.ancestors/descendants``."""
-    from molab.workspace.artifact_repository import scan_asset_repositories
+    from molab.services.asset_delete import resolve_asset
+    from molab.workspace.asset_repository import scan_asset_repositories
     from molab.workspace.assets import lineage as asset_lineage_mod
     from molab.workspace.domain import Asset
     from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
-    from molab.workspace.refs import MolabRef
+    from molab.workspace.refs import InvalidRefError
 
     if direction not in ("ancestors", "descendants", "both"):
         rprint(
@@ -1166,10 +1144,11 @@ def asset_lineage(
         raise typer.Exit(1)
     ws = _open_ws(target_spec)
     try:
-        ws.find(MolabRef(asset_id=asset_id))
-    except (RefNotFoundError, AmbiguousRefError) as exc:
+        resolved, _repository = resolve_asset(ws, spec)
+    except (RefNotFoundError, AmbiguousRefError, InvalidRefError, OSError, ValueError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
+    asset_id = resolved.id
 
     named: dict[str, Asset] = {
         asset.id: asset for repo in scan_asset_repositories(ws) for asset in repo.list()
@@ -1182,7 +1161,11 @@ def asset_lineage(
             return
         for related_id in sorted(ids):
             related = named.get(related_id)
-            suffix = f"  {related.title} ({related.kind})" if related is not None else ""
+            suffix = (
+                f"  {related.title} ({related.media_type or 'asset'})"
+                if related is not None
+                else ""
+            )
             rprint(f"  {arrow} {related_id}{suffix}")
 
     if direction in ("ancestors", "both"):
@@ -1191,33 +1174,65 @@ def asset_lineage(
         _render("descendants", "->", asset_lineage_mod.descendants(ws, asset_id))
 
 
-def _find_run(ws: object, run_id: str) -> Run:
-    """Resolve a bare run id or a ``molab:`` ref inside an open workspace."""
-    from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
-    from molab.workspace.refs import InvalidRefError, is_ref, qualify_run_id
-    from molab.workspace.workspace import Workspace
+@asset_app.command("delete")
+def asset_delete(
+    spec: Annotated[
+        str,
+        typer.Argument(
+            help=(
+                "The asset: its id, its molab:asset/<id> ref, or its workspace-relative "
+                "slot directory (projects/P/experiments/E/assets/<run>--<title>)."
+            )
+        ),
+    ],
+    target_spec: TargetOption = ".",
+) -> None:
+    """Delete one asset that nothing cites; one history commit.
 
-    if not isinstance(ws, Workspace):
-        raise TypeError(f"expected a Workspace, got {type(ws).__name__}")
+    Refused while a knowledge document names the asset or a run declares it
+    as an input: the citing places are listed and nothing is removed.
+    """
+    from molab.services.asset_delete import AssetCitedError, delete_asset
+    from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
+    from molab.workspace.refs import InvalidRefError
+
+    ws = _open_ws(target_spec)
     try:
-        ref = run_id if is_ref(run_id) else qualify_run_id(ws, run_id)
-        found = ws.find(ref)
-    except (InvalidRefError, RefNotFoundError, AmbiguousRefError) as exc:
+        deleted = delete_asset(ws, spec)
+    except AssetCitedError as exc:
+        rprint(f"[red]Refusing:[/red] asset {exc.asset_id} is still cited by:")
+        for citation in exc.citations:
+            rprint(f"  {citation}")
+        raise typer.Exit(1) from None
+    except (RefNotFoundError, AmbiguousRefError, InvalidRefError, OSError, ValueError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    if not isinstance(found, Run):
-        rprint(f"[red]Error:[/red] {run_id!r} is not a run.")
-        raise typer.Exit(1)
-    return found
+    rel = Path(deleted.path).relative_to(Path(str(ws.root))).as_posix()
+    print(f"deleted\t{deleted.asset.title}\t{deleted.asset.id}\t{rel}")
 
 
-def _version_ids(repo: object) -> set[str]:
-    """Every asset-version id currently in *repo*."""
-    from molab.workspace.artifact_repository import AssetRepository
+@asset_app.command("migrate")
+def asset_migrate(
+    target_spec: TargetOption = ".",
+) -> None:
+    """Rewrite versioned asset records into the current schema.
 
-    if not isinstance(repo, AssetRepository):
-        raise TypeError(f"expected an AssetRepository, got {type(repo).__name__}")
-    return {version.id for asset in repo.list() for version in repo.versions(asset.id)}
+    Keeps each asset id and its payload. A record that already loads is left
+    as it is. Removes ``versions/`` only after the payload digest matches.
+    """
+    from molab.workspace.asset_repository import migrate_legacy_assets
+
+    ws = _open_ws(target_spec)
+    try:
+        migrated = migrate_legacy_assets(ws)
+    except (OSError, ValueError, RuntimeError) as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
+    if not migrated:
+        print("migrated\t0")
+        return
+    for asset in migrated:
+        print(f"migrated\t{asset.title}\t{asset.id}")
 
 
 @asset_app.command("import")
@@ -1230,66 +1245,65 @@ def asset_import(
     project: Annotated[str, typer.Option("--project", help="Project that owns the asset.")],
     target_spec: TargetOption = ".",
 ) -> None:
-    """Copy a file in as a project asset. An existing title is left as it is."""
+    """Copy a file in as a project asset.
+
+    The same bytes registered again return the existing asset. The same title
+    with new bytes replaces that slot and keeps its id. A run's product is
+    not an import: put new bytes there with ``molab asset replace``.
+    """
     ws = _open_ws(target_spec)
     try:
         owner = ws.project(project)
     except Exception as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    existing = next((asset for asset in owner.data_assets.list() if asset.title == name), None)
-    if existing is not None:
-        print(f"present\t{existing.title}\t{existing.id}")
-        return
+    previous = next((item for item in owner.assets.list() if item.title == name), None)
     try:
-        asset = owner.data_assets.import_asset(name, src, meta={"role": "import"})
+        asset = owner.import_asset(name, src, tags={"role": "import"})
     except (FileNotFoundError, ValueError, OSError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    print(f"imported\t{asset.title}\t{asset.id}")
+    replaced = (
+        previous is not None
+        and previous.id == asset.id
+        and previous.content.digest != asset.content.digest
+    )
+    print(f"{'replaced' if replaced else 'imported'}\t{asset.title}\t{asset.id}")
 
 
-@asset_app.command("promote")
-def asset_promote(
-    run_id: Annotated[str, typer.Argument(help="Run id, or a molab:experiment/.../run/... ref.")],
+@asset_app.command("replace")
+def asset_replace(
+    spec: Annotated[
+        str,
+        typer.Argument(
+            help=(
+                "The asset: its id, its molab:asset/<id> ref, or its workspace-relative "
+                "slot directory (projects/P/experiments/E/assets/<run>--<title>)."
+            )
+        ),
+    ],
+    src: Annotated[Path, typer.Argument(help="The new bytes.", exists=True)],
+    media_type: Annotated[
+        str | None,
+        typer.Option("--media-type", help="Media type. Omitted, the suffix is guessed."),
+    ] = None,
     target_spec: TargetOption = ".",
 ) -> None:
-    """Promote a run's generated images into its project asset library.
+    """Put new bytes into an existing asset. The id stays, so citations still name it.
 
-    Image parts are the artifacts ``molab knowledge parts`` lists whose media
-    type starts with ``image/``. The project repository files each one under
-    the part name: a new asset, or the next version of the one asset with
-    that title. An artifact or the same bytes already in the library are
-    left as they are.
+    Use this when a product is regenerated outside the workflow that first
+    registered it. Do not edit ``payload`` or ``asset.json``. The same bytes
+    change nothing. A log is refused.
     """
-    from molab.knowledge import GeneratedParts
-    from molab.workspace.history import SYSTEM_AGENT
+    from molab.services.asset_replace import replace_asset
+    from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
+    from molab.workspace.refs import InvalidRefError
 
     ws = _open_ws(target_spec)
-    run = _find_run(ws, run_id)
     try:
-        parts = GeneratedParts(run).list()
-    except ValueError as exc:
+        replaced = replace_asset(ws, spec, src, media_type=media_type)
+    except (RefNotFoundError, AmbiguousRefError, InvalidRefError, OSError, ValueError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    images = [part for part in parts if (part.media_type or "").startswith("image/")]
-    if not images:
-        print(f"No generated image parts on run {run.id}.")
-        return
-    repo = run.experiment.project.data_assets
-    known = _version_ids(repo)
-    for part in images:
-        artifact = run.execution(part.execution_id).artifact(part.artifact_id)
-        try:
-            asset, version = repo.promote(
-                artifact,
-                created_by=SYSTEM_AGENT,
-                title=part.part,
-                metadata={"part": part.part},
-            )
-        except ValueError as exc:
-            rprint(f"[red]Error:[/red] {exc}")
-            raise typer.Exit(1) from None
-        label = "present" if version.id in known else "promoted"
-        print(f"{label}\t{part.part}\t{asset.id}")
-        known.add(version.id)
+    verb = "replaced" if replaced.changed else "unchanged"
+    print(f"{verb}\t{replaced.asset.title}\t{replaced.asset.id}\t{replaced.asset.content.digest}")

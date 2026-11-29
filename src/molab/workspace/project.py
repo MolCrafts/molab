@@ -10,7 +10,6 @@ unified workspace folder abstraction: ``kind`` is
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path as _LocalPath
 from typing import TYPE_CHECKING, Any, cast
 
@@ -24,13 +23,13 @@ if TYPE_CHECKING:
     from .fs import FileSystem
     from .workspace import Workspace
 
-from .artifact_repository import AssetRepository
+from .asset_repository import AssetRepository
 from .base import (
     _load_metadata,
     _reconstruct,
     _record_payload,
 )
-from .domain import Asset, AssetScope, ImportAction
+from .domain import Asset, AssetScope
 from .errors import (
     ExperimentNotFoundError,
     ProjectExistsError,
@@ -196,20 +195,12 @@ class Project(Folder):
 
     @property
     def assets(self) -> AssetRepository:
-        """Long-lived Project Asset registry and Artifact promotion API."""
+        """Assets owned by this project."""
         return AssetRepository(
             cast("Workspace", self.asset_host()),
             self.scope,
             self.project_dir,
         )
-
-    @property
-    def data_assets(self) -> AssetRepository:
-        """Alias of :attr:`assets`.
-
-        Kept because ``{scope}.data_assets.import_asset`` is a frozen CLAUDE.md contract.
-        """
-        return self.assets
 
     # ── Persistence ─────────────────────────────────────────────────────
 
@@ -253,15 +244,18 @@ class Project(Folder):
 
     def import_asset(
         self,
-        name: str,
+        title: str,
         src: str | _LocalPath,
-        action: ImportAction = "copy",
-        meta: dict[str, str] | None = None,
         *,
-        consumed: Sequence[str] | None = None,
+        media_type: str | None = None,
+        tags: dict[str, str] | None = None,
     ) -> Asset:
-        """Import a named asset into this project."""
-        return self.assets.import_asset(name, src, action, meta, consumed=consumed)
+        """Register outside bytes as an asset of this project.
+
+        The same bytes registered again return the existing asset. The same
+        title with new bytes replaces that slot and keeps its id.
+        """
+        return self.assets.import_asset(title, src, media_type=media_type, tags=tags)
 
     # ── Experiment CRUD: add / get / set / del / list ─────────────────────
 
@@ -287,8 +281,10 @@ class Project(Folder):
         with a different document raises instead of dropping it.
         """
         slug = entity_slug(name, fallback=name)
-        if id is None and self.has_folder(slug, cls=Experiment):
+        existing = self._find_folder(name, Experiment) if id is None else None
+        if existing is None and id is None and self.has_folder(slug, cls=Experiment):
             existing = self.get_folder(slug, cls=Experiment)
+        if existing is not None:
             if workflow_document is None:
                 return existing
             if (
@@ -351,8 +347,11 @@ class Project(Folder):
     ) -> Experiment:
         """Update fields of an existing experiment and write to disk.
 
-        Field changes and a document bind share one revision stamp. An empty
-        update does not save.
+        A new revision is stamped only when the parameter space changes or
+        the workflow binding says the document changed. Description, tags,
+        replica counts, and the default target are saved without a new
+        revision, so runs that cite the current revision stay the same run.
+        An empty update does not save.
 
         Raises:
             ExperimentNotFoundError: Experiment missing.
@@ -372,7 +371,11 @@ class Project(Folder):
         if target is not None:
             _validate_target_registered(self, target)
             updates["default_target"] = target
-        field_changed = bool(updates)
+        revise = False
+        if "parameter_space" in updates and updates["parameter_space"] != dict(
+            exp.metadata.parameter_space
+        ):
+            revise = True
         if workflow_document is not None:
             bind_updates, bind_revise = exp._binding_updates(
                 "document", entrypoint=None, document=workflow_document
@@ -382,16 +385,25 @@ class Project(Folder):
             combined.update(bind_updates)
             exp._apply_definition(
                 combined,
-                revise=field_changed or bind_revise,
+                revise=revise or bind_revise,
                 document=workflow_document,
             )
         elif updates:
-            exp._apply_definition(updates, revise=field_changed)
+            exp._apply_definition(updates, revise=revise)
         return exp
 
     def del_experiment(self, name: str) -> None:
-        """Delete an experiment directory and its runs."""
-        self.remove_folder(self.experiment(name).id, cls=Experiment)
+        """Delete an experiment directory and its runs.
+
+        Raises:
+            AttemptNotHomeError: An attempt of one of its runs is still away on
+                a compute target (:func:`~molab.workspace.lifecycle_ops.refuse_attempts_away`).
+        """
+        from .lifecycle_ops import refuse_attempts_away
+
+        experiment = self.experiment(name)
+        refuse_attempts_away(experiment.list_runs())
+        self.remove_folder(experiment.id, cls=Experiment)
 
     def has_experiment(self, name: str) -> bool:
         try:

@@ -52,6 +52,54 @@ const snapshot: WorkspaceSnapshot = {
 };
 
 describe("experiment navigation", () => {
+  it("round-trips project plugin tabs while retaining their launching explorer", () => {
+    for (const explorer of ["knowledge", "files", "projects"] as const) {
+      const selection = {
+        objectType: "project" as const,
+        objectId: "p 1",
+        pluginView: "relations",
+        pluginFocus: "projects/p 1/knowledges/finding.md",
+        pluginExplorer: explorer,
+      };
+      const path = getSelectionPath(selection, snapshot);
+      const url = new URL(path, "http://localhost");
+      expect(buildSelectionFromLocation(url.pathname, url.searchParams)).toEqual(selection);
+    }
+    expect(
+      buildSelectionFromLocation("/knowledge", new URLSearchParams("project=p1&plugin=bad/value")),
+    ).toEqual({ objectType: "knowledge", objectId: "" });
+  });
+
+  it("round-trips a workspace-level document a project serve lists above itself", () => {
+    // The server marks a document above the served node by a climbing path; the
+    // browser must not resolve its `..` segments away.
+    for (const objectId of ["../../knowledges/lesson.md", "knowledges/a b.md"]) {
+      const selection = { objectType: "knowledge" as const, objectId };
+      const url = new URL(getSelectionPath(selection, snapshot), "http://localhost");
+      expect(buildSelectionFromLocation(url.pathname, url.searchParams)).toEqual(selection);
+    }
+  });
+
+  it("round-trips the git version a knowledge page shows", () => {
+    const selection = {
+      objectType: "knowledge" as const,
+      objectId: "projects/p/knowledges/report.md",
+      version: 2,
+    };
+    const path = getSelectionPath(selection, snapshot);
+    expect(path).toBe("/knowledge/projects/p/knowledges/report.md?version=2");
+    const url = new URL(path, "http://localhost");
+    expect(buildSelectionFromLocation(url.pathname, url.searchParams)).toEqual(selection);
+    for (const bad of ["0", "-1", "1.5", "latest"]) {
+      expect(
+        buildSelectionFromLocation(
+          "/knowledge/knowledges/a.md",
+          new URLSearchParams({ version: bad }),
+        ),
+      ).toEqual({ objectType: "knowledge", objectId: "knowledges/a.md" });
+    }
+  });
+
   it("builds canonical nested experiment view URLs", () => {
     expect(experimentPath("p 1", "e/1")).toBe("/projects/p%201/experiments/e%2F1");
     expect(experimentPath("p 1", "e/1", "workflow")).toBe(
@@ -93,6 +141,13 @@ describe("experiment navigation", () => {
     expect(
       buildSelectionFromLocation("/experiments/e%2F1/parameters", new URLSearchParams()),
     ).toEqual({ objectType: "experiment", objectId: "e/1", experimentView: "parameters" });
+    // The Structures view deep-links too (audit X1: it used to land on the empty editor).
+    expect(
+      buildSelectionFromLocation(
+        "/projects/p%201/experiments/e%2F1/products",
+        new URLSearchParams(),
+      ),
+    ).toEqual({ objectType: "experiment", objectId: "e/1", experimentView: "products" });
   });
 
   it("routes workflow selections into their owning experiment", () => {
@@ -139,11 +194,19 @@ describe("experiment navigation", () => {
 describe("project navigation", () => {
   it("builds and parses route-backed project tabs", () => {
     expect(projectPath("p 1", "assets")).toBe("/projects/p%201/assets");
-    expect(buildSelectionFromLocation("/projects/p%201/settings", new URLSearchParams())).toEqual({
+    expect(buildSelectionFromLocation("/projects/p%201/assets", new URLSearchParams())).toEqual({
       objectType: "project",
       objectId: "p 1",
-      projectView: "settings",
+      projectView: "assets",
     });
+  });
+
+  it("opens the Overview for the views that left the project (L02)", () => {
+    for (const view of ["attention", "timeline", "settings"]) {
+      expect(
+        buildSelectionFromLocation(`/projects/p/${view}`, new URLSearchParams()),
+      ).toMatchObject({ objectType: "project", objectId: "p", projectView: undefined });
+    }
   });
 
   it("keeps the project overview at the short canonical URL", () => {

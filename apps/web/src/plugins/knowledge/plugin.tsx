@@ -1,12 +1,14 @@
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
+import { Network } from "lucide-react";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
 import { registerKnowledgeNavigation } from "./navigation";
 
-const KnowledgeDocPanel = lazyWithPrefetch(() =>
-  import("./KnowledgeDocPanel").then((module) => ({ default: module.KnowledgeDocPanel })),
-);
 const KnowledgeViewer = lazyWithPrefetch(() =>
   import("./KnowledgeViewer").then((module) => ({ default: module.KnowledgeViewer })),
+);
+
+const KnowledgeRelations = lazyWithPrefetch(() =>
+  import("./KnowledgeRelations").then((module) => ({ default: module.KnowledgeRelations })),
 );
 
 const knowledgePlugin: MolabPluginModule = {
@@ -16,6 +18,14 @@ const knowledgePlugin: MolabPluginModule = {
   description: "Notes and literature browser with Milkdown editing.",
   activate: (api: PluginAPI) => {
     registerKnowledgeNavigation(api);
+    api.entityTabs.register({
+      id: "knowledge:relations",
+      objectType: "project",
+      value: "relations",
+      label: "Relations",
+      Icon: Network,
+      Component: KnowledgeRelations,
+    });
     api.editors.register({
       id: "knowledge:viewer",
       key: {
@@ -28,19 +38,6 @@ const knowledgePlugin: MolabPluginModule = {
       panelSlot: "center",
       priority: 0,
       Component: KnowledgeViewer,
-    });
-    api.inspectors.register({
-      id: "knowledge:inspector",
-      key: {
-        objectType: "knowledge",
-        fileKind: "json",
-        contentType: "metadata",
-        panelKind: "inspector",
-      },
-      title: "Document",
-      panelSlot: "right",
-      priority: 0,
-      Component: KnowledgeDocPanel,
     });
   },
 };

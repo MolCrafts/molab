@@ -9,6 +9,7 @@ at, never copied.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from enum import StrEnum
@@ -20,7 +21,9 @@ import typer
 from molab.cli._common import rprint
 
 if TYPE_CHECKING:
+    from molab.knowledge.edges import Edge
     from molab.workspace import Project, Workspace
+    from molab.workspace.folder import Folder
 
 knowledge_app = typer.Typer(
     name="knowledge",
@@ -102,7 +105,7 @@ def _import_zotero(workspace: Workspace, host: Workspace | Project, db: Path) ->
 
     rprint(f"[green]OK[/green] Imported {len(refs)} literature record(s) into {host.resolve()}")
     for ref in refs:
-        meta = ref.record
+        meta = ref.fields()
         title = meta.title or "(untitled)"
         year = f" ({meta.year})" if meta.year else ""
         rprint(f"  {_rel_to_workspace(workspace, ref.path)}  [dim]{title}{year}[/dim]")
@@ -123,52 +126,44 @@ def _import_pdf(
     from molab.ids import slugify
     from molab.knowledge import KnowledgeNotFoundError, Literature
     from molab.knowledge.concepts import _open_document
-    from molab.knowledge.write import write_knowledge
-    from molab.workspace.artifact_repository import content_ref
+    from molab.knowledge.write import _landed_path, write_knowledge
+    from molab.workspace.asset_repository import content_ref
+    from molab.workspace.errors import UnmigratedAssetError
 
-    # Every refusal comes before the import: a move cannot be taken back.
     with pdf.open("rb") as handle:
         if handle.read(5) != b"%PDF-":
             _fail(f"not a PDF: {pdf}")
     if action is SourceAction.MOVE and pdf.is_symlink():
         _fail(f"{pdf} is a symlink; move its target, or use --action copy.")
-    # The slug is the name, so one name never reaches two documents.
-    if slugify(name) != name:
+    if not name or slugify(name) != name:
         _fail(f"NAME must be a slug, e.g. {slugify(name)!r}.")
     try:
-        located = Literature(owner, name)  # ty: ignore[invalid-argument-type]
-        existing = _open_document(located.path, fs=workspace.fs)
+        path = _landed_path(owner, name, Literature, None, workspace.fs)
+        existing = _open_document(path, fs=workspace.fs)
     except KnowledgeNotFoundError:
         existing = None
+    except ValueError as exc:
+        _fail(str(exc))
     if existing is not None and not isinstance(existing, Literature):
         _fail(f"{name!r} is a {type(existing).__name__}, not Literature.")
     if existing is None and "title" not in bib:
         _fail("a new record needs --title.")
 
-    repo = owner.data_assets
-    asset = next((item for item in repo.list() if item.title == name), None)
-    if asset is not None:
-        held = repo.versions(asset.id)[-1].content
-        if held is None or held.digest != content_ref(workspace.fs, pdf).digest:
-            _fail(f"asset {name!r} already holds other bytes ({asset.id}).")
-        print(f"present\t{name}\t{asset.id}")
-        if action is SourceAction.MOVE:
-            rprint(f"[yellow]Note:[/yellow] already imported; source left at {pdf}")
-    else:
-        try:
-            asset = repo.import_asset(
-                name,
-                pdf.resolve(),
-                action=action.value,
-                meta={"role": "literature", "media_type": "application/pdf"},
-            )
-        except (FileNotFoundError, NotImplementedError, ValueError, OSError) as exc:
-            _fail(str(exc))
-        print(f"{action.value}\t{name}\t{asset.id}")
+    source = pdf.resolve()
+    try:
+        asset, imported = owner.assets.import_asset_once(
+            name,
+            source,
+            media_type="application/pdf",
+            tags={"role": "literature", "import_action": action.value},
+        )
+        workspace.assets_at(asset.scope).payload_path(asset.id)
+    except (OSError, UnmigratedAssetError, ValueError) as exc:
+        _fail(str(exc))
 
-    record = {**bib, "pdf_asset_id": asset.id}
+    fields = {**bib, "pdf_asset_id": asset.id}
     if existing is None:
-        record["source"] = "manual"
+        fields["source"] = "manual"
     doc = write_knowledge(
         owner,
         name=name,
@@ -176,9 +171,21 @@ def _import_pdf(
         created_by=created_by,
         text=text,
         title=str(bib.get("title") or name),
-        record=record,
+        fields=fields,
         fs=workspace.fs,
     )
+    if action is SourceAction.MOVE:
+        if imported:
+            try:
+                if source.is_symlink() or content_ref(_local_fs(), source) != asset.content:
+                    _fail(f"source changed during import; source left at {pdf}")
+                source.unlink()
+            except OSError as exc:
+                _fail(f"Literature was written, but the source could not be removed: {exc}")
+        else:
+            rprint(f"[yellow]Note:[/yellow] already imported; source left at {pdf}")
+    disposition = action.value if imported else "present"
+    print(f"{disposition}\t{name}\t{asset.id}")
     rprint(f"[green]OK[/green] Literature {_rel_to_workspace(workspace, doc.path)}")
 
 
@@ -260,8 +267,8 @@ def import_literature(
     project asset: ``--action copy`` (the default) leaves the source where it
     is, ``--action move`` removes it once the asset holds the bytes. The
     document is ``<project>/knowledges/<name>.md`` and names the asset in
-    ``pdf_asset_id``. The same bytes are not imported twice, and other bytes
-    under the same name are refused.
+    ``pdf_asset_id``. Identical bytes already in the workspace reuse their
+    existing asset. Other bytes under the same name are refused.
 
     ``--zotero`` writes one document per item, named by the item key. The
     library is only read, and its PDFs are pointed at in place.
@@ -495,12 +502,9 @@ def knowledge_search(
         list[str] | None,
         typer.Option("--source", help="Restrict to these sources (repeatable)."),
     ] = None,
-    concept_type: Annotated[
+    doc_class: Annotated[
         str | None,
-        typer.Option(
-            "--type",
-            help="Knowledge class name filter (Note, Literature, Finding, ...).",
-        ),
+        typer.Option("--class", help="Only documents of this knowledge class."),
     ] = None,
     tag: Annotated[str | None, typer.Option("--tag", help="Only concepts with this tag.")] = None,
     limit: Annotated[int, typer.Option("--limit", help="Maximum hits to show.")] = 10,
@@ -517,13 +521,12 @@ def knowledge_search(
     from rich import print as _rich_print
     from rich.table import Table
 
-    from molab.knowledge import Knowledge
     from molab.knowledge.concepts import _product
     from molab.knowledge.sources import KnowledgeSourceStore
 
     ws_root = _workspace_root(path)
     try:
-        cls = _product(concept_type) if concept_type else None
+        cls = _product(doc_class) if doc_class else None
     except ValueError as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
@@ -533,13 +536,8 @@ def knowledge_search(
         workspace_root=ws_root,
         include_workspace=ws_root is not None,
         limit=limit,
-        concept_type=concept_type,
+        of=cls,
         tag=tag,
-        workspace_searcher=(
-            (lambda: Knowledge(ws_root).search(query, of=cls, tag=tag, limit=limit))
-            if ws_root is not None
-            else None
-        ),
     )
     if not hits:
         rprint(f"[dim]No knowledge matches for {query!r}.[/dim]")
@@ -575,12 +573,64 @@ def _hint_when_nothing_registered(ws_root: Path | None) -> None:
         rprint("Register a wiki with [bold]molab knowledge sources add <name> <dir>[/bold].")
 
 
+def _print_document(
+    heading: str, cls: str, tags: list[str], file: str, body: str, edges: list[Edge]
+) -> None:
+    """Print one document as ``molab knowledge read`` shows it."""
+    rprint(f"[bold]{heading}[/bold]  [dim]{cls}[/dim]")
+    if tags:
+        rprint(f"[dim]tags: {', '.join(tags)}[/dim]")
+    print(f"file: {file}")
+    rprint("")
+    # The body is markdown the user wrote; print it verbatim rather than letting
+    # rich reinterpret its brackets as markup.
+    print(body)
+    if edges:
+        rprint("[dim]links:[/dim]")
+        for edge in edges:
+            rprint(f"  [dim][{edge.role}][/dim] {edge.target}")
+
+
+def _read_version(ref: str, number: int, path: Path | None) -> None:
+    """Print version *number* of the workspace document *ref* (``read --version``)."""
+    from molab.knowledge.concepts import class_of
+    from molab.knowledge.frontmatter import split_frontmatter
+    from molab.services.document_history import document_version
+
+    workspace = _require_workspace(path)
+    try:
+        read = document_version(workspace, ref, number)
+    except (ValueError, LookupError) as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
+    meta, body = split_frontmatter(read.text, path=read.file)
+    klass = class_of(meta) or type(_document(workspace, ref))
+    handle = klass(read.file)
+    raw_tags = meta.get("tags")
+    _print_document(
+        f"{ref} @ v{number}",
+        klass.__name__,
+        [str(tag) for tag in raw_tags] if isinstance(raw_tags, list) else [],
+        f"{read.version.path} @ {read.version.commit[:8]} ({read.version.occurred_at})",
+        body,
+        handle.scan_links(body).typed_concepts,
+    )
+
+
 @knowledge_app.command("read")
 def knowledge_read(
     ref: Annotated[
         str,
         typer.Argument(help="A '<source>:<path>' ref from search, or a workspace-relative path."),
     ],
+    version: Annotated[
+        int | None,
+        typer.Option(
+            "--version",
+            min=1,
+            help="Print this git version (v1 is the oldest; see `molab knowledge versions`).",
+        ),
+    ] = None,
     path: Annotated[
         Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
     ] = None,
@@ -590,6 +640,12 @@ def knowledge_read(
     from molab.knowledge.concepts import _open_document
     from molab.knowledge.sources import KnowledgeSourceStore, SourceNotFoundError
 
+    if version is not None:
+        if ":" in ref:
+            rprint("[red]Error:[/red] --version reads a workspace document, not a source ref.")
+            raise typer.Exit(1)
+        _read_version(ref, version, path)
+        return
     ws_root = _workspace_root(path)
     source_name, _, rel = ref.partition(":") if ":" in ref else ("", "", ref)
     if source_name:
@@ -610,19 +666,142 @@ def knowledge_read(
         rprint(f"[red]Error:[/red] no knowledge concept at {ref!r}.")
         rprint("Find valid refs with [bold]molab knowledge search[/bold].")
         raise typer.Exit(1) from None
+    except ValueError as exc:
+        rprint(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
+        raise typer.Exit(1) from None
 
-    rprint(f"[bold]{ref}[/bold]  [dim]{type(concept).__name__}[/dim]")
-    if tags := concept.tags():
-        rprint(f"[dim]tags: {', '.join(tags)}[/dim]")
-    print(f"file: {concept.path}")
-    rprint("")
-    # The body is markdown the user wrote; print it verbatim rather than letting
-    # rich reinterpret its brackets as markup.
-    print(concept.read())
-    if edges := concept.links():
-        rprint("[dim]links:[/dim]")
-        for edge in edges:
-            rprint(f"  [dim][{edge.role}][/dim] {edge.target}")
+    _print_document(
+        ref,
+        type(concept).__name__,
+        concept.tags(),
+        str(concept.path),
+        concept.read(),
+        concept.links(),
+    )
+
+
+@knowledge_app.command("versions")
+def knowledge_versions(
+    ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
+    diff: Annotated[
+        int | None,
+        typer.Option("--diff", min=1, help="Print this version's diff against the working copy."),
+    ] = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the versions as JSON.")] = False,
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+    ] = None,
+) -> None:
+    """List a document's git versions, newest first. The same read as ``GET /history/document``.
+
+    A version is a commit that changed the file's content; renames and moves
+    are followed. Print one with ``molab knowledge read DOC --version N``.
+    """
+    from molab.services.document_history import document_history
+
+    workspace = _require_workspace(path)
+    try:
+        history = document_history(workspace, ref, version=diff)
+    except (ValueError, LookupError) as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
+    if json_out:
+        print(history.model_dump_json(indent=2))
+        return
+    if diff is not None:
+        print(history.diff or "", end="")
+        return
+    if not history.available:
+        rprint("[yellow]No history[/yellow] — versions need a local workspace with git.")
+        raise typer.Exit(1)
+    if history.uncommitted:
+        rprint("[yellow]working copy[/yellow]  uncommitted changes")
+    if not history.versions:
+        rprint("[dim]no committed versions[/dim]")
+    for item in history.versions:
+        agent = item.agent.name or item.agent.id if item.agent else ""
+        print(
+            "\t".join(
+                (
+                    f"v{item.number}",
+                    item.commit[:8],
+                    item.occurred_at,
+                    item.event or "manual commit",
+                    agent,
+                    item.summary,
+                )
+            )
+        )
+
+
+@knowledge_app.command("serve")
+def knowledge_serve(
+    doc: Annotated[
+        Path,
+        typer.Argument(help="The document: a .md or .html knowledge file in this workspace."),
+    ],
+    port: Annotated[int, typer.Option("--port", "-p", help="Port; 0 picks a free one.")] = 0,
+    host: Annotated[str, typer.Option("--host", help="Address to bind.")] = "127.0.0.1",
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Open the page in a browser.")
+    ] = True,
+    export: Annotated[
+        Path | None,
+        typer.Option(
+            "--export",
+            help=(
+                "Write one self-contained file instead of serving: HTML with assets "
+                "inlined, or a PDF when FILE ends in .pdf (needs Playwright)."
+            ),
+        ),
+    ] = None,
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to the one DOC is in.")
+    ] = None,
+) -> None:
+    """Preview one knowledge document as a reader sees it, images in place.
+
+    Serves the rendered page on localhost and re-renders it on every reload,
+    so edits show at once; ``molab:asset`` images come from their slots and
+    links to other knowledge documents open in the same viewer. With
+    ``--export`` the page is written to one HTML file with every image
+    inlined, to send on. Stop the server with Ctrl-C.
+    """
+    from molab.knowledge.preview import export_page, serve
+    from molab.workspace import Workspace
+
+    target = doc.resolve()
+    if not target.is_file() or target.suffix not in (".md", ".html"):
+        rprint(f"[red]Error:[/red] not a .md or .html knowledge file: {doc}")
+        raise typer.Exit(1)
+    root = path or Workspace.enclosing_root(target.parent, fs=_local_fs())
+    if root is None:
+        rprint(f"[red]Error:[/red] {doc} is not inside a molab workspace.")
+        raise typer.Exit(1)
+    workspace = Workspace.load(Path(str(root)))
+    if export is not None:
+        try:
+            page = export_page(target, workspace, export)
+        except RuntimeError as exc:
+            rprint(f"[red]Error:[/red] {exc}")
+            raise typer.Exit(1) from None
+        print(f"exported\t{export}\t{len(page.asset_ids)} assets inlined")
+        return
+
+    def ready(url: str) -> None:
+        print(f"Serving {target.name} at {url}  (Ctrl-C to stop)", flush=True)
+        if open_browser:
+            import webbrowser
+
+            webbrowser.open(url)
+
+    serve(target, workspace, host=host, port=port, on_ready=ready)
+
+
+def _local_fs():
+    from molab.fs import LocalFS
+
+    return LocalFS()
 
 
 def _require_workspace(path: Path | None) -> Workspace:
@@ -638,10 +817,16 @@ def _require_workspace(path: Path | None) -> Workspace:
         raise typer.Exit(1) from None
 
 
-def _host(workspace: Workspace, on: str | None) -> object:
-    """The folder ``--on`` names: the workspace, a ref, a run id, or a relative path."""
+def _host(workspace: Workspace, on: str | None) -> Folder:
+    """The folder ``--on`` names: the workspace, a ref, a run id, or a relative path.
+
+    A relative path names the workspace, project, experiment, or run directory
+    it points at, or that folder's ``knowledges`` container. Any other path
+    exits 1: it is not a host, the same rule as the server's ``host_path``.
+    """
     if on is None or on in {"", "."}:
         return workspace
+    from molab.knowledge.naming import KNOWLEDGE_CONTAINER
     from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
     from molab.workspace.folder import Folder
     from molab.workspace.refs import InvalidRefError, is_ref, qualify_run_id
@@ -658,11 +843,22 @@ def _host(workspace: Workspace, on: str | None) -> object:
         return found
     if "/" not in on:
         try:
-            return workspace.find(qualify_run_id(workspace, on))
+            run = workspace.find(qualify_run_id(workspace, on))
         except (InvalidRefError, RefNotFoundError, AmbiguousRefError):
-            pass
+            run = None
+        if isinstance(run, Folder):
+            return run
     path = Path(str(workspace.root)) / on
-    return workspace.folder_at(path) or path
+    if path.name == KNOWLEDGE_CONTAINER:
+        path = path.parent
+    folder = workspace.folder_at(path)
+    if folder is None:
+        rprint(
+            f"[red]Error:[/red] --on {on!r} is not a project, experiment, or run directory "
+            "(or its knowledges/ folder)."
+        )
+        raise typer.Exit(1)
+    return folder
 
 
 def _document(workspace: Workspace, ref: str) -> object:
@@ -675,10 +871,29 @@ def _document(workspace: Workspace, ref: str) -> object:
     except (KnowledgeNotFoundError, FileNotFoundError):
         rprint(f"[red]Error:[/red] no knowledge document at {ref!r}.")
         raise typer.Exit(1) from None
+    except ValueError as exc:
+        rprint(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
+        raise typer.Exit(1) from None
 
 
 def _rel_to_workspace(workspace: Workspace, doc_path: object) -> str:
     return Path(str(doc_path)).relative_to(Path(str(workspace.root))).as_posix()
+
+
+def _load_fields(raw: str | None) -> dict[str, object]:
+    """A ``--fields`` JSON object, or the object in a JSON file.
+
+    Inline JSON is told by its leading ``{``; anything else is a path. The
+    inline text is never probed as a path, whose name limit an object of any
+    size would exceed.
+    """
+    if raw is None:
+        return {}
+    text = raw if raw.lstrip().startswith("{") else Path(raw).read_text(encoding="utf-8")
+    loaded = json.loads(text)
+    if not isinstance(loaded, dict):
+        raise ValueError("--fields must be a JSON object")
+    return loaded
 
 
 @knowledge_app.command("write")
@@ -696,7 +911,7 @@ def knowledge_write(
         str,
         typer.Option(
             "--class",
-            help="Note, Literature, Report, Finding, Plan, or Observation.",
+            help="The knowledge class; an unknown name lists them.",
         ),
     ] = "Note",
     path: Annotated[
@@ -706,11 +921,55 @@ def knowledge_write(
         str,
         typer.Option("--created-by", help="Author recorded in the frontmatter (a person or tool)."),
     ] = "cli",
+    source: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--source",
+            help="An entity ref, URL or DOI, or a file path (a relative one is read from "
+            "the workspace root). Repeat once per source; a sourced class given none "
+            "names its host.",
+        ),
+    ] = None,
+    fields: Annotated[
+        str | None,
+        typer.Option(
+            "--fields",
+            help=(
+                "JSON object of the fields this class declares (a Hypothesis verdict, a "
+                "Literature's bibliography, a Note status), or a path to that JSON."
+            ),
+        ),
+    ] = None,
+    replaces: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--replaces",
+            help=(
+                "Workspace-relative document this one supersedes; it is deleted and its "
+                "inbound links point here. Repeat once per document."
+            ),
+        ),
+    ] = None,
+    doc_format: Annotated[
+        str | None,
+        typer.Option(
+            "--format",
+            help=(
+                "md (<slug>.md, YAML frontmatter + markdown), html (<slug>.html) or tex "
+                "(<slug>.tex, a Manuscript's only format). Default: the class's own format "
+                "(tex for a Manuscript, md otherwise), or an existing document's."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Write one knowledge document. The same verb as ``write_knowledge``."""
     from molab.knowledge.concepts import _product
+    from molab.knowledge.naming import KNOWLEDGE_FORMATS
     from molab.knowledge.write import normalize_sources, write_knowledge
 
+    if doc_format is not None and doc_format not in KNOWLEDGE_FORMATS:
+        rprint(f"[red]Error:[/red] --format must be one of {', '.join(KNOWLEDGE_FORMATS)}")
+        raise typer.Exit(1)
     workspace = _require_workspace(path)
     host = _host(workspace, on)
     try:
@@ -718,20 +977,24 @@ def knowledge_write(
     except ValueError as exc:
         rprint(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    sources = (
-        normalize_sources(None, default_host=host)
-        if getattr(cls, "REQUIRES_SOURCES", False)
-        else ()
-    )
+    sources = normalize_sources(source or [], default_host=host, of=cls)
+    try:
+        payload = _load_fields(fields)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
     try:
         item = write_knowledge(
-            host,  # ty: ignore[invalid-argument-type]
+            host,
             name=name,
             of=cls,
             sources=sources,
             created_by=created_by,
             text=text,
+            fields=payload,
             fs=workspace.fs,
+            replaces=[workspace.fs.join(str(workspace.resolve()), item) for item in replaces or ()],
+            format=doc_format,
         )
     except (TypeError, ValueError) as exc:
         rprint(f"[red]Error:[/red] {exc}")
@@ -745,21 +1008,57 @@ def knowledge_list(
         Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
     ] = None,
 ) -> None:
-    """List knowledge documents and TeX manuscripts. The same walk as ``GET /knowledge``."""
+    """List knowledge documents. The same walk as ``GET /knowledge``."""
     from molab.knowledge import Knowledge
-    from molab.knowledge.tex_docs import TEX_CLASS, iter_tex_documents
 
     workspace = _require_workspace(path)
-    rows: list[tuple[str, str]] = []
-    for item in Knowledge(workspace.root, fs=workspace.fs).walk():
-        rows.append((type(item).__name__, _rel_to_workspace(workspace, item.path)))
-    for absolute in iter_tex_documents(workspace.root, workspace.fs):
-        rows.append((TEX_CLASS, _rel_to_workspace(workspace, absolute)))
+    rows = [
+        (type(item).__name__, _rel_to_workspace(workspace, item.path))
+        for item in Knowledge(workspace.root, fs=workspace.fs).walk()
+    ]
     if not rows:
         rprint("[dim]No knowledge documents.[/dim]")
         return
     for kind, rel in sorted(rows, key=lambda row: row[1]):
         print(f"{kind}\t{rel}")
+
+
+@knowledge_app.command("bib")
+def knowledge_bib(
+    ref: Annotated[str, typer.Argument(help="Workspace-relative path of a Manuscript.")],
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Write the BibTeX to this file instead of stdout."),
+    ] = None,
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+    ] = None,
+) -> None:
+    """Print a Manuscript's bibliography: one BibTeX entry per Literature it cites.
+
+    Each ``\\cite`` key is the name of a Literature document in the
+    manuscript's host or a host above it (``Manuscript.bibliography``). A key
+    no Literature answers is refused, so a build never runs on a partial
+    bibliography.
+    """
+    from molab.knowledge import Manuscript
+
+    workspace = _require_workspace(path)
+    doc = _document(workspace, ref)
+    if not isinstance(doc, Manuscript):
+        rprint(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Manuscript.")
+        raise typer.Exit(1)
+    try:
+        bibliography = doc.bibliography()
+    except ValueError as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
+    if out is None:
+        print(bibliography)
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(bibliography + "\n", encoding="utf-8")
+    rprint(f"[green]OK[/green] wrote {out}")
 
 
 @knowledge_app.command("rename")
@@ -814,6 +1113,107 @@ def knowledge_delete(
     rprint(f"[green]OK[/green] deleted {ref}")
 
 
+@knowledge_app.command("fields")
+def knowledge_fields(
+    ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
+    set_fields: Annotated[
+        str | None,
+        typer.Option(
+            "--set",
+            help="The complete new fields: a JSON object, or a path to one. An omitted key "
+            "is removed.",
+        ),
+    ] = None,
+    if_match: Annotated[
+        str | None,
+        typer.Option("--if-match", help="The digest you read; refused if the file changed."),
+    ] = None,
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+    ] = None,
+) -> None:
+    """Print a document's class fields and digest as JSON, or replace them whole with --set.
+
+    The same operation as ``GET`` / ``PATCH /api/knowledge/doc/fields``
+    (``replace_fields``): the class checks the new fields before anything is
+    written, and the change is one ``knowledge.fields_replaced`` history commit.
+    """
+    from molab.knowledge.fields import DigestConflictError, digest_of, own_fields, replace_fields
+
+    workspace = _require_workspace(path)
+    doc = _document(workspace, ref)
+    digest = digest_of(doc)  # ty: ignore[invalid-argument-type]
+    if set_fields is not None:
+        try:
+            digest = replace_fields(doc, _load_fields(set_fields), if_match=if_match)  # ty: ignore[invalid-argument-type]
+        except (OSError, json.JSONDecodeError, DigestConflictError, ValueError) as exc:
+            rprint(f"[red]Error:[/red] {exc}")
+            raise typer.Exit(1) from None
+    payload = {
+        "relPath": ref,
+        "cls": type(doc).__name__,
+        "fields": own_fields(doc.frontmatter()),  # ty: ignore[unresolved-attribute]
+        "digest": digest,
+    }
+    print(json.dumps(payload, ensure_ascii=False, default=str))
+
+
+@knowledge_app.command("evaluate")
+def knowledge_evaluate(
+    ref: Annotated[str, typer.Argument(help="Workspace-relative path of a Milestone.")],
+    measure: Annotated[
+        list[str],
+        typer.Option(
+            "--measure",
+            help="CHECK=molab:asset/<id>: the registered file that holds a check's value. Repeatable.",
+        ),
+    ],
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+    ] = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the fields as JSON.")] = False,
+) -> None:
+    """Measure a Milestone's checks from registered files and write its status.
+
+    Each check's value is read at its span from the asset given for it. The
+    bytes must be a run's own: registered by an attempt molab ran, in a run
+    molab ran to success, and not swapped since by ``asset replace``. ``met`` needs
+    every critical check measured and passed; a failed critical check is
+    ``missed``. The same verb as ``molab.knowledge.acceptance.evaluate_milestone``.
+    """
+    from molab.knowledge import Milestone
+    from molab.knowledge.acceptance import AcceptanceError, evaluate_milestone
+    from molab.knowledge.fields import DigestConflictError
+
+    workspace = _require_workspace(path)
+    doc = _document(workspace, ref)
+    if not isinstance(doc, Milestone):
+        rprint(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Milestone.")
+        raise typer.Exit(1)
+    measures: dict[str, str] = {}
+    for item in measure:
+        check, sep, source = item.partition("=")
+        if not sep or not check or not source:
+            rprint(f"[red]Error:[/red] --measure takes CHECK=molab:asset/<id>, got {item!r}")
+            raise typer.Exit(1)
+        if check in measures:
+            rprint(f"[red]Error:[/red] check {check!r} is given two sources; name one")
+            raise typer.Exit(1)
+        measures[check] = source
+    try:
+        fields = evaluate_milestone(doc, measures)
+    except (AcceptanceError, DigestConflictError) as exc:
+        rprint(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from None
+    if json_out:
+        print(json.dumps(fields.model_dump(mode="json"), ensure_ascii=False))
+        return
+    for item in fields.measurements:
+        mark = "[green]pass[/green]" if item.passed else "[red]fail[/red]"
+        rprint(f"{mark} {item.check} = {item.value}  ({item.ref})")
+    rprint(f"[bold]{fields.status}[/bold] {ref}")
+
+
 def _load_run(run_id: str, path: Path | None) -> object:
     """Resolve a bare run id or a ``molab:`` ref inside the workspace at *path*."""
     from molab.workspace import Workspace
@@ -846,23 +1246,8 @@ def knowledge_parts(
     path: Annotated[
         Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
     ] = None,
-    write: Annotated[
-        bool,
-        typer.Option("--write", help="Write a Report that shows every generated image part."),
-    ] = False,
-    narrative: Annotated[
-        str,
-        typer.Option("--narrative", help="Interpretation stored with --write."),
-    ] = "",
-    created_by: Annotated[
-        str, typer.Option("--created-by", help="Author recorded on the Report.")
-    ] = "molab",
-    name: Annotated[
-        str | None,
-        typer.Option("--name", help="Report name. Defaults to parts-<run id>."),
-    ] = None,
 ) -> None:
-    """List image parts a run emitted. --write stores them as a Report."""
+    """List image parts a run emitted. The bytes stay on the assets."""
     from molab.knowledge import GeneratedParts
     from molab.workspace.run import Run
 
@@ -878,12 +1263,3 @@ def knowledge_parts(
         print(f"No generated image parts on run {run.id}.")
     for part in parts:
         print(f"{part.part}\t{part.ref}\t{part.path}")
-    if not write:
-        return
-    text = narrative.strip() or "Generated image parts of this run."
-    try:
-        report = GeneratedParts(run).view(narrative=text, created_by=created_by, name=name)
-    except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
-    print(f"report: {report.path}")

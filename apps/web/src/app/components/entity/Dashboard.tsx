@@ -1,4 +1,4 @@
-import { WorkbenchAction, WorkbenchIconAction, WorkbenchTag } from "@/components/workbench";
+import { WorkbenchIconAction, WorkbenchTag } from "@/components/workbench";
 // ─────────────────────────────────────────────────────────────────────────────
 // Dashboard primitives — section / chart vocabulary for entity Overviews.
 // Shared by Project / Experiment / Run so hierarchy pages share one surface
@@ -16,20 +16,10 @@ import {
   useState,
 } from "react";
 
-import { STATUS_GROUPS, type StatusGroupId } from "@/app/runs/statusGroups";
+import { CHART_GROUPS, type ChartGroupId, type StatusCounts } from "@/app/status/vocabulary";
 import { cn } from "@/lib/utils";
 
 import { StatusBarChart } from "./InstrumentChart";
-
-/** Minimal status rollup shape (mirrors RunStatusCounts without importing it). */
-export interface StatusCountRollup {
-  total: number;
-  running: number;
-  pending: number;
-  succeeded: number;
-  failed: number;
-  cancelled: number;
-}
 
 // ── MetaField ────────────────────────────────────────────────────────────────
 
@@ -308,13 +298,13 @@ export const DashboardCard = ({
 // ── Status distribution ──────────────────────────────────────────────────────
 
 interface StatusDistributionProps {
-  counts: StatusCountRollup;
+  counts: StatusCounts;
   /** Draw the status bars. Default true. Ignored by meter and bar. */
   legend?: boolean;
   /** Noun for the accessible total. Default "runs". */
   unit?: string;
   /** Statuses drawn on the face. Default is every group. */
-  groups?: readonly StatusGroupId[];
+  groups?: readonly ChartGroupId[];
   /**
    * bars: one horizontal bar per status.
    * meter: a thin stacked track, for a row of mixes.
@@ -341,7 +331,7 @@ export const StatusDistribution = ({
   className,
   height,
 }: StatusDistributionProps): JSX.Element => {
-  const specs = groups ? STATUS_GROUPS.filter((group) => groups.includes(group.id)) : STATUS_GROUPS;
+  const specs = groups ? CHART_GROUPS.filter((group) => groups.includes(group.id)) : CHART_GROUPS;
   const total = groups ? specs.reduce((sum, group) => sum + counts[group.id], 0) : counts.total;
   const empty = total === 0;
   const occupied = specs.filter((group) => counts[group.id] > 0);
@@ -360,10 +350,13 @@ export const StatusDistribution = ({
             <div
               key={group.id}
               title={`${group.label}: ${counts[group.id]}`}
-              className="h-full min-w-hairline"
+              className={cn(
+                "h-full min-w-hairline",
+                group.outline && "rounded-hairline border border-status-queued bg-background",
+              )}
               style={{
                 width: `${(counts[group.id] / total) * 100}%`,
-                backgroundColor: group.color,
+                backgroundColor: group.outline ? undefined : group.color,
               }}
             />
           ))}
@@ -373,56 +366,6 @@ export const StatusDistribution = ({
 
   return <StatusBarChart counts={counts} groups={groups} label={label} height={height} />;
 };
-
-// ── Breadcrumb trail (inline entity path) ────────────────────────────────────
-
-interface EntityPathSegment {
-  label: string;
-  onClick?: () => void;
-}
-
-interface EntityPathProps {
-  segments: EntityPathSegment[];
-  trailing?: ReactNode;
-  className?: string;
-}
-
-/** Quiet project / experiment / workflow path under a summary card. */
-export const EntityPath = ({ segments, trailing, className }: EntityPathProps): JSX.Element => (
-  <div
-    className={cn(
-      "flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/60 pt-3 text-label text-muted-foreground",
-      className,
-    )}
-  >
-    {segments.map((seg, i) => {
-      // Stable path key from the prefix labels (unique within a breadcrumb).
-      const pathKey = segments
-        .slice(0, i + 1)
-        .map((s) => s.label)
-        .join("/");
-      return (
-        <span key={pathKey} className="inline-flex items-center gap-2">
-          {i > 0 && <span className="text-border">/</span>}
-          {seg.onClick ? (
-            <WorkbenchAction
-              kind="ghost"
-              size="content"
-              type="button"
-              className="truncate hover:text-foreground hover:underline"
-              onClick={seg.onClick}
-            >
-              {seg.label}
-            </WorkbenchAction>
-          ) : (
-            <span className="truncate">{seg.label}</span>
-          )}
-        </span>
-      );
-    })}
-    {trailing != null && <span className="ml-auto font-mono text-micro">{trailing}</span>}
-  </div>
-);
 
 // ── Chip / tag ───────────────────────────────────────────────────────────────
 

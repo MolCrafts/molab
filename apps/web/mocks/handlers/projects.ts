@@ -4,17 +4,19 @@
 
 import { HttpResponse, http } from "msw";
 import type { ProjectCreateRequest } from "../../src/api/generated/models/ProjectCreateRequest";
-import type { ApiProjectResponse } from "../../src/app/types";
+import type { ApiAssetResponse, ApiProjectResponse } from "../../src/app/types";
 import {
   deleteProject,
   getAllProjects,
   getAsset,
   getAssetsByProject,
-  getAssetVersions,
   getExperimentsByProject,
   getFile,
   getProject,
+  setAsset,
   setProject,
+  toManagedAsset,
+  writeFile,
 } from "../db";
 import { workspaceRoute } from "./workspaceRoute";
 
@@ -57,40 +59,47 @@ export const projectHandlers = [
   // GET /api/projects/:id/assets - Get project assets
   http.get(workspaceRoute(`${API_BASE}/projects/:id/assets`), ({ params }) => {
     const assets = getAssetsByProject(params.id as string);
-    return HttpResponse.json(
-      assets.map((asset) => ({
-        id: asset.id,
-        projectId: asset.projectId,
-        title: asset.title ?? asset.name,
-        createdAt: asset.createdAt,
-        versionCount: getAssetVersions(asset.id).length,
-        ref: `molab:project/${asset.projectId}/asset/${asset.id}`,
-      })),
-    );
+    return HttpResponse.json(assets.map(toManagedAsset));
+  }),
+
+  // POST /api/projects/:id/assets — import a workspace file as a project asset.
+  http.post(workspaceRoute(`${API_BASE}/projects/:id/assets`), async ({ params, request }) => {
+    const body = (await request.json()) as { name?: string; path?: string };
+    const path = String(body.path ?? "").replace(/^\/+/, "");
+    const file = getFile(`/${path}`);
+    if (!body.name || !path || path.split("/").includes("..") || !file || file.type !== "file")
+      return HttpResponse.json(
+        { detail: `'${path}' is not a file in the served directory` },
+        { status: 422 },
+      );
+    const id = `asset-import-${Date.now().toString(36)}`;
+    const content = file.content ?? "";
+    const asset: ApiAssetResponse = {
+      id,
+      projectId: String(params.id),
+      title: body.name,
+      name: body.name,
+      kind: "data",
+      scopeKind: "project",
+      scopeIds: [String(params.id)],
+      path,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      producer: null,
+      tags: { role: "import" },
+      extra: { size: new TextEncoder().encode(content).byteLength, source_path: path },
+    };
+    setAsset(asset);
+    writeFile(`/managed-assets/${id}/payload`, content);
+    return HttpResponse.json(toManagedAsset(asset), { status: 201 });
   }),
 
   http.get(workspaceRoute(`${API_BASE}/projects/:projectId/assets/:assetId`), ({ params }) => {
     const asset = getAsset(String(params.assetId));
     if (!asset || asset.projectId !== params.projectId)
       return HttpResponse.json({ detail: "Asset not found" }, { status: 404 });
-    return HttpResponse.json({
-      id: asset.id,
-      projectId: asset.projectId,
-      title: asset.title ?? asset.name,
-      createdAt: asset.createdAt,
-      versionCount: getAssetVersions(asset.id).length,
-      ref: `molab:project/${asset.projectId}/asset/${asset.id}`,
-    });
+    return HttpResponse.json(toManagedAsset(asset));
   }),
-  http.get(
-    workspaceRoute(`${API_BASE}/projects/:projectId/assets/:assetId/versions`),
-    ({ params }) => {
-      const asset = getAsset(String(params.assetId));
-      if (!asset || asset.projectId !== params.projectId)
-        return HttpResponse.json({ detail: "Asset not found" }, { status: 404 });
-      return HttpResponse.json(getAssetVersions(asset.id));
-    },
-  ),
   http.get(
     workspaceRoute(`${API_BASE}/projects/:projectId/assets/:assetId/download`),
     ({ params }) => {

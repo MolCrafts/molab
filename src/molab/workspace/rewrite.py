@@ -35,7 +35,11 @@ from .folder import (
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 from .models import ExperimentMetadata, ProjectMetadata, RunMetadata, WorkspaceMetadata
-from .naming import EXPERIMENT_CONTAINER, PROJECT_CONTAINER, RUN_CONTAINER
+from .naming import (
+    EXPERIMENT_CONTAINER,
+    PROJECT_CONTAINER,
+    RUN_CONTAINER,
+)
 from .run import compute_run_definition_hash
 
 _LEVELS: dict[str, tuple[str, type[BaseModel], str]] = {
@@ -55,6 +59,11 @@ def rewrite_records(
     adopt). ``__pycache__`` and dot-directories are not records. A ``meta.json``
     under ``scratch/`` or an attempt directory is science payload and is not
     touched; only the entity directory's own meta file is.
+
+    Assets and attempts are not touched here: a legacy asset record is
+    rewritten by its owner (:meth:`AssetRepository.migrate_legacy
+    <molab.workspace.asset_repository.AssetRepository.migrate_legacy>`, which
+    keeps the id), and a sealed ``execution.json`` is never rewritten.
 
     Args:
         root: Workspace root. May be a path that does not exist yet.
@@ -100,11 +109,18 @@ def _rewrite_level(
         _delete_legacy(fs, directory)
         return
     source = _source(fs, directory, level_file)
+    had_revision = bool(_text(source.get("experiment_revision_id")))
+    had_hash = _text(source.get("definition_hash")) not in {"", "sha256:pending"}
     metadata = _build(model, source, kind=kind, fallback_name=fallback_name)
     if isinstance(metadata, ExperimentMetadata):
         metadata = _with_experiment_hash(fs, directory, metadata)
     elif isinstance(metadata, RunMetadata):
-        metadata = _with_run_hash(metadata, revision_id)
+        metadata = _with_run_hash(
+            metadata,
+            revision_id,
+            had_revision=had_revision,
+            had_hash=had_hash,
+        )
     write_record(fs, directory, canonical=_record_payload(metadata), lock_root=lock_root)
     _delete_legacy(fs, directory)
 
@@ -162,13 +178,30 @@ def _with_experiment_hash(
     return metadata.model_copy(update={"definition_hash": digest})
 
 
-def _with_run_hash(metadata: RunMetadata, revision_id: str) -> RunMetadata:
-    """A rewritten run cites the experiment revision just written."""
+def _with_run_hash(
+    metadata: RunMetadata,
+    revision_id: str,
+    *,
+    had_revision: bool,
+    had_hash: bool,
+) -> RunMetadata:
+    """Fill a missing revision citation or a missing definition hash.
+
+    A run that already has a hash keeps that hash and, when it also cited a
+    revision, that citation. Recomputing would drop the profile
+    ``config_hash``, which is not stored beside the hash. A legacy run with
+    no hash cites the experiment revision this rewrite just wrote.
+    """
+    if had_hash:
+        if had_revision:
+            return metadata
+        parent = revision_id or metadata.experiment_revision_id
+        return metadata.model_copy(update={"experiment_revision_id": parent})
     parent = revision_id or metadata.experiment_revision_id
     digest = compute_run_definition_hash(
         experiment_revision_id=parent,
         parameters=metadata.parameters,
-        input_asset_ids=metadata.input_asset_ids,
+        input_asset_ids=metadata.inputs,
     )
     return metadata.model_copy(update={"experiment_revision_id": parent, "definition_hash": digest})
 

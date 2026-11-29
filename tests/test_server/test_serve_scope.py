@@ -36,9 +36,7 @@ def test_remote_display_uses_registry_name_without_changing_identity(
     from molab.server.workspace_targets import WorkspaceTarget, WorkspaceTargetRegistry
 
     with Molq(registry=tmp_path / "labels.db") as mq:
-        cluster = mq.clusters.register(
-            name="Arrhenius", scheduler="shell", target_root=str(tmp_path)
-        )
+        cluster = mq.clusters.register(name="Arrhenius", scheduler="shell")
         cluster_id = cluster.definition()["id"]
         registry_id = mq.rpc("molq.hello")["registry_id"]
         monkeypatch.setattr("molab.workspace.connection.get_client", lambda *_args: mq)
@@ -207,9 +205,7 @@ class TestServeScopeHttp:
         ws, project, experiment, _run, _beta, _open_at = client_at
         directory = str(project.resolve())
         with Molq(registry=tmp_path / "scoped-registry.db") as mq:
-            cluster = mq.clusters.register(
-                name="scoped", scheduler="shell", target_root=str(tmp_path)
-            )
+            cluster = mq.clusters.register(name="scoped", scheduler="shell")
             inner = RemoteFS(mq, cluster.name, directory)
             fs = CachedRemoteFS(inner, mirror_root=tmp_path / "mirror")
             opened = open_serve_root(directory, fs=fs)
@@ -280,9 +276,7 @@ class TestServeScopeHttp:
         _ws, project, experiment, _run, _beta, _open_at = client_at
         directory = str(project.resolve())
         with Molq(registry=tmp_path / "batch-workflow.db") as mq:
-            cluster = mq.clusters.register(
-                name="batch", scheduler="shell", target_root=str(tmp_path)
-            )
+            cluster = mq.clusters.register(name="batch", scheduler="shell")
             fs = CachedRemoteFS(
                 RemoteFS(mq, cluster.name, directory), mirror_root=tmp_path / "mirror"
             )
@@ -384,3 +378,327 @@ class TestServeScopeHttp:
             assert experiments.json()[0]["projectId"] == alpha.id
             # The copy keeps its project record; no workspace record is invented.
             assert "workspace.root" not in (alone / "index.md").read_text()
+
+
+class TestScopedFind:
+    """A served node resolves refs at or below itself, so sourced documents can be written."""
+
+    def test_project_root_writes_a_sourced_document(self, client_at: tuple) -> None:
+        _ws, alpha, experiment, run, _beta, open_at = client_at
+        with open_at(Path(str(alpha.resolve()))) as client:
+            for kind, ref in (
+                ("project", f"molab:project/{alpha.id}"),
+                ("experiment", f"molab:experiment/{experiment.id}"),
+                ("run", f"molab:experiment/{experiment.id}/run/{run.id}"),
+            ):
+                response = client.post(
+                    "/api/knowledge/doc",
+                    json={
+                        "name": f"From {kind}",
+                        "cls": "Observation",
+                        "sources": [ref],
+                    },
+                )
+                assert response.status_code == 201, response.text
+
+    @pytest.mark.parametrize("cls", ["Plan", "Observation", "Note"])
+    def test_an_omitted_host_is_the_served_node(self, client_at: tuple, cls: str) -> None:
+        _ws, alpha, _experiment, _run, _beta, open_at = client_at
+        with open_at(Path(str(alpha.resolve()))) as client:
+            omitted = client.post("/api/knowledge/doc", json={"name": "Omitted", "cls": cls})
+            dot = client.post(
+                "/api/knowledge/doc", json={"name": "Dot", "cls": cls, "hostPath": "."}
+            )
+        assert omitted.status_code == 201, omitted.text
+        assert dot.status_code == 201, dot.text
+        assert omitted.json()["hostPath"] == dot.json()["hostPath"]
+        assert omitted.json()["relPath"] == "knowledges/omitted.md"
+
+    def test_refs_outside_the_served_node_are_not_found(self, client_at: tuple) -> None:
+        from molab.server.deps.scope_root import ScopeRoot
+        from molab.workspace.errors import RefNotFoundError
+        from molab.workspace.scope import open_serve_root
+
+        _ws, alpha, experiment, run, beta, _open_at = client_at
+        root = ScopeRoot(open_serve_root(Path(str(experiment.resolve()))))
+        assert root.find(f"molab:experiment/{experiment.id}/run/{run.id}").id == run.id
+        with pytest.raises(RefNotFoundError):
+            root.find(f"molab:project/{beta.id}")
+        with pytest.raises(RefNotFoundError):
+            root.find(f"molab:project/{alpha.id}")
+        run_root = ScopeRoot(open_serve_root(Path(str(run.resolve()))))
+        assert run_root.find(f"molab:experiment/{experiment.id}/run/{run.id}").id == run.id
+        with pytest.raises(RefNotFoundError):
+            run_root.find(f"molab:experiment/{experiment.id}")
+
+
+class TestScopedKnowledgeListing:
+    """A served node lists the knowledge documents of itself and every host below it."""
+
+    def test_project_root_lists_documents_below_it(self, client_at: tuple) -> None:
+        from molab.knowledge import Note
+
+        _ws, alpha, experiment, run, beta, open_at = client_at
+        Note(alpha, "project note").write("# p\n")
+        Note(experiment, "experiment note").write("# e\n")
+        Note(run, "run note").write("# r\n")
+        Note(beta, "other project").write("# b\n")
+        with open_at(Path(str(alpha.resolve()))) as client:
+            response = client.get("/api/knowledge")
+        assert response.status_code == 200, response.text
+        names = {row["name"] for row in response.json()["notes"]}
+        assert {"project-note", "experiment-note", "run-note"} <= names
+        assert "other-project" not in names
+        assert all(not row["relPath"].endswith("index.md") for row in response.json()["notes"])
+
+
+class TestWorkspaceNotesFromAScopedServe:
+    """A served node below a workspace reads the workspace's own Notes, and only reads them."""
+
+    @staticmethod
+    def _lesson(ws: Workspace) -> Path:
+        from molab.knowledge import Note
+
+        lesson = Note(ws, "lesson")
+        lesson.write("# Reviewed lesson\n", {"status": "active"}, tags=["md"])
+        Note(ws, "unreviewed").write("# u\n", tags=["md"])
+        plan = Path(str(lesson.path)).with_name("workspace-plan.md")
+        plan.write_text("---\nclass: Plan\nname: workspace plan\n---\n# not a note\n")
+        return Path(str(lesson.path))
+
+    def test_a_project_serve_lists_and_reads_workspace_notes(self, client_at: tuple) -> None:
+        import os
+
+        from molab.knowledge import Note
+
+        ws, alpha, _experiment, _run, beta, open_at = client_at
+        lesson = self._lesson(ws)
+        Note(beta, "other project").write("# b\n", {"status": "active"})
+        served = Path(str(alpha.resolve()))
+        expected = Path(os.path.relpath(lesson, served)).as_posix()
+        with open_at(served) as client:
+            active = client.get("/api/knowledge", params={"status": "active"}).json()["notes"]
+            tagged = client.get("/api/knowledge", params={"tag": "md"}).json()["notes"]
+            untagged = client.get("/api/knowledge", params={"tag": "nope"}).json()["notes"]
+            listed = client.get("/api/knowledge").json()["notes"]
+            note = client.get("/api/knowledge/note", params={"path": expected})
+        assert [row["relPath"] for row in active] == [expected]
+        assert expected.startswith("../")
+        assert active[0]["hostPath"] == Path(os.path.relpath(ws.root, served)).as_posix()
+        assert {row["name"] for row in tagged} == {"lesson", "unreviewed"}
+        assert untagged == []
+        assert not any("workspace-plan" in row["relPath"] for row in listed)
+        assert not any("other-project" in row["relPath"] for row in listed)
+        assert note.status_code == 200, note.text
+        assert "Reviewed lesson" in note.json()["body"]
+
+    def test_a_project_serve_cannot_write_a_workspace_note(self, client_at: tuple) -> None:
+        import os
+
+        ws, alpha, _experiment, _run, _beta, open_at = client_at
+        lesson = self._lesson(ws)
+        before = lesson.read_text()
+        served = Path(str(alpha.resolve()))
+        rel = Path(os.path.relpath(lesson, served)).as_posix()
+        with open_at(served) as client:
+            edit = client.put("/api/knowledge/doc", params={"path": rel}, json={"body": "x"})
+            fields = client.get("/api/knowledge/doc/fields", params={"path": rel}).json()
+            patch = client.patch(
+                "/api/knowledge/doc/fields",
+                params={"path": rel},
+                json={"fields": {"status": "retired"}, "ifMatch": fields["digest"]},
+            )
+            delete = client.delete("/api/knowledge/doc", params={"path": rel})
+        assert edit.status_code == 403, edit.text
+        assert patch.status_code == 403, patch.text
+        assert delete.status_code == 403, delete.text
+        assert lesson.read_text() == before
+
+    def test_the_workspace_serve_lists_its_notes_once(self, client_at: tuple) -> None:
+        ws, _alpha, _experiment, _run, _beta, open_at = client_at
+        self._lesson(ws)
+        with open_at(Path(str(ws.root))) as client:
+            active = client.get("/api/knowledge", params={"status": "active"}).json()["notes"]
+        assert [row["relPath"] for row in active] == ["knowledges/lesson.md"]
+
+
+class TestScopedKnowledgeGraph:
+    """A served node's graph holds the documents the listing holds, and no others."""
+
+    def test_project_root_graph_stays_inside_the_served_node(self, client_at: tuple) -> None:
+        import os
+
+        from molab.knowledge import Note
+
+        _ws, alpha, experiment, _run, beta, open_at = client_at
+        Note(alpha, "project note").write("# p\n")
+        other = Note(beta, "other project")
+        other.write("# b\n\n- [@cites p](nowhere.md)\n")
+        inner = Note(experiment, "experiment note")
+        here = Path(str(inner.path)).parent
+        up = Path(os.path.relpath(Path(str(alpha.resolve())) / "knowledges", here)).as_posix()
+        out = Path(os.path.relpath(Path(str(other.path)), here)).as_posix()
+        inner.write(f"# e\n\n- [@derived_from p]({up}/project-note.md)\n- [b]({out})\n")
+        with open_at(Path(str(alpha.resolve()))) as client:
+            listed = client.get("/api/knowledge")
+            graph = client.get("/api/knowledge/graph")
+        assert graph.status_code == 200, graph.text
+        body = graph.json()
+        assert body["nodes"] == listed.json()["notes"]
+        paths = {row["relPath"] for row in body["nodes"]}
+        assert "knowledges/project-note.md" in paths
+        assert not any("other-project" in path for path in paths)
+        source = next(path for path in paths if path.endswith("experiment-note.md"))
+        assert body["edges"] == [
+            {
+                "source": source,
+                "target": "knowledges/project-note.md",
+                "role": "derived_from",
+                "kind": "document",
+            }
+        ]
+
+
+class TestScopedRecordHistory:
+    def test_fields_replacement_is_committed_at_the_workspace_root(self, client_at: tuple) -> None:
+        import subprocess
+
+        from molab.workspace.history import GitHistory
+
+        ws, alpha, _experiment, _run, _beta, open_at = client_at
+        assert GitHistory(str(ws.root)).init()
+        with open_at(Path(str(alpha.resolve()))) as client:
+            created = client.post(
+                "/api/knowledge/doc",
+                json={
+                    "name": "Study",
+                    "cls": "Hypothesis",
+                    "sources": [f"molab:project/{alpha.id}"],
+                    "fields": {"verdict": "open"},
+                },
+            )
+            assert created.status_code == 201, created.text
+            path = created.json()["relPath"]
+            got = client.get("/api/knowledge/doc/fields", params={"path": path}).json()
+            replaced = client.patch(
+                "/api/knowledge/doc/fields",
+                params={"path": path},
+                json={
+                    "fields": {**got["fields"], "verdict": "supported"},
+                    "ifMatch": got["digest"],
+                },
+            )
+            assert replaced.status_code == 200, replaced.text
+        log = subprocess.run(
+            ["git", "-C", str(ws.root), "log", "--format=%s"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        assert "knowledge.fields_replaced" in log
+
+
+class TestServedValidation:
+    def _paper(self, host: object, name: str) -> None:
+        folder = Path(str(host.resolve())) / "knowledges"  # type: ignore[attr-defined]
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.md").write_text(f"---\nclass: Literature\nname: {name}\n---\n")
+
+    def test_workspace_root_reports_everything(self, client_at: tuple) -> None:
+        ws, alpha, _experiment, _run, beta, open_at = client_at
+        self._paper(alpha, "a")
+        self._paper(beta, "b")
+        with open_at(Path(str(ws.root))) as client:
+            body = client.get("/api/workspace/validate").json()
+        paths = {
+            row["path"]
+            for row in body["violations"]
+            if row["rule"] == "knowledge.literature_metadata"
+        }
+        assert paths == {"projects/alpha/knowledges/a.md", "projects/beta/knowledges/b.md"}
+        assert body["ok"] is True and body["warningCount"] >= 2
+
+    def test_a_served_project_sees_only_itself(self, client_at: tuple) -> None:
+        ws, alpha, _experiment, _run, beta, open_at = client_at
+        self._paper(ws, "root")
+        self._paper(alpha, "a")
+        self._paper(beta, "b")
+        with open_at(Path(str(alpha.resolve()))) as client:
+            response = client.get("/api/workspace/validate")
+        assert response.status_code == 200, response.text
+        paths = {row["path"] for row in response.json()["violations"]}
+        assert "knowledges/a.md" in paths
+        assert not any("b.md" in path or "root.md" in path for path in paths)
+
+    def test_errors_only_skips_warnings(self, client_at: tuple) -> None:
+        ws, alpha, _experiment, _run, _beta, open_at = client_at
+        self._paper(alpha, "a")
+        with open_at(Path(str(ws.root))) as client:
+            body = client.get("/api/workspace/validate", params={"errorsOnly": "true"}).json()
+        assert body["warningCount"] == 0
+
+
+class TestScopedContext:
+    """``/api/workspace/context`` works from any served node and stays inside it."""
+
+    def test_each_served_level_gets_its_own_subtree(self, client_at: tuple) -> None:
+        ws, alpha, experiment, run, beta, open_at = client_at
+        cases = (
+            (Path(str(ws.root)), {alpha.id, beta.id}, 1),
+            (Path(str(alpha.resolve())), {alpha.id}, 1),
+            (Path(str(experiment.resolve())), set(), 1),
+            (Path(str(run.resolve())), set(), 1),
+        )
+        for directory, projects, runs in cases:
+            with open_at(directory) as client:
+                response = client.get("/api/workspace/context")
+            assert response.status_code == 200, (directory, response.text)
+            body = response.json()
+            assert {row["id"] for row in body["projects"]} == projects
+            assert [row["runId"] for row in body["recentRuns"]] == [run.id] * runs
+            assert body["workspace"]["root"] == str(directory)
+
+    def test_ids_above_the_boundary_are_not_exposed(self, client_at: tuple) -> None:
+        _ws, _alpha, experiment, run, _beta, open_at = client_at
+        with open_at(Path(str(experiment.resolve()))) as client:
+            body = client.get("/api/workspace/context").json()
+        assert body["experiments"][0]["projectId"] == ""
+        assert body["recentRuns"][0]["experimentId"] == experiment.id
+        assert body["recentRuns"][0]["projectId"] == ""
+        with open_at(Path(str(run.resolve()))) as client:
+            body = client.get("/api/workspace/context").json()
+        assert body["recentRuns"][0]["experimentId"] == ""
+
+
+class TestKnowledgeEditHistory:
+    def test_edits_meta_moves_and_deletes_are_committed(self, client_at: tuple) -> None:
+        import subprocess
+
+        from molab.workspace.history import GitHistory
+
+        ws, _alpha, _experiment, _run, _beta, open_at = client_at
+        assert GitHistory(str(ws.root)).init()
+        with open_at(Path(str(ws.root))) as client:
+            created = client.post("/api/knowledge/doc", json={"name": "Idea", "body": "# Idea\n"})
+            path = created.json()["relPath"]
+            assert (
+                client.put(
+                    "/api/knowledge/doc", params={"path": path}, json={"body": "# Idea v2\n"}
+                ).status_code
+                == 200
+            )
+            assert (
+                client.patch(
+                    "/api/knowledge/doc/meta", params={"path": path}, json={"tags": ["retracted"]}
+                ).status_code
+                == 200
+            )
+            assert client.delete("/api/knowledge/doc", params={"path": path}).status_code == 200
+        log = subprocess.run(
+            ["git", "-C", str(ws.root), "log", "--format=%s"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for event in ("knowledge.edited", "knowledge.meta_changed", "knowledge.deleted"):
+            assert event in log, event

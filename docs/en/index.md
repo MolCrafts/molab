@@ -103,7 +103,7 @@ runs independent tasks in parallel, and caches by content.
 </div>
 
 ```python
-from molab.workflow import Workflow, WorkflowCompiler
+from molab.workflow import Workflow
 
 wf = Workflow(name="sum")
 
@@ -182,9 +182,7 @@ rerun, and scheduler-backed execution.
 
 ```python
 # train.py — register the experiment once
-ws.add_project("demo").add_experiment("sum").define(
-    WorkflowCompiler().compile(wf), params={"scale": [1.0, 2.0]}
-)
+ws.add_project("demo").add_experiment("sum").define(wf, params={"scale": [1.0, 2.0]})
 ```
 
 ```bash
@@ -222,7 +220,7 @@ Each piece has a single job. They compose without coupling.
   </div>
   <div>
     <dt>Assets</dt>
-    <dd>Every artifact, log, and checkpoint is tracked with content-addressed identity and lineage back to the run and task that produced it.</dd>
+    <dd>A registered file has one id, one content, and a molab:asset ref. The next run names that id as an input.</dd>
   </div>
   <div>
     <dt>Profiles</dt>
@@ -242,7 +240,7 @@ Each piece has a single job. They compose without coupling.
 
 `import molab` stays lightweight — heavy integrations load only when you reach for
 them. The core features connect to the wider molcrafts stack through optional extras
-(such as `molab[tensorboard]`) and to your own code through three independent
+(such as `molab[molvis]`) and to your own code through three independent
 plugin channels (CLI, server, UI).
 
 </div>
@@ -353,8 +351,8 @@ Common entry points you will reach for most often.
 
 <div class="molcrafts-manual-list">
   <a href="concept/workflow/">
-    <strong>WorkflowCompiler</strong>
-    <em>Define tasks with @wf.task. Compile to a frozen graph.</em>
+    <strong>Workflow</strong>
+    <em>Define tasks with @wf.task. Run with wf.run().</em>
   </a>
   <a href="getting-started/tracked-runs/">
     <strong>Workspace → Project → Experiment → Run</strong>

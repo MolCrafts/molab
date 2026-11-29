@@ -20,7 +20,6 @@ from molab.workflow import (
     CompiledWorkflow,
     TaskContext,
     Workflow,
-    WorkflowCompiler,
     WorkflowRecoveryError,
     can_recover_workflow,
     compiled_workflow_for_experiment,
@@ -33,7 +32,8 @@ from molab.workspace.run import Run
 from tests.support.records import read_record, write_record
 
 _SCRIPT_MODULE = """\
-from molab.workflow import TaskContext, Workflow, WorkflowCompiler
+from molab.workflow import TaskContext, Workflow
+
 
 wf = Workflow(name="script-demo")
 
@@ -43,7 +43,7 @@ async def only_task(ctx: TaskContext) -> dict:
     return {"ok": True}
 
 
-workflow = WorkflowCompiler().compile(wf)
+workflow = (wf).compile()
 """
 
 
@@ -121,7 +121,7 @@ def _compiled_named(name: str) -> CompiledWorkflow:
         del ctx
         return {"ok": True}
 
-    return WorkflowCompiler().compile(workflow)
+    return (workflow).compile()
 
 
 class TestScriptExperimentShape:
@@ -280,7 +280,8 @@ class TestKindDispatch:
         )
         _ws, exp, run = _seed(tmp_path)
         exp.bind_workflow("code", entrypoint=f"{script}:wf")
-        assert compiled_workflow_for_run(run).name == "script-demo"
+        with pytest.warns(UserWarning, match="zero tasks"):
+            assert compiled_workflow_for_run(run).name == "script-demo"
 
     def test_code_package_locator_resolves_build_workflow(self, tmp_path: Path) -> None:
         default_binding_registry.clear()
@@ -298,7 +299,8 @@ class TestKindDispatch:
         )
         _ws, exp, run = _seed(tmp_path)
         exp.bind_workflow("code", entrypoint=f"{tmp_path}/pkgA/workflow:build_workflow")
-        assert compiled_workflow_for_run(run).name == "wf-one"
+        with pytest.warns(UserWarning, match="zero tasks"):
+            assert compiled_workflow_for_run(run).name == "wf-one"
 
     def test_code_without_locator_or_memo_asks_to_re_run(self, tmp_path: Path) -> None:
         default_binding_registry.clear()

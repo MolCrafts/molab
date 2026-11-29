@@ -6,10 +6,11 @@ Core packages:
     - ``molab.plugins``: Optional capabilities (remote HPC, metrics ingest, ...)
 
 Workflow-layer conveniences are re-exported lazily at the top level —
-``molab.WorkflowCompiler``, ``molab.TaskContext`` and
+``molab.Workflow``, ``molab.TaskContext`` and
 ``molab.WorkflowRuntime`` resolve on first attribute access (loading
 the ``molab.workflow`` engine machinery only at that point; plain
-``import molab`` stays light).
+``import molab`` stays light). A graph is frozen with ``wf.compile()``
+and run in memory with ``wf.run()``.
 
 ``molab.print`` is the builtin ``print`` that also records into the current
 execution's ``stdout.log`` / ``stderr.log``; ``molab.current()`` returns that
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 import molcfg
@@ -91,8 +92,11 @@ class _LazyRunExecutor:
         resume: bool = False,
         rerun: bool = False,
         fresh: bool = False,
-        checkpoint: str | None = None,
         execution_id: str | None = None,
+        resume_from: Run | None = None,
+        only: Sequence[str] = (),
+        executor: str | None = None,
+        max_workers: int | None = None,
     ) -> object:
         return self._target().execute(
             run,
@@ -100,8 +104,11 @@ class _LazyRunExecutor:
             resume=resume,
             rerun=rerun,
             fresh=fresh,
-            checkpoint=checkpoint,
             execution_id=execution_id,
+            resume_from=resume_from,
+            only=only,
+            executor=executor,
+            max_workers=max_workers,
         )
 
     async def aexecute(
@@ -112,8 +119,11 @@ class _LazyRunExecutor:
         resume: bool = False,
         rerun: bool = False,
         fresh: bool = False,
-        checkpoint: str | None = None,
         execution_id: str | None = None,
+        resume_from: Run | None = None,
+        only: Sequence[str] = (),
+        executor: str | None = None,
+        max_workers: int | None = None,
     ) -> object:
         return await self._target().aexecute(
             run,
@@ -121,8 +131,11 @@ class _LazyRunExecutor:
             resume=resume,
             rerun=rerun,
             fresh=fresh,
-            checkpoint=checkpoint,
             execution_id=execution_id,
+            resume_from=resume_from,
+            only=only,
+            executor=executor,
+            max_workers=max_workers,
         )
 
     def read_outputs(self, run: Run, execution_id: str) -> dict[str, TaskOutput]:
@@ -156,7 +169,6 @@ __all__ = [
     "TaskContext",
     "UniformSpace",
     "Workflow",
-    "WorkflowCompiler",
     "WorkflowRuntime",
     "Workspace",
     "config",
@@ -174,7 +186,6 @@ __all__ = [
 #: (tests/test_workspace/test_import_guard.py enforces this).
 _LAZY_WORKFLOW_ATTRS = (
     "Workflow",
-    "WorkflowCompiler",
     "TaskContext",
     "WorkflowRuntime",
 )

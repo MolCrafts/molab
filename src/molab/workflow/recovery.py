@@ -1,8 +1,7 @@
 """Kind-dispatched workflow resolution.
 
-A run executed by id (``molab runs resume|rerun``, a molq worker, server
-dispatch, ``Run.execute`` without a workflow argument) is resolved here and
-only here. The experiment owns the association. Dispatch follows
+A run executed by id (a molq worker, server dispatch, ``Run.execute``
+without a workflow argument) is resolved here and only here. The experiment owns the association. Dispatch follows
 ``workflow_kind``:
 
 - ``code`` and unbound (``None``) consult the in-process binding memo, then a
@@ -45,7 +44,7 @@ class WorkflowRecoveryError(WorkflowError):
 
 def _locator_of(experiment: Experiment) -> str | None:
     """The code locator, used only when ``workflow_kind`` is ``code``."""
-    entrypoint = getattr(getattr(experiment, "metadata", None), "workflow_entrypoint", None)
+    entrypoint = getattr(experiment, "entrypoint", None)
     if isinstance(entrypoint, str) and entrypoint:
         return entrypoint
     return None

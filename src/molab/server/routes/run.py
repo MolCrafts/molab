@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import io
+import logging
 from pathlib import Path
 from typing import Literal
 
@@ -11,8 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from molab.fs.window import iter_file_chunks
-from molab.plugins.submit_molq.submit import SubmitHandler
-from molab.workflow import read_journal
+from molab.plugins.submit_molq.submit import SubmitHandler, reconcile_latest
+from molab.workflow import RunNotExecutableError, read_journal
 from molab.workspace import (
     ExperimentNotFoundError as WorkspaceExperimentNotFoundError,
 )
@@ -22,7 +23,8 @@ from molab.workspace import (
 from molab.workspace import (
     RunNotFoundError as WorkspaceRunNotFoundError,
 )
-from molab.workspace.domain import Artifact, ExecutionMode, ExecutionStatus
+from molab.workspace.domain import ExecutionMode, ExecutionStatus
+from molab.workspace.entity_record import record_lock
 from molab.workspace.execution_dirs import JOBS, product_dirs
 from molab.workspace.execution_repository import (
     RUN_LOG_FILENAME,
@@ -32,21 +34,17 @@ from molab.workspace.execution_repository import (
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_tree import list_tree_children, tree_to_run_file_dicts
 from molab.workspace.history import AgentRef
-from molab.workspace.targets import get_target
+from molab.workspace.models import ComputeTarget
+from molab.workspace.targets import resolve_compute_target
 
 from ..dependencies import get_workspace
 from ..exceptions import RunNotFoundError
 from ..schemas import (
-    ArtifactPromoteRequest,
-    ArtifactPromotionResponse,
-    ArtifactResponse,
-    AssetVersionResponse,
     ExecutionAttemptCreateRequest,
     ExecutionEvidenceResponse,
     ExecutionOutputsResponse,
     ExecutionResponse,
     ManagedAssetResponse,
-    RunAnalyzeFailureRequest,
     RunCreateRequest,
     RunExecutionResponse,
     RunFileNode,
@@ -58,6 +56,8 @@ from ..schemas import (
     RunResponse,
 )
 from ..schemas._wire import ApiModel
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/projects/{project_id}/experiments/{experiment_id}/runs",
@@ -97,6 +97,78 @@ def _get_scoped_run(workspace, project_id: str, experiment_id: str, run_id: str)
     return node if isinstance(node, Run) else None
 
 
+#: ``executor`` key holding the idempotency key an attempt was requested with.
+REQUEST_KEY = "request_key"
+
+
+def _create_attempt(run, body: ExecutionAttemptCreateRequest, target: ComputeTarget):  # noqa: ANN001, ANN202
+    """Create one QUEUED attempt from *body* (422 on a refused creation).
+
+    An active attempt whose owner is dead (same host: its pid is gone; other
+    host: its heartbeat is stale) is sealed FAILED first, as ``molab run`` and
+    cancel do, so a resume or rerun after a crashed or killed owner is not
+    refused as "still active".
+    """
+    from molab.workspace.run_reaper import reap_zombie_run
+
+    reap_zombie_run(run)
+    created_by = (
+        AgentRef(id=body.requested_by, type="software", name=body.requested_by)
+        if body.requested_by
+        else AgentRef(id="ui", type="person", name="Molab UI")
+    )
+    backend = "local" if target.cluster_id is None else "molq"
+    executor: dict[str, object] = {"backend": backend, "target": target.name}
+    if body.request_key is not None:
+        executor[REQUEST_KEY] = body.request_key
+    if body.task_executor is not None:
+        executor["task_executor"] = body.task_executor
+    if body.max_workers is not None:
+        executor["task_max_workers"] = body.max_workers
+    try:
+        _admit(run, body)
+        return run._create_execution(
+            mode=ExecutionMode(body.mode),
+            created_by=created_by,
+            predecessor=body.based_on_execution_id,
+            bypass_cache=body.bypass_cache,
+            executor=executor,
+            environment={"submit_cwd": str(Path.cwd().resolve())},
+            selected_tasks=tuple(body.tasks or ()),
+        )
+    except (KeyError, ValueError, RunNotExecutableError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _admit(run, body: ExecutionAttemptCreateRequest) -> None:  # noqa: ANN001
+    """Refuse a partial rerun that could not start, before its record exists.
+
+    :func:`molab.workflow.execute.admit_attempt`, the admission ``molab run``
+    applies. A run whose workflow a worker cannot recover is not admitted
+    here: it is refused when it is started.
+    """
+    from molab.workflow import can_recover_workflow, compiled_workflow_for_run
+    from molab.workflow.execute import admit_attempt
+
+    if not body.tasks or not can_recover_workflow(run):
+        return
+    admit_attempt(
+        run,
+        compiled_workflow_for_run(run),
+        mode=ExecutionMode(body.mode),
+        selected_tasks=tuple(body.tasks),
+        based_on=body.based_on_execution_id,
+    )
+
+
+def _attempt_with_request_key(run, key: str):  # noqa: ANN001, ANN202
+    """The attempt of *run* created with idempotency *key*, or ``None``."""
+    for state in run.executions:
+        if (state.executor or {}).get(REQUEST_KEY) == key:
+            return state
+    return None
+
+
 def _execution_repository(workspace, run) -> ExecutionRepository:  # noqa: ANN001
     return ExecutionRepository(
         workspace.root,
@@ -117,45 +189,15 @@ def _execution_response(state) -> ExecutionResponse:  # noqa: ANN001
         startedAt=state.started_at.isoformat() if state.started_at else None,
         finishedAt=state.finished_at.isoformat() if state.finished_at else None,
         basedOnExecutionId=state.based_on_execution_id,
-        checkpointArtifactId=state.checkpoint_artifact_id,
         executor=state.executor,
         environment=state.environment,
-        artifactIds=list(state.artifact_ids),
         error=state.error,
+        selectedTasks=list(state.selected_tasks),
     )
 
 
-def _artifact_response(artifact: Artifact) -> ArtifactResponse:
-    """Map an Execution Artifact record onto the API response shape."""
-    content = artifact.content
-    return ArtifactResponse(
-        id=artifact.id,
-        executionId=artifact.execution_id,
-        runId=artifact.run_id,
-        projectId=artifact.project_id,
-        name=artifact.name,
-        sourcePath=artifact.source_path,
-        digest=content.digest,
-        size=content.size,
-        contentKind=content.kind,
-        mediaType=artifact.media_type,
-        semanticType=artifact.semantic_type,
-        declarationId=artifact.declaration_id,
-        inputEntityIds=list(artifact.input_entity_ids),
-        metadata=dict(artifact.metadata),
-        createdAt=artifact.created_at.isoformat(),
-    )
-
-
-def _dispatch_to_molq(target, run, execution_id: str | None = None) -> None:  # noqa: ANN001
-    """Submit *run* through molq onto *target*.
-
-    Resources and scheduling come from the target's defaults — the API
-    has no per-run CLI overrides like ``molab run --cpus``. When
-    *execution_id* is given the worker starts that record (a RESUME record
-    is the new Execution; rerun runs the freshly-derived id) instead of
-    deriving its own.
-    """
+def _require_recoverable(run) -> None:  # noqa: ANN001
+    """422 unless a worker process can rebuild *run*'s workflow on its own."""
     from molab.workflow import can_recover_workflow
 
     if not can_recover_workflow(run):
@@ -174,6 +216,18 @@ def _dispatch_to_molq(target, run, execution_id: str | None = None) -> None:  # 
             ),
         )
 
+
+def _dispatch_to_molq(target, run, execution_id: str | None = None) -> None:  # noqa: ANN001
+    """Submit *run* through molq onto *target*.
+
+    Resources and scheduling come from the target's defaults — the API
+    has no per-run CLI overrides like ``molab run --cpus``. When
+    *execution_id* is given the worker starts that record (a RESUME record
+    is the new Execution; rerun runs the freshly-derived id) instead of
+    deriving its own.
+    """
+    _require_recoverable(run)
+
     handler = SubmitHandler(
         scheduler="",
         cluster=target.cluster_id,
@@ -182,6 +236,34 @@ def _dispatch_to_molq(target, run, execution_id: str | None = None) -> None:  # 
         target=target,
     )
     handler(None, run, run.experiment, run.experiment.project, execution_id=execution_id)
+
+
+def _start_locally(run, execution_id: str) -> None:  # noqa: ANN001
+    """Start the QUEUED attempt on this machine, detached from the server.
+
+    The same worker a scheduler job runs (``molab execute <run_dir>
+    --execution-id eNN``), launched in its own session so it outlives the
+    request and the server. Its stdout/stderr is scheduler evidence, so it
+    goes to ``jobs/worker.log`` in the attempt's directory (a file directly
+    in the attempt directory is a stray); the worker records its own pid.
+    """
+    import subprocess
+    import sys
+
+    _require_recoverable(run)
+    attempt_dir = run.execution_dir(execution_id)
+    jobs_dir = attempt_dir / JOBS.name
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    argv = [sys.executable, "-m", "molab.cli", "execute", str(run.run_dir)]
+    with (jobs_dir / "worker.log").open("ab") as log:
+        subprocess.Popen(
+            [*argv, "--execution-id", execution_id],
+            cwd=str(attempt_dir),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 def _invalidate_run_nav_cache(workspace, run_or_exp_path: str) -> None:  # noqa: ANN001
@@ -193,6 +275,13 @@ def _invalidate_run_nav_cache(workspace, run_or_exp_path: str) -> None:  # noqa:
     fs = getattr(workspace, "fs", None)
     if isinstance(fs, CachedRemoteFS):
         fs.invalidate(run_or_exp_path)
+
+
+def _reconcile(run) -> None:  # noqa: ANN001
+    """Bring a finished remote submission home before its status is read."""
+    outcome = reconcile_latest(run)
+    if outcome is not None and outcome.error is not None:
+        logger.warning(outcome.error)
 
 
 @router.get("", response_model=list[RunResponse])
@@ -211,6 +300,8 @@ def list_runs(
     if isinstance(fs, CachedRemoteFS):
         fs.invalidate_dir_listing(fs.join(str(experiment.experiment_dir), "runs"))
     runs = experiment.list_runs()
+    for run in runs:
+        _reconcile(run)
     document = experiment.workflow_document
     kind = experiment.workflow_kind
     return [
@@ -234,6 +325,7 @@ def get_run(
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
         raise RunNotFoundError(project_id, experiment_id, run_id)
+    _reconcile(run)
     return RunResponse.from_model(run)
 
 
@@ -249,41 +341,42 @@ def create_execution(
     body: ExecutionAttemptCreateRequest,
     workspace=Depends(get_workspace),  # noqa: ANN001
 ) -> ExecutionResponse:
-    """Create one queued physical attempt without mutating the Run."""
+    """Create one physical attempt and submit it to its compute target.
+
+    The attempt is submitted in the same request, so a QUEUED record always
+    has a job behind it. A submission failure seals the attempt FAILED with
+    the reason, and the error is returned.
+    """
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
         raise RunNotFoundError(project_id, experiment_id, run_id)
-    target = None
-    if body.target is not None:
-        try:
-            target = get_target(workspace, body.target)
-        except KeyError as exc:
-            raise HTTPException(status_code=422, detail=f"unknown target {body.target!r}") from exc
-    if body.dispatch and target is None:
-        raise HTTPException(status_code=422, detail="dispatch requires a compute target")
     try:
-        state = run._create_execution(
-            mode=ExecutionMode(body.mode),
-            created_by=AgentRef(id="ui", type="person", name="Molab UI"),
-            predecessor=body.based_on_execution_id,
-            checkpoint=body.checkpoint_artifact_id,
-            bypass_cache=body.bypass_cache,
-            executor={"backend": "molq", "target": body.target},
-            environment={"submit_cwd": str(Path.cwd().resolve())},
-        )
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if body.dispatch:
-        assert target is not None
-        try:
+        target = resolve_compute_target(workspace, body.target)
+    except KeyError as exc:
+        raise HTTPException(status_code=422, detail=f"unknown target {body.target!r}") from exc
+    if body.request_key is None:
+        state = _create_attempt(run, body, target)
+    else:
+        # Serialize "find the keyed attempt, else create it" on this run's
+        # attempt set: the workspace's per-record lock on its executions dir.
+        executions = _execution_repository(workspace, run).executions_dir
+        with record_lock(workspace.fs, executions, workspace.root):
+            existing = _attempt_with_request_key(run, body.request_key)
+            if existing is not None:
+                return _execution_response(existing)
+            state = _create_attempt(run, body, target)
+    try:
+        if target.cluster_id is None:
+            _start_locally(run, state.id)
+        else:
             _dispatch_to_molq(target, run, execution_id=state.id)
-        except Exception as exc:
-            _execution_repository(workspace, run).seal(
-                state.id,
-                ExecutionStatus.FAILED,
-                error={"type": type(exc).__name__, "message": str(exc)},
-            )
-            raise
+    except Exception as exc:
+        _execution_repository(workspace, run).seal(
+            state.id,
+            ExecutionStatus.FAILED,
+            error={"type": type(exc).__name__, "message": str(exc)},
+        )
+        raise
     return _execution_response(state)
 
 
@@ -340,7 +433,7 @@ def get_execution_outputs(
     execution_id: str,
     workspace=Depends(get_workspace),  # noqa: ANN001
 ) -> ExecutionOutputsResponse:
-    """Separate stdio, managed Artifacts, evidence, and unregistered product files."""
+    """Separate stdio, assets this attempt registered, evidence, and working files."""
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if run is None:
         raise RunNotFoundError(project_id, experiment_id, run_id)
@@ -356,12 +449,12 @@ def get_execution_outputs(
         path = fs.join(execution_dir, name)
         return fs.read_text(path, encoding="utf-8") if fs.is_file(path) else None
 
-    artifacts = run.execution(execution_id).artifacts
-    artifact_responses = [_artifact_response(artifact) for artifact in artifacts]
-    registered = {artifact.path for artifact in artifacts}
-    # Where a reader looks for results is declared data (``products``), not a
-    # name: tasks write ``out/<task>/``, and a registered artifact is already
-    # listed above, so only the rest of the product tiers is "unregistered".
+    from molab.workspace.asset_repository import assets_produced_by
+
+    produced = assets_produced_by(workspace, execution_id, run_id=run.id)
+    asset_responses = [ManagedAssetResponse.from_model(asset) for asset in produced]
+    # Registered bytes live with the asset record, outside this attempt.
+    # What remains under a product directory is a working file.
     unregistered: list[RunFileNode] = []
     exec_prefix = execution_dir.rstrip("/") + "/"
     for tier in product_dirs():
@@ -372,8 +465,6 @@ def get_execution_outputs(
             if not fs.is_file(path):
                 continue
             rel = path[len(exec_prefix) :] if path.startswith(exec_prefix) else path
-            if rel in registered:
-                continue
             stat = fs.stat(path)
             unregistered.append(
                 RunFileNode(
@@ -404,79 +495,46 @@ def get_execution_outputs(
         stdout=read_optional("stdout.log"),
         stderr=read_optional("stderr.log"),
         runtime=read_optional(RUN_LOG_FILENAME),
-        artifacts=artifact_responses,
+        assets=asset_responses,
         evidence=evidence,
         unregistered=unregistered,
         results=results,
     )
 
 
-@router.post(
-    "/{run_id}/executions/{execution_id}/artifacts/{artifact_id}/promote",
-    response_model=ArtifactPromotionResponse,
-    status_code=201,
-)
-def promote_artifact(
-    project_id: str,
-    experiment_id: str,
-    run_id: str,
-    execution_id: str,
-    artifact_id: str,
-    body: ArtifactPromoteRequest,
-    workspace=Depends(get_workspace),  # noqa: ANN001
-) -> ArtifactPromotionResponse:
-    run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
-    if run is None:
-        raise RunNotFoundError(project_id, experiment_id, run_id)
-    try:
-        artifact = _execution_repository(workspace, run).get(execution_id).artifact(artifact_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    asset, version = run.experiment.project.assets.promote(
-        artifact,
-        created_by=AgentRef(id=body.created_by, type="person", name=body.created_by),
-        title=body.title,
-        into_asset_id=body.into_asset_id,
-        metadata=body.metadata,
-    )
-    return ArtifactPromotionResponse(
-        asset=ManagedAssetResponse.from_model(
-            asset,
-            len(run.experiment.project.assets.versions(asset.id)),
-        ),
-        version=AssetVersionResponse.from_model(version),
-    )
-
-
 @router.get(
-    "/{run_id}/executions/{execution_id}/artifacts/{artifact_id}/content",
+    "/{run_id}/executions/{execution_id}/assets/{asset_id}/content",
 )
-def download_artifact_content(
+def download_asset_content(
     project_id: str,
     experiment_id: str,
     run_id: str,
     execution_id: str,
-    artifact_id: str,
+    asset_id: str,
     workspace=Depends(get_workspace),  # noqa: ANN001
 ) -> StreamingResponse:
-    """Stream one Execution Artifact's bytes."""
+    """Stream one asset this attempt registered."""
+    from molab.workspace.asset_repository import assets_produced_by, payload_path_for
+
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if run is None:
         raise RunNotFoundError(project_id, experiment_id, run_id)
+    produced = {
+        asset.id: asset for asset in assets_produced_by(workspace, execution_id, run_id=run.id)
+    }
+    asset = produced.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="asset was not registered by this attempt")
     try:
-        artifact = run.execution(execution_id).artifact(artifact_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    try:
-        location = run.artifact_location(execution_id, artifact)
-    except ValueError as exc:
+        location = payload_path_for(workspace, asset_id)
+    except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if not workspace.fs.is_file(location):
-        raise HTTPException(status_code=404, detail="artifact payload not found")
-    filename = Path(artifact.name).name
+        raise HTTPException(status_code=404, detail="asset payload not found")
+    filename = Path(asset.file).name
     return StreamingResponse(
         iter_file_chunks(workspace.fs, location, size=workspace.fs.getsize(location)),
-        media_type=artifact.media_type or "application/octet-stream",
+        media_type=asset.media_type or "application/octet-stream",
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
 
@@ -495,6 +553,7 @@ def create_scoped_run(
     run = experiment.add_run(
         params=run_req.params,
         target=run_req.target,
+        inputs=tuple(run_req.inputs),
     )
     return RunResponse.from_model(run)
 
@@ -504,31 +563,25 @@ LogStream = Literal["stdout", "stderr", "run"]
 #: The most one ``…/logs/{stream}`` call returns.
 _LOG_CHUNK_BYTES = 256 * 1024
 
-_LEGACY_JOB_SUFFIX = {"stdout": ".out", "stderr": ".err"}
+_JOB_STREAM_SUFFIX = {"stdout": ".out", "stderr": ".err"}
 """A scheduler job's flat stream files: ``jobs/<job>.out`` / ``.err``."""
-
-_LEGACY_RUN_LOG = ("logs", "run.log")
-"""Where an older layout kept the attempt's own log."""
 
 
 def _execution_log_path(fs, exec_dir: str, stream: LogStream) -> str | None:  # noqa: ANN001
     """The file one log *stream* of an attempt is read from, or ``None``.
 
     The attempt's own file wins: ``stdout.log`` / ``stderr.log`` (written by
-    ``molab.print`` and ``ctx.log``, D92) or ``run.log``. Only when it is
-    absent does a legacy location answer — ``jobs/*/stdout.log`` (one
-    directory per job) or ``jobs/*.out`` / ``*.err`` for the stdio streams,
-    ``logs/run.log`` for ``run``.
+    ``molab.print`` and ``ctx.log``, D92) or ``run.log``. When a stdio file
+    is absent, the scheduler job's flat stream file answers
+    (``jobs/<job>.out`` / ``.err``).
     """
     if stream == "run":
-        candidates = [fs.join(exec_dir, RUN_LOG_FILENAME), fs.join(exec_dir, *_LEGACY_RUN_LOG)]
+        candidates = [fs.join(exec_dir, RUN_LOG_FILENAME)]
     else:
-        name = STDIO_FILES[stream]
-        candidates = [fs.join(exec_dir, name)]
+        candidates = [fs.join(exec_dir, STDIO_FILES[stream])]
         jobs = fs.join(exec_dir, JOBS.name)
         if fs.is_dir(jobs):
-            candidates += sorted(fs.glob(jobs, f"*/{name}"))
-            candidates += sorted(fs.glob(jobs, f"*{_LEGACY_JOB_SUFFIX[stream]}"))
+            candidates += sorted(fs.glob(jobs, f"*{_JOB_STREAM_SUFFIX[stream]}"))
     return next((path for path in candidates if fs.is_file(path)), None)
 
 
@@ -726,39 +779,19 @@ def get_run_files(
 
     fs = workspace.fs
     try:
-        execution = run.execution(execution_id)
+        run.execution(execution_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     execution_dir = run.execution_dir(execution_id)
     run_dir = str(execution_dir)
-    # Drop pinned listings so newly-written ``*.mlp.jsonl`` / artifacts show up.
+    # Drop pinned listings so a newly-written metrics file shows up.
     _invalidate_run_nav_cache(workspace, run_dir)
-
-    artifact_index: dict[str, Artifact] = {}
-    base = str(execution_dir).rstrip("/")
-    for artifact in execution.artifacts:
-        try:
-            location = run.artifact_location(execution_id, artifact)
-        except ValueError:
-            continue
-        loc = str(location).rstrip("/")
-        if loc == base:
-            rel = ""
-        elif loc.startswith(base + "/"):
-            rel = loc[len(base) + 1 :]
-        else:
-            try:
-                rel = Path(loc).resolve().relative_to(Path(base).resolve()).as_posix()
-            except (ValueError, OSError):
-                continue
-        artifact_index[rel] = artifact
 
     tree = list_tree_children(fs, run_dir, max_depth=8)
     raw_nodes = tree_to_run_file_dicts(tree)
 
     def enrich(node: dict) -> RunFileNode:
         rel = node.get("relPath") or ""
-        info = artifact_index.get(rel)
         children_raw = node.get("children") or []
         return RunFileNode(
             name=node.get("name") or "",
@@ -766,11 +799,6 @@ def get_run_files(
             type=node.get("type") or "file",
             size=node.get("size"),
             modified=node.get("modified"),
-            assetId=info.id if info else None,
-            assetKind=info.semantic_type if info else None,
-            taskId=str(info.metadata.get("task_id"))
-            if info and info.metadata.get("task_id")
-            else None,
             children=[enrich(c) for c in children_raw],
         )
 
@@ -815,7 +843,7 @@ def cancel_execution(
         raise RunNotFoundError(project_id, experiment_id, run_id)
 
     def _signal(target: Run) -> str | None:
-        return try_cancel(target, seal=False)
+        return try_cancel(target)
 
     try:
         cancel_run(run, signal_executor=_signal, execution_id=execution_id)
@@ -823,6 +851,8 @@ def cancel_execution(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # A remote attempt is sealed when it comes home; bring it now if its job has ended.
+    _reconcile(run)
     return _execution_response(run.execution(execution_id))
 
 
@@ -863,24 +893,21 @@ def harvest_run_route(
 ) -> dict[str, str]:
     """Harvest a terminal run into sourced Knowledge under its experiment."""
     from molab.knowledge.concepts import HARVEST_TARGETS
+    from molab.knowledge.content_rules import ContentRuleError
 
-    harvest_ok = HARVEST_TARGETS
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
         raise RunNotFoundError(project_id, experiment_id, run_id)
-    if body.cls not in harvest_ok:
-        raise HTTPException(
-            status_code=422,
-            detail=f"{body.cls} is not a harvest target",
-        )
     try:
-        item = harvest_ok[body.cls].harvest(
+        item = HARVEST_TARGETS[body.cls].harvest(
             run,
             narrative=body.narrative,
             created_by=body.created_by,
             results=body.results,
             name=body.name,
         )
+    except ContentRuleError:
+        raise  # 422 through the app's handler, like every other knowledge write
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
@@ -928,41 +955,6 @@ def ingest_run_metrics(
             for s in result.skipped
         ],
     }
-
-
-@router.post("/{run_id}/analyze-failure")
-def analyze_run_failure_route(
-    project_id: str,
-    experiment_id: str,
-    run_id: str,
-    body: RunAnalyzeFailureRequest,
-    workspace=Depends(get_workspace),  # noqa: ANN001
-) -> dict[str, str]:
-    """Analyze a failed run into a sourced Report.
-
-    Shares :func:`molab.services.run_failure.analyze_run_failure` with the CLI
-    (close-loop-02). Deterministic narrative when ``narrative`` is omitted.
-    """
-    from molab.services.run_failure import analyze_run_failure
-
-    run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
-    if not run:
-        raise RunNotFoundError(project_id, experiment_id, run_id)
-    try:
-        item = analyze_run_failure(
-            run,
-            created_by=body.created_by,
-            narrative=body.narrative,
-            force=body.force,
-            name=body.name,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    try:
-        rel = Path(item.path).relative_to(workspace.resolve()).as_posix()
-    except Exception:
-        rel = item.name
-    return {"name": item.name, "path": rel}
 
 
 class RunPruneRequest(ApiModel):

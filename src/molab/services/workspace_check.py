@@ -4,7 +4,7 @@ Coding agents (Claude Code, Codex) write files into a workspace directly. A
 hook in ``molcrafts-harness`` forwards each write, and each session's start
 and stop, here; it holds no rule of its own. This service composes the
 workspace layout law and the knowledge document law (neither may name the
-other) and answers three questions:
+other) and answers these questions:
 
 * :func:`check_workspace` — the whole report: the workspace validator with
   the knowledge container declared at every host level, plus the knowledge
@@ -14,6 +14,10 @@ other) and answers three questions:
   evidence, machine state) or that adds a new stray, and says which molab
   command does the job instead. An edit to a stray that already exists is
   allowed: that is old debt, not a new mess.
+* :func:`check_command` — which files would this shell command write, and
+  would each of those writes keep the tree legal? The grammar lives in
+  :mod:`molab.services.command_paths`. A command it cannot read is allowed;
+  the stop check sees what it wrote.
 * :func:`check_tree` — the tree, against a snapshot. A session takes a
   snapshot when it starts (``--snapshot``) and asks at its end which errors
   are new (``--since``); ``--new-only`` asks against the workspace's
@@ -56,7 +60,7 @@ import json
 import os
 import posixpath
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -65,6 +69,7 @@ from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
     from molab.workspace import Workspace
+    from molab.workspace.domain import Execution
     from molab.workspace.fs import DirEntry, FileSystem
     from molab.workspace.validate import ValidationReport, Violation
 
@@ -76,6 +81,7 @@ __all__ = [
     "Verdict",
     "baseline_path",
     "changed_scope",
+    "check_command",
     "check_path",
     "check_tree",
     "check_workspace",
@@ -172,7 +178,212 @@ def check_workspace(
     )
     knowledge = validate_knowledge(ws, fs=ws.fs, errors_only=errors_only, scope=wanted)
     folded = tuple(Violation.model_validate(item) for item in knowledge)
-    return ValidationReport(root=report.root, violations=(*report.violations, *folded))
+    hygiene = (*_guide_issues(ws), *_asset_issues(ws, wanted))
+    compared = () if errors_only else _workflow_issues(ws, wanted)
+    return ValidationReport(
+        root=report.root, violations=(*report.violations, *folded, *hygiene, *compared)
+    )
+
+
+_HYGIENE_HINTS: dict[str, str] = {
+    "layout.guide_stale": (
+        "AGENTS.md teaches a layout molab no longer writes. Run `molab agents sync`."
+    ),
+    "asset.slot": (
+        "Each asset lives in its slot: `<run>--<title>` for a run's product, `<title>` for "
+        "an import. Re-register it, or run `molab init .` to migrate the workspace."
+    ),
+    "asset.evidence": (
+        "Logs are evidence and stay in the attempt's out/. Delete this asset directory."
+    ),
+    "asset.legacy": "Migrate the workspace with `molab init .`.",
+}
+
+
+def _hygiene(path: str, rule: str, detail: str) -> Violation:
+    from molab.workspace.validate import Violation
+
+    return Violation(
+        path=path, rule=rule, detail=detail, severity="error", hint=_HYGIENE_HINTS[rule]
+    )
+
+
+def _guide_issues(ws: Workspace) -> list[Violation]:
+    """``layout.guide_stale`` when AGENTS.md's managed block is not today's guide."""
+    from molab.workspace.fs_local import LocalFS
+    from molab.workspace.naming import AGENT_GUIDE_FILENAME
+
+    from .agent_guide import BEGIN_MARKER, END_MARKER, render_agent_guide
+
+    if not isinstance(ws.fs, LocalFS):
+        return []
+    try:
+        text = (Path(str(ws.resolve())) / AGENT_GUIDE_FILENAME).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    start = text.find(BEGIN_MARKER)
+    end = text.find(END_MARKER, start + 1) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return []
+    current = text[start : end + len(END_MARKER)] + "\n"
+    if current == render_agent_guide(ws):
+        return []
+    return [
+        _hygiene(AGENT_GUIDE_FILENAME, "layout.guide_stale", "the managed block is out of date")
+    ]
+
+
+def _in_scope(rel: str, scope: frozenset[str] | None) -> bool:
+    """Whether the directory *rel* is one *scope* names, holds, or lies under."""
+    return scope is None or any(
+        rel == item or item.startswith(rel + "/") or rel.startswith(item + "/") for item in scope
+    )
+
+
+_MIXED_WORKFLOW_HINT: Final = (
+    "Runs of one experiment are compared with each other, so the code that ran them "
+    "must not be one of the differences. Re-run the older runs with the current workflow "
+    "(`molab run WORKFLOW --rerun`), or state in the Report which runs each version "
+    "executed and why the comparison still holds."
+)
+
+
+_ADOPTED_RESULTS_HINT: Final = (
+    "molab did not see an adopted job run: its record holds the files that were handed "
+    "over. Produce the results with `molab run WORKFLOW --rerun`, or say in the Report "
+    "which results come from adopted jobs. No Milestone check is measured from them."
+)
+#: How many run names an ``experiment.adopted_results`` detail spells out.
+_ADOPTED_SHOWN: Final = 5
+
+
+def _workflow_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation]:
+    """What stands between the runs of one experiment and a fair comparison.
+
+    ``experiment.mixed_workflow``: its runs ran different code. Each run
+    counts once, by the hash of the latest succeeded attempt that recorded
+    one, so an adopted attempt on top does not hide the workflow that built
+    the run. A run no workflow ever executed is a version of its own.
+
+    ``experiment.adopted_results``: runs whose latest succeeded attempt was
+    adopted, so their results are files molab was handed, not ones it saw
+    made.
+
+    Both are warnings, so the errors-only report never computes them.
+    """
+    root = str(ws.resolve()).rstrip("/") + "/"
+    found: list[Violation] = []
+    try:
+        experiments = [
+            item for project in ws.list_projects() for item in project.list_experiments()
+        ]
+    except (RuntimeError, ValueError, OSError):
+        # An unmigrated or unreadable tree: the layout rules report it.
+        return found
+    for experiment in experiments:
+        rel = str(experiment.resolve())[len(root) :]
+        if not _in_scope(rel, scope):
+            continue
+        try:
+            attempts = [
+                (posixpath.basename(str(run.resolve())), run.executions)
+                for run in experiment.list_runs()
+            ]
+        except (RuntimeError, ValueError, OSError):
+            continue
+        found.extend(_comparison_issues(rel, attempts))
+    return found
+
+
+def _comparison_issues(
+    rel: str, attempts: Sequence[tuple[str, Sequence[Execution]]]
+) -> list[Violation]:
+    """The two findings of :func:`_workflow_issues` for one experiment at *rel*.
+
+    *attempts* holds each run's directory name and its attempts.
+    """
+    from molab.workspace.domain import ExecutionStatus
+    from molab.workspace.validate import Violation
+
+    found: list[Violation] = []
+    versions: dict[str | None, int] = {}
+    adopted: list[str] = []
+    settled = 0
+    for name, executions in attempts:
+        succeeded = sorted(
+            (attempt for attempt in executions if attempt.status == ExecutionStatus.SUCCEEDED),
+            key=lambda attempt: attempt.seq,
+        )
+        if not succeeded:
+            continue
+        settled += 1
+        hashed = [item.workflow_hash for item in succeeded if item.workflow_hash]
+        version = hashed[-1] if hashed else None
+        versions[version] = versions.get(version, 0) + 1
+        if not succeeded[-1].observed:
+            adopted.append(name)
+    if len(versions) > 1:
+        listed = ", ".join(
+            f"{_version_label(digest)} ({count} run{'' if count == 1 else 's'})"
+            for digest, count in sorted(versions.items(), key=lambda item: item[0] or "")
+        )
+        found.append(
+            Violation(
+                path=rel,
+                rule="experiment.mixed_workflow",
+                detail=f"its runs were executed by {len(versions)} workflow versions: {listed}",
+                severity="warning",
+                hint=_MIXED_WORKFLOW_HINT,
+            )
+        )
+    if adopted:
+        shown = ", ".join(sorted(adopted)[:_ADOPTED_SHOWN])
+        more = len(adopted) - _ADOPTED_SHOWN
+        found.append(
+            Violation(
+                path=rel,
+                rule="experiment.adopted_results",
+                detail=f"{len(adopted)} of {settled} runs take their results from an "
+                f"adopted attempt: {shown}{f' and {more} more' if more > 0 else ''}",
+                severity="warning",
+                hint=_ADOPTED_RESULTS_HINT,
+            )
+        )
+    return found
+
+
+def _version_label(digest: str | None) -> str:
+    return "no recorded workflow" if digest is None else digest.rsplit(":", 1)[-1][:8]
+
+
+def _asset_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation]:
+    """``asset.slot`` / ``asset.evidence`` / ``asset.legacy`` for every asset host in scope."""
+    from molab.workspace.asset_repository import scan_asset_repositories
+    from molab.workspace.errors import UnmigratedAssetError
+
+    root = str(ws.resolve()).rstrip("/") + "/"
+    found: list[Violation] = []
+    for repository in scan_asset_repositories(ws):
+        rel = repository.scope_dir[len(root) :] if repository.scope_dir.startswith(root) else ""
+        if rel and not _in_scope(rel, scope):
+            continue
+        try:
+            assets = repository.list()
+        except UnmigratedAssetError as exc:
+            found.append(_hygiene(rel or ".", "asset.legacy", str(exc)))
+            continue
+        for asset in assets:
+            slug = repository.find_slug(asset.id) or ""
+            path = posixpath.join(rel, "assets", slug) if rel else posixpath.join("assets", slug)
+            if asset.file.endswith(".log") or asset.title.lower().endswith(".log"):
+                found.append(_hygiene(path, "asset.evidence", f"{asset.title!r} is a log"))
+                continue
+            expected = repository.slot_slug(asset)
+            if slug != expected:
+                found.append(
+                    _hygiene(path, "asset.slot", f"{asset.title!r} belongs in assets/{expected}")
+                )
+    return found
 
 
 def error_keys(report: ValidationReport) -> set[tuple[str, str]]:
@@ -588,9 +799,29 @@ class _PathCheck:
             flags.append(f"--run {self.names.get('run', 'RUN')}")
         return " ".join(["molab index write", *flags, "--from FILE"])
 
+    def _asset_command(self, index: int) -> str:
+        """Replace when the path is inside an asset slot; otherwise import."""
+        if index + 1 < len(self.parts):
+            slot = "/".join(self.parts[: index + 2])
+            record = self.fs.join(self.root, slot, "asset.json")
+            if self.fs.exists(record):
+                return f"molab asset replace {slot} SRC"
+        return self._fill("molab asset import NAME SRC --project {project}")
+
+    def _sealed(self, record: str) -> bool:
+        """Whether the attempt record at *record* is sealed; unreadable reads as not."""
+        from molab.workspace.schema_version import read_versioned_json
+
+        try:
+            stored = read_versioned_json(record, fs=self.fs)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return False
+        return isinstance(stored, dict) and stored.get("sealed_at") is not None
+
     def _adopt(self) -> str:
         return self._fill(
-            "molab runs adopt {project} {experiment} {run} --product TASK=PATH --log FILE"
+            "molab runs adopt {project} {experiment} {run} --product TASK=PATH --log FILE "
+            "--source FILE"
         )
 
     def _scratch_hint(self) -> str:
@@ -654,31 +885,65 @@ class _PathCheck:
         )
 
     def _knowledge(self, index: int, host_rel: str) -> Verdict:
-        from molab.knowledge.validate import class_problem, classify_document
+        from molab.knowledge.naming import KNOWLEDGE_MEDIA_DIR
+        from molab.knowledge.validate import (
+            class_problem,
+            classify_document,
+            duplicate_documents,
+        )
 
         rest = self.parts[index + 1 :]
         on = host_rel or "."
-        write = f"molab knowledge write NAME TEXT --on {on} --class CLASS"
+        write = f"molab knowledge write NAME TEXT --on {on} --class CLASS [--format md|html|tex]"
+        if rest[0] == KNOWLEDGE_MEDIA_DIR and len(rest) == 2:
+            return self.allow("a figure a knowledge document cites")
         rule = classify_document(rest[0], len(rest) > 1)
+        if rule is None and len(rest) > 1:
+            rule = "knowledge.stray"
         if rule is not None:
             if self.exists:
                 return self.allow("an existing entry; old debt, not a new one")
             return self.deny(
                 rule,
-                "knowledges/ holds markdown documents only.",
+                "knowledges/ holds documents (<slug>.md or <slug>.html) and figs/ only.",
                 write,
             )
+        container = self.fs.join(self.root, *self.parts[: index + 1])
+        if not self.exists and self.fs.is_dir(container):
+            twins = duplicate_documents(self.fs.ls(container, A=True), rest[0])
+            if twins:
+                return self.deny(
+                    "knowledge.duplicate",
+                    f"{rest[0]} would be a second file for {twins[0]}; one name, one document.",
+                    write,
+                )
         text = self.content
         if text is None and self.exists:
             text = self.fs.read_text(self.fs.join(self.root, self.rel))
-        problem = class_problem(text or "")
+        problem = class_problem(text or "", path=rest[0])
         if problem is not None:
             return self.deny(
                 "knowledge.class",
-                f"A knowledge document names one of the six classes in its frontmatter: {problem}.",
+                f"A knowledge document names one known class in its record: {problem}.",
                 write,
             )
         return self.allow("a knowledge document with a known class")
+
+    def _shipped(self, experiment: str) -> frozenset[str]:
+        """What an attempt of *experiment* captures once this file is written.
+
+        :func:`~molab.workspace.validate.experiment_source_names` with this
+        write pending, the names validation holds legal after it.
+        """
+        from molab.workspace.entity_record import read_record
+        from molab.workspace.validate import experiment_source_names
+
+        record = read_record(self.fs, experiment)
+        canonical = record.canonical if record is not None else {}
+        target = self.fs.join(self.root, self.rel)
+        return experiment_source_names(
+            self.fs, experiment, canonical, pending=(target, self.content)
+        )
 
     def run(self) -> Verdict:
         """Walk the path level by level; the first rule that decides, decides."""
@@ -722,6 +987,14 @@ class _PathCheck:
             if level == "experiment" and last and name == WORKFLOW_SCRIPT_FILENAME:
                 return self.allow("the experiment's workflow script")
             if level == "execution" and name in (OUT.name, WORK.name) and not last:
+                if self._sealed(self.fs.join(here, EXECUTION_RECORD_FILENAME)):
+                    return self.deny(
+                        "execution.sealed",
+                        f"Attempt {self.names.get('execution')!r} is sealed: its {name}/ is the "
+                        "record of what ran, and results are read from it. Write analysis in "
+                        f"{self._scratch_hint()}; to produce new output, run a new attempt.",
+                        "molab run WORKFLOW --rerun",
+                    )
                 return self.allow(f"{name}/ is where a task writes")
             if level in HOST_LEVELS:
                 if last and name == INDEX_FILENAME:
@@ -733,9 +1006,10 @@ class _PathCheck:
                 if name == ASSET_CONTAINER and not last:
                     return self.deny(
                         "asset.owned",
-                        "assets/ is molab's asset store: asset.json, versions/ and the "
-                        "bytes are written when an asset is imported or promoted.",
-                        self._fill("molab asset import NAME SRC --project {project}"),
+                        "assets/ is molab's asset store. molab writes asset.json and the "
+                        "payload. New bytes in an existing asset go through "
+                        "`molab asset replace`; a new file is `molab asset import`.",
+                        self._asset_command(index),
                     )
             if level == "execution" and (
                 (last and name in ATTEMPT_FILES) or (not last and name in execution_dir_names())
@@ -747,7 +1021,8 @@ class _PathCheck:
                     "workflow.",
                     self._adopt(),
                 )
-            rule = classify_entry(level, name, is_dir, extra=extra)
+            shipped = self._shipped(here) if level == "experiment" else frozenset()
+            rule = classify_entry(level, name, is_dir, extra=extra, shipped=shipped)
             if rule is not None:
                 if self.exists:
                     return self.allow("an existing stray; old debt, not a new one")
@@ -824,3 +1099,65 @@ def check_path(
         )
     walk = _PathCheck(fs, str(root), rel.split("/"), fs.exists(target), content)
     return walk.run()
+
+
+def _cwd_workspace(directory: str) -> tuple[bool, str | None]:
+    """Whether *directory* sits in a workspace, and that workspace's root id."""
+    from molab.workspace import Workspace
+    from molab.workspace.fs_local import LocalFS
+
+    root = Workspace.enclosing_root(_absolute(directory), fs=LocalFS())
+    if root is None:
+        return False, None
+    return True, _root_id(root)
+
+
+def check_command(command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
+    """Would the files *command* writes from *cwd* keep the workspace legal?
+
+    Args:
+        command: The shell command, as one string. It is not executed.
+        cwd: The directory the command would run in.
+
+    Returns:
+        The first refused destination, or an allow. A command the grammar
+        cannot read is allowed, with the workspace of *cwd* when it has one,
+        so the hook can still snapshot the session.
+    """
+    from molab.services.command_paths import destinations
+
+    directory = os.fspath(cwd)
+    in_workspace, root = _cwd_workspace(directory)
+    found = destinations(command, directory)
+    if found is None:
+        return Verdict(
+            in_workspace=in_workspace,
+            allowed=True,
+            reason="the command could not be parsed; the stop check covers what it writes",
+            path=directory,
+            root=root,
+        )
+    refused: Verdict | None = None
+    for path in found:
+        verdict = check_path(path, "write")
+        if verdict.in_workspace:
+            in_workspace = True
+            root = root or verdict.root
+        if refused is None and not verdict.allowed:
+            refused = verdict
+    if refused is not None:
+        return refused.model_copy(
+            update={
+                "root": refused.root or root,
+                "in_workspace": refused.in_workspace or in_workspace,
+            }
+        )
+    return Verdict(
+        in_workspace=in_workspace,
+        allowed=True,
+        reason="the command's destinations are legal"
+        if found
+        else "the command names no file to check",
+        path=found[0] if found else directory,
+        root=root,
+    )

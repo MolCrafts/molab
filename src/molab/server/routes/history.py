@@ -9,10 +9,11 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from molab.server.dependencies import get_workspace
+from molab.services.document_history import DocumentHistory, document_history
 from molab.workspace.history import GitHistory
 
 if TYPE_CHECKING:
@@ -21,6 +22,27 @@ if TYPE_CHECKING:
 __all__ = ["router"]
 
 router = APIRouter(prefix="/history", tags=["history"])
+
+
+@router.get("/document", response_model=DocumentHistory)
+def read_document_history(
+    document: str,
+    version: int | None = Query(
+        None, ge=1, description="Diff this version against the working copy."
+    ),
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> DocumentHistory:
+    """List one knowledge document's versions; with *version*, compare it with the working copy.
+
+    The same read as ``molab knowledge versions``. Read a version itself with
+    ``GET /knowledge/note?version=N``.
+    """
+    try:
+        return document_history(workspace, document, version=version)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 class HistoryFact(BaseModel):

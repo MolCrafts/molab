@@ -2,7 +2,7 @@
 
 ``runs adopt`` records a job that ran outside molab; ``index show|write``
 reads a record and writes its body; ``scratch clean`` empties old scratch;
-``agents sync`` writes the guide; ``check path|tree`` answer the hooks with
+``agents sync`` writes the guide; ``check path|command|tree`` answer the hooks with
 the JSON the harness reads.
 """
 
@@ -83,7 +83,9 @@ class TestRunsAdopt:
 
         validate = runner.invoke(app, ["validate", "-ws", str(lab)])
         assert validate.exit_code == 0, validate.output
-        assert "conforms" in validate.output
+        # No error; the one warning says the result came from a job molab did not see run.
+        assert "0 error(s), 1 warning(s)" in validate.output
+        assert "experiment.adopted_results" in validate.output
 
     def test_params_create_the_run_first(self, lab: Path, job: Path) -> None:
         result = _invoke(
@@ -114,6 +116,8 @@ class TestRunsAdopt:
                 "nope",
                 "--log",
                 str(job / "md.log"),
+                "--source",
+                str(job / "md.py"),
                 "-ws",
                 str(lab),
             ],
@@ -121,6 +125,97 @@ class TestRunsAdopt:
         assert result.exit_code == 1
         assert "--params" in result.output
         assert (job / "md.log").exists()
+
+    def test_a_succeeded_job_without_its_script_is_refused(self, lab: Path, job: Path) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "runs",
+                "adopt",
+                "alpha",
+                "sweep",
+                "t=1",
+                "--log",
+                str(job / "md.log"),
+                "-ws",
+                str(lab),
+            ],
+        )
+        assert result.exit_code == 2
+        assert "--source" in result.output
+        assert (job / "md.log").exists()
+        assert not (lab / "projects/alpha/experiments/sweep/runs/t=1/executions/e01").exists()
+
+    def test_an_adopted_attempt_is_recorded_as_not_observed(self, lab: Path, job: Path) -> None:
+        result = _invoke(
+            "runs", "adopt", "alpha", "sweep", "t=1",
+            "--log", str(job / "md.log"),
+            "--source", str(job / "md.py"),
+            "--json",
+            "-ws", str(lab),
+        )  # fmt: skip
+        payload = json.loads(result.stdout)
+        assert payload["observed"] is False
+        record = json.loads((lab / payload["path"] / "execution.json").read_text())
+        assert record["observed"] is False
+
+    def test_a_later_attempt_needs_a_mode(self, lab: Path, tmp_path: Path) -> None:
+        first = tmp_path / "first.log"
+        first.write_text("one\n")
+        second = tmp_path / "second.log"
+        second.write_text("two\n")
+        for name in ("first.py", "second.py", "third.py"):
+            (tmp_path / name).write_text("print('md')\n")
+        adopted = _invoke(
+            "runs",
+            "adopt",
+            "alpha",
+            "sweep",
+            "t=1",
+            "--log",
+            str(first),
+            "--source",
+            str(tmp_path / "first.py"),
+            "--json",
+            "-ws",
+            str(lab),
+        )
+        assert json.loads(adopted.stdout)["execution_id"] == "e01"
+
+        refused = runner.invoke(
+            app,
+            [
+                "runs", "adopt", "alpha", "sweep", "t=1",
+                "--log", str(second),
+                "--source", str(tmp_path / "second.py"),
+                "-ws", str(lab),
+            ],
+        )  # fmt: skip
+        assert refused.exit_code == 1
+        assert second.exists()
+
+        again = _invoke(
+            "runs",
+            "adopt",
+            "alpha",
+            "sweep",
+            "t=1",
+            "--log",
+            str(second),
+            "--source",
+            str(tmp_path / "third.py"),
+            "--mode",
+            "rerun",
+            "--json",
+            "-ws",
+            str(lab),
+        )
+        payload = json.loads(again.stdout)
+        assert payload["execution_id"] == "e02"
+        assert payload["mode"] == "rerun"
+        record = json.loads((lab / payload["path"] / "execution.json").read_text())
+        assert record["mode"] == "rerun"
+        assert record["based_on_execution_id"] == "e01"
 
 
 class TestIndexShowWrite:
@@ -260,6 +355,37 @@ class TestCheckJson:
         assert outside["in_workspace"] is False and outside["allowed"] is True
         assert outside["root"] is None
 
+    def test_check_command_refusal_and_an_unparsed_allow(self, lab: Path, tmp_path: Path) -> None:
+        target = lab / "projects" / "alpha" / "experiments" / "sweep" / "plot.py"
+        refused = json.loads(
+            _invoke(
+                "check",
+                "command",
+                "--command",
+                f"mv /tmp/a.py {target}",
+                "--cwd",
+                str(lab),
+                "--json",
+            ).stdout
+        )
+        assert set(refused) == self.KEYS
+        assert refused["allowed"] is False
+        assert refused["rule"] == "layout.stray"
+        assert refused["root"] == os.path.realpath(lab)
+        allowed = json.loads(
+            _invoke(
+                "check",
+                "command",
+                "--command",
+                "mv 'unterminated",
+                "--cwd",
+                str(tmp_path),
+                "--json",
+            ).stdout
+        )
+        assert allowed["allowed"] is True
+        assert allowed["in_workspace"] is False
+
     def test_check_tree_snapshot_then_since(self, lab: Path) -> None:
         taken = json.loads(_invoke("check", "tree", str(lab), "--snapshot", "s1", "--json").stdout)
         assert set(taken) == self.KEYS and taken["allowed"] is True
@@ -301,7 +427,7 @@ class TestKnowledgeCreatedBy:
         _invoke(
             "knowledge", "write", "Idea", "# An idea",
             "--on", "projects/alpha/experiments/sweep",
-            "--class", "Finding",
+            "--class", "Observation",
             "--created-by", "claude",
             "--path", str(lab),
         )  # fmt: skip
@@ -309,6 +435,6 @@ class TestKnowledgeCreatedBy:
         doc = lab / "projects" / "alpha" / "experiments" / "sweep" / "knowledges" / "idea.md"
         meta, _ = frontmatter.split(doc.read_text())
         assert meta["created_by"] == "claude"
-        assert meta["class"] == "Finding"
+        assert meta["class"] == "Observation"
         exp_meta, _ = frontmatter.split(doc.parent.parent.joinpath("index.md").read_text())
         assert exp_meta["index"]["knowledges"][0]["path"] == "knowledges/idea.md"

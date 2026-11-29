@@ -13,11 +13,28 @@ directory explicitly (``Caching(store_dir=…)``).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+
+def _blob_matches(content_hash: str, data: bytes) -> bool:
+    """True when *data* is the bytes *content_hash* names.
+
+    Accepts ``sha256:<hex>`` or a bare 64-hex digest. Any other label is
+    trusted (the caller did not give a digest to check).
+    """
+    hexdigest = content_hash.split(":")[-1]
+    if len(hexdigest) != 64:
+        return True
+    try:
+        int(hexdigest, 16)
+    except ValueError:
+        return True
+    return hashlib.sha256(data).hexdigest() == hexdigest
 
 
 @runtime_checkable
@@ -52,6 +69,58 @@ class CacheStore(Protocol):
 
     def clear(self) -> int:
         """Drop every entry. Returns the number removed."""
+
+
+class ReadThroughCacheStore:
+    """Read earlier stores, write only the front store.
+
+    A later workflow reads a previous run's node cache and keeps its own
+    writes in the front store. A hit that lives only in a back store is
+    copied forward, so this run stays readable after the previous cache is
+    gone. Eviction and ``clear`` touch the front store only.
+    """
+
+    def __init__(self, front: CacheStore, *backs: CacheStore) -> None:
+        if not backs:
+            raise ValueError("ReadThroughCacheStore needs at least one store to read through")
+        self._front = front
+        self._reads = (front, *backs)
+
+    @property
+    def front(self) -> CacheStore:
+        """The store this run writes."""
+        return self._front
+
+    def read(self, key: str) -> str | None:
+        for store in self._reads:
+            found = store.read(key)
+            if found is None:
+                continue
+            if store is not self._front and self._front.read(key) is None:
+                self._front.write(key, found)
+            return found
+        return None
+
+    def write(self, key: str, content: str) -> None:
+        self._front.write(key, content)
+
+    def remove(self, key: str) -> bool:
+        return self._front.remove(key)
+
+    def keys(self) -> Iterable[str]:
+        return self._front.keys()
+
+    def access_time(self, key: str) -> float:
+        return self._front.access_time(key)
+
+    def touch(self, key: str) -> None:
+        self._front.touch(key)
+
+    def total_bytes(self) -> int:
+        return self._front.total_bytes()
+
+    def clear(self) -> int:
+        return self._front.clear()
 
 
 # ── File-system implementation ──────────────────────────────────────────
@@ -141,15 +210,22 @@ class FileCacheStore:
     def put_blob(self, content_hash: str, data: bytes) -> None:
         path = self._blob_path(content_hash)
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists():
+        if path.exists() and _blob_matches(content_hash, path.read_bytes()):
             return
-        path.write_bytes(data)
+        path.unlink(missing_ok=True)
+        from molab.atomicio import atomic_write_bytes
+
+        atomic_write_bytes(path, data)
 
     def get_blob(self, content_hash: str) -> bytes | None:
         path = self._blob_path(content_hash)
         if not path.exists():
             return None
-        return path.read_bytes()
+        data = path.read_bytes()
+        if not _blob_matches(content_hash, data):
+            path.unlink(missing_ok=True)
+            return None
+        return data
 
     def clear(self) -> int:
         if not self._store_dir.exists():

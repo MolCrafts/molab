@@ -1,9 +1,10 @@
+import type { StatusCounts } from "@/app/status/vocabulary";
 // ─────────────────────────────────────────────────────────────────────────────
 // Scale arithmetic for the overview gauges. Pure functions, no React: the part
 // of a chart that can be wrong without looking wrong lives here, under test.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { StatusGroupId } from "@/app/runs/statusGroups";
+import type { ChartGroupId } from "@/app/status/vocabulary";
 
 /** Seconds per unit — the candidate tick steps a duration axis may land on. */
 const DURATION_STEPS = [
@@ -41,6 +42,8 @@ export interface SpanScale {
   at: (value: number) => number;
   ticks: number[];
   log: boolean;
+  /** The padded axis extent, in seconds — what a chart's scale domain should be. */
+  domain: [number, number];
 }
 
 /**
@@ -61,7 +64,12 @@ export const spanScale = (values: readonly number[]): SpanScale => {
     const inside = DURATION_STEPS.filter((step) => step >= 10 ** lo && step <= 10 ** hi);
     const stride = Math.max(1, Math.ceil(inside.length / 5));
     const ticks = inside.filter((_, index) => index % stride === 0);
-    return { at, ticks: ticks.length >= 2 ? ticks : [rawMin, rawMax], log };
+    return {
+      at,
+      ticks: ticks.length >= 2 ? ticks : [rawMin, rawMax],
+      log,
+      domain: [10 ** lo, 10 ** hi],
+    };
   }
 
   // Linear: pad the domain so a single value or a tight cluster sits mid-axis
@@ -76,7 +84,7 @@ export const spanScale = (values: readonly number[]): SpanScale => {
   const ticks: number[] = [];
   for (let tick = Math.ceil(lo / step) * step; tick <= hi; tick += step) ticks.push(tick);
   const at = (value: number): number => Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
-  return { at, ticks, log };
+  return { at, ticks, log, domain: [lo, hi] };
 };
 
 /**
@@ -100,18 +108,9 @@ export const stackLanes = (positions: readonly number[], gap = 0.018): number[] 
   return lanes;
 };
 
-export interface StatusCounts {
-  total: number;
-  running: number;
-  pending: number;
-  succeeded: number;
-  failed: number;
-  cancelled: number;
-}
-
 /** Share of finished work that succeeded. `null` until something has finished. */
 export const successShare = (counts: StatusCounts): number | null => {
-  const finished = counts.succeeded + counts.failed + counts.cancelled;
+  const finished = counts.succeeded + counts.failed + counts.interrupted + counts.cancelled;
   return finished === 0 ? null : counts.succeeded / finished;
 };
 
@@ -125,7 +124,7 @@ export interface TimeBucket {
 export interface TimedEvent {
   startedAt: number | null;
   finishedAt: number | null;
-  outcome: StatusGroupId | null;
+  outcome: ChartGroupId | null;
 }
 
 /** Equal time buckets ending at `now`; starts and finishes counted separately. */

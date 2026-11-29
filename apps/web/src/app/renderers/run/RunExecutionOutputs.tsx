@@ -1,19 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { Archive, File, FileOutput, Folder, Terminal } from "lucide-react";
-import { type JSX, useState } from "react";
-import { runsApi } from "@/api";
+import { type JSX, Suspense, useMemo, useState } from "react";
 import { ApiError } from "@/api/generated";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
 import type { RunFileNode } from "@/api/generated/models/RunFileNode";
 import { EmptyState } from "@/app/components/entity";
 import { type TreeNode, TreeView } from "@/app/panels/TreeView";
 import {
+  artifactBytesQueryOptions,
   artifactContentQueryOptions,
   runFileBlobQueryOptions,
+  runFileBytesQueryOptions,
   runFileTextQueryOptions,
 } from "@/app/state/entityQueries";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { useContributionGeneration } from "@/lib/contribution-runtime";
+import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { formatBytes } from "@/lib/format-bytes";
+import {
+  isBinaryTrajectoryName,
+  isRankedStructureName,
+  structureRank,
+} from "@/lib/structure-files";
 import { useObjectUrl } from "@/lib/use-object-url";
 
 type SelectedOutput =
@@ -31,11 +38,24 @@ interface RunExecutionOutputsProps {
   /** Fill the parent instead of the fixed chart height. */
   fill?: boolean;
   /**
+   * Label for files this attempt registered. "Run products" only when this
+   * attempt is the sealed run result; otherwise they are just its registrations.
+   */
+  assetGroupLabel?: string;
+  /**
    * Open this output until the user picks one for the current execution.
    * A later click wins, and survives switching away and back.
    */
   preferred?: SelectedOutput | null;
-  onPromoted?: () => void;
+  /**
+   * Read `preferred` from this attempt when it is not the one whose tree is open.
+   * A click in the tree returns the preview to `selectedExecutionId`.
+   */
+  preferredExecutionId?: string | null;
+  /** Title of a preferred artifact that is not in this attempt's tree. */
+  preferredTitle?: string | null;
+  /** The user picked a node in this attempt's tree. */
+  onUserPick?: () => void;
 }
 
 const formatSize = (size: number | null | undefined): string | undefined =>
@@ -101,63 +121,137 @@ export const RunExecutionOutputs = ({
   selectedExecutionId,
   fill = false,
   preferred = null,
-  onPromoted,
+  preferredExecutionId = null,
+  preferredTitle = null,
+  onUserPick,
+  assetGroupLabel = "Run products",
 }: RunExecutionOutputsProps): JSX.Element => {
   const [picked, setPicked] = useState<{
     executionId: string;
     selected: SelectedOutput;
   } | null>(null);
+  const preferredArtifactId = preferred?.kind === "artifact" ? preferred.id : null;
+  const [trackedPreferred, setTrackedPreferred] = useState(preferredArtifactId);
+  if (trackedPreferred !== preferredArtifactId) {
+    setTrackedPreferred(preferredArtifactId);
+    if (preferredArtifactId) setPicked(null);
+  }
   const userPick =
     picked && selectedExecutionId !== null && picked.executionId === selectedExecutionId
       ? picked.selected
       : null;
-  const selected = userPick ?? (selectedExecutionId !== null ? preferred : null);
+  const contributionGeneration = useContributionGeneration();
+  const defaultStructure = useMemo((): SelectedOutput | null => {
+    if (!outputs || !selectedExecutionId) return null;
+    const ranked: { rank: number; selected: SelectedOutput }[] = [];
+    for (const item of outputs.assets ?? []) {
+      if (!isRankedStructureName(item.title)) continue;
+      ranked.push({ rank: structureRank(item.title), selected: { kind: "artifact", id: item.id } });
+    }
+    for (const row of outputs.unregistered ?? []) {
+      if (!isRankedStructureName(row.name)) continue;
+      ranked.push({
+        rank: structureRank(row.name),
+        selected: { kind: "file", path: row.relPath },
+      });
+    }
+    ranked.sort((left, right) => left.rank - right.rank);
+    return ranked[0]?.selected ?? null;
+  }, [outputs, selectedExecutionId]);
+  const selected =
+    userPick ?? (selectedExecutionId !== null ? (preferred ?? defaultStructure) : null);
+  const readingExecutionId =
+    !userPick && preferredExecutionId ? preferredExecutionId : (selectedExecutionId ?? "");
   const frameClass = fill ? "h-full min-h-0" : "h-chart-lg";
   const choose = (next: SelectedOutput): void => {
     if (!selectedExecutionId) return;
     setPicked({ executionId: selectedExecutionId, selected: next });
+    onUserPick?.();
   };
 
   const artifactId = selected?.kind === "artifact" ? selected.id : "";
   const filePath = selected?.kind === "file" ? selected.path : "";
+  const previewName =
+    selected?.kind === "artifact"
+      ? (outputs?.assets?.find((item) => item.id === selected.id)?.title ??
+        (preferred?.kind === "artifact" && preferred.id === selected.id
+          ? (preferredTitle ?? "")
+          : ""))
+      : selected?.kind === "file"
+        ? (selected.path.split("/").pop() ?? selected.path)
+        : "";
+  const plugin = useMemo(() => {
+    void contributionGeneration;
+    if (!previewName) return null;
+    return filePreviewPluginRegistry.getPluginForFile(previewName, previewName);
+  }, [contributionGeneration, previewName]);
+  const wantsBytes =
+    plugin !== null &&
+    filePreviewPayload(plugin, { name: previewName, path: filePath || previewName }) === "bytes";
+  const binaryTrajectory = isBinaryTrajectoryName(previewName);
   const artifactQuery = useQuery({
     ...artifactContentQueryOptions(
       projectId,
       experimentId,
       runId,
-      selectedExecutionId ?? "",
+      readingExecutionId,
       artifactId,
+      plugin?.whole === true,
     ),
-    enabled: selected?.kind === "artifact" && selectedExecutionId !== null,
+    enabled:
+      selected?.kind === "artifact" &&
+      !wantsBytes &&
+      !binaryTrajectory &&
+      readingExecutionId !== "",
   });
-  const binaryKind = selected?.kind === "file" ? binaryKindOf(filePath) : null;
+  const artifactBytes = useQuery({
+    ...artifactBytesQueryOptions(projectId, experimentId, runId, readingExecutionId, artifactId),
+    enabled: selected?.kind === "artifact" && wantsBytes && readingExecutionId !== "",
+  });
+  const binaryKind =
+    selected?.kind === "file" && !wantsBytes && !binaryTrajectory ? binaryKindOf(filePath) : null;
   const fileQuery = useQuery({
-    ...runFileTextQueryOptions(projectId, experimentId, runId, selectedExecutionId ?? "", filePath),
-    enabled: selected?.kind === "file" && binaryKind === null && selectedExecutionId !== null,
+    ...runFileTextQueryOptions(projectId, experimentId, runId, readingExecutionId, filePath),
+    enabled:
+      selected?.kind === "file" &&
+      !wantsBytes &&
+      binaryKind === null &&
+      !binaryTrajectory &&
+      readingExecutionId !== "",
+  });
+  const fileBytes = useQuery({
+    ...runFileBytesQueryOptions(projectId, experimentId, runId, readingExecutionId, filePath),
+    enabled: selected?.kind === "file" && wantsBytes && readingExecutionId !== "",
   });
   const blobQuery = useQuery({
-    ...runFileBlobQueryOptions(projectId, experimentId, runId, selectedExecutionId ?? "", filePath),
-    enabled: binaryKind !== null && selectedExecutionId !== null,
+    ...runFileBlobQueryOptions(projectId, experimentId, runId, readingExecutionId, filePath),
+    enabled: binaryKind !== null && readingExecutionId !== "",
   });
   const blobUrl = useObjectUrl(binaryKind ? blobQuery.data : undefined);
-  const fileError = binaryKind ? blobQuery.error : fileQuery.error;
+  const fileError = binaryKind ? blobQuery.error : wantsBytes ? fileBytes.error : fileQuery.error;
+  const previewPending =
+    (selected?.kind === "artifact" && !wantsBytes && artifactQuery.isPending) ||
+    (selected?.kind === "artifact" && wantsBytes && artifactBytes.isPending) ||
+    (selected?.kind === "file" && !wantsBytes && binaryKind === null && fileQuery.isPending) ||
+    (selected?.kind === "file" && wantsBytes && fileBytes.isPending) ||
+    (binaryKind !== null && blobQuery.isPending);
 
-  const previewError =
+  const activeError =
     selected?.kind === "artifact"
-      ? artifactQuery.error instanceof ApiError && artifactQuery.error.status === 404
-        ? "Artifact bytes not found for this execution."
-        : artifactQuery.error instanceof Error
-          ? artifactQuery.error.message
-          : artifactQuery.error
-            ? "Preview unavailable"
-            : null
+      ? wantsBytes
+        ? artifactBytes.error
+        : artifactQuery.error
       : selected?.kind === "file"
-        ? fileError instanceof Error
-          ? fileError.message
-          : fileError
-            ? "Preview unavailable"
-            : null
+        ? fileError
         : null;
+  const previewError =
+    activeError instanceof ApiError && activeError.status === 404
+      ? "Asset bytes not found for this execution."
+      : activeError instanceof Error
+        ? activeError.message
+        : activeError
+          ? "Preview unavailable"
+          : null;
   const preview =
     selected?.kind === "stdio"
       ? (outputs?.[selected.name] ?? `No ${selected.name} captured.`)
@@ -166,13 +260,20 @@ export const RunExecutionOutputs = ({
         : selected?.kind === "file"
           ? (fileQuery.data ?? null)
           : null;
+  const previewBytes = wantsBytes
+    ? selected?.kind === "artifact"
+      ? (artifactBytes.data ?? null)
+      : selected?.kind === "file"
+        ? (fileBytes.data ?? null)
+        : null
+    : null;
 
   if (!selectedExecutionId) {
     return (
       <div
         className={`flex ${frameClass} items-center justify-center rounded-md border border-border bg-canvas`}
       >
-        <EmptyState title="Select an execution" description="Outputs belong to one execution." />
+        <EmptyState title="Select an attempt" description="Files belong to one attempt." />
       </div>
     );
   }
@@ -183,21 +284,17 @@ export const RunExecutionOutputs = ({
     return <p className="text-label text-muted-foreground">Loading outputs…</p>;
   }
 
-  const artifacts = outputs.artifacts ?? [];
+  const registered = outputs.assets ?? [];
   const files = outputs.unregistered ?? [];
-  const selectedArtifact =
-    selected?.kind === "artifact"
-      ? (artifacts.find((item) => item.id === selected.id) ?? null)
-      : null;
 
-  const artifactNodes: TreeNode[] = artifacts.map((item) => ({
+  const assetNodes: TreeNode[] = registered.map((item) => ({
     id: `artifact:${item.id}`,
-    label: item.name,
+    label: item.title,
     icon: Archive,
     meta: formatBytes(item.size),
-    right: item.semanticType ? (
+    right: item.mediaType ? (
       <span className="uppercase tracking-tight text-micro text-muted-foreground">
-        {item.semanticType}
+        {item.mediaType}
       </span>
     ) : undefined,
     onSelect: () => choose({ kind: "artifact", id: item.id }),
@@ -211,13 +308,13 @@ export const RunExecutionOutputs = ({
   }));
 
   const nodes: TreeNode[] = [
-    ...(artifactNodes.length > 0
+    ...(assetNodes.length > 0
       ? [
           {
-            id: "artifacts",
-            label: "Artifacts",
+            id: "assets",
+            label: assetGroupLabel,
             icon: Archive,
-            children: artifactNodes,
+            children: assetNodes,
           } satisfies TreeNode,
         ]
       : []),
@@ -225,7 +322,7 @@ export const RunExecutionOutputs = ({
       ? [
           {
             id: "files",
-            label: "Files",
+            label: "Attempt files",
             icon: Folder,
             children: buildFileTree(files, (path) => choose({ kind: "file", path })),
           } satisfies TreeNode,
@@ -239,13 +336,15 @@ export const RunExecutionOutputs = ({
     },
   ];
 
-  const activeId = selected
-    ? selected.kind === "artifact"
-      ? `artifact:${selected.id}`
-      : selected.kind === "file"
-        ? `file:${selected.path}`
-        : `stdio:${selected.name}`
-    : undefined;
+  const showingThisAttempt = readingExecutionId === selectedExecutionId;
+  const activeId =
+    selected && showingThisAttempt
+      ? selected.kind === "artifact"
+        ? `artifact:${selected.id}`
+        : selected.kind === "file"
+          ? `file:${selected.path}`
+          : `stdio:${selected.name}`
+      : undefined;
 
   return (
     <div
@@ -255,34 +354,42 @@ export const RunExecutionOutputs = ({
         <TreeView
           nodes={nodes}
           activeId={activeId}
-          expandPath={["artifacts", "files", "stdio", ...taskDirIds(files)]}
+          expandPath={["assets", "files", "stdio", ...taskDirIds(files)]}
           emptyTitle="No outputs"
         />
       </div>
       <div className="relative min-h-0 overflow-auto">
-        {selectedArtifact && (
-          <div className="absolute right-2 top-2 z-10">
-            <WorkbenchIconAction
-              label="Promote to project asset"
-              onClick={() => {
-                void runsApi
-                  .promoteArtifact(
-                    projectId,
-                    experimentId,
-                    runId,
-                    selectedExecutionId,
-                    selectedArtifact.id,
-                    { createdBy: "ui" },
-                  )
-                  .then(() => onPromoted?.());
-              }}
-            >
-              <Archive className="size-icon-sm" />
-            </WorkbenchIconAction>
-          </div>
-        )}
         {binaryKind && !previewError ? (
           <BinaryPreview kind={binaryKind} url={blobUrl} name={filePath} />
+        ) : previewPending &&
+          !previewError &&
+          (wantsBytes ? previewBytes == null : preview == null) ? (
+          <div className="flex h-full items-center justify-center text-label text-muted-foreground">
+            Loading preview…
+          </div>
+        ) : plugin &&
+          !previewError &&
+          (wantsBytes ? previewBytes !== null : typeof preview === "string") ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-label text-muted-foreground">
+                Loading preview…
+              </div>
+            }
+          >
+            <plugin.Component
+              content={typeof preview === "string" ? preview : ""}
+              bytes={wantsBytes ? (previewBytes ?? undefined) : undefined}
+              name={previewName}
+              path={filePath || previewName}
+              folderId=""
+              assetId={selected?.kind === "artifact" ? selected.id : undefined}
+            />
+          </Suspense>
+        ) : binaryTrajectory && !plugin ? (
+          <p className="p-4 text-label text-muted-foreground">
+            No preview plugin claims this file.
+          </p>
         ) : (
           <Preview value={preview} error={previewError} empty="Select an output" />
         )}

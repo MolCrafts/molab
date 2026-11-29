@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { DocumentHistory } from '../models/DocumentHistory';
 import type { HistoryFact } from '../models/HistoryFact';
 import type { HistoryPushRequest } from '../models/HistoryPushRequest';
 import type { HistorySyncResponse } from '../models/HistorySyncResponse';
@@ -9,6 +10,38 @@ import type { CancelablePromise } from '../core/CancelablePromise';
 import { OpenAPI } from '../core/OpenAPI';
 import { request as __request } from '../core/request';
 export class HistoryService {
+    /**
+     * Read Document History
+     * List one knowledge document's versions; with *version*, compare it with the working copy.
+     *
+     * The same read as ``molab knowledge versions``. Read a version itself with
+     * ``GET /knowledge/note?version=N``.
+     * @param document
+     * @param version Diff this version against the working copy.
+     * @param molabSession
+     * @returns DocumentHistory Successful Response
+     * @throws ApiError
+     */
+    public static readDocumentHistory(
+        document: string,
+        version?: (number | null),
+        molabSession?: (string | null),
+    ): CancelablePromise<DocumentHistory> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/history/document',
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'document': document,
+                'version': version,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
     /**
      * Read History
      * List recorded facts, newest first.
@@ -82,6 +115,43 @@ export class HistoryService {
             },
             body: requestBody,
             mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Read Document History
+     * List one knowledge document's versions; with *version*, compare it with the working copy.
+     *
+     * The same read as ``molab knowledge versions``. Read a version itself with
+     * ``GET /knowledge/note?version=N``.
+     * @param ws
+     * @param document
+     * @param version Diff this version against the working copy.
+     * @param molabSession
+     * @returns DocumentHistory Successful Response
+     * @throws ApiError
+     */
+    public static readDocumentHistoryWs(
+        ws: string,
+        document: string,
+        version?: (number | null),
+        molabSession?: (string | null),
+    ): CancelablePromise<DocumentHistory> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/workspaces/{ws}/history/document',
+            path: {
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'document': document,
+                'version': version,
+            },
             errors: {
                 422: `Validation Error`,
             },

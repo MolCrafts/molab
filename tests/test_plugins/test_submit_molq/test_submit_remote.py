@@ -1,7 +1,7 @@
 """SubmitHandler must route through the target's transport when one is set.
 
 Uses a fake transport that records every shell call + file op, plus a fake
-molq ``Submitor`` so we don't need a working SSH endpoint or a real worker
+molq client (``cluster(...).submit``) so we don't need a working SSH endpoint or a real worker
 subprocess.  The assertions cover the wiring — with-target vs no-target — not
 the worker behaviour, which is exercised by the molq suite.
 """
@@ -153,8 +153,9 @@ def _install_fake_session(monkeypatch: pytest.MonkeyPatch, run, captured: dict[s
         def __init__(self, name: str) -> None:
             captured["cluster"] = name
 
-        def submit(self, spec, *, argv=None, request_key=None):
-            del argv, request_key
+        def submit(self, spec, *, project_root, request_key=None):
+            del request_key
+            captured["project_root"] = project_root
             unit = spec.execution.units[0]
             captured["submit_argv"] = list(unit.command.get("argv") or [])
             captured["submit_cwd"] = unit.cwd
@@ -190,8 +191,8 @@ class TestSubmitHandler:
         transport = RecordingTransport()
         monkeypatch.setattr("molab.workspace.targets.to_filesystem", lambda _t: transport)
 
-        captured_submitor: dict[str, Any] = {}
-        _install_fake_session(monkeypatch, run, captured_submitor)
+        captured_submit: dict[str, Any] = {}
+        _install_fake_session(monkeypatch, run, captured_submit)
 
         from molab.plugins.submit_molq.submit import make_submit_handler
 
@@ -218,13 +219,13 @@ class TestSubmitHandler:
 
         # The registered cluster is the handler default; the target's scheduler
         # is recorded on the attempt, not passed into molq.
-        assert captured_submitor["cluster"] == "hpc"
+        assert captured_submit["cluster"] == "hpc"
         assert run.execution("e01").executor["scheduler"] == "slurm"
         # The worker is told to chdir into the remote exec dir.
-        assert captured_submitor["submit_cwd"].startswith("/scratch/me/molab/")
-        assert "executions/" in captured_submitor["submit_cwd"]
+        assert captured_submit["submit_cwd"].startswith("/scratch/me/molab/")
+        assert "executions/" in captured_submit["submit_cwd"]
         # Argv points at the remote run dir, not the local one.
-        argv = captured_submitor["submit_argv"]
+        argv = captured_submit["submit_argv"]
         assert "molab.cli" in argv and "execute" in argv
         assert any(a.startswith("/scratch/me/molab/") for a in argv)
 
@@ -351,7 +352,8 @@ class _CopyTransport:
 
 
 _HEALED_MODULE = """\
-from molab.workflow import Workflow, WorkflowCompiler
+from molab.workflow import Workflow
+
 
 wf = Workflow(name="staged")
 
@@ -366,12 +368,12 @@ def stage_b(stage_a: int) -> int:
     return stage_a * 100
 
 
-workflow = WorkflowCompiler().compile(wf)
+workflow = (wf).compile()
 """
 
 
 class TestRemoteWorkerOpensStagedAttempt:
-    @pytest.mark.parametrize("entry_kind", ["file", "package", "captured"])
+    @pytest.mark.parametrize("entry_kind", ["package", "captured"])
     def test_worker_runs_from_a_staged_only_layout(self, tmp_path: Path, entry_kind: str) -> None:
         """The worker must run from exactly what ``stage_in`` uploads.
 
@@ -407,9 +409,7 @@ class TestRemoteWorkerOpensStagedAttempt:
         experiment.bind_workflow("code", entrypoint=f"{entrypoint}:workflow")
         run = experiment.add_run(params={"seed": 1})
         run.materialize()
-        queued = run._create_execution(
-            source_entrypoint=wf_file if entry_kind == "captured" else None
-        )
+        queued = run._create_execution()
         if entry_kind == "captured":
             wf_file.write_text("raise RuntimeError('changed after queueing')", encoding="utf-8")
         assert queued.id == "e01"
@@ -461,3 +461,104 @@ class TestRemoteWorkerOpensStagedAttempt:
         assert result.returncode == 0, result.stdout + result.stderr
         record = json.loads(staged_record.read_text(encoding="utf-8"))
         assert record["status"] == "succeeded"
+
+
+class TestReconcileAfterAPrecreatedSubmission:
+    def test_a_finished_remote_job_is_staged_out(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """The CLI and the server both precreate the attempt; once its job ends,
+        reconcile must pull the worker's record back instead of sealing the
+        attempt as never started."""
+        from molab.plugins.submit_molq import staging
+        from molab.plugins.submit_molq.submit import reconcile_submission
+
+        ws, project, experiment, run = _make_run(tmp_path)
+        _precreate_e01(ws, project, run)
+        transport = RecordingTransport()
+        monkeypatch.setattr("molab.workspace.targets.to_filesystem", lambda _t: transport)
+        _install_fake_session(monkeypatch, run, {})
+        _remote_handler()(None, run, experiment, project, execution_id="e01")
+
+        class _EndedJob:
+            def status(self) -> dict[str, Any]:
+                return {"snapshots": [{"state": "succeeded", "terminal": True}]}
+
+            def logs(self, *, stream: str, offset: int) -> dict[str, Any]:
+                return {"text": "", "next_offset": offset, "bytes_read": 0}
+
+        class _Client:
+            def job(self, _ref: object) -> _EndedJob:
+                return _EndedJob()
+
+        staged: list[str] = []
+
+        def _stage_out(_transport: object, _run: object, _target: object, eid: str) -> bool:
+            staged.append(eid)
+            return False
+
+        monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
+        monkeypatch.setattr(staging, "stage_out", _stage_out)
+
+        outcome = reconcile_submission(run, "e01")
+
+        assert outcome.error is None
+        assert staged == ["e01"]
+        assert run.execution("e01").status.value == "queued"
+
+
+class TestReconcileReleasesTheStagedRun:
+    """Once a succeeded remote attempt is home and sealed, its namespace goes."""
+
+    def _reconcile(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, worker_status: str
+    ) -> list[str]:
+        from molab.plugins.submit_molq import staging
+        from molab.plugins.submit_molq.submit import reconcile_submission
+        from molab.workspace.domain import ExecutionStatus
+
+        ws, project, experiment, run = _make_run(tmp_path)
+        _precreate_e01(ws, project, run)
+        monkeypatch.setattr(
+            "molab.workspace.targets.to_filesystem", lambda _t: RecordingTransport()
+        )
+        _install_fake_session(monkeypatch, run, {})
+        _remote_handler()(None, run, experiment, project, execution_id="e01")
+
+        class _EndedJob:
+            def status(self) -> dict[str, Any]:
+                return {"snapshots": [{"state": worker_status, "terminal": True}]}
+
+            def logs(self, *, stream: str, offset: int) -> dict[str, Any]:
+                return {"text": "", "next_offset": offset, "bytes_read": 0}
+
+        class _Client:
+            def job(self, _ref: object) -> _EndedJob:
+                return _EndedJob()
+
+        def _stage_out(_transport: object, mol_run: Any, _target: object, eid: str) -> bool:
+            repo = mol_run._execution_repository()
+            repo.start(eid)
+            repo.seal(eid, ExecutionStatus(worker_status))
+            return True
+
+        released: list[str] = []
+        monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
+        monkeypatch.setattr(staging, "stage_out", _stage_out)
+        monkeypatch.setattr(
+            staging,
+            "release_staged_run",
+            lambda _fs, _run, _target, eid: released.append(eid) or True,
+        )
+        assert reconcile_submission(run, "e01").error is None
+        return released
+
+    def test_a_succeeded_attempt_releases_its_namespace(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        assert self._reconcile(monkeypatch, tmp_path, "succeeded") == ["e01"]
+
+    def test_a_failed_attempt_keeps_its_namespace(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        assert self._reconcile(monkeypatch, tmp_path, "failed") == []

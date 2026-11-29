@@ -7,7 +7,6 @@ import { usePrompt } from "@/components/PromptDialog";
 import { WorkbenchAction, WorkbenchIconAction } from "@/components/workbench";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
-import { knowledgeClassOf } from "./knowledgeClass";
 import { isTexDocument } from "./texDocument";
 import { useKnowledgeDocs } from "./useKnowledgeDocs";
 
@@ -94,8 +93,8 @@ export const ExperimentNotebook = ({
                 <span className="block truncate text-body-lg font-medium text-foreground">
                   {doc.name}
                 </span>
-                <span className="block truncate text-micro uppercase tracking-wide text-muted-foreground">
-                  {knowledgeClassOf(doc)}
+                <span className="block truncate text-label font-medium text-muted-foreground">
+                  {doc.cls}
                 </span>
                 {doc.excerpt && (
                   <span className="mt-1 block truncate text-label text-muted-foreground">

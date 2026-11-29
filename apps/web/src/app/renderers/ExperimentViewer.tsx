@@ -1,83 +1,50 @@
+/**
+ * The experiment page (Figma L03): views Overview · Runs (n) · Params ·
+ * Workflow · Notebook, a rule, then Assets. The state's primary action and
+ * ⋯ sit at the right of the editor tab row. The Runs filter lives in the URL
+ * (`…/runs?filter=status:failed,interrupted`), so the Overview's verdict can
+ * open exactly the runs it counts.
+ */
+
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@molcrafts/ui";
-import {
-  Check,
-  Copy,
+  Activity,
   FileQuestion,
+  FileText,
   FlaskConical,
-  Grid3x3,
-  ListChecks,
-  ListPlus,
-  MoreHorizontal,
+  Library,
   SlidersHorizontal,
-  Trash2,
-  X,
+  Table2,
+  Workflow,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { experimentsApi } from "@/api";
+import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
 import { useCompareSet } from "@/app/compare";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
-import { CreateSweepDialog } from "@/app/components/CreateSweepDialog";
-import type { DataTableColumn, DataTableRowAction } from "@/app/components/entity";
-import {
-  CopyButton,
-  DashboardCanvas,
-  DataTable,
-  DurationStrip,
-  EMPTY_COPY,
-  EmptyState,
-  EntityPage,
-  Figure,
-  formatSpan,
-  Gauge,
-  InventoryCanvas,
-  MagnitudeBar,
-  OverviewSheet,
-  OverviewSurface,
-  quantile,
-  StatusIcon,
-  StatusLedger,
-  SweepMatrix,
-} from "@/app/components/entity";
-import { runPath } from "@/app/entities/paths";
-import { buildRunListActions, type RunListHandlers } from "@/app/entities/runListActions";
-import { countRunStatuses, formatDuration, formatScalar } from "@/app/renderers/dashboardData";
-import {
-  buildExperimentWorkbenchData,
-  experimentRunCompleteness,
-} from "@/app/renderers/entityWorkbenchData";
-import {
-  durationPoints,
-  latestFailure,
-  sweepAxes,
-  unrunValueCount,
-} from "@/app/renderers/overview/gaugeData";
-import { ConstantsNote, ExtremesNote, FailureNote } from "@/app/renderers/overview/MarginNotes";
-import { useRunMultiSelect } from "@/app/runs/useRunMultiSelect";
+import { EmptyState, EntityPage, ViewLabel } from "@/app/components/entity";
+import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
+import { experimentPath } from "@/app/entities/paths";
+import { usePreview } from "@/app/preview/PreviewContext";
+import { ExperimentStructures } from "@/app/renderers/ExperimentStructures";
+import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
+import { ExperimentEditorActions } from "@/app/renderers/experiment/ExperimentEditorActions";
+import { ExperimentOverview } from "@/app/renderers/experiment/ExperimentOverview";
+import { ExperimentParams } from "@/app/renderers/experiment/ExperimentParams";
+import { ExperimentRunsTable } from "@/app/renderers/experiment/ExperimentRunsTable";
+import { UnboundWorkflow } from "@/app/renderers/experiment/UnboundWorkflow";
+import { runLabel } from "@/app/runs/runTitle";
+import { isEditorDirty, useDirtyEditors } from "@/app/shell/dirtyEditors";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { useNavigationState } from "@/app/state/useNavigationState";
+import { SweepDialog } from "@/app/sweep/SweepDialog";
 import type { ExperimentView, RunSummary, ScopedRendererProps } from "@/app/types";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/toast";
-import {
-  WorkbenchAction,
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
+import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
 import { parseWorkflowIr } from "@/components/workflow/workflow-graph";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
-import { formatRelative } from "@/lib/format-time";
-import { getWorkspaceFs } from "@/lib/workspace-fs";
-import { formatQualifiedPath, runWorkspaceRelativePath } from "@/lib/workspace-path";
 import { ExperimentNotebook } from "@/plugins/knowledge/ExperimentNotebook";
 import { isPluginEnabled, usePluginPreferencesGeneration } from "@/plugins/preferences";
 
@@ -87,65 +54,14 @@ const WorkflowGraphViewer = lazy(() =>
   })),
 );
 
-const ParametersCell = ({ run, keys }: { run: RunSummary; keys: string[] }): JSX.Element => {
-  const entries = keys
-    .map((key) => [key, run.parameters?.[key]] as const)
-    .filter(([, value]) => value !== undefined);
-  if (entries.length === 0) return <span className="text-label text-muted-foreground">—</span>;
-  const visible = entries.slice(0, 2);
-  return (
-    <div className="flex max-w-56 flex-nowrap items-center gap-1 overflow-hidden">
-      {visible.map(([key, value]) => (
-        <span
-          key={key}
-          className="min-w-0 truncate text-label text-muted-foreground"
-          title={`${key}=${formatScalar(value)}`}
-        >
-          <span className="text-foreground">
-            {key}={formatScalar(value)}
-          </span>
-        </span>
-      ))}
-      {entries.length > visible.length && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <WorkbenchIconAction
-              label={`View all ${entries.length} parameters`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <SlidersHorizontal aria-hidden />
-            </WorkbenchIconAction>
-          </PopoverTrigger>
-          <PopoverContent
-            side="bottom"
-            align="start"
-            className="max-h-80 w-72 overflow-auto p-3"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <dl className="space-y-2">
-              {entries.map(([key, value]) => (
-                <div
-                  key={key}
-                  className="grid grid-cols-(--experiment-meta-grid-columns) gap-2 text-label"
-                >
-                  <dt className="truncate text-muted-foreground">{key}</dt>
-                  <dd className="truncate font-mono text-foreground" title={formatScalar(value)}>
-                    {formatScalar(value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </PopoverContent>
-        </Popover>
-      )}
-      <CopyButton
-        value={JSON.stringify(run.parameters ?? {}, null, 2)}
-        label={`${run.name || run.id} parameters`}
-        className="size-4-lg"
-      />
-    </div>
-  );
-};
+const VIEWS: readonly ExperimentView[] = [
+  "overview",
+  "runs",
+  "parameters",
+  "workflow",
+  "notebook",
+  "products",
+];
 
 export const ExperimentViewer = ({
   selection,
@@ -156,14 +72,32 @@ export const ExperimentViewer = ({
 }: ScopedRendererProps<
   "projects" | "experiments" | "runs" | "workflows" | "workspaces"
 >): JSX.Element => {
-  const [isDeleting, setIsDeleting] = useState(false);
   const [sweepOpen, setSweepOpen] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const navigate = useNavigate();
+  const preview = usePreview();
+  const compare = useCompareSet();
+  // `?run=new` (a Preview's New run) opens the dialog once, then leaves the URL.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [createRunOpen, setCreateRunOpen] = useState(false);
+  useEffect(() => {
+    if (searchParams.get("run") !== "new") return;
+    setCreateRunOpen(true);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("run");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
   // Re-render when the user toggles the Workflow plugin in Settings.
   usePluginPreferencesGeneration();
   useContributionGeneration();
 
   const { setSelection } = useNavigationState(snapshot);
-
+  const dirtyEditors = useDirtyEditors();
   const experimentId = selection.objectId;
   const experiment = snapshot.experiments.find((e) => e.id === experimentId);
   const projectId = experiment?.projectId || "";
@@ -172,10 +106,9 @@ export const ExperimentViewer = ({
 
   const setEntityTab = useCallback(
     (value: string) => {
-      const experimentView: ExperimentView =
-        value === "workflow" || value === "runs" || value === "parameters" || value === "notebook"
-          ? value
-          : "overview";
+      const experimentView = (VIEWS as readonly string[]).includes(value)
+        ? (value as ExperimentView)
+        : "overview";
       setSelection({ objectType: "experiment", objectId: experimentId, experimentView });
     },
     [experimentId, setSelection],
@@ -185,47 +118,12 @@ export const ExperimentViewer = ({
     () => snapshot.runs.filter((r) => r.experimentId === experimentId),
     [snapshot.runs, experimentId],
   );
+  const {
+    query: scopeRuns,
+    rows: scopeRows,
+    truncated,
+  } = useScopeRuns({ experimentId }, Boolean(experimentId) && activeTab === "overview");
 
-  const counts = useMemo(() => countRunStatuses(runs), [runs]);
-  // Domain for the in-row duration bars: the slowest run in this experiment.
-  const maxRunDurationMs = useMemo(
-    () =>
-      runs.reduce((longest, run) => {
-        if (!run.startedAt || !run.finishedAt) return longest;
-        const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
-        return Number.isFinite(ms) && ms > longest ? ms : longest;
-      }, 0),
-    [runs],
-  );
-
-  // Union of parameter keys across all runs — stable first-seen order. Declared
-  // before any early return so the hook order is unconditional.
-  const parameterKeys = useMemo(() => {
-    const seen = new Set<string>();
-    const order: string[] = [];
-    for (const run of runs) {
-      for (const key of Object.keys(run.parameters ?? {})) {
-        if (!seen.has(key)) {
-          seen.add(key);
-          order.push(key);
-        }
-      }
-    }
-    return order;
-  }, [runs]);
-
-  // Ephemeral multi-run selection (local React state, not the Zustand store) for
-  // the metrics-aggregation flow: pick runs in this tab, aggregate in the next.
-  const orderedRunIds = useMemo(() => runs.map((run) => run.id), [runs]);
-  const runIndex = useMemo(
-    () => new Map(orderedRunIds.map((id, index) => [id, index] as const)),
-    [orderedRunIds],
-  );
-  const multi = useRunMultiSelect(orderedRunIds);
-  const compare = useCompareSet();
-
-  // The comparison set spans workspaces, so a run added from here has to carry
-  // the workspace it came from. An experiment page always shows the active one.
   const compareScope = useMemo(() => {
     const ws = activeWorkspace(snapshot.workspaces);
     if (!ws) return null;
@@ -237,56 +135,47 @@ export const ExperimentViewer = ({
     };
   }, [snapshot.workspaces, snapshot.projects, projectId, experiment?.name, experimentId]);
 
-  const selectedRuns = useMemo(
-    () => runs.filter((run) => multi.selected.has(run.id)),
-    [runs, multi.selected],
+  const compareRuns = useCallback(
+    (picked: readonly RunSummary[]) => {
+      if (!compareScope) return;
+      compare.addMany(picked.map((run) => itemFromRunSummary(run, compareScope)));
+      navigate("/compare");
+    },
+    [compare, compareScope, navigate],
   );
 
-  const addSelectedToCompare = useCallback(() => {
-    if (!compareScope) return;
-    compare.addMany(selectedRuns.map((run) => itemFromRunSummary(run, compareScope)));
-  }, [compare, compareScope, selectedRuns]);
+  const filter = searchParams.get("filter") ?? "";
+  const setFilter = (next: string): void =>
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (next) params.set("filter", next);
+        else params.delete("filter");
+        return params;
+      },
+      { replace: true },
+    );
+  const openRuns = (next?: string): void => {
+    const base = experimentPath(projectId, experimentId, "runs");
+    navigate(next ? `${base}?${new URLSearchParams({ filter: next })}` : base);
+  };
 
-  const handleDelete = async () => {
+  const handleDelete = async (): Promise<void> => {
     if (!projectId) return;
-    if (!window.confirm(`Delete “${experimentId}”?`)) {
-      return;
-    }
-    setIsDeleting(true);
+    const confirmed = await confirm({
+      title: `Delete experiment “${experiment?.name ?? "this experiment"}”?`,
+      description: `Its ${runs.length} ${runs.length === 1 ? "run is" : "runs are"} removed with it.`,
+      confirmLabel: "Delete experiment",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await experimentsApi.deleteExperiment(projectId, experimentId);
       onRefresh();
     } catch (error) {
-      console.error("Failed to delete experiment:", error);
-    } finally {
-      setIsDeleting(false);
+      toast.error(error instanceof Error ? error.message : "Could not delete the experiment");
     }
   };
-
-  const navigateToRun = (runId: string) => {
-    setSelection({ objectType: "run", objectId: runId });
-  };
-
-  const runListHandlers: RunListHandlers = useMemo(() => {
-    const active = snapshot.workspaces.find((w) => w.active) ?? snapshot.workspaces[0] ?? null;
-    const pathContext = {
-      root: getWorkspaceFs().root,
-      workspace: active
-        ? { label: active.label, isRemote: active.isRemote, path: active.path }
-        : null,
-    };
-    return {
-      copyId: (run) => {
-        void navigator.clipboard.writeText(run.id);
-        toast.success("Copied ID");
-      },
-      copyPath: (run) => {
-        const text = formatQualifiedPath(runWorkspaceRelativePath(run), pathContext);
-        void navigator.clipboard.writeText(text);
-        toast.success("Copied path");
-      },
-    };
-  }, [snapshot.workspaces]);
 
   if (!experiment || !projectId) {
     return (
@@ -309,458 +198,219 @@ export const ExperimentViewer = ({
 
   const workflow = snapshot.workflows.find((item) => item.experimentId === experiment.id);
   const workflowGraph = workflow?.graph ?? parseWorkflowIr(experiment.workflowSource);
-  const workbench = buildExperimentWorkbenchData(
-    experiment,
-    runs,
-    workflowGraph ? { graph: workflowGraph } : workflow,
+  // Every experiment has a workflow entry in the catalog; it is bound only if it has a graph or a locator.
+  const hasWorkflow = Boolean(
+    workflowGraph || experiment.workflowFile || experiment.workflowEntrypoint,
+  );
+  const workflowPluginEnabled = isPluginEnabled("workflow");
+  const workflowSelection =
+    workflowPluginEnabled && workflow && hasWorkflow
+      ? { objectType: "workflow" as const, objectId: workflow.id, workflowId: workflow.id }
+      : null;
+  const { runsComplete } = experimentRunCompleteness(experiment, runs.length);
+  const workflowDirty = isEditorDirty(dirtyEditors, experimentPath(projectId, experimentId));
+
+  const needsAuth = activeNeedsAuth(snapshot.workspaces);
+  const overviewError = shouldShowFailure(scopeRuns.error, {
+    fetching: scopeRuns.isFetching,
+    needsAuth,
+  })
+    ? scopeRuns.error instanceof Error
+      ? scopeRuns.error.message
+      : "Could not load experiment activity"
+    : null;
+
+  const previewRun = (run: RunSummary | string): void => {
+    const target = typeof run === "string" ? runs.find((item) => item.id === run) : run;
+    preview.preview({
+      kind: "run",
+      runId: typeof run === "string" ? run : run.id,
+      projectId,
+      experimentId,
+      ...(target ? { label: runLabel(target) } : {}),
+    });
+  };
+
+  const overview = overviewError ? (
+    <WorkbenchOperationState
+      kind="error"
+      density="compact"
+      title="Could not load experiment activity"
+      detail={overviewError}
+      action={<WorkbenchRetryAction onClick={() => void scopeRuns.refetch()} />}
+    />
+  ) : !runsComplete && runs.length === 0 ? (
+    <WorkbenchOperationState
+      kind="loading"
+      density="compact"
+      title="Loading runs…"
+      skeletonRows={3}
+    />
+  ) : (
+    <ExperimentOverview
+      experiment={experiment}
+      runs={runs}
+      rows={scopeRows}
+      partial={truncated || !runsComplete}
+      hasWorkflow={hasWorkflow}
+      onOpenRuns={openRuns}
+      onPreviewRun={previewRun}
+      onOpenWorkflow={() => setEntityTab("workflow")}
+      onNewRun={() => setCreateRunOpen(true)}
+      onSweep={() => setSweepOpen(true)}
+    />
   );
 
-  const runColumns: DataTableColumn<RunSummary>[] = [
+  const tabs = [
     {
-      key: "id",
-      header: "Run",
-      width: "w-44",
-      cell: (run) => (
-        <div
-          className="flex min-w-0 items-center gap-1"
-          title={`${run.name || run.id}
-${run.id}`}
-        >
-          <span className="min-w-0 flex-1 truncate text-body">{run.name || run.id}</span>
-          <CopyButton
-            value={run.id}
-            label="run ID"
-            className="size-5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          />
-        </div>
+      value: "overview",
+      label: <ViewLabel icon={Activity}>Overview</ViewLabel>,
+      content: overview,
+    },
+    {
+      value: "runs",
+      label: (
+        <ViewLabel icon={Table2} count={runs.length}>
+          Runs
+        </ViewLabel>
       ),
-    },
-    {
-      key: "status",
-      header: "State",
-      width: "w-18",
-      cell: (run) => <StatusIcon status={run.status} />,
-    },
-    {
-      key: "parameters",
-      header: "Parameters",
-      width: "w-48",
-      cell: (run) => (
-        <ParametersCell
-          run={run}
-          keys={
-            workbench.varyingAxes.length > 0
-              ? workbench.varyingAxes.map((axis) => axis.key)
-              : parameterKeys
+      content: (
+        <ExperimentRunsTable
+          runs={runs}
+          experimentId={experimentId}
+          filter={filter}
+          onFilterChange={setFilter}
+          onPreview={previewRun}
+          onOpen={(run, background) =>
+            preview.open({ kind: "run", runId: run.id, projectId, experimentId }, { background })
           }
+          compareDisabledReason={
+            compareScope ? null : "No served workspace to attribute these runs to."
+          }
+          onCompare={compareRuns}
+          onChanged={onRefresh}
         />
       ),
     },
     {
-      key: "executions",
-      header: "Executions",
-      cell: (run) => (
-        <span className="whitespace-nowrap text-label tabular-nums text-muted-foreground">
-          {run.statusSummary.total} ({run.statusSummary.active} active)
-        </span>
+      value: "parameters",
+      label: <ViewLabel icon={SlidersHorizontal}>Params</ViewLabel>,
+      content: (
+        <ExperimentParams experiment={experiment} runs={runs} onSweep={() => setSweepOpen(true)} />
       ),
     },
     {
-      key: "duration",
-      header: "Duration",
-      width: "w-32",
-      cell: (run) => {
-        const label = formatDuration(run.startedAt, run.finishedAt);
-        const ms =
-          run.startedAt && run.finishedAt
-            ? Date.parse(run.finishedAt) - Date.parse(run.startedAt)
-            : null;
-        return (
-          <MagnitudeBar
-            value={Number.isFinite(ms) ? ms : null}
-            max={maxRunDurationMs}
-            label={label ?? "—"}
-            title={label ? `${label} wall clock` : "Not finished"}
+      value: "workflow",
+      label: (
+        <ViewLabel icon={Workflow} dirty={workflowDirty}>
+          Workflow
+        </ViewLabel>
+      ),
+      content: workflowSelection ? (
+        <Suspense
+          fallback={
+            <WorkbenchOperationState
+              kind="loading"
+              density="compact"
+              title="Loading workflow…"
+              skeletonRows={3}
+            />
+          }
+        >
+          <div className="h-full min-h-0 overflow-hidden bg-canvas">
+            <WorkflowGraphViewer
+              selection={workflowSelection}
+              snapshot={snapshot}
+              inspectorTarget={inspectorTarget}
+              onInspectorTargetChange={onInspectorTargetChange}
+              onRefresh={onRefresh}
+            />
+          </div>
+        </Suspense>
+      ) : workflowPluginEnabled ? (
+        <UnboundWorkflow
+          projectName={snapshot.projects.find((item) => item.id === projectId)?.name ?? projectId}
+          experimentName={experiment.name}
+        />
+      ) : (
+        <div className="flex h-full items-center justify-center bg-background px-6">
+          <EmptyState
+            title="Workflow viewer disabled"
+            description="Enable the Workflow plugin in Settings to see the graph."
           />
-        );
-      },
-    },
-    {
-      key: "updated",
-      header: "Updated",
-      width: "w-32",
-      cell: (run) => (
-        <span className="text-label text-muted-foreground" title={run.updatedAt}>
-          {formatRelative(run.updatedAt)}
-        </span>
+        </div>
       ),
     },
+    {
+      value: "notebook",
+      label: <ViewLabel icon={FileText}>Notebook</ViewLabel>,
+      content: (
+        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+          <ExperimentNotebook
+            hostPath={experiment.path}
+            runs={snapshot.runs}
+            onOpen={setSelection}
+          />
+        </div>
+      ),
+    },
+    ...(runs.length > 0
+      ? [
+          {
+            value: "products",
+            dividerBefore: true,
+            label: <ViewLabel icon={Library}>Assets</ViewLabel>,
+            content: <ExperimentStructures runs={runs} />,
+          },
+        ]
+      : []),
   ];
 
-  // Leading tick column, shown only in multi-select mode. The cell button reads
-  // the native event so shift (range) / ctrl|meta (toggle) modifiers reach the
-  // pure selection reducer — DataTable's row activation carries no native event.
-  const selectionColumn: DataTableColumn<RunSummary> = {
-    key: "select",
-    header: "",
-    width: "w-control-comfortable",
-    cell: (run) => {
-      const checked = multi.selected.has(run.id);
-      return (
-        <WorkbenchAction
-          kind="ghost"
-          size="content"
-          type="button"
-          aria-pressed={checked}
-          aria-label={checked ? "Deselect run" : "Select run"}
-          onClick={(event) => {
-            event.stopPropagation();
-            multi.selectAt(runIndex.get(run.id) ?? 0, {
-              shift: event.shiftKey,
-              meta: event.metaKey || event.ctrlKey,
-            });
-          }}
-          className={`flex size-4 items-center justify-center rounded-control border transition-colors ${
-            checked
-              ? "border-accent bg-accent text-accent-foreground"
-              : "border-border hover:border-accent"
-          }`}
-        >
-          {checked && <Check className="h-3 w-3" />}
-        </WorkbenchAction>
-      );
-    },
-  };
-  const tableColumns = multi.enabled ? [selectionColumn, ...runColumns] : runColumns;
-
-  const runRowActions = (run: RunSummary): DataTableRowAction<RunSummary>[] =>
-    buildRunListActions(run, runListHandlers).map((action) => ({
-      id: action.id,
-      label: action.label,
-      icon: action.icon,
-      disabled: action.disabled,
-      destructive: action.destructive,
-      separatorBefore: action.separatorBefore,
-      title: action.title,
-      onSelect: () => action.onSelect(),
-    }));
-  const runHref = (run: RunSummary): string => runPath(projectId, experimentId, run.id);
-  const durations = durationPoints(runs, runHref);
-  const medianSeconds = quantile(
-    durations.map((point) => point.seconds).sort((left, right) => left - right),
-    0.5,
-  );
-  const sweep = sweepAxes(workbench.axisBreakdowns);
-  const unrun = unrunValueCount(sweep);
-  const failure = latestFailure(runs);
-  const workflowPluginEnabled = isPluginEnabled("workflow");
-  const hasWorkflowData = Boolean(
-    workflowPluginEnabled && workflow && workbench.workflowSummary.exists,
-  );
-  const workflowSelection =
-    hasWorkflowData && workflow
-      ? { objectType: "workflow" as const, objectId: workflow.id, workflowId: workflow.id }
-      : null;
-  const workflowViewer = workflowSelection ? (
-    <Suspense
-      fallback={
-        <div className="flex h-full items-center justify-center p-6">
-          <EmptyState title="Loading workflow" description="Preparing the graph viewer…" />
-        </div>
-      }
-    >
-      <WorkflowGraphViewer
-        selection={workflowSelection}
-        snapshot={snapshot}
-        inspectorTarget={inspectorTarget}
-        onInspectorTargetChange={onInspectorTargetChange}
-        onRefresh={onRefresh}
-      />
-    </Suspense>
-  ) : null;
-
-  const { runsComplete, runCount } = experimentRunCompleteness(experiment, runs.length);
-  const runCountValue = runCount ?? (runs.length > 0 ? counts.total : null);
-
-  // Always pass full tab bodies (EntityTabContent hides inactive with CSS).
-  // Conditional `activeTab === … ? content : null` remounted Flowgram on every switch.
-  const overviewContent = (
-    <OverviewSurface>
-      <DashboardCanvas>
-        <p className="text-label text-muted-foreground">
-          <span className="tabular-nums text-foreground">
-            {runCountValue === null ? "—" : runCountValue}
-          </span>{" "}
-          runs
-        </p>
-        {counts.total > 0 ? (
-          <OverviewSheet
-            lead={<StatusLedger counts={counts} partial={!runsComplete} />}
-            main={
-              durations.length > 0 ? (
-                <Gauge
-                  title="Run duration"
-                  readout={
-                    <>
-                      median <Figure>{formatSpan(medianSeconds)}</Figure> across{" "}
-                      <Figure>{durations.length}</Figure> finished
-                    </>
-                  }
-                >
-                  <DurationStrip series={[{ id: experiment.id, points: durations }]} />
-                </Gauge>
-              ) : null
-            }
-            margin={
-              failure || durations.length > 1 ? (
-                <>
-                  {failure ? <FailureNote run={failure} href={runHref(failure)} /> : null}
-                  <ExtremesNote points={durations} />
-                </>
-              ) : undefined
-            }
-          />
-        ) : null}
-      </DashboardCanvas>
-    </OverviewSurface>
-  );
-
   return (
-    <EntityPage
-      icon={FlaskConical}
-      title={experiment.name}
-      actions={
-        <>
-          <CreateRunDialog
-            projectId={projectId}
-            experimentId={experimentId}
-            workflowFile={experimentWorkflowLabel(experiment)}
-            onRunCreated={(runId) => {
-              onRefresh();
-              navigateToRun(runId);
-            }}
+    <>
+      <EntityPage
+        icon={FlaskConical}
+        title={experiment.name}
+        actions={
+          <ExperimentEditorActions
+            experiment={experiment}
+            runs={runs}
+            onNewRun={() => setCreateRunOpen(true)}
+            onSweep={() => setSweepOpen(true)}
+            onCompareAll={compareScope ? () => compareRuns(runs) : null}
+            onDelete={() => void handleDelete()}
+            onChanged={onRefresh}
           />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <WorkbenchIconAction label="More">
-                <MoreHorizontal className="size-4" />
-              </WorkbenchIconAction>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={() => setSweepOpen(true)}>
-                <Grid3x3 className="size-icon-sm" />
-                Sweep
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  void navigator.clipboard.writeText(experiment.id);
-                  toast.success("Copied");
-                }}
-              >
-                <Copy className="size-icon-sm" />
-                Copy ID
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={isDeleting}
-                className="text-destructive focus:text-destructive"
-                onClick={() => void handleDelete()}
-              >
-                <Trash2 className="size-icon-sm" />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <CreateSweepDialog
-            projectId={projectId}
-            experimentId={experimentId}
-            open={sweepOpen}
-            onOpenChange={setSweepOpen}
-            onCreated={() => {
-              onRefresh();
-              setEntityTab("runs");
-            }}
-          />
-        </>
-      }
-      activeTab={activeTab}
-      onActiveTabChange={setEntityTab}
-      tabs={[
-        {
-          value: "overview",
-          label: "Overview",
-          content: overviewContent,
-        },
-        {
-          value: "workflow",
-          label: "Workflow",
-          content: (
-            <OverviewSurface surfaceClassName="flex min-h-0 flex-col overflow-hidden">
-              <InventoryCanvas fill className="min-h-0 flex-1 gap-0 space-y-0">
-                {hasWorkflowData && workflowViewer ? (
-                  <div className="min-h-0 flex-1 overflow-hidden bg-canvas">{workflowViewer}</div>
-                ) : (
-                  <EmptyState
-                    title={
-                      workflowPluginEnabled ? "No workflow available" : "Workflow viewer disabled"
-                    }
-                    description={
-                      workflowPluginEnabled
-                        ? "This experiment does not have a workflow graph to display."
-                        : "Enable the Workflow plugin in Settings to inspect the graph."
-                    }
-                  />
-                )}
-              </InventoryCanvas>
-            </OverviewSurface>
-          ),
-        },
-        {
-          value: "runs",
-          label: counts.total > 0 ? `Runs (${counts.total})` : "Runs",
-          content: (
-            <OverviewSurface surfaceClassName="flex min-h-0 flex-col overflow-hidden">
-              <InventoryCanvas fill className="min-h-0 flex-1 gap-0 space-y-0">
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <WorkbenchAction
-                      icon={<ListChecks aria-hidden />}
-                      aria-pressed={multi.enabled}
-                      kind={multi.enabled ? "secondary" : "ghost"}
-                      size="compact"
-                      type="button"
-                      onClick={multi.toggleMode}
-                    >
-                      {multi.enabled ? "Done selecting" : "Select"}
-                    </WorkbenchAction>
-                    {multi.enabled && (
-                      <>
-                        <span className="text-label text-muted-foreground">
-                          {multi.selected.size} selected
-                        </span>
-                        <WorkbenchAction
-                          kind="secondary"
-                          size="compact"
-                          icon={<ListPlus aria-hidden />}
-                          type="button"
-                          disabled={multi.selected.size === 0 || !compareScope}
-                          deniedReason={
-                            compareScope ? null : "No served workspace to attribute these runs to."
-                          }
-                          onClick={addSelectedToCompare}
-                        >
-                          Add to selection
-                        </WorkbenchAction>
-                        <WorkbenchAction
-                          kind="ghost"
-                          size="compact"
-                          icon={<X aria-hidden />}
-                          type="button"
-                          disabled={multi.selected.size === 0}
-                          onClick={multi.clear}
-                        >
-                          Clear
-                        </WorkbenchAction>
-                      </>
-                    )}
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-auto">
-                    {!runsComplete && runs.length === 0 ? (
-                      <p className="text-label text-muted-foreground">Loading runs…</p>
-                    ) : (
-                      <DataTable
-                        columns={tableColumns}
-                        data={runs}
-                        getRowKey={(run) => run.id}
-                        getRowLabel={(run) =>
-                          multi.enabled
-                            ? `${multi.selected.has(run.id) ? "Deselect" : "Select"} run ${run.name || run.id}`
-                            : `Open run ${run.name || run.id}`
-                        }
-                        onRowActivate={
-                          multi.enabled
-                            ? (run) =>
-                                multi.selectAt(runIndex.get(run.id) ?? 0, {
-                                  shift: false,
-                                  meta: true,
-                                })
-                            : (run) => navigateToRun(run.id)
-                        }
-                        rowActions={runRowActions}
-                        rowClassName={(run) =>
-                          multi.enabled && multi.selected.has(run.id) ? "bg-accent/5" : ""
-                        }
-                        empty={
-                          <EmptyState
-                            title={EMPTY_COPY.runs.title}
-                            description={EMPTY_COPY.runs.description}
-                          />
-                        }
-                      />
-                    )}
-                  </div>
-                </div>
-              </InventoryCanvas>
-            </OverviewSurface>
-          ),
-        },
-        {
-          value: "parameters",
-          label:
-            sweep.length + workbench.fixedAxes.length > 0
-              ? `Parameters (${sweep.length + workbench.fixedAxes.length})`
-              : "Parameters",
-          content: (
-            <OverviewSurface>
-              <InventoryCanvas>
-                {!runsComplete && runs.length === 0 ? (
-                  <p className="text-label text-muted-foreground">Loading parameters…</p>
-                ) : sweep.length === 0 && workbench.fixedAxes.length === 0 ? (
-                  <EmptyState title="No parameters" />
-                ) : (
-                  <>
-                    {sweep.length > 0 ? (
-                      <div className="min-w-0">
-                        <p className="mb-3 text-label text-muted-foreground">
-                          <span className="tabular-nums text-foreground">{sweep.length}</span>{" "}
-                          varying
-                          {unrun > 0 ? (
-                            <>
-                              {" · "}
-                              <span className="tabular-nums text-foreground">{unrun}</span> values
-                              not run
-                            </>
-                          ) : null}
-                        </p>
-                        <SweepMatrix axes={sweep} />
-                      </div>
-                    ) : null}
-                    <ConstantsNote
-                      constants={workbench.fixedAxes.map((axis) => ({
-                        key: axis.key,
-                        value: axis.values[0] ?? "",
-                      }))}
-                    />
-                  </>
-                )}
-              </InventoryCanvas>
-            </OverviewSurface>
-          ),
-        },
-        {
-          value: "notebook",
-          label: "Notebook",
-          content: experiment ? (
-            <OverviewSurface surfaceClassName="flex min-h-0 flex-col overflow-hidden">
-              <ExperimentNotebook
-                hostPath={experiment.path}
-                runs={snapshot.runs}
-                onOpen={setSelection}
-              />
-            </OverviewSurface>
-          ) : null,
-        },
-      ]}
-    />
+        }
+        activeTab={activeTab}
+        onActiveTabChange={setEntityTab}
+        tabs={tabs}
+      />
+      {confirmDialog}
+      <CreateRunDialog
+        projectId={projectId}
+        experimentId={experimentId}
+        workflowFile={experimentWorkflowLabel(experiment)}
+        open={createRunOpen}
+        onOpenChange={setCreateRunOpen}
+        trigger={null}
+        onRunCreated={(runId) => {
+          onRefresh();
+          setSelection({ objectType: "run", objectId: runId });
+        }}
+      />
+      <SweepDialog
+        projectId={projectId}
+        experimentId={experimentId}
+        parameterSpace={experiment.parameterSpace}
+        runs={runs}
+        open={sweepOpen}
+        onOpenChange={setSweepOpen}
+        onCreated={() => {
+          onRefresh();
+          setEntityTab("runs");
+        }}
+      />
+    </>
   );
 };

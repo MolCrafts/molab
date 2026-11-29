@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Discriminator, Field, Tag, model_validator
 
-from ._wire import ApiModel
+from ._wire import ApiModel, HarvestClassName
 
 # ── Workspace ───────────────────────────────────────────────────────────────
 
@@ -103,6 +103,10 @@ def _reject_parameters_alias(data: object) -> object:
 
 class RunCreateRequest(ApiModel):
     params: dict[str, Any] = Field(default_factory=dict, description="Run params")
+    inputs: list[str] = Field(
+        default_factory=list,
+        description="Asset ids this run consumes. Bound into the root task as paths.",
+    )
     target: str | None = Field(
         default=None,
         description="Declared compute-target hint (must exist in workspace registry)",
@@ -121,35 +125,14 @@ class RunHarvestRequest(ApiModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    cls: Literal[
-        "Note",
-        "Literature",
-        "Report",
-        "Finding",
-        "Plan",
-        "Observation",
-    ] = Field(default="Finding", description="Knowledge class name")
+    cls: HarvestClassName = Field(default="Finding", description="The class to harvest into.")
     narrative: str = Field(..., description="Non-empty interpretation")
     created_by: str = Field(default="ui", description="Author string")
     name: str | None = Field(default=None, description="Optional knowledge document name")
     results: dict[str, Any] | None = Field(
-        default=None, description="Optional headline results table"
-    )
-
-
-class RunAnalyzeFailureRequest(ApiModel):
-    """Analyze a failed run into a sourced Report."""
-
-    narrative: str | None = Field(
         default=None,
-        description="Optional interpretation; when omitted a deterministic template is used",
+        description="Values to pin as spans on assets this run registered",
     )
-    created_by: str = Field(default="ui", description="Author string")
-    force: bool = Field(
-        default=False,
-        description="When true, also accept cancelled runs (default: failed only)",
-    )
-    name: str | None = Field(default=None, description="Optional knowledge document name")
 
 
 class ExecutionAttemptCreateRequest(ApiModel):
@@ -157,27 +140,57 @@ class ExecutionAttemptCreateRequest(ApiModel):
 
     mode: Literal["initial", "rerun", "resume", "reproduce"] = "initial"
     based_on_execution_id: str | None = None
-    checkpoint_artifact_id: str | None = None
     bypass_cache: bool = Field(
         default=False,
         description=(
             "Recompute every task, ignoring cached node results. Always true for reproduce."
         ),
     )
-    target: str | None = None
-    dispatch: bool = Field(
-        default=False,
-        description="Submit the queued Execution after it is created.",
+    target: str = Field(
+        default="local",
+        min_length=1,
+        description=(
+            "Compute target the attempt is submitted to; the built-in ``local`` target "
+            "runs it on this machine. Every created attempt is submitted — an attempt "
+            "nothing will run is never created."
+        ),
     )
-
-
-class ArtifactPromoteRequest(ApiModel):
-    """Append an Artifact → Asset registration fact."""
-
-    title: str | None = None
-    into_asset_id: str | None = None
-    created_by: str = "ui"
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    request_key: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description=(
+            "Idempotency key. When an attempt of this Run was already created with "
+            "the same key, that attempt is returned and nothing new is created or "
+            "dispatched, so a caller that lost the response can retry safely."
+        ),
+    )
+    requested_by: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Software agent recorded as the attempt's creator (default: the UI).",
+    )
+    tasks: list[Annotated[str, Field(min_length=1)]] | None = Field(
+        default=None,
+        description=(
+            "Rerun only these tasks (``mode`` must be ``rerun``): each executes with the "
+            "inputs the predecessor attempt recorded, every other completed task is seeded "
+            "from its record, and every task downstream of a selected one is skipped. "
+            "Omit to rerun every task."
+        ),
+    )
+    task_executor: Literal["thread", "process", "inline"] | None = Field(
+        default=None,
+        description=(
+            "How the attempt's task bodies run: worker threads (default), worker "
+            "processes, or inline on the engine thread. Overrides the workflow's and "
+            "each task's choice."
+        ),
+    )
+    max_workers: int | None = Field(
+        default=None, ge=1, description="Worker threads / processes at most."
+    )
 
 
 class WorkflowDocumentRequest(ApiModel):

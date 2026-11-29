@@ -48,7 +48,16 @@ __all__ = [
 ]
 
 
-def _title(meta: dict[str, object], body: str, fallback: str) -> str:
+def document_title(meta: dict[str, object], body: str, fallback: str) -> str:
+    """A document's display title: frontmatter ``title``, else its first H1, else its ``name``, else *fallback*.
+
+    The one rule for a title, shared by the index rows and the listing API.
+
+    Args:
+        meta: The document's frontmatter.
+        body: Its narrative.
+        fallback: What to show when the document offers nothing.
+    """
     from .search import extract_title
 
     for value in (meta.get("title"), extract_title(body), meta.get("name")):
@@ -60,10 +69,12 @@ def _title(meta: dict[str, object], body: str, fallback: str) -> str:
 def section_rows(host_dir: PathArg, *, fs: FileSystem) -> list[dict[str, JSONValue]]:
     """The ``index.knowledges`` rows for the host at *host_dir*, built from the files.
 
-    Only markdown files directly under ``knowledges/`` are documents; anything
-    else there is reported by :mod:`molab.knowledge.validate`, not listed.
+    Only document files (``.md`` / ``.html``) directly under ``knowledges/`` whose frontmatter
+    names a knowledge class are documents; anything else there is reported by
+    :mod:`molab.knowledge.validate`, not listed.
     """
     from .concept import read_text_or_none
+    from .concepts import class_of
     from .frontmatter import split_frontmatter
 
     container = fs.join(host_dir, KNOWLEDGE_CONTAINER)
@@ -76,14 +87,16 @@ def section_rows(host_dir: PathArg, *, fs: FileSystem) -> list[dict[str, JSONVal
         if entry.is_dir or not is_knowledge_file(entry.name):
             continue
         text = read_text_or_none(fs.join(container, entry.name), fs=fs) or ""
-        meta, body = split_frontmatter(text)
-        declared = meta.get("class")
+        meta, body = split_frontmatter(text, path=entry.name)
+        klass = class_of(meta)
+        if klass is None:
+            continue
         stem = entry.name.rsplit(".", 1)[0]
         rows.append(
             {
                 "path": f"{KNOWLEDGE_CONTAINER}/{entry.name}",
-                "class": declared if isinstance(declared, str) else "",
-                "title": _title(meta, body, stem),
+                "class": klass.__name__,
+                "title": document_title(meta, body, stem),
             }
         )
     return rows

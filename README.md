@@ -24,6 +24,27 @@
 
 molab turns a Python script of typed tasks into a tracked, reproducible experiment. It pairs a content-hashed workflow engine with a file-system-backed `Workspace → Project → Experiment → Run` hierarchy, profile-driven run variants, and optional cluster submission — then adds a knowledge layer that writes findings, reports and notes beside the runs they describe, and a FastAPI server with a bundled React UI.
 
+In the web UI, knowledge files are browsed under **Workspace → Project →
+Experiment**. Select a project in the explorer to open its Relations editor tab;
+**Relations** previews that project's documents plus their connected workspace
+knowledge (plans, hypotheses and references), while retaining
+the file browser. The Files explorer also offers **Open Relations**, and a
+project page has a **Relations** action. Select a document in the relation map
+for its excerpt and references; open the document to return to its page.
+The map preserves Tack's paper grid, class-specific node shapes, typed arrows,
+floating status card and document preview. References are visible on first
+open; **Fold references** hides secondary links and selecting either endpoint
+reveals them. **Trace lineage** highlights a selected document's transitive
+origins and downstream consumers. The preview lists **Origins** and **Used by**
+with shortest-path step counts; only `derived_from` and `supersedes` imply
+provenance, while evidence and citations retain their separate roles. The
+**Show lineage** action on a project research document opens its Relations tab
+with that document selected. The offline NVE showcase includes a synthetic
+plan → observation → findings → report chain, conflicting
+evidence, an external citation, an asset/run source and a missing reference. Tack's execution controls and its
+existing research entry point remain in Tack.
+
+
 > **Under active development.** Public APIs may change between minor releases.
 
 ## Vision
@@ -38,11 +59,11 @@ What that unlocks is a research workflow you can trust and revisit: experiments 
 
 | Module | Capability |
 |--------|------------|
-| `molab.workflow`   | Typed task-graph engine — `WorkflowCompiler` (decorator + OOP + protocol styles) compiles to a frozen, content-hashed `CompiledWorkflow`; `WorkflowRuntime` executes it with topology-driven parallelism, IR export, contract validation |
+| `molab.workflow`   | Task graph — write steps on `Workflow`, run them with `wf.run()`, freeze a digest with `wf.compile()`. A tracked run takes the same object (`run.execute(wf)`) |
 | `molab.workspace`  | File-system storage primitive — `Workspace → Project → Experiment → Run` `Folder` hierarchy, content-addressed assets, atomic JSON I/O, run lifecycle |
 | `molab.config`     | In-code process-global config — a live `molcfg.Config` kept as a process-level place to register runtime values in code (never from env) |
 | `molab.profile`    | File-based per-run config — `molcfg.yaml` loading and named profiles; resolves `defaults` + `profiles` into an immutable, content-hashed `ProfileConfig` |
-| `molab.services`   | Application-service layer between the shells and the domain layers — `operator_config` (read / write `~/.molab/config.json`), `run_failure`, `auth`. CLI and server both call it and never each other, so a Python operation and a UI operation share one code path |
+| `molab.services`   | Application-service layer between the shells and the domain layers — `operator_config` (read / write `~/.molab/config.json`), `auth`. CLI and server both call it and never each other, so a Python operation and a UI operation share one code path |
 | `molab.knowledge`  | Knowledge documents (`knowledges/<slug>.md`, path is identity) and the `@concept_type` registry — sits above `workspace` and reaches it only through function-body imports |
 | `molab.server`     | FastAPI app — REST routes for workspace, projects, experiments, runs, assets, execution, plus SSE streaming and bundled-SPA serving |
 | `molab.cli`        | `molab` command-line entry point — workspace init/info, run/execute, project / experiment / run / asset / target / session subcommands |
@@ -53,7 +74,7 @@ What that unlocks is a research workflow you can trust and revisit: experiments 
 
 ## Install
 
-Distribution name on PyPI will be **`molcrafts-molab`** (CLI / import: `molab`). The former name `molexp` is retired — do not install it. Until the first publish, install from GitHub:
+Distribution name on PyPI will be **`molcrafts-molab`** (CLI / import: `molab`). Until the first publish, install from GitHub:
 
 ```bash
 pip install "git+https://github.com/MolCrafts/molab"
@@ -61,9 +82,18 @@ pip install "git+https://github.com/MolCrafts/molab"
 uv pip install "git+https://github.com/MolCrafts/molab"
 ```
 
-Existing workspaces that still have `.molexp/` or `~/.molexp` are not upgraded. This release reads `.molab/`.
+Agents and their hooks call the `molab` command (`molab check`, `molab
+knowledge write`, `molab runs adopt`), so put it on `PATH` as a tool, not only
+inside a project environment:
 
-Requires Python >= 3.12. Core depends on `pydantic`, `pyyaml`, `typer`, `rich`, `fastapi`, `uvicorn`, `zarr`, and the MolCrafts libraries `mollog`, `molcfg`, `molq`, and `molpy` (the workflow engine is self-owned — `pydantic-graph` is no longer a dependency). Optional extras: `molcrafts-molab[tensorboard]` adds the TensorBoard scalar reader; `molcrafts-molab[all]` bundles the optional extras, and `molcrafts-molab[dev]` pulls everything for development.
+```bash
+uv tool install "git+https://github.com/MolCrafts/molab"      # or, from a checkout:
+uv tool install --editable /path/to/molab
+```
+
+Workspace metadata uses `.molab/`; user configuration is stored under `~/.molab/`.
+
+Requires Python >= 3.12. Core depends on `pydantic`, `pyyaml`, `typer`, `rich`, `fastapi`, `uvicorn`, `zarr`, and the MolCrafts libraries `mollog`, `molcfg`, `molq`, and `molpy` (the workflow engine is self-owned — `pydantic-graph` is no longer a dependency). Optional extras: `molcrafts-molab[molvis]` molvis snapshots, headless included; `molcrafts-molab[all]` bundles the optional extras, and `molcrafts-molab[dev]` pulls everything for development.
 
 Default `uv pip` / `pip` **does not** compile the React UI (no Node required). A published wheel already ships `src/molab/dist/`.
 
@@ -82,9 +112,7 @@ Three jobs — do not mix them. Full table: [Serve and rebuild the UI](docs/en/d
 ## Quick start
 
 ```python
-import asyncio
-
-from molab.workflow import Workflow, WorkflowCompiler, WorkflowRuntime
+from molab.workflow import Workflow
 
 wf = Workflow(name="demo")
 
@@ -102,11 +130,11 @@ async def reduce(fetch: list[float]) -> float:
     return sum(fetch)
 
 
-result = asyncio.run(WorkflowRuntime().execute(WorkflowCompiler().compile(wf)))
+result = wf.run()
 print(result.outputs)  # {'fetch': [1.0, 4.0, 9.0], 'reduce': 14.0}
 ```
 
-Attaching a workflow to a tracked `Workspace` experiment (`ws.add_project(...).add_experiment(...).define(WorkflowCompiler().compile(wf), params=...)`), running it with `molcfg` profiles via `molab run`, and submitting to a cluster are covered in the docs.
+Attaching a workflow to a tracked `Workspace` experiment (`ws.add_project(...).add_experiment(...).define(wf, params=...)`), running it with `molcfg` profiles via `molab run`, and submitting to a cluster are covered in the docs.
 
 ## Documentation
 

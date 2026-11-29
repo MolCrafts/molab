@@ -17,19 +17,22 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "generate:api": "npx openapi-typescript-codegen --input ../../openapi.json --output src/api/generated --client fetch && node scripts/patch-generated-api.mjs",
+    "generate:sharing": "openapi --input ../../sharing.openapi.json --output src/api/sharing-generated --exportCore false --exportServices false --exportModels true",
     "download:busytex": "node scripts/download-busytex.mjs"
   },
   "dependencies": {
     "@flowgram.ai/free-layout-editor": "1.0.15",
+    "@fontsource-variable/geist": "^5.3.0",
     "@milkdown/crepe": "^7.22.1",
     "@milkdown/kit": "^7.22.1",
     "@milkdown/plugin-math": "^7.5.9",
     "@milkdown/react": "^7.22.1",
     "@molcrafts/molab-plugin": "*",
     "@molcrafts/molplot": "^0.1.6",
-    "@molcrafts/molwasm": "^0.20.0",
     "@molcrafts/molvis-core": "file:../../../molvis/core",
+    "@molcrafts/molvis-sketch": "file:../../../molvis/sketch",
     "@molcrafts/molvis-stage": "file:../../../molvis/stage",
+    "@molcrafts/molwasm": "^0.20.0",
     "@molcrafts/ui": "^0.1.0-alpha.1",
     "@molcrafts/ui-markdown": "file:../../../molcrafts-ui/packages/markdown",
     "@molcrafts/ui-vega": "^0.1.0-alpha.1",
@@ -59,7 +62,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.13",
+    "@biomejs/biome": "2.5.15",
     "@rsbuild/core": "^2.2.5",
     "@rsbuild/plugin-react": "^2.1.0",
     "@rsdoctor/rspack-plugin": "^1.6.4",

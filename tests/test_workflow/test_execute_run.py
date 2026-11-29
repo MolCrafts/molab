@@ -24,7 +24,6 @@ from molab.workflow import (
     RunFailedError,
     RunNotExecutableError,
     Workflow,
-    WorkflowCompiler,
     WorkflowRecoveryError,
     WorkflowResult,
     default_binding_registry,
@@ -151,7 +150,7 @@ def _drop_config_hash(run: Run, execution_id: str) -> None:
 class TestExecuteRun:
     def test_one_step_execute_returns_per_task_outputs(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
-        result = run.execute(WorkflowCompiler().compile(_build_wf()))
+        result = run.execute((_build_wf()).compile())
         assert result.status == "succeeded"
         assert result.outputs["double"] == 6
         assert result.outputs["summarize"] == "got 6"
@@ -269,15 +268,20 @@ class TestExecuteRun:
         assert len(run.executions) == 2
         assert [e.mode.value for e in run.executions] == ["initial", "rerun"]
 
-    def test_resume_with_checkpoint_creates_resume_execution(self, tmp_path: Path) -> None:
-        """A checkpoint is an optional resume input; with one, resume opens e02."""
+    def test_checkpoint_file_is_not_an_asset_and_resume_opens_e02(self, tmp_path: Path) -> None:
+        """``ctx.checkpoint`` writes under ``checkpoints/``. Resume does not take it."""
+        from molab.workspace.asset_repository import assets_produced_by
+
         run = _make_run(tmp_path)
         with run.start() as ctx:
             cp = ctx.checkpoint("epoch1", data={"step": 1})
             ctx.mark_failed("boom")
         assert [e.status.value for e in run.executions] == ["failed"]
+        assert cp == run.execution_dir("e01") / "checkpoints" / "epoch1.json"
+        assert json.loads(cp.read_text(encoding="utf-8"))["data"] == {"step": 1}
+        assert assets_produced_by(run.experiment.project.workspace, "e01", run_id=run.id) == []
 
-        result = run.execute(_build_wf(), resume=True, checkpoint=cp.id)
+        result = run.execute(_build_wf(), resume=True)
 
         assert result.status == "succeeded"
         assert result.outputs == {"double": 6, "summarize": "got 6"}
@@ -285,7 +289,6 @@ class TestExecuteRun:
         resumed = run.executions[1]
         assert resumed.id == "e02"
         assert resumed.based_on_execution_id == "e01"
-        assert resumed.checkpoint_artifact_id == cp.id
 
     def test_rerun_after_success_opens_rerun(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
@@ -364,14 +367,14 @@ class TestExecuteRun:
 
         assert len(run.executions) == 1
 
-    def test_records_workflow_digest_at_start(self, tmp_path: Path) -> None:
+    def test_records_workflow_hash_at_start(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
-        compiled = WorkflowCompiler().compile(_build_wf())
+        compiled = (_build_wf()).compile()
 
         run.execute(compiled)
 
-        digest = run.executions[0].workflow_digest
-        assert digest == compiled.workflow_digest
+        digest = run.executions[0].workflow_hash
+        assert digest == compiled.workflow_hash
         assert isinstance(digest, str)
         assert digest.startswith("sha256:")
 
@@ -386,7 +389,7 @@ class TestExecuteRun:
         assert result.status == "succeeded"
         assert result.outputs == {"double": 6, "summarize": "got 6"}
         assert [item.id for item in run.executions] == ["e01"]
-        digest = run.executions[0].workflow_digest
+        digest = run.executions[0].workflow_hash
         assert isinstance(digest, str) and digest != ""
 
     def test_resume_record_seeds_from_based_on_not_latest(self, tmp_path: Path) -> None:
@@ -408,6 +411,23 @@ class TestExecuteRun:
         resumed = run.execution("e03")
         assert resumed.mode.value == "resume"
         assert resumed.based_on_execution_id == "e01"
+
+    def test_resume_record_whose_predecessor_is_absent_recomputes(self, tmp_path: Path) -> None:
+        """A worker's copy of the run lacks an attempt that failed before it was staged."""
+        import shutil
+
+        flag = tmp_path / "healed"
+        run = _make_run(tmp_path, params={"x": 1})
+        with pytest.raises(RunFailedError):
+            _execute_run(_healing_wf(flag), run)
+        flag.write_text("ok", encoding="utf-8")
+        run._create_execution(mode=ExecutionMode.RESUME, predecessor="e01")
+        shutil.rmtree(Path(run.run_dir) / "executions" / "e01")
+
+        result = _execute_run(_healing_wf(flag), run, execution_id="e02")
+
+        assert result.outputs == {"stage_a": 2, "stage_b": 200}
+        assert run.execution("e02").status.value == "succeeded"
 
     def test_reproduce_record_bypasses_cache(self, tmp_path: Path) -> None:
         counter = tmp_path / "counter"
@@ -644,7 +664,7 @@ class TestExecuteRun:
             _execute_run(wf, run, execution_id="e01", rerun=True)
         with pytest.raises(ValueError):
             _execute_run(wf, run, execution_id="e01", fresh=True)
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError):
             execute_run(wf, run, execution_id="e01", checkpoint_artifact_id="x")
 
         assert [item.id for item in run.executions] == ["e01"]
@@ -663,7 +683,7 @@ class TestExecuteRun:
 
         assert len(run.executions) == 1
 
-    def test_checkpoint_without_resume_is_value_error(self, tmp_path: Path) -> None:
+    def test_checkpoint_kwarg_is_rejected(self, tmp_path: Path) -> None:
         wf = Workflow(name="boom")
 
         @wf.task
@@ -675,8 +695,7 @@ class TestExecuteRun:
             run.execute(wf)
         assert len(run.executions) == 1
 
-        # Run.execute's frozen kwarg is ``checkpoint`` (run.py), not the record field name.
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError):
             run.execute(_build_wf(), rerun=True, checkpoint="x")
 
         assert len(run.executions) == 1
@@ -714,7 +733,7 @@ class TestWorkspaceRunExecutor:
             return {"loss": 0.125}
 
         run = _make_run(tmp_path)
-        run.execute(WorkflowCompiler().compile(wf))
+        run.execute((wf).compile())
         assert workspace_run_executor().read_outputs(run, "e01") == {"train": {"loss": 0.125}}
 
     def test_document_without_memo_runs_constant_add(self, tmp_path: Path) -> None:
@@ -756,7 +775,7 @@ class TestWorkspaceRunExecutor:
         def lone() -> int:
             return 7
 
-        workspace_run_executor().execute(run, WorkflowCompiler().compile(workflow))
+        workspace_run_executor().execute(run, (workflow).compile())
 
         latest = run.executions[-1]
         assert latest.status.value == "succeeded"
@@ -772,7 +791,6 @@ class TestVerbMessages:
                 resume=True,
                 rerun=True,
                 fresh=False,
-                checkpoint=None,
                 execution_id=None,
             )
 

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from molab.fs import FileSystem, LocalFS, PathArg
 from molab.ids import slugify
 
-from .naming import KNOWLEDGE_CONTAINER, as_knowledge_file
+from .naming import KNOWLEDGE_CONTAINER, KnowledgeFormat, as_knowledge_file
 
 if TYPE_CHECKING:
     from molab.workspace import Folder
@@ -48,7 +48,8 @@ __all__ = [
 def document_slug(name: str) -> str:
     """Slugify *name*, keeping up to :data:`DOCUMENT_SLUG_MAX` characters.
 
-    A name that slugifies to nothing (a CJK-only name) is kept as given.
+    Unicode letters and digits survive, so mixed CJK/ASCII titles retain
+    their distinguishing words instead of collapsing to their ASCII prefix.
 
     Args:
         name: Human document name.
@@ -56,7 +57,7 @@ def document_slug(name: str) -> str:
     Returns:
         The filename stem, without a suffix.
     """
-    return slugify(name, max_len=DOCUMENT_SLUG_MAX) or name
+    return slugify(name, max_len=DOCUMENT_SLUG_MAX, allow_unicode=True) or name
 
 
 def enclosing_workspace_root(path: PathArg, *, fs: FileSystem) -> Path | None:
@@ -137,7 +138,13 @@ def host_of(doc_path: PathArg) -> Path:
     return path.parent
 
 
-def _folder(host: PathArg | Folder | Concept, name: str, of: type[Concept]) -> Path:
+def _folder(
+    host: PathArg | Folder | Concept,
+    name: str,
+    of: type[Concept],
+    *,
+    format: KnowledgeFormat = "md",
+) -> Path:
     """The landed path of the *of* document named *name* under *host*.
 
     Args:
@@ -146,6 +153,7 @@ def _folder(host: PathArg | Folder | Concept, name: str, of: type[Concept]) -> P
         name: Human document name; slugified, falling back to the raw name
             when it slugifies to nothing (a CJK-only name).
         of: The Knowledge class. It lands at ``<container>/<slug>.md``.
+        format: ``"html"`` lands it at ``<container>/<slug>.html`` instead.
 
     Returns:
         The document's own path.
@@ -158,7 +166,7 @@ def _folder(host: PathArg | Folder | Concept, name: str, of: type[Concept]) -> P
     if not of.FILE_DOCUMENT:
         raise TypeError(f"{of.__name__} is not a knowledge document class")
     landed = _container_of(host) / document_slug(name)
-    return Path(as_knowledge_file(str(landed)))
+    return Path(as_knowledge_file(str(landed), format))
 
 
 def _container_of(host: PathArg | Folder | Concept) -> Path:
@@ -173,27 +181,6 @@ def _container_of(host: PathArg | Folder | Concept) -> Path:
 
     if type(host) is Concept:
         return bare_container(host.path, fs=host.fs)
-    raise _bad_host(host)
-
-
-def _host_dir(host: PathArg | Folder) -> Path:
-    """The directory *host* denotes, without touching disk.
-
-    Args:
-        host: A path, or a workspace Folder.
-
-    Returns:
-        A path host verbatim; a Folder's resolved directory.
-
-    Raises:
-        TypeError: If *host* is neither.
-    """
-    if isinstance(host, (str, os.PathLike)):
-        return Path(str(host))
-    from molab.workspace import Folder
-
-    if isinstance(host, Folder):
-        return Path(str(host.resolve()))
     raise _bad_host(host)
 
 
@@ -219,21 +206,6 @@ def _host_fs(host: PathArg | Folder | Concept) -> FileSystem:
 
     if type(host) is Concept:
         return host.fs
-    raise _bad_host(host)
-
-
-def _lookup_path(host: PathArg | Folder | Concept) -> PathArg:
-    """The path passed to the workspace-root accessor for *host*."""
-    if isinstance(host, (str, os.PathLike)):
-        return os.fspath(host)
-    from molab.workspace import Folder
-
-    if isinstance(host, Folder):
-        return host.resolve()
-    from .concept import Concept
-
-    if type(host) is Concept:
-        return host.path
     raise _bad_host(host)
 
 
