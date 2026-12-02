@@ -1,70 +1,91 @@
-/**
- * Webview entry — mounts the reused molab `<WorkflowPreview>` and feeds it the
- * file text pushed from the extension host.
- *
- * The component is imported straight from the molab UI's shadcn-style workflow
- * module (`@/components/workflow`, aliased to `apps/web/src` at build time), so
- * there is no duplicated renderer: the extension and `molab serve` share one.
- */
-
-import { StrictMode, useEffect, useState } from "react";
+import {
+  Button,
+  FluentProvider,
+  makeStyles,
+  Spinner,
+  Tooltip,
+  teamsHighContrastTheme,
+  tokens,
+} from "@fluentui/react-components";
+import { DocumentRegular } from "@fluentui/react-icons";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { ProductMark } from "@/app/shell/ProductMark";
 import { WorkflowPreview } from "@/components/workflow";
-// Styling is delivered as two prebuilt stylesheets linked by the host HTML:
-//   - theme.css   (Tailwind v4 + shadcn tokens, compiled from webview/index.css)
-//   - webview.css (flowgram canvas CSS, emitted by esbuild from the JS graph)
+import { useDocumentTheme } from "@/lib/document-theme";
+import { dark, light } from "../../web/src/lib/brand";
+import "@/styles/document.css";
+import "./index.css";
 
-interface VsCodeApi {
-  postMessage(msg: unknown): void;
-}
-declare function acquireVsCodeApi(): VsCodeApi;
-
+declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
 const vscode = acquireVsCodeApi();
+const openSource = () => vscode.postMessage({ type: "openSource" });
 
-const App = (): JSX.Element => {
+function readTheme() {
+  const classes = document.body.classList;
+  if (classes.contains("vscode-high-contrast") || classes.contains("vscode-high-contrast-light")) {
+    return teamsHighContrastTheme;
+  }
+  return classes.contains("vscode-dark") ? dark : light;
+}
+
+function subscribeTheme(notify: () => void) {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
+const useStyles = makeStyles({
+  header: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+  preview: {
+    boxSizing: "border-box",
+    height: "100vh",
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+  },
+});
+
+function App() {
+  const styles = useStyles();
+  const theme = useSyncExternalStore(subscribeTheme, readTheme);
+  useDocumentTheme(theme);
   const [source, setSource] = useState<string | null>(null);
 
   useEffect(() => {
-    // VSCode tags <body> with vscode-dark / vscode-high-contrast; reuse the UI's
-    // `.dark` token palette so the canvas matches the editor theme.
-    const syncTheme = (): void => {
-      const dark = document.body.classList.contains("vscode-dark") ||
-        document.body.classList.contains("vscode-high-contrast");
-      document.documentElement.classList.toggle("dark", dark);
-    };
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-
     const onMessage = (event: MessageEvent): void => {
-      const msg = event.data as { type?: string; text?: string };
-      if (msg?.type === "update") setSource(msg.text ?? "");
+      const message = event.data;
+      if (message?.type === "update" && typeof message.text === "string") setSource(message.text);
     };
     window.addEventListener("message", onMessage);
-    // Tell the host we are ready for the initial payload.
     vscode.postMessage({ type: "ready" });
-    return () => {
-      window.removeEventListener("message", onMessage);
-      observer.disconnect();
-    };
+    return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  if (source === null) {
-    return <div className="p-4 text-sm text-muted-foreground">Loading workflow…</div>;
-  }
-
   return (
-    <div className="h-screen w-screen bg-background p-3 text-foreground">
-      <WorkflowPreview source={source} height={window.innerHeight - 24} />
-    </div>
-  );
-};
-
-const root = document.getElementById("root");
-if (root) {
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
+    <FluentProvider theme={theme}>
+      <main className={styles.preview} aria-label="Workflow preview">
+        <header className={styles.header}>
+          <ProductMark />
+          <Tooltip content="Open source" relationship="label">
+            <Button
+              appearance="subtle"
+              icon={<DocumentRegular />}
+              aria-label="Open source"
+              onClick={openSource}
+            />
+          </Tooltip>
+        </header>
+        {source === null ? (
+          <Spinner label="Loading workflow" />
+        ) : (
+          <WorkflowPreview source={source} onOpenSource={openSource} />
+        )}
+      </main>
+    </FluentProvider>
   );
 }
+
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App />);

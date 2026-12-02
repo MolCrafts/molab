@@ -14,15 +14,15 @@
  * Raw workspace-file `workflow.json` previews (a run's journal, with status)
  * are {@link WorkflowFileViewer}.
  */
-
-import { CircleX, X } from "lucide-react";
-import { type JSX, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { makeStyles, tokens } from "@fluentui/react-components";
+import { type JSX, type ReactNode, useCallback, useMemo, useState } from "react";
 import { workflowApi } from "@/api";
 import { experimentPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { ScopedRendererProps } from "@/app/types";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import {
   buildFlowgramDocument,
   type FlowgramDocument,
@@ -38,6 +38,57 @@ import { CodeSource, DocumentSource } from "./WorkflowSource";
 import { WorkflowTaskList } from "./WorkflowTaskList";
 import { workflowEditPolicy } from "./workflowEditPolicy";
 
+const useLayoutStyles = makeStyles({
+  workflowGraphViewerRow: {
+    display: "flex",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingInline: tokens.spacingHorizontalL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+  },
+  content: {
+    minHeight: "0",
+    flex: "1",
+  },
+  workflowGraphViewerColumn: {
+    display: "flex",
+    flex: "1",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "4px",
+    paddingInline: tokens.spacingHorizontalXXL,
+    textAlign: "center",
+  },
+  text: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    maxWidth: "24rem",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  workflowGraphViewerColumn2: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+});
+
 /** The source text of a document workflow: its IR, pretty-printed when it parses. */
 const prettySource = (raw: string | null | undefined, graph: TaskGraphJson | null): string => {
   if (raw) {
@@ -50,26 +101,15 @@ const prettySource = (raw: string | null | undefined, graph: TaskGraphJson | nul
   return graph ? JSON.stringify(taskGraphToWireDocument(graph), null, 2) : "";
 };
 
-const ErrorBand = ({ message, onDismiss }: { message: string; onDismiss: () => void }) => (
-  <div
-    role="alert"
-    className="flex h-7 min-w-0 flex-none items-center gap-2 border-b border-status-failed/30 bg-status-failed-soft pr-2 pl-6 text-label text-status-failed-foreground"
-  >
-    <CircleX aria-hidden className="size-icon-sm shrink-0" />
-    <span className="min-w-0 flex-1 truncate" title={message}>
-      {message}
-    </span>
-    <WorkbenchIconAction label="Dismiss error" onClick={onDismiss}>
-      <X aria-hidden />
-    </WorkbenchIconAction>
-  </div>
+type WorkflowProps = ScopedRendererProps<"experiments" | "runs" | "workflows" | "workspaces">;
+
+export const WorkflowGraphViewer = (props: WorkflowProps) => (
+  <WorkflowDocument key={props.selection.objectId} {...props} />
 );
 
-export const WorkflowGraphViewer = ({
-  selection,
-  snapshot,
-  onRefresh,
-}: ScopedRendererProps<"experiments" | "runs" | "workflows" | "workspaces">): JSX.Element => {
+const WorkflowDocument = ({ selection, snapshot, onRefresh }: WorkflowProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const preview = usePreview();
   const workflow = snapshot.workflows.find((item) => item.id === selection.objectId) ?? null;
   const experiment = workflow
@@ -88,14 +128,6 @@ export const WorkflowGraphViewer = ({
   const [error, setError] = useState<string | null>(null);
   // Bumped on save/discard to re-initialise the canvas (flowgram reads initialData on mount).
   const [revision, setRevision] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: objectId is a reset trigger
-  useEffect(() => {
-    setSavedGraph(null);
-    setDraft(null);
-    setSourceDraft(null);
-    setError(null);
-  }, [selection.objectId]);
 
   const dirty = draft !== null || sourceDraft !== null;
 
@@ -176,11 +208,7 @@ export const WorkflowGraphViewer = ({
   });
 
   if (!workflow) {
-    return (
-      <div className="flex h-full items-center justify-center px-4 text-label text-muted-foreground">
-        No workflow data found.
-      </div>
-    );
+    return <div className={layoutStyles.workflowGraphViewerRow}>No workflow data found.</div>;
   }
 
   const policy = workflowEditPolicy(experiment?.workflowKind);
@@ -203,7 +231,11 @@ export const WorkflowGraphViewer = ({
         saving={saving}
         onSave={() => void handleSave()}
       />
-      {error ? <ErrorBand message={error} onDismiss={() => setError(null)} /> : null}
+      {error ? (
+        <FailureMessage title="Could not save the workflow" onDismiss={() => setError(null)}>
+          {error}
+        </FailureMessage>
+      ) : null}
     </>
   );
 
@@ -219,16 +251,16 @@ export const WorkflowGraphViewer = ({
 
   const body =
     mode === "list" && graph ? (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={layoutStyles.column}>
         {toolbar(null)}
-        <div className="min-h-0 flex-1">
+        <div className={layoutStyles.content}>
           <WorkflowTaskList graph={graph} onPreview={previewTask} />
         </div>
       </div>
     ) : mode === "source" ? (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={layoutStyles.column}>
         {toolbar(null)}
-        <div className="min-h-0 flex-1">
+        <div className={layoutStyles.content}>
           {code ? (
             <CodeSource path={codePath} />
           ) : (
@@ -242,19 +274,19 @@ export const WorkflowGraphViewer = ({
         </div>
       </div>
     ) : isEmpty ? (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={layoutStyles.column}>
         {toolbar(null)}
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
-          <p className="text-body text-foreground">No tasks in this workflow yet</p>
-          <p className="max-w-sm text-label text-muted-foreground">
+        <div className={layoutStyles.workflowGraphViewerColumn}>
+          <p className={layoutStyles.text}>No tasks in this workflow yet</p>
+          <p className={layoutStyles.caption}>
             Its graph is empty or has not been compiled. Source shows the definition.
           </p>
         </div>
       </div>
     ) : (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={layoutStyles.column}>
         {toolbar(tools)}
-        <div className="min-h-0 flex-1">
+        <div className={layoutStyles.content}>
           <FlowgramCanvas
             key={`${workflow.id}:${revision}:${readOnly ? "ro" : "rw"}`}
             document={document ?? { nodes: [], edges: [] }}
@@ -269,7 +301,7 @@ export const WorkflowGraphViewer = ({
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className={layoutStyles.workflowGraphViewerColumn2}>
       {body}
       {leaveDialog}
     </div>

@@ -1,3 +1,4 @@
+import { Button } from "@fluentui/react-components";
 /**
  * A document's git versions in the research panel. Each opens the document
  * page at that version, where it is read and compared (`DocVersions`); there
@@ -6,13 +7,17 @@
 import { useState } from "react";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererSnapshot } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { versionAgent, versionEvent, versionToOpen } from "./knowledgeVersions";
 import { useKnowledgeVersionsQuery } from "./queries";
+import { useResearchStyles } from "./researchStyles";
 
 const shortDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 export function KnowledgeHistory({ path, snapshot }: { path: string; snapshot: RendererSnapshot }) {
+  const mapStyles = useResearchStyles();
+
   const nav = useNavigationState(snapshot);
   const [open, setOpen] = useState(false);
   const query = useKnowledgeVersionsQuery(path, open);
@@ -24,55 +29,59 @@ export function KnowledgeHistory({ path, snapshot }: { path: string; snapshot: R
       ...(version === null ? {} : { version }),
     });
   return (
-    <section className="tw-section" aria-label="Document versions">
-      <button
+    <section className={mapStyles.section} aria-label="Document versions">
+      <Button
         type="button"
-        className="tw-link"
+        appearance="transparent"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         {open ? "▾" : "▸"} Versions
         {history?.available && history.versions.length > 0 ? ` · ${history.versions.length}` : ""}
-      </button>
+      </Button>
       {open && (
-        <div className="tw-history">
-          {query.isPending && <p className="tw-muted">Reading document versions…</p>}
+        <div className={mapStyles.history}>
+          {query.isPending && <p className={mapStyles.muted}>Reading document versions…</p>}
           {query.error && (
-            <p className="tw-muted">
+            <FailureMessage title="Could not load document versions">
               {query.error instanceof Error ? query.error.message : "Versions are unavailable."}
-            </p>
+            </FailureMessage>
           )}
           {history &&
             (!history.available ? (
-              <p className="tw-muted">Versions need a local workspace with git.</p>
+              <p className={mapStyles.muted}>Versions need a local workspace with git.</p>
             ) : (
               <>
                 {history.uncommitted && (
-                  <div className="tw-kv">
-                    <span className="tw-muted">Uncommitted changes</span>
-                    <button type="button" className="tw-link" onClick={() => openVersion(null)}>
+                  <div className={mapStyles.kv}>
+                    <span className={mapStyles.muted}>Uncommitted changes</span>
+                    <Button
+                      type="button"
+                      appearance="transparent"
+                      onClick={() => openVersion(null)}
+                    >
                       Working copy ›
-                    </button>
+                    </Button>
                   </div>
                 )}
                 {history.versions.length === 0 && (
-                  <p className="tw-muted">This document has no committed version yet.</p>
+                  <p className={mapStyles.muted}>This document has no committed version yet.</p>
                 )}
                 {history.versions.map((version) => {
                   const agent = versionAgent(version);
                   return (
-                    <div className="tw-kv" key={version.commit} title={version.summary}>
+                    <div className={mapStyles.kv} key={version.commit} title={version.summary}>
                       <span>
                         {shortDate(version.occurred_at)} · {versionEvent(version)}
                         {agent ? ` · ${agent}` : ""}
                       </span>
-                      <button
+                      <Button
                         type="button"
-                        className="tw-link"
+                        appearance="transparent"
                         onClick={() => openVersion(versionToOpen(history, version.number))}
                       >
                         v{version.number} ›
-                      </button>
+                      </Button>
                     </div>
                   );
                 })}

@@ -1,53 +1,38 @@
-import type { BarChartConfig, BarClickEvent } from "@molcrafts/molplot";
-import type { JSX } from "react";
-import { useEffect, useRef } from "react";
+import type { BarChart, BarChartConfig } from "@molcrafts/molplot";
+import { type JSX, useEffect, useMemo, useRef } from "react";
+import { useUiTheme } from "@/lib/ui-theme";
 
 interface MolplotBarChartProps {
   config: BarChartConfig;
-  onBarClick?: (event: BarClickEvent) => void;
   className?: string;
-  style?: React.CSSProperties;
 }
 
 /** React wrapper around molplot's imperative ``BarChart``. */
 export const MolplotBarChart = ({
-  config,
-  onBarClick,
+  config: incoming,
   className,
-  style,
 }: MolplotBarChartProps): JSX.Element => {
+  const mode = useUiTheme();
+  const config = useMemo(() => ({ ...incoming, theme: mode }), [incoming, mode]);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  // Keep the latest click handler in a ref so an inline arrow in the
-  // parent doesn't re-trigger the mount effect on every render and
-  // tear down the chart.
-  const clickRef = useRef(onBarClick);
-  useEffect(() => {
-    clickRef.current = onBarClick;
-  }, [onBarClick]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
     }
-    let chartInstance: {
-      dispose: () => void;
-      onBarClick: (cb: (e: BarClickEvent) => void) => () => void;
-    } | null = null;
-    let unsubscribe: (() => void) | null = null;
+    let chartInstance: BarChart | null = null;
     let cancelled = false;
     void (async () => {
       const { BarChart } = await import("@molcrafts/molplot");
       if (cancelled) return;
       chartInstance = new BarChart(container, config);
-      unsubscribe = chartInstance.onBarClick((e) => clickRef.current?.(e));
     })();
     return () => {
       cancelled = true;
-      unsubscribe?.();
       chartInstance?.dispose();
     };
   }, [config]);
 
-  return <div ref={containerRef} className={className} style={style} />;
+  return <div ref={containerRef} className={className} />;
 };

@@ -4,7 +4,7 @@
 // hover/pick grammar as the instruments. Pure: no React, no DOM.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { VegaLiteSpec } from "@molcrafts/ui-vega-lite";
+import type { VegaLiteSpec } from "@/plugins/molplot";
 
 import {
   asSpec,
@@ -175,7 +175,7 @@ export const mixSpec = (p: OverviewPalette, rows: number): VegaLiteSpec => {
           y,
           x: { datum: 1 },
           text: { field: "summary" },
-          color: { condition: { test: "datum.alarm", value: p.status.failed }, value: p.muted },
+          color: { value: p.ink },
           opacity: heldEmphasis,
         },
       },

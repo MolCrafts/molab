@@ -22,31 +22,15 @@
  * without dragging in `corePlugin`'s DOM-bound transitive imports.
  */
 
-import { resetPluginCatalogForTests } from "@/plugins/catalog";
-import { resetContributionRuntimeForTests } from "@/plugins/contribution-runtime";
-import { resetHostActionsForTests } from "@/plugins/host_actions";
-import { ensurePluginHostModules, rewriteModuleGraph } from "@/plugins/host_loader";
 import { getInternalPluginDescriptor, INTERNAL_PLUGIN_DESCRIPTORS } from "@/plugins/internal";
 import {
   createLoaderState,
-  type DynamicImport,
   discoverAndLoad,
   type LoaderState,
   loadInternalPlugin,
-  loadRemotePlugin,
-  type ManifestFetcher,
   registerInternalPluginDescriptors,
-  resetLoaderState,
-  UI_PLUGIN_API_VERSION,
 } from "@/plugins/loader";
-import { isPluginEnabled, resetPluginPreferencesForTests } from "@/plugins/preferences";
-
-/**
- * UI-plugin contract version frozen into this build. Defined in
- * `loader.ts` (where it's actually consumed); re-exported here as the
- * public API surface.
- */
-export { UI_PLUGIN_API_VERSION };
+import { isPluginEnabled } from "@/plugins/preferences";
 
 const state: LoaderState = createLoaderState();
 let bootPromise: Promise<void> | null = null;
@@ -67,10 +51,6 @@ export const bootPlugins = (): Promise<void> => {
     return bootPromise;
   }
   registerInternalPluginDescriptors(INTERNAL_PLUGIN_DESCRIPTORS);
-  state.rewriteRemoteEntry = async (url) => {
-    await ensurePluginHostModules();
-    return rewriteModuleGraph(url);
-  };
   const core = getInternalPluginDescriptor("core");
   if (!core) {
     throw new Error("Core plugin descriptor is missing");
@@ -118,34 +98,4 @@ export const bootPlugins = (): Promise<void> => {
 export const ensureInternalPlugin = (id: string): Promise<void> => {
   const descriptor = getInternalPluginDescriptor(id);
   return descriptor ? loadInternalPlugin(state, descriptor) : Promise.resolve();
-};
-
-export const ensureRemotePlugin = (
-  id: string,
-  manifestUrl: string,
-  entryUrl: string,
-): Promise<void> => {
-  return loadRemotePlugin(state, { id, manifestUrl, entryUrl });
-};
-
-export const resetUiPluginsForTests = (): void => {
-  resetLoaderState(state);
-  resetContributionRuntimeForTests();
-  resetPluginCatalogForTests();
-  resetPluginPreferencesForTests();
-  resetHostActionsForTests();
-  bootPromise = null;
-};
-
-export const testHooks = {
-  setDynamicImport: (impl: DynamicImport) => {
-    state.dynamicImport = impl;
-  },
-  setFetchManifest: (impl: ManifestFetcher) => {
-    state.fetchManifest = impl;
-  },
-  resetDynamicImport: () => {
-    resetLoaderState(state);
-  },
-  discoverAndLoad: () => discoverAndLoad(state),
 };

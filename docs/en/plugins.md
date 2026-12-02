@@ -336,8 +336,7 @@ export default class Greeter extends MolabPlugin {
 ```
 
 The bundle must be a valid native ESM module. Default-export
-``{ id, activate(api) }`` (or a ``MolabPlugin`` subclass). The v1
-``register()``-only shape still works for one compatibility version.
+``{ id, activate(api) }`` (or a ``MolabPlugin`` subclass).
 
 **Do not import ``@/app/registry``.** Contribute through ``PluginAPI``
 domains (``commands``, ``views``, ``editors``, ``inspectors``,
@@ -346,8 +345,10 @@ domains (``commands``, ``views``, ``editors``, ``inspectors``,
 
 **Externalize host modules** with ``pluginExternals`` from
 ``@molcrafts/molab-plugin/externals`` (``react``, ``react-dom``, jsx
-runtimes, ``@molcrafts/molab-plugin``, ``@molcrafts/molab-plugin/ui``).
-The host injects a single React / SDK instance. Do not ship a second copy.
+runtimes, ``@molcrafts/molab-plugin`` and ``@fluentui/react-components``).
+Contributed views inherit the workbench provider. Plugins that use icons
+declare ``@fluentui/react-icons`` in their own dependencies and bundle the
+named icons they import.
 
 ### How it gets served
 
@@ -359,10 +360,8 @@ descriptor through ``GET /api/plugins`` as
 
 1. fetches ``manifestUrl`` and validates the body;
 2. checks ``manifest.api_version`` matches the build constant;
-3. dynamic-imports ``entryUrl`` (or the override from
-   ``manifest.entry``), rewrites bare host specifiers to the host
-   singletons, and calls ``activate(api)`` on the default export
-   (or the v1 ``register()`` shim).
+3. installs the host modules in the browser’s import map, imports the native
+   ESM entry from ``entryUrl`` (or ``manifest.entry``) and calls ``activate(api)``.
 
 Per-plugin failures at every step are isolated with ``console.warn``
 so a single broken bundle cannot prevent other plugins from loading.

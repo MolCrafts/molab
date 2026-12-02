@@ -1,4 +1,5 @@
-export type { LineChartConfig, LineSeriesConfig, VegaLiteSpec } from "@molcrafts/molplot";
+export type { LineChartConfig, LineSeriesConfig } from "@molcrafts/molplot";
+export type { VegaLiteSpec } from "@molcrafts/ui-vega-lite";
 export {
   ChartLegend,
   type ChartLegendPlacement,

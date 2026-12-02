@@ -5,18 +5,141 @@
  * Move up / Move down reorder that bag. The hydrated project tree supplies
  * display names when the snapshot knows the entity.
  */
-
-import { ArrowUpRight, ChevronDown, ChevronRight, ListX, X } from "lucide-react";
+import { Button, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
+import {
+  ArrowUpRightRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
+  DismissRegular,
+  TextBulletListDismissRegular,
+} from "@fluentui/react-icons";
 import { type JSX, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 
 import type { WorkspaceSnapshot } from "@/app/types";
-import { WorkbenchIconAction } from "@/components/workbench";
 
 import { hydrateComparisonTree } from "./comparisonTree";
 import { compareEntriesForWorkspaces } from "./servedSelection";
 import { type CompareItem, itemKey } from "./types";
 import { useCompareSet } from "./useCompareSet";
+
+const useLayoutStyles = makeStyles({
+  pinned: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    overflow: "hidden",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  row: {
+    display: "flex",
+    height: "1.75rem",
+    flex: "none",
+    alignItems: "center",
+    gap: "4px",
+    paddingRight: "4px",
+  },
+  selectionPanelRow: {
+    display: "flex",
+    height: "100%",
+    minWidth: "0",
+    flex: "1",
+    alignItems: "center",
+    gap: "4px",
+    paddingLeft: "4px",
+    textAlign: "left",
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  chevron: {
+    width: "1rem",
+    height: "1rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  comparePinnedRuns: {
+    display: "none",
+    "[data-hover-group]:focus-within &": {
+      display: "inline-flex",
+    },
+    "[data-hover-group]:hover &": {
+      display: "inline-flex",
+    },
+  },
+  identifier: {
+    minWidth: "16px",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: "4px",
+    textAlign: "center",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflowY: "auto",
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBottom: "4px",
+  },
+  selectionPanelCaption: {
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  li: {
+    display: "flex",
+    height: "1.75rem",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    paddingLeft: tokens.spacingHorizontalL,
+  },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  selectionPanelIdentifier: {
+    marginLeft: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    visibility: "hidden",
+    "[data-hover-group]:focus-within &": {
+      visibility: "visible",
+    },
+    "[data-hover-group]:hover &": {
+      visibility: "visible",
+    },
+  },
+});
 
 const entryLabel = (entry: CompareItem, tree: ReturnType<typeof hydrateComparisonTree>): string => {
   const project = tree.find(
@@ -49,87 +172,86 @@ export const SelectionPanel = ({
   expanded,
   onToggle,
 }: SelectionPanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { entries, remove, clear } = useCompareSet();
   const visible = compareEntriesForWorkspaces(
     entries,
     snapshot.workspaces.map((workspace) => workspace.key),
   );
   const tree = useMemo(() => hydrateComparisonTree(visible, snapshot), [visible, snapshot]);
-  const Chevron = expanded ? ChevronDown : ChevronRight;
+  const Chevron = expanded ? ChevronDownRegular : ChevronRightRegular;
 
   return (
-    <section
-      className="flex h-full min-h-0 flex-col overflow-hidden border-t border-border"
-      aria-label="Pinned"
-    >
-      <div className="group flex h-shell-row flex-none items-center gap-1 pr-1">
-        <button
+    <section className={layoutStyles.pinned} aria-label="Pinned">
+      <div data-hover-group="" className={layoutStyles.row}>
+        <Button
+          appearance="transparent"
           type="button"
-          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className={layoutStyles.selectionPanelRow}
           aria-expanded={expanded}
           onClick={onToggle}
         >
-          <Chevron className="size-icon flex-none text-foreground" aria-hidden />
-          <span className="truncate text-label font-medium text-foreground">Pinned</span>
-        </button>
+          <Chevron className={layoutStyles.chevron} aria-hidden />
+          <span className={layoutStyles.caption}>Pinned</span>
+        </Button>
         {visible.length > 0 ? (
           <>
-            <WorkbenchIconAction
-              size="shell"
-              label="Compare pinned runs"
-              className="hidden group-focus-within:inline-flex group-hover:inline-flex"
-              asChild
+            <Link
+              className={layoutStyles.comparePinnedRuns}
+              to="/compare"
+              aria-label="Compare pinned runs"
+              title="Compare pinned runs"
             >
-              <Link to="/compare">
-                <ArrowUpRight aria-hidden />
-              </Link>
-            </WorkbenchIconAction>
-            <WorkbenchIconAction
-              size="shell"
-              label="Clear pinned"
-              className="hidden group-focus-within:inline-flex group-hover:inline-flex"
-              onClick={clear}
-            >
-              <ListX aria-hidden />
-            </WorkbenchIconAction>
-            <span className="min-w-4 rounded-full bg-muted px-1 text-center font-mono text-micro tabular-nums text-muted-foreground">
-              {visible.length}
-            </span>
+              <ArrowUpRightRegular aria-hidden />
+            </Link>
+            <Tooltip content="Clear pinned" relationship="label">
+              <Button
+                className={layoutStyles.comparePinnedRuns}
+                onClick={clear}
+                appearance="subtle"
+                size="small"
+                aria-label="Clear pinned"
+                icon={<TextBulletListDismissRegular aria-hidden />}
+              />
+            </Tooltip>
+            <span className={layoutStyles.identifier}>{visible.length}</span>
           </>
         ) : null}
       </div>
       {expanded ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-1">
+        <div className={layoutStyles.scrollArea}>
           {visible.length === 0 ? (
-            <p className="px-2 py-1 text-label text-muted-foreground">
-              Nothing pinned. Use Add to selection on a run, the tree or a runs table.
-            </p>
+            <EmptyState
+              density="compact"
+              title="Nothing pinned"
+              action={<Link to="/runs">Select runs</Link>}
+            />
           ) : (
             <ul>
               {visible.map((entry) => {
                 const key = itemKey(entry.ref);
                 const label = entryLabel(entry, tree);
                 return (
-                  <li
-                    key={key}
-                    className="group/row flex h-shell-row min-w-0 items-center gap-1 pl-4"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-body" title={label}>
+                  <li key={key} data-hover-group="" className={layoutStyles.li}>
+                    <span className={layoutStyles.label} title={label}>
                       {label}
                       {entry.category ? (
-                        <span className="ml-1 font-mono text-micro text-muted-foreground">
+                        <span className={layoutStyles.selectionPanelIdentifier}>
                           {entry.category}
                         </span>
                       ) : null}
                     </span>
-                    <WorkbenchIconAction
-                      size="shell"
-                      label={`Unpin ${label}`}
-                      className="invisible group-focus-within/row:visible group-hover/row:visible"
-                      onClick={() => remove(key)}
-                    >
-                      <X aria-hidden />
-                    </WorkbenchIconAction>
+                    <Tooltip content={`Unpin ${label}`} relationship="label">
+                      <Button
+                        className={layoutStyles.button}
+                        onClick={() => remove(key)}
+                        appearance="subtle"
+                        size="small"
+                        aria-label={`Unpin ${label}`}
+                        icon={<DismissRegular aria-hidden />}
+                      />
+                    </Tooltip>
                   </li>
                 );
               })}

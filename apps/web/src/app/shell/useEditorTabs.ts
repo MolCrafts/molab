@@ -3,7 +3,7 @@
  * served workspace, and closing / cycling navigate to the tab's last location.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { leftPanelViewFromPath, listAllNavigationContributions } from "@/app/navigation/sections";
 import { buildSelectionFromLocation } from "@/app/state/useNavigationState";
@@ -78,11 +78,6 @@ export const useEditorTabs = (
   const key = storageKey(workspace?.key ?? "");
   const [loadedKey, setLoadedKey] = useState(key);
   const [state, setState] = useState<EditorTabsState>(() => readTabs(key));
-  if (loadedKey !== key) {
-    // The workspace became known (or changed): adopt its stored set.
-    setLoadedKey(key);
-    setState(readTabs(key));
-  }
   /** The active tab asked to close; it goes once the URL has left it. */
   const pendingClose = useRef<string | null>(null);
 
@@ -99,20 +94,28 @@ export const useEditorTabs = (
         .label
     : "";
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` re-runs this after the stored set is adopted
+  const current = useMemo(
+    () => (tabKey ? { key: tabKey, path, kind, label } : null),
+    [tabKey, path, kind, label],
+  );
+  if (loadedKey !== key) {
+    setLoadedKey(key);
+    setState(followLocation(readTabs(key), current, null, openMode));
+    pendingClose.current = null;
+  }
+
   useEffect(() => {
     const pending = pendingClose.current !== tabKey ? pendingClose.current : null;
     if (pending) pendingClose.current = null;
-    const current = tabKey ? { key: tabKey, path, kind, label } : null;
     setState((previous) => followLocation(previous, current, pending, openMode));
-  }, [key, tabKey, path, kind, label, openMode]);
+  }, [current, tabKey, openMode]);
 
   // Nothing is stored until a workspace is known: a set saved under no key
   // would be handed to whichever workspace loads next.
   const persistable = Boolean(workspace);
   useEffect(() => {
-    if (persistable) writeTabs(key, state);
-  }, [key, persistable, state]);
+    if (persistable && loadedKey === key) writeTabs(key, state);
+  }, [key, loadedKey, persistable, state]);
 
   const activate = useCallback(
     (target: string) => {

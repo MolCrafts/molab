@@ -78,6 +78,7 @@ frontmatter 标出是哪一个：
 
 | 类 | 它回答的唯一问题 | 字段（`FIELDS`） | 绝不包含 |
 |---|---|---|---|
+| `Goal` | Agent 要交付什么结果，怎样验证达成？ | 无 | 客户端会话状态 |
 | `Plan` | 我们在问什么，范围多大，受哪些约束？ | 无 | 阶段、工作项、验收标准（Roadmap、Todo、Milestone）；待检验的断言（Hypothesis） |
 | `Roadmap` | 工作按什么顺序做？ | `stages`：每项 `id`、`title`、可选的 `experiment`、`depends_on`（id 不重复，依赖都是已有阶段，无环） | 工作项、验收标准 |
 | `Todo` | 还剩哪些工作？ | `items`：每项 `id`、`title`、`status` `open` \| `done` \| `blocked`（默认 `open`）、可选的 `stage`（id 不重复） | 阶段顺序 |
@@ -95,6 +96,16 @@ frontmatter 标出是哪一个：
 
 `class:` 缺失或不是任何类名的文件不是文档：它不会被列出、检索或打开，`molab validate` 会报告它
 （`knowledge.class`）。
+
+### Goal 记录可跨 agent 使用的验收约定
+
+新 Project 自带一份 Markdown Goal。启动持续目标之前，先写清结果、验收条件、验证方法和约束。
+在 Goal 中简述各项验收的状态和阻塞，直接链接可取回的证据，例如项目 `work/` 中已纳入版本管理的结果文件、run、asset 或已有的 Finding。
+Codex 的会话状态和 token 预算由 Codex 管理。 [Codex Goals 官方指南](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex)
+
+可以直接编辑 Markdown 正文，也可在工作区根目录执行
+`molab knowledge write NAME TEXT --class Goal --on projects/PROJECT`。
+SDK 使用 `write_knowledge(project, name=..., of=Goal, ...)`。Goal 使用 Markdown，可在没有来源文档时创建。
 
 ### Manuscript 是 LaTeX
 

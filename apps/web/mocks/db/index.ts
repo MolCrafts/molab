@@ -119,6 +119,7 @@ const workflowIr = (name: string, computeType: string): string =>
   });
 
 interface MockRunOptions {
+  durationMinutes?: number;
   backend?: "local" | "molq";
   profile?: string | null;
   schedulerJobId?: string | null;
@@ -148,6 +149,7 @@ const mockRun = (
   options: MockRunOptions = {},
 ): ApiRunResponse => {
   const terminal = ["succeeded", "failed", "cancelled", "interrupted"].includes(status);
+  const finished = terminal ? isoAt(createdOffset + (options.durationMinutes ?? 48)) : null;
   const schedulerJobId = options.schedulerJobId ?? (options.backend === "molq" ? "482017" : null);
   const name = mockRunSlug(id, parameters);
   return {
@@ -159,7 +161,7 @@ const mockRun = (
     experimentId,
     status,
     created: isoAt(createdOffset),
-    finished: terminal ? isoAt(createdOffset + 48) : null,
+    finished,
     parameters,
     results: options.results ?? {},
     profile: options.profile ?? (options.backend === "molq" ? "hpc-slurm" : "local"),
@@ -187,7 +189,7 @@ const mockRun = (
             {
               executionId: `exec-${id}-01`,
               startedAt: isoAt(createdOffset),
-              finishedAt: terminal ? isoAt(createdOffset + 48) : null,
+              finishedAt: finished,
               status,
               schedulerJobId,
             },
@@ -421,7 +423,7 @@ export function seed(): void {
       -260,
       { learning_rate: 0.002, batch_size: 128, precision: "fp16", use_cache: false },
       alphaFoldSource,
-      { backend: "molq", schedulerJobId: "421188" },
+      { backend: "molq", schedulerJobId: "421188", durationMinutes: 48.25 },
     ),
     mockRun(
       "run-004",
@@ -431,6 +433,7 @@ export function seed(): void {
       -410,
       { learning_rate: 0.0001, batch_size: 16, precision: "fp32", use_cache: true },
       alphaFoldSource,
+      { durationMinutes: 47.75 },
     ),
     mockRun(
       "run-201",
@@ -459,7 +462,7 @@ export function seed(): void {
       -340,
       { temperature: 1.2, pressure: 1.0, replicas: 4 },
       structureSource,
-      { results: { rmsd: 1.84, energy_drift: 0.0021, frames: 5000 } },
+      { durationMinutes: 52, results: { rmsd: 1.84, energy_drift: 0.0021, frames: 5000 } },
     ),
     mockRun(
       "run-101",
@@ -1114,6 +1117,27 @@ outputs:
             `3\nframe ${frame + 1} · synthetic water trajectory\nO 0 0 0\nH ${(0.95 + 0.02 * Math.sin(frame)).toFixed(4)} 0 0\nH -0.24 ${(0.92 + 0.02 * Math.cos(frame)).toFixed(4)} 0\n`,
         ).join(""),
       );
+      for (const [file, mime, task] of [
+        ["metrics.json", "application/json", "analyze"],
+        ["trajectory.xyz", "chemical/x-xyz", "simulate"],
+      ]) {
+        const id = `${run.id}-${execution.id}-${file.split(".")[0]}`;
+        setAsset({
+          id,
+          title: file,
+          name: file,
+          kind: "data",
+          path: `out/${file}`,
+          projectId: run.projectId,
+          scopeKind: "run",
+          scopeIds: [run.projectId, run.experimentId, run.id],
+          createdAt: run.created,
+          updatedAt: run.created,
+          tags: {},
+          extra: { mime },
+          producer: { run_id: run.id, executionId: execution.id, task_id: task },
+        });
+      }
       const thermo = [
         "LAMMPS (29 Aug 2024)",
         "units metal",
@@ -1171,10 +1195,12 @@ outputs:
   for (const asset of db.assets.values()) {
     asset.ref ??= `molab:asset/${asset.id}`;
     const run = asset.producer?.run_id ? getRun(String(asset.producer.run_id)) : undefined;
-    const executionId = run?.executions?.[0]?.id;
+    const executionId = asset.producer?.executionId ?? run?.executions?.[0]?.id;
     if (executionId && asset.producer) asset.producer.executionId = executionId;
+    const recorded = getFile(`${run?.path}/executions/${executionId}/${asset.path}`);
     const content =
-      asset.id === "asset-nve-trajectory"
+      recorded?.content ??
+      (asset.id === "asset-nve-trajectory"
         ? (getFile(`${run?.path}/executions/${executionId}/out/trajectory.xyz`)?.content ?? "")
         : asset.id === "asset-002"
           ? (getFile("/data/ligands.csv")?.content ?? "")
@@ -1189,7 +1215,7 @@ outputs:
                 },
                 null,
                 2,
-              );
+              ));
     writeFile(`/managed-assets/${asset.id}/payload`, content);
     asset.extra = { ...asset.extra, size: new TextEncoder().encode(content).byteLength };
   }

@@ -3,17 +3,62 @@
  * flowgram canvas. Loads the file text, validates it carries per-node /
  * per-link status, then lowers the IR via {@link buildFlowgramDocument}.
  */
-
-import { useEffect, useState } from "react";
-import { workspaceApi } from "@/api";
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { useQuery } from "@tanstack/react-query";
+import { workspaceFileTextQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps, SemanticStatus } from "@/app/types";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { FlowgramCanvas } from "@/components/workflow/flowgram-canvas";
-import {
-  buildFlowgramDocument,
-  type FlowgramDocument,
-  normalizeTaskGraph,
-} from "@/components/workflow/flowgram-document";
+import { buildFlowgramDocument, normalizeTaskGraph } from "@/components/workflow/flowgram-document";
+
+const useLayoutStyles = makeStyles({
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  header: {
+    display: "flex",
+    height: "40px",
+    flex: "none",
+    flexDirection: "column",
+    justifyContent: "center",
+    gap: "4px",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  identifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
+  },
+  content: {
+    minHeight: "0",
+    flex: "1",
+  },
+  flowgramCanvas: {
+    height: "100%",
+  },
+});
 
 interface WorkflowFileNode {
   task_id: string;
@@ -35,82 +80,39 @@ interface WorkflowFilePayload {
   links: WorkflowFileLink[];
 }
 
+function parsePreview(content: string) {
+  const parsed = JSON.parse(content) as WorkflowFilePayload;
+  if (!parsed.task_configs || !parsed.links) {
+    throw new Error("Invalid workflow.json payload");
+  }
+  const missingTaskStatus = parsed.task_configs.some((task) => !task.status);
+  const missingLinkStatus = parsed.links.some((link) => !link.status);
+  if (missingTaskStatus || missingLinkStatus) {
+    throw new Error("workflow.json is missing status fields for nodes or links");
+  }
+  const nextDocument = buildFlowgramDocument(
+    normalizeTaskGraph(parsed as unknown as Record<string, unknown>),
+  );
+  return { name: parsed.name, document: nextDocument };
+}
+
 export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element => {
-  const [payload, setPayload] = useState<WorkflowFilePayload | null>(null);
-  const [document, setDocument] = useState<FlowgramDocument | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [settledObjectId, setSettledObjectId] = useState<string | null>(null);
-  const [requestVersion, setRequestVersion] = useState(0);
-
-  useEffect(() => {
-    void requestVersion;
-    if (selection.objectType !== "workspace-file") {
-      setPayload(null);
-      setDocument(null);
-      setLoading(false);
-      setError(null);
-      setSettledObjectId(null);
-      return;
-    }
-
-    let cancelled = false;
-    setPayload(null);
-    setDocument(null);
-    setLoading(true);
-    setError(null);
-    workspaceApi
-      .getWorkspaceFileText(selection.objectId)
-      .then((content) => {
-        const parsed = JSON.parse(content) as WorkflowFilePayload;
-        if (!parsed.task_configs || !parsed.links) {
-          throw new Error("Invalid workflow.json payload");
-        }
-        const missingTaskStatus = parsed.task_configs.some((task) => !task.status);
-        const missingLinkStatus = parsed.links.some((link) => !link.status);
-        if (missingTaskStatus || missingLinkStatus) {
-          throw new Error("workflow.json is missing status fields for nodes or links");
-        }
-        const nextDocument = buildFlowgramDocument(
-          normalizeTaskGraph(parsed as unknown as Record<string, unknown>),
-        );
-        if (cancelled) return;
-        setPayload(parsed);
-        setDocument(nextDocument);
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to load workflow");
-        setPayload(null);
-        setDocument(null);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-          setSettledObjectId(selection.objectId);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [requestVersion, selection.objectId, selection.objectType]);
-
-  const requestPending =
-    selection.objectType === "workspace-file" &&
-    (loading || settledObjectId !== selection.objectId);
-
+  const layoutStyles = useLayoutStyles();
+  const enabled = selection.objectType === "workspace-file";
+  const { data, isPending, error } = useQuery({
+    ...workspaceFileTextQueryOptions(selection.objectId),
+    enabled,
+    select: parsePreview,
+  });
+  const requestPending = enabled && isPending;
+  const document = data?.document;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas" aria-busy={requestPending}>
-      <header className="flex h-10 flex-none flex-col justify-center gap-1 border-b border-border px-3">
-        <p className="truncate text-body font-medium text-foreground">
-          {payload?.name ?? "Workflow preview"}
-        </p>
-        <p className="truncate font-mono text-micro text-muted-foreground tabular-nums">
-          {selection.objectId}
-        </p>
+    <div className={layoutStyles.column} aria-busy={requestPending}>
+      <header className={layoutStyles.header}>
+        <p className={layoutStyles.label}>{data?.name ?? "Workflow preview"}</p>
+        <p className={layoutStyles.identifier}>{selection.objectId}</p>
       </header>
-      <div className="min-h-0 flex-1">
+      <div className={layoutStyles.content}>
         {requestPending ? (
           <WorkbenchOperationState
             kind="loading"
@@ -118,27 +120,11 @@ export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element =>
             skeletonRows={4}
           />
         ) : error ? (
-          <WorkbenchOperationState
-            kind="error"
-            title="Could not load workflow preview"
-            detail={error}
-            action={
-              <WorkbenchRetryAction
-                onClick={() => {
-                  setLoading(true);
-                  setRequestVersion((version) => version + 1);
-                }}
-              />
-            }
-          />
+          <FailureMessage title="Could not load workflow preview">{error.message}</FailureMessage>
         ) : document && document.nodes.length > 0 ? (
-          <FlowgramCanvas document={document} className="h-full" />
+          <FlowgramCanvas document={document} className={layoutStyles.flowgramCanvas} />
         ) : (
-          <WorkbenchOperationState
-            kind="empty"
-            title="No workflow nodes"
-            detail="workflow.json loaded successfully but contains no runnable nodes."
-          />
+          <WorkbenchOperationState kind="empty" title="No workflow nodes" />
         )}
       </div>
     </div>

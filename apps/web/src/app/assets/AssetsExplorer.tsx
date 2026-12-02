@@ -1,5 +1,13 @@
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import {
+  ArrowSyncRegular,
+  ArrowUploadRegular,
+  BeakerRegular,
+  CubeMultipleRegular,
+  FolderLinkRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, FlaskConical, FolderTree, PlayCircle, RefreshCw, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { usePermissions } from "@/app/auth";
 import { EMPTY_COPY } from "@/app/components/entity";
@@ -9,10 +17,23 @@ import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import type { AssetSummary } from "@/app/types";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
-import { WorkbenchIconAction } from "@/components/workbench";
+
 import { formatBytes } from "@/lib/format-bytes";
 import { ASSET_KIND_META, kindOfAsset } from "./assetKinds";
 import { ImportAssetDialog } from "./ImportAssetDialog";
+
+const useLayoutStyles = makeStyles({
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    width: "16px",
+    height: "16px",
+  },
+});
 
 const copyText = async (text: string): Promise<void> => {
   try {
@@ -22,9 +43,10 @@ const copyText = async (text: string): Promise<void> => {
   }
 };
 
-const CompactCount = ({ children }: { children: ReactNode }): JSX.Element => (
-  <span className="font-mono text-micro text-muted-foreground">{children}</span>
-);
+const CompactCount = ({ children }: { children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <span className={layoutStyles.identifier}>{children}</span>;
+};
 
 const filterAssets = (items: AssetSummary[], searchQuery: string): AssetSummary[] => {
   if (!searchQuery) return items;
@@ -62,7 +84,7 @@ export const buildAssetExplorerNodes = ({
       id: asset.id,
       label: asset.name,
       icon: kind.icon,
-      iconClassName: kind.ink,
+      iconColor: kind.ink,
       meta: asset.sizeBytes != null ? formatBytes(asset.sizeBytes) : undefined,
       onPrefetch: () => onPrefetchAsset?.(asset),
       onSelect: () => onSelect({ objectType: "asset", objectId: asset.id }),
@@ -119,8 +141,8 @@ export const buildAssetExplorerNodes = ({
               ([runId, runAssets]): TreeNode => ({
                 id: `asset-run-${runId}`,
                 label: runName(runId),
-                icon: PlayCircle,
-                iconClassName: "text-muted-foreground",
+                icon: PlayCircleRegular,
+                iconColor: tokens.colorNeutralForeground2,
                 right: <CompactCount>{runAssets.length}</CompactCount>,
                 onSelect: () => onSelect({ objectType: "run", objectId: runId }),
                 children: [...runAssets]
@@ -132,8 +154,8 @@ export const buildAssetExplorerNodes = ({
           return {
             id: `asset-exp-${experimentId}`,
             label: experimentName(experimentId),
-            icon: FlaskConical,
-            iconClassName: "text-muted-foreground",
+            icon: BeakerRegular,
+            iconColor: tokens.colorNeutralForeground2,
             right: <CompactCount>{experimentAssets.length}</CompactCount>,
             onSelect: () => onSelect({ objectType: "experiment", objectId: experimentId }),
             children: [...experimentDirect.map(assetLeaf), ...runNodes],
@@ -143,8 +165,8 @@ export const buildAssetExplorerNodes = ({
       return {
         id: `asset-proj-${projectId}`,
         label: projectName(projectId),
-        icon: Blocks,
-        iconClassName: "text-muted-foreground",
+        icon: CubeMultipleRegular,
+        iconColor: tokens.colorNeutralForeground2,
         right: <CompactCount>{projectAssets.length}</CompactCount>,
         onSelect: () => onSelect({ objectType: "project", objectId: projectId }),
         children: [...projectDirect.map(assetLeaf), ...experimentNodes],
@@ -156,8 +178,8 @@ export const buildAssetExplorerNodes = ({
     projectNodes.push({
       id: "asset-workspace",
       label: "Workspace",
-      icon: FolderTree,
-      iconClassName: "text-muted-foreground",
+      icon: FolderLinkRegular,
+      iconColor: tokens.colorNeutralForeground2,
       right: <CompactCount>{workspaceAssets.length}</CompactCount>,
       children: workspaceAssets.map(assetLeaf),
     });
@@ -172,30 +194,39 @@ export const AssetsExplorer = (
     "snapshot" | "selection" | "searchQuery" | "onSelect" | "onRefresh"
   >,
 ): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const nodes = buildAssetExplorerNodes({
     ...props,
     onPrefetchAsset: (asset) => {
       prefetchRenderer("asset");
-      if (!asset.projectId) return;
-      void queryClient.prefetchQuery(assetDetailQueryOptions(asset.projectId, asset.id));
+      void queryClient.prefetchQuery(assetDetailQueryOptions(asset.id));
     },
   });
   const { writeDeniedReason } = usePermissions();
   const [importOpen, setImportOpen] = useState(false);
   const actions = (
     <>
-      <WorkbenchIconAction
-        label="Import asset"
-        kind="ghost"
-        deniedReason={writeDeniedReason}
-        onClick={() => setImportOpen(true)}
-      >
-        <Upload className="size-4" />
-      </WorkbenchIconAction>
-      <WorkbenchIconAction label="Refresh assets" kind="ghost" onClick={props.onRefresh}>
-        <RefreshCw className="size-4" />
-      </WorkbenchIconAction>
+      <Tooltip content={writeDeniedReason ?? "Import asset"} relationship="label">
+        <Button
+          onClick={() => setImportOpen(true)}
+          appearance="subtle"
+          size="small"
+          aria-label="Import asset"
+          icon={<ArrowUploadRegular className={layoutStyles.icon} />}
+          disabled={Boolean(writeDeniedReason)}
+        />
+      </Tooltip>
+      <Tooltip content="Refresh assets" relationship="label">
+        <Button
+          onClick={props.onRefresh}
+          appearance="subtle"
+          size="small"
+          aria-label="Refresh assets"
+          icon={<ArrowSyncRegular className={layoutStyles.icon} />}
+        />
+      </Tooltip>
     </>
   );
 

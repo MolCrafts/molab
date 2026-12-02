@@ -74,6 +74,7 @@ function buildMockWorkspaceRuns() {
         createdAt: run.created,
         executions: (run.executions ?? []).map((e) => ({
           executionId: e.id,
+          errorMessage: e.error?.message ?? (e.status === "failed" ? run.error?.message : null),
           runId: run.id,
           mode: e.mode,
           status: e.status,

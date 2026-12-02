@@ -2,17 +2,18 @@ import type { RunViewContribution } from "@molcrafts/molab-plugin";
 import { useSyncExternalStore } from "react";
 import type { RendererKey } from "@/app/types";
 import { ContributionRegistry } from "@/lib/contribution-registry";
-import type {
-  EntityTabContribution,
-  ExecutionColumnContribution,
-  ExecutionDetailContribution,
-  FilePreviewPlugin,
-  FileTypeContribution,
-  MetricReaderContribution,
-  RendererContribution,
-  RendererResolutionContext,
+import {
+  buildRendererRegistryKey,
+  type EntityTabContribution,
+  type ExecutionColumnContribution,
+  type ExecutionDetailContribution,
+  type FilePreviewPlugin,
+  type FileTypeContribution,
+  type MetricReaderContribution,
+  type RendererContribution,
+  type RendererResolutionContext,
 } from "@/lib/contribution-types";
-import { buildRendererRegistryKey } from "@/lib/contribution-types";
+
 import { isPluginEnabled } from "@/lib/plugin-preferences";
 
 const rendererRegistry = new ContributionRegistry<RendererContribution>("Renderer contribution");

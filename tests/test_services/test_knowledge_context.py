@@ -118,7 +118,10 @@ class TestContextWithKnowledge:
 
         got = context_with_knowledge(ws, focus=focus)
         assert isinstance(got, KnowledgeContext)
-        assert got.knowledge == [KnowledgeRef(path="knowledges/idea.md", cls="Note", title="Idea")]
+        assert got.knowledge == [
+            KnowledgeRef(path="knowledges/idea.md", cls="Note", title="Idea"),
+            KnowledgeRef(path="projects/p/knowledges/goal.md", cls="Goal", title="Project goal"),
+        ]
         assert "open_questions" not in KnowledgeContext.model_fields
         assert got.focus == focus
         plain = assemble_workspace_context(ws, focus=focus)

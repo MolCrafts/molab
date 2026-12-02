@@ -240,9 +240,9 @@ class TestKnowledgeWrite:
 
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
-        project = ws.add_project("alpha")
         root = str(ws.root)
         assert GitHistory(root).init()
+        project = ws.add_project("alpha")
         runner = CliRunner()
         assert runner.invoke(knowledge_app, ["write", "idea", "x", "--path", root]).exit_code == 0
         steps = [
@@ -264,7 +264,9 @@ class TestKnowledgeWrite:
             "knowledge.moved: move cooling",
             "knowledge.moved: rename idea to cooling",
         ]
-        assert committed("ls-files", "knowledges", "projects/alpha/knowledges") == ""
+        assert committed("ls-files", "knowledges", "projects/alpha/knowledges") == (
+            "projects/alpha/knowledges/goal.md\n"
+        )
         assert committed("status", "--porcelain", "--", "knowledges", "projects") == ""
 
     @pytest.mark.parametrize("level", ["project", "experiment"])
@@ -438,7 +440,7 @@ class TestImportLiteratureZotero:
         result = self._run(ws, "--zotero", str(db.parent), "--project", "p")
         assert result.exit_code == 0, result.output
         landed = list((Path(str(project.resolve())) / "knowledges").glob("*.md"))
-        assert len(landed) == 2
+        assert {path.name for path in landed} == {"aaaa.md", "bbbb.md", "goal.md"}
         assert project.assets.list() == []
 
     def test_options_of_the_other_source_are_refused(self, tmp_path: Path) -> None:

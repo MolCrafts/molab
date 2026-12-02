@@ -14,6 +14,7 @@ import pytest
 from molab.knowledge import (
     Decision,
     Finding,
+    Goal,
     Hypothesis,
     Literature,
     Manuscript,
@@ -29,6 +30,7 @@ from molab.knowledge.concepts import _product
 
 _EXPECTED: tuple[tuple[str, type], ...] = (
     ("Note", Note),
+    ("Goal", Goal),
     ("Literature", Literature),
     ("Report", Report),
     ("Finding", Finding),

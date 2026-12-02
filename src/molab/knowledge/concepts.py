@@ -366,6 +366,13 @@ class Note(Concept):
         return write_knowledge(host, name=name, of=cls, created_by="", text=body)  # ty: ignore[invalid-argument-type, invalid-return-type]
 
 
+class Goal(Concept):
+    """What outcome should an agent deliver, and what evidence will verify it?"""
+
+    FILE_DOCUMENT: ClassVar[bool] = True
+    FORMATS: ClassVar[tuple[KnowledgeFormat, ...]] = ("md",)
+
+
 class Literature(Concept):
     """What does a published source say? Bib fields in the frontmatter."""
 
@@ -378,7 +385,7 @@ class Literature(Concept):
 
 
 class _SourcedKnowledge(Concept):
-    """Every class but Note and Literature: a document that names its sources.
+    """A knowledge document that requires sources.
 
     ``sources`` is required when the document is created by name. An existing
     file reopens with ``Finding(path)`` and reads its sources from edges.
@@ -764,6 +771,7 @@ class Decision(_SourcedKnowledge):
 #: tool payload.
 _PRODUCTS: dict[str, type[Concept]] = {
     "Note": Note,
+    "Goal": Goal,
     "Literature": Literature,
     "Report": Report,
     "Finding": Finding,
@@ -866,6 +874,7 @@ __all__ = [
     "Decision",
     "DecisionFields",
     "Finding",
+    "Goal",
     "Hypothesis",
     "HypothesisFields",
     "Literature",

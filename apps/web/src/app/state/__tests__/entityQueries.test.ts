@@ -20,7 +20,7 @@ describe("binary preview queries", () => {
     const fetch = rs.spyOn(globalThis, "fetch").mockResolvedValue(new Response(binary));
     const client = new QueryClient();
     try {
-      expect(await client.fetchQuery(assetBytesQueryOptions("", "a"))).toEqual(binary);
+      expect(await client.fetchQuery(assetBytesQueryOptions("a"))).toEqual(binary);
       expect(fetch).toHaveBeenCalledWith("/api/assets/a/download", {
         credentials: "same-origin",
       });
@@ -47,7 +47,7 @@ describe("binary preview queries", () => {
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     try {
-      await expect(client.fetchQuery(assetBytesQueryOptions("p", "a"))).rejects.toThrow("403");
+      await expect(client.fetchQuery(assetBytesQueryOptions("a"))).rejects.toThrow("403");
       await expect(client.fetchQuery(workspaceFileBytesQueryOptions("a.dcd"))).rejects.toThrow(
         "403",
       );

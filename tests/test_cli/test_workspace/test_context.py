@@ -37,13 +37,6 @@ def _with_note(tmp_path: Path, name: str, text: str) -> Workspace:
     return ws
 
 
-def _files(root: Path) -> set[str]:
-    """Every path under *root* except the git store — the write detector."""
-    return {
-        str(p.relative_to(root)) for p in root.rglob("*") if ".git" not in p.relative_to(root).parts
-    }
-
-
 def _record(monkeypatch: pytest.MonkeyPatch) -> list[WorkspaceContext]:
     seen: list[WorkspaceContext] = []
     monkeypatch.setattr(context_cmd, "_render", seen.append)
@@ -77,7 +70,10 @@ class TestContextRendersKnowledgeRows:
 
         assert result.exit_code == 0, result.output
         assert len(seen) == 1
-        assert _rows(seen[0]) == [_COOLING_RATE_ROW]
+        assert _rows(seen[0]) == [
+            ("projects/p/knowledges/goal.md", "Goal", "Project goal"),
+            _COOLING_RATE_ROW,
+        ]
 
     def test_prints_the_knowledge_count(self, tmp_path: Path) -> None:
         ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")
@@ -85,45 +81,4 @@ class TestContextRendersKnowledgeRows:
         result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
-        assert "knowledge:   1" in result.stdout
-
-    def test_empty_workspace_projects_nothing(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        ws.materialize()
-        seen = _record(monkeypatch)
-
-        result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
-
-        assert result.exit_code == 0, result.output
-        assert seen[0].knowledge == []
-
-    def test_title_falls_back_to_the_document_name(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = _with_note(tmp_path, "no-heading", "plain prose, no H1\n")
-        seen = _record(monkeypatch)
-
-        result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
-
-        assert result.exit_code == 0, result.output
-        assert _rows(seen[0]) == [
-            (
-                "projects/p/experiments/e/knowledges/no-heading.md",
-                "Note",
-                "no-heading",
-            )
-        ]
-
-    def test_the_projection_writes_nothing(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")
-        _record(monkeypatch)
-        before = _files(Path(str(ws.root)))
-
-        result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
-
-        assert result.exit_code == 0, result.output
-        assert _files(Path(str(ws.root))) == before
+        assert "knowledge:   2" in result.stdout

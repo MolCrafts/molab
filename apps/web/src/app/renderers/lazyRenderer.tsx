@@ -1,3 +1,4 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 /**
  * Code-split a centre renderer behind its own chunk.
  *
@@ -12,15 +13,27 @@ import { type ComponentType, createElement, type JSX, lazy, Suspense } from "rea
 import type { RendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: tokens.spacingHorizontalXXL,
+  },
+});
+
 function LazyFrame({
   Lazy,
   title,
   ...props
 }: RendererProps & { Lazy: ComponentType<RendererProps>; title: string }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   return (
     <Suspense
       fallback={
-        <div className="flex h-full items-center justify-center p-6">
+        <div className={layoutStyles.row}>
           <WorkbenchOperationState kind="loading" title={title} />
         </div>
       }

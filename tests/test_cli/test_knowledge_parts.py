@@ -32,7 +32,7 @@ def test_parts_prints_the_image(tmp_path: Path) -> None:
     listed = CliRunner().invoke(knowledge_app, ["parts", run_id, "--path", str(workspace.root)])
     assert listed.exit_code == 0, listed.output
     assert "hair\tmolab:asset/" in listed.output
-    assert not list(Path(str(workspace.root)).rglob("knowledges/*.md"))
+    assert [p.name for p in Path(str(workspace.root)).rglob("knowledges/*.md")] == ["goal.md"]
 
 
 def test_parts_exits_when_the_path_is_not_a_workspace(tmp_path: Path) -> None:

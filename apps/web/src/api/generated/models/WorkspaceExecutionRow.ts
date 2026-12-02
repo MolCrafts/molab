@@ -13,6 +13,7 @@ export type WorkspaceExecutionRow = {
     createdAt: string;
     startedAt?: (string | null);
     finishedAt?: (string | null);
+    errorMessage?: (string | null);
     durationSeconds?: (number | null);
     basedOnExecutionId?: (string | null);
     schedulerJobId?: (string | null);

@@ -2,7 +2,7 @@
  * Bottom status bar activity region — mirrors MolVis useStatusMessage.
  *
  * Idle is blank (never "Ready"). Info/success auto-clear; warnings and
- * errors stay until dismiss or a newer report.
+ * warnings stay until dismiss or a newer report.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -62,7 +62,7 @@ export function useStatusMessage(): {
 
       // Transient tips: success / info without an active progress value auto-clear.
       // Active progress (including 0 = "started, unknown fraction") stays until
-      // replaced by the producer (status strip / remote index). Warnings/errors
+      // replaced by the producer (status strip / remote index). Warnings
       // persist until dismissed or replaced.
       //
       // Note: producers should prefer `progress=undefined` for pure info tips

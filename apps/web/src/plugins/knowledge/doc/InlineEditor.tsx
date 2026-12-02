@@ -1,3 +1,4 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * WYSIWYG editing of one prose block in place (L10): Milkdown Crepe on the
  * block's markdown. Every change flows to the page draft (● and ⌘S save the
@@ -9,9 +10,10 @@
 import { Crepe } from "@milkdown/crepe";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
+import "@/styles/milkdown.css";
+import type { FluentIcon } from "@fluentui/react-icons";
 import { commandsCtx, editorViewCtx } from "@milkdown/kit/core";
 import { clearTextInCurrentBlockCommand } from "@milkdown/kit/preset/commonmark";
-import type { LucideIcon } from "lucide-react";
 import { createElement, type JSX, useEffect, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { knowledgeApi } from "@/api";
@@ -21,11 +23,10 @@ import { SLASH_BLOCKS } from "./slashBlocks";
 /** Placeholder line the "/" insert leaves where the new block goes. */
 export const INSERT_TOKEN = "MOLABINSERTPOINT";
 
-const svg = (icon: LucideIcon): string =>
+const svg = (icon: FluentIcon): string =>
   renderToStaticMarkup(
     createElement(icon, {
-      size: 20,
-      strokeWidth: 1.6,
+      fontSize: 20,
       "aria-hidden": true,
       className: "doc-slash-icon",
     }),
@@ -51,19 +52,20 @@ export const InlineEditor = ({
 }: InlineEditorProps): JSX.Element => {
   const hostRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
+  const [initialMarkdown] = useState(markdown);
   const [error, setError] = useState<string | null>(null);
   const callbacks = useRef({ onChange, onDone, onInsert });
   callbacks.current = { onChange, onDone, onInsert };
 
   // Mount once per edit session; the initial markdown is the block as it was.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const restore = (md: string): string => restoreKnowledgeMedia(md, relPath);
     const crepe = new Crepe({
       root: host,
-      defaultValue: rewriteKnowledgeMedia(markdown, relPath),
+      defaultValue: rewriteKnowledgeMedia(initialMarkdown, relPath),
       features: {
         [Crepe.Feature.Latex]: true,
         [Crepe.Feature.AI]: false,
@@ -96,22 +98,34 @@ export const InlineEditor = ({
     let cancelled = false;
     void crepe.create().then(() => {
       if (cancelled) void crepe.destroy();
-      else crepe.editor.action((ctx) => ctx.get(editorViewCtx).focus());
+      else
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          view.dom.setAttribute("role", "textbox");
+          view.dom.setAttribute("aria-multiline", "true");
+          view.dom.setAttribute("aria-label", "Document text");
+          view.focus();
+        });
     });
     return () => {
       cancelled = true;
       void crepe.destroy();
       crepeRef.current = null;
     };
-  }, []);
+  }, [initialMarkdown, relPath]);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const finish = () => {
+      const crepe = crepeRef.current;
+      if (crepe) callbacks.current.onChange(restoreKnowledgeMedia(crepe.getMarkdown(), relPath));
+      callbacks.current.onDone();
+    };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         event.preventDefault();
-        callbacks.current.onDone();
+        finish();
       }
     };
     const onPaste = (event: ClipboardEvent): void => {
@@ -135,7 +149,7 @@ export const InlineEditor = ({
       if (!(target instanceof Node) || host.contains(target)) return;
       // Crepe's menus and toolbars are portalled; a click in them is still editing.
       if (target instanceof Element && target.closest(".milkdown, [data-show]")) return;
-      callbacks.current.onDone();
+      finish();
     };
     host.addEventListener("keydown", onKeyDown);
     host.addEventListener("paste", onPaste);
@@ -148,12 +162,8 @@ export const InlineEditor = ({
   }, [relPath]);
 
   return (
-    <div className="doc-inline-editor -ml-10 rounded-control bg-surface ring-1 ring-accent">
-      {error ? (
-        <p role="alert" className="py-1 text-label text-status-failed">
-          {error}
-        </p>
-      ) : null}
+    <div className="doc-inline-editor">
+      {error ? <FailureMessage title="Could not upload the image">{error}</FailureMessage> : null}
       <div ref={hostRef} className="crepe" />
     </div>
   );

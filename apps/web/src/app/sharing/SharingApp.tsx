@@ -1,17 +1,277 @@
-import { Button, Input, Label } from "@molcrafts/ui";
+import {
+  Button,
+  Input,
+  Label,
+  makeStyles,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { DeleteRegular, FolderRegular, ShareRegular } from "@fluentui/react-icons";
 import { type QueryFilters, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, Share2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublishedRun, SharedProject } from "@/api/sharing-generated";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import { ProductMark } from "@/app/shell/ProductMark";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { FailureMessage } from "@/components/FailureMessage";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
 import { formatDateTime } from "@/lib/datetime";
 import { AssetSharingPanel } from "./AssetSharingPanel";
 import { PublicationPage } from "./PublicationPage";
+import { sharingList } from "./sharingStyles";
+
+const useLayoutStyles = makeStyles({
+  bar: {
+    height: "40px",
+    display: "flex",
+    alignItems: "center",
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  seriesChart: { height: "220px" },
+  p: {
+    padding: tokens.spacingHorizontalXXL,
+  },
+  main: {
+    "& a": { color: tokens.colorBrandForegroundLink, textDecorationLine: "none" },
+    "& a:hover": { textDecorationLine: "underline" },
+    minHeight: "calc(100dvh - 40px)",
+    backgroundColor: tokens.colorNeutralBackground1,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  sharing: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalL,
+    borderBottomColor: tokens.colorNeutralStroke2,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  link: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  sharedSessionLink: {
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  caption: {
+    marginLeft: "auto",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  details: {
+    position: "relative",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  summary: {
+    cursor: "pointer",
+  },
+  code: {
+    position: "absolute",
+    right: "0",
+    zIndex: "10",
+    marginTop: tokens.spacingVerticalS,
+    whiteSpace: "nowrap",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+  },
+  content: {
+    marginInline: "auto",
+    maxWidth: "72rem",
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalXXL,
+    "@media (width >= 40rem)": {
+      paddingInline: tokens.spacingHorizontalXXL,
+    },
+  },
+  text: {
+    marginBlock: tokens.spacingVerticalL,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    marginBlock: tokens.spacingVerticalM,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    padding: tokens.spacingHorizontalM,
+  },
+  sharedProjectsContent: {
+    minWidth: "0",
+    flex: "1",
+  },
+  sharedProjectsCaption: workbenchLayout.metadata,
+  sharedProjectsText: {
+    borderBlockColor: tokens.colorNeutralStroke2,
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    paddingBlock: tokens.spacingVerticalXXXL,
+    color: tokens.colorNeutralForeground2,
+  },
+  ul: sharingList,
+  sharedProjectsLink: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalL,
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outlineWidth: "1px",
+      outlineColor: tokens.colorBrandBackground,
+    },
+  },
+  sharedProjectsIcon: {
+    width: "1rem",
+    height: "1rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontWeight: tokens.fontWeightMedium,
+  },
+  pagination: {
+    marginTop: tokens.spacingVerticalM,
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  sharedProjectPageCaption: {
+    marginBlock: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  sharedProjectPageCaption2: {
+    marginBottom: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  sharedProjectPageP: {
+    marginBottom: tokens.spacingVerticalM,
+  },
+  sharedProjectPageP2: {
+    marginBlock: tokens.spacingVerticalL,
+    whiteSpace: "pre-wrap",
+  },
+  publishedExperiments: {
+    marginBlock: tokens.spacingVerticalXXL,
+  },
+  h2: {
+    marginBottom: tokens.spacingVerticalM,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  li: {
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  publishedExperimentsText: {
+    marginTop: tokens.spacingVerticalS,
+    whiteSpace: "pre-wrap",
+    color: tokens.colorNeutralForeground2,
+  },
+  publishedRunsText: {
+    color: tokens.colorNeutralForeground2,
+  },
+  publishedRunRowRow: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  identifier: workbenchLayout.identifier,
+  dl: {
+    marginBlock: tokens.spacingVerticalM,
+    ...workbenchLayout.propertyGrid,
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  publishedRunRowContent: {
+    display: "contents",
+  },
+  dd: {
+    margin: 0,
+    overflowWrap: "break-word",
+  },
+  figure: {
+    marginInline: 0,
+    marginBlock: tokens.spacingVerticalL,
+  },
+  figcaption: {
+    marginBottom: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  manageSharing: {
+    marginTop: tokens.spacingVerticalXXXL,
+    borderTopColor: tokens.colorNeutralStroke2,
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    paddingTop: tokens.spacingVerticalL,
+  },
+  form: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    gap: tokens.spacingHorizontalM,
+  },
+  sharingMembersContent: {
+    minWidth: "224px",
+    flex: "1",
+  },
+  sharingMembersUl: { ...sharingList, marginBlock: tokens.spacingVerticalL },
+  sharingMembersLi: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  detail: {
+    flex: "1",
+  },
+  sharingMembersLi2: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  sharingMembersCaption: {
+    flex: "1",
+    wordBreak: "break-all",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+});
 
 const LineChart = lazy(() =>
   import("@/plugins/molplot/MolplotLineChart").then((module) => ({
@@ -23,6 +283,20 @@ export const isSharingPath = (pathname: string): boolean =>
   /^\/(?:shared|publish)(?:\/|$)/.test(pathname);
 
 export function SharingApp(): JSX.Element {
+  const styles = useLayoutStyles();
+  return (
+    <>
+      <header className={styles.bar}>
+        <ProductMark />
+      </header>
+      <SharingContent />
+    </>
+  );
+}
+
+function SharingContent(): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const session = useQuery({
     queryKey: ["sharing-session"],
     queryFn: ({ signal }) => sharingApi.me(signal),
@@ -56,44 +330,44 @@ export function SharingApp(): JSX.Element {
   }, [session.isError, queryClient]);
   if (session.isPending)
     return (
-      <p className="p-6" role="status">
+      <p className={layoutStyles.p} role="status">
         Checking cluster identity…
       </p>
     );
   if (session.isError)
     return (
-      <p className="p-6" role="alert">
+      <FailureMessage title="Could not verify your sharing identity">
         {session.error.message}
-      </p>
+      </FailureMessage>
     );
   return <SharedSession key={session.data.id} principal={session.data} />;
 }
 
 function SharedSession({ principal }: { principal: Principal }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const location = useLocation();
   const projectId = /^\/shared\/projects\/([^/]+)$/.exec(location.pathname)?.[1];
   return (
-    <main className="min-h-screen bg-background text-body text-foreground">
-      <nav aria-label="Sharing" className="flex flex-wrap items-center gap-4 border-b px-4 py-3">
-        <Link to="/shared" className="flex items-center gap-2 font-medium">
-          <Share2 className="size-icon" aria-hidden />
+    <main className={layoutStyles.main}>
+      <nav aria-label="Sharing" className={layoutStyles.sharing}>
+        <Link to="/shared" className={layoutStyles.link}>
+          <ShareRegular className={layoutStyles.icon} aria-hidden />
           Shared with me
         </Link>
-        <Link to="/publish" className="text-muted-foreground hover:text-foreground">
+        <Link to="/publish" className={layoutStyles.sharedSessionLink}>
           Publish a project
         </Link>
-        <a href="/projects" className="text-muted-foreground hover:text-foreground">
+        <a href="/projects" className={layoutStyles.sharedSessionLink}>
           My workspace
         </a>
-        <span className="ml-auto text-label text-muted-foreground">{principal.display_name}</span>
-        <details className="relative text-label">
-          <summary className="cursor-pointer">My sharing ID</summary>
-          <code className="absolute right-0 z-10 mt-2 whitespace-nowrap border bg-background p-3">
-            {principal.id}
-          </code>
+        <span className={layoutStyles.caption}>{principal.display_name}</span>
+        <details className={layoutStyles.details}>
+          <summary className={layoutStyles.summary}>My sharing ID</summary>
+          <code className={layoutStyles.code}>{principal.id}</code>
         </details>
       </nav>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <div className={layoutStyles.content}>
         {location.pathname === "/publish" ? (
           <PublicationPage principal={principal} />
         ) : projectId ? (
@@ -106,7 +380,39 @@ function SharedSession({ principal }: { principal: Principal }): JSX.Element {
   );
 }
 
+function SharingPagination({
+  total,
+  offset,
+  onPage,
+  children,
+}: {
+  total: number;
+  offset: number;
+  onPage: (next: number) => void;
+  children?: React.ReactNode;
+}) {
+  const styles = useLayoutStyles();
+  if (total <= 100) return null;
+  return (
+    <div className={styles.pagination}>
+      <Button appearance="outline" disabled={offset === 0} onClick={() => onPage(offset - 100)}>
+        Previous
+      </Button>
+      {children}
+      <Button
+        appearance="outline"
+        disabled={offset + 100 >= total}
+        onClick={() => onPage(offset + 100)}
+      >
+        Next
+      </Button>
+    </div>
+  );
+}
+
 function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [offset, setOffset] = useState(0);
   const client = useQueryClient();
   const projects = useQuery({
@@ -130,24 +436,30 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
   });
   return (
     <>
-      <PageHeader icon={Share2} title="Shared projects" />
-      <p className="my-4 text-muted-foreground">
+      <PageHeader icon={ShareRegular} title="Shared projects" />
+      <p className={layoutStyles.text}>
         Review experiments and published results from your collaborators.
       </p>
-      {respond.isError && <p role="alert">{respond.error.message}</p>}
+      {respond.isError && (
+        <FailureMessage title="Could not update the invitation">
+          {respond.error.message}
+        </FailureMessage>
+      )}
       {invitations.isError ? (
-        <p role="alert">{invitations.error.message}</p>
+        <FailureMessage title="Could not load invitations">
+          {invitations.error.message}
+        </FailureMessage>
       ) : (
         invitations.data
           ?.filter((i) => i.status === "pending")
           .map((invitation) => (
-            <div key={invitation.id} className="my-3 flex flex-wrap items-center gap-3 border p-3">
-              <div className="min-w-0 flex-1">
+            <div key={invitation.id} className={layoutStyles.row}>
+              <div className={layoutStyles.sharedProjectsContent}>
                 <p>
                   {invitation.project_name ?? "Project invitation"}
                   {invitation.owner_name ? ` · ${invitation.owner_name}` : ""}
                 </p>
-                <p className="text-label text-muted-foreground">
+                <p className={layoutStyles.sharedProjectsCaption}>
                   Expires {formatDateTime(invitation.expires_at)}
                 </p>
               </div>
@@ -160,9 +472,9 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
                 Accept
               </Button>
               <Button
-                variant="outline"
                 disabled={respond.isPending}
                 onClick={() => respond.mutate({ id: invitation.id, accept: false })}
+                appearance="outline"
               >
                 Decline
               </Button>
@@ -170,58 +482,44 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
           ))
       )}
       {projects.isError ? (
-        <p role="alert">{projects.error.message}</p>
+        <FailureMessage title="Could not load shared projects">
+          {projects.error.message}
+        </FailureMessage>
       ) : projects.isPending ? (
         <p role="status">Loading shared projects…</p>
       ) : (
         <>
           {projects.data.items.length === 0 && (
-            <p className="border-y py-8 text-muted-foreground">
+            <p className={layoutStyles.sharedProjectsText}>
               No shared projects yet. Give a collaborator your sharing ID to receive an invitation.
             </p>
           )}
-          <ul className="divide-y border-y">
+          <ul className={layoutStyles.ul}>
             {projects.data.items.map((project) => (
               <li key={project.id}>
                 <Link
                   to={`/shared/projects/${project.id}`}
-                  className="flex items-center gap-3 py-4 focus-visible:outline focus-visible:outline-primary"
+                  className={layoutStyles.sharedProjectsLink}
                 >
-                  <Folder className="size-icon text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">
+                  <FolderRegular className={layoutStyles.sharedProjectsIcon} aria-hidden />
+                  <div className={layoutStyles.sharedProjectsContent}>
+                    <p className={layoutStyles.label}>
                       {project.project?.name ?? "Unpublished project"}
                     </p>
-                    <p className="text-label text-muted-foreground">
+                    <p className={layoutStyles.sharedProjectsCaption}>
                       {project.owner_name} · {project.role}
                     </p>
                   </div>
-                  <span className="text-label text-muted-foreground">
+                  <span className={layoutStyles.sharedProjectsCaption}>
                     {project.active ? formatDateTime(project.published_at) : "Publication stopped"}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
-          {projects.data.total > 100 && (
-            <div className="mt-3 flex items-center gap-3 text-label">
-              <Button
-                variant="outline"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - 100))}
-              >
-                Previous
-              </Button>
-              <span>{projects.data.total} projects</span>
-              <Button
-                variant="outline"
-                disabled={offset + 100 >= projects.data.total}
-                onClick={() => setOffset(offset + 100)}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <SharingPagination total={projects.data.total} offset={offset} onPage={setOffset}>
+            <span>{projects.data.total} projects</span>
+          </SharingPagination>
         </>
       )}
     </>
@@ -235,6 +533,8 @@ function SharedProjectPage({
   principal: Principal;
   projectId: string;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const navigate = useNavigate();
   const project = useQuery({
     queryKey: ["sharing", principal.id, "project", projectId],
@@ -249,21 +549,25 @@ function SharedProjectPage({
     mutationFn: () => sharingApi.remove(projectId, principal.id),
     onSuccess: () => navigate("/shared"),
   });
-  if (project.isError) return <p role="alert">{project.error.message}</p>;
+  if (project.isError)
+    return (
+      <FailureMessage title="Could not open the shared project">
+        {project.error.message}
+      </FailureMessage>
+    );
   if (project.isPending) return <p role="status">Loading published results…</p>;
   const data = project.data;
   return (
     <>
-      <Link to="/shared" className="text-label text-muted-foreground">
+      <Link to="/shared" className={layoutStyles.sharedProjectsCaption}>
         ← Shared projects
       </Link>
       <PageHeader
         title={data.project?.name ?? "Unpublished project"}
-        icon={Folder}
+        icon={FolderRegular}
         actions={
           data.role === "viewer" ? (
             <Button
-              variant="outline"
               disabled={leave.isPending}
               onClick={async () => {
                 if (
@@ -275,29 +579,32 @@ function SharedProjectPage({
                 )
                   leave.mutate();
               }}
+              appearance="outline"
             >
               Leave project
             </Button>
           ) : undefined
         }
       />
-      <p className="my-3 text-label text-muted-foreground">
+      <p className={layoutStyles.sharedProjectPageCaption}>
         {data.owner_name} · {data.role} · Published {formatDateTime(data.published_at)}
       </p>
       {(!data.source_seen_at || Date.now() - new Date(data.source_seen_at).getTime() > 60000) && (
-        <p className="mb-3 text-label text-muted-foreground">
+        <p className={layoutStyles.sharedProjectPageCaption2}>
           Showing the last published version. The owner's service may be offline.
         </p>
       )}
       {!data.active && (
-        <p className="mb-3" role="status">
+        <p className={layoutStyles.sharedProjectPageP} role="status">
           Publication stopped. Only you can view this saved version.
         </p>
       )}
       {data.project?.description && (
-        <p className="my-4 whitespace-pre-wrap">{data.project.description}</p>
+        <p className={layoutStyles.sharedProjectPageP2}>{data.project.description}</p>
       )}
-      {leave.isError && <p role="alert">{leave.error.message}</p>}
+      {leave.isError && (
+        <FailureMessage title="Could not leave the project">{leave.error.message}</FailureMessage>
+      )}
       {data.version_id && (
         <>
           <PublishedExperiments
@@ -322,6 +629,8 @@ function PublishedExperiments({
   principal: Principal;
   project: SharedProject;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [offset, setOffset] = useState(0);
   const experiments = useQuery({
     queryKey: ["sharing", principal.id, project.id, project.version_id, "experiments", offset],
@@ -329,37 +638,27 @@ function PublishedExperiments({
     retry: false,
     gcTime: 0,
   });
-  if (experiments.isError) return <p role="alert">{experiments.error.message}</p>;
+  if (experiments.isError)
+    return (
+      <FailureMessage title="Could not load shared experiments">
+        {experiments.error.message}
+      </FailureMessage>
+    );
   if (experiments.isPending) return <p role="status">Loading experiments…</p>;
   return (
-    <section className="my-6" aria-label="Published experiments">
-      <h2 className="mb-3 font-medium">Experiments · {experiments.data.total}</h2>
-      <ul className="divide-y border-y">
+    <section className={layoutStyles.publishedExperiments} aria-label="Published experiments">
+      <h2 className={layoutStyles.h2}>Experiments · {experiments.data.total}</h2>
+      <ul className={layoutStyles.ul}>
         {experiments.data.items.map((experiment) => (
-          <li key={experiment.id} className="py-3">
+          <li key={experiment.id} className={layoutStyles.li}>
             <p>{experiment.name}</p>
             {experiment.description && (
-              <p className="mt-2 whitespace-pre-wrap text-muted-foreground">
-                {experiment.description}
-              </p>
+              <p className={layoutStyles.publishedExperimentsText}>{experiment.description}</p>
             )}
           </li>
         ))}
       </ul>
-      {experiments.data.total > 100 && (
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" disabled={offset === 0} onClick={() => setOffset(offset - 100)}>
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            disabled={offset + 100 >= experiments.data.total}
-            onClick={() => setOffset(offset + 100)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      <SharingPagination total={experiments.data.total} offset={offset} onPage={setOffset} />
     </section>
   );
 }
@@ -371,6 +670,8 @@ function PublishedRuns({
   principal: Principal;
   project: SharedProject;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [offset, setOffset] = useState(0);
   const runs = useQuery({
     queryKey: ["sharing", principal.id, project.id, project.version_id, "runs", offset],
@@ -378,61 +679,54 @@ function PublishedRuns({
     retry: false,
     gcTime: 0,
   });
-  if (runs.isError) return <p role="alert">{runs.error.message}</p>;
+  if (runs.isError)
+    return <FailureMessage title="Could not load shared runs">{runs.error.message}</FailureMessage>;
   if (runs.isPending) return <p role="status">Loading runs…</p>;
   return (
-    <section aria-label="Published runs" className="my-6">
-      <h2 className="mb-3 font-medium">Runs · {runs.data.total}</h2>
+    <section aria-label="Published runs" className={layoutStyles.publishedExperiments}>
+      <h2 className={layoutStyles.h2}>Runs · {runs.data.total}</h2>
       {runs.data.items.length === 0 && (
-        <p className="text-muted-foreground">The owner has not published any runs.</p>
+        <p className={layoutStyles.publishedRunsText}>The owner has not published any runs.</p>
       )}
-      <div className="divide-y border-y">
+      <div className={layoutStyles.ul}>
         {runs.data.items.map((run) => (
           <PublishedRunRow key={`${run.experiment_id}/${run.id}`} run={run} />
         ))}
       </div>
-      {runs.data.total > 100 && (
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" disabled={offset === 0} onClick={() => setOffset(offset - 100)}>
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            disabled={offset + 100 >= runs.data.total}
-            onClick={() => setOffset(offset + 100)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      <SharingPagination total={runs.data.total} offset={offset} onPage={setOffset} />
     </section>
   );
 }
 
 function PublishedRunRow({ run }: { run: PublishedRun }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(false);
   return (
-    <details className="py-3" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer">
-        <span className="inline-flex items-center gap-2">
-          <StatusIcon status={run.status} />
-          <span className="font-mono text-label">{run.name}</span>
-          <span className="text-label text-muted-foreground">{run.status}</span>
+    <details
+      className={layoutStyles.li}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className={layoutStyles.summary}>
+        <span className={layoutStyles.publishedRunRowRow}>
+          <StatusBadge status={run.status} />
+          <span className={layoutStyles.identifier}>{run.name}</span>
         </span>
       </summary>
       {open && (
         <>
-          <dl className="my-3 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 text-label">
+          <dl className={layoutStyles.dl}>
             {Object.entries(run.parameters ?? {}).map(([key, value]) => (
-              <div className="contents" key={key}>
-                <dt className="text-muted-foreground">{key}</dt>
-                <dd className="break-words">{String(value)}</dd>
+              <div className={layoutStyles.publishedRunRowContent} key={key}>
+                <dt className={layoutStyles.publishedRunsText}>{key}</dt>
+                <dd className={layoutStyles.dd}>{String(value)}</dd>
               </div>
             ))}
           </dl>
           {Object.entries(run.metrics ?? {}).map(([key, points]) => (
-            <figure key={key} className="my-4">
-              <figcaption className="mb-2 text-label">
+            <figure key={key} className={layoutStyles.figure}>
+              <figcaption className={layoutStyles.figcaption}>
                 {key} · {points.length} points · latest {points.at(-1)?.value ?? "—"}
               </figcaption>
               {points.length > 0 && (
@@ -454,7 +748,7 @@ function PublishedRunRow({ run }: { run: PublishedRun }): JSX.Element {
                       xAxis: { label: "Step", type: "linear" },
                       yAxis: { label: key, type: "linear" },
                     }}
-                    style={{ height: 220 }}
+                    className={layoutStyles.seriesChart}
                   />
                 </Suspense>
               )}
@@ -473,6 +767,8 @@ function SharingMembers({
   principal: Principal;
   project: SharedProject;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [recipient, setRecipient] = useState("");
   const client = useQueryClient();
   const members = useQuery({
@@ -489,18 +785,19 @@ function SharingMembers({
   });
   const { confirm, dialog } = useConfirm();
   return (
-    <section className="mt-8 border-t pt-4" aria-label="Manage sharing">
-      <h2 className="mb-3 font-medium">Manage sharing</h2>
+    <section className={layoutStyles.manageSharing} aria-label="Manage sharing">
+      <h2 className={layoutStyles.h2}>Manage sharing</h2>
       <form
-        className="flex flex-wrap items-end gap-3"
+        className={layoutStyles.form}
         onSubmit={(event) => {
           event.preventDefault();
           action.mutate(() => sharingApi.invite(project.id, recipient.trim()));
         }}
       >
-        <div className="min-w-56 flex-1">
+        <div className={layoutStyles.sharingMembersContent}>
           <Label htmlFor="sharing-recipient">Recipient's sharing ID</Label>
           <Input
+            appearance="underline"
             id="sharing-recipient"
             required
             value={recipient}
@@ -513,37 +810,40 @@ function SharingMembers({
         </Button>
       </form>
       {action.isError && (
-        <p role="alert" className="mt-3">
+        <FailureMessage title="Could not update project members">
           {action.error.message}
-        </p>
+        </FailureMessage>
       )}
       {members.isError ? (
-        <p role="alert">{members.error.message}</p>
+        <FailureMessage title="Could not load project members">
+          {members.error.message}
+        </FailureMessage>
       ) : (
-        <ul className="my-4 divide-y">
+        <ul className={layoutStyles.sharingMembersUl}>
           {members.data?.members.map((member) => (
-            <li key={member.principal_id} className="flex items-center gap-3 py-2">
-              <span className="flex-1">{member.display_name} · Viewer</span>
-              <Button
-                variant="outline"
-                disabled={action.isPending}
-                onClick={() =>
-                  action.mutate(() => sharingApi.remove(project.id, member.principal_id))
-                }
-              >
-                Remove
-              </Button>
+            <li key={member.principal_id} className={layoutStyles.sharingMembersLi}>
+              <span className={layoutStyles.detail}>{member.display_name} · Viewer</span>
+              <Tooltip content="Remove" relationship="label">
+                <Button
+                  icon={<DeleteRegular />}
+                  disabled={action.isPending}
+                  onClick={() =>
+                    action.mutate(() => sharingApi.remove(project.id, member.principal_id))
+                  }
+                  appearance="outline"
+                />
+              </Tooltip>
             </li>
           ))}
           {members.data?.invitations.map((invitation) => (
-            <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-2">
-              <span className="flex-1 break-all text-label">
+            <li key={invitation.id} className={layoutStyles.sharingMembersLi2}>
+              <span className={layoutStyles.sharingMembersCaption}>
                 Invitation to {invitation.recipient_id}
               </span>
               <Button
-                variant="outline"
                 disabled={action.isPending}
                 onClick={() => action.mutate(() => sharingApi.revokeInvitation(invitation.id))}
+                appearance="outline"
               >
                 Cancel invitation
               </Button>
@@ -552,7 +852,6 @@ function SharingMembers({
         </ul>
       )}
       <Button
-        variant="outline"
         disabled={action.isPending || !project.active}
         onClick={async () => {
           if (
@@ -566,6 +865,7 @@ function SharingMembers({
           )
             action.mutate(() => sharingApi.stop(project.id));
         }}
+        appearance="outline"
       >
         Stop publishing
       </Button>

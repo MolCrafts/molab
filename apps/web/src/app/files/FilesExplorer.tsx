@@ -1,19 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import {
-  Archive,
-  Blocks,
-  FilePlus,
-  FileText,
-  FlaskConical,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  PlayCircle,
-  RefreshCw,
-  Upload,
-} from "lucide-react";
-import type { ComponentType } from "react";
-import { useRef, useState } from "react";
+  ArchiveRegular,
+  ArrowSyncRegular,
+  ArrowUploadRegular,
+  BeakerRegular,
+  CubeMultipleRegular,
+  DocumentAddRegular,
+  DocumentTextRegular,
+  FolderAddRegular,
+  FolderOpenRegular,
+  FolderRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
+import { useQuery } from "@tanstack/react-query";
+import { type ComponentType, useState } from "react";
 import { ApiError } from "@/api/generated";
 import { workspaceApi } from "@/api/workspace";
 import { usePermissions, withWriteGate } from "@/app/auth";
@@ -22,10 +22,11 @@ import type { NavigationExplorerProps } from "@/app/navigation/sections";
 import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import type { FileKind, Selection, WorkspaceSnapshot, WorkspaceTreeNode } from "@/app/types";
-import { useAlert, useConfirm } from "@/components/ConfirmDialog";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { usePrompt } from "@/components/PromptDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { toast } from "@/components/ui/toast";
+
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
   formatQualifiedPath,
@@ -35,6 +36,17 @@ import {
 } from "@/lib/workspace-path";
 import { SyncMark, SyncRuleForm } from "./SyncRuleForm";
 import { listSyncRules, type SyncRule, syncRuleKeys } from "./syncRules";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  filesExplorerIcon: {
+    width: "16px",
+    height: "16px",
+  },
+});
 
 const fileKindByExtension: Record<string, FileKind> = {
   ".yml": "yaml",
@@ -77,7 +89,7 @@ interface WorkspaceSemantic {
   type: "project" | "experiment" | "run" | "asset";
   id: string;
   icon: ComponentType<{ className?: string }>;
-  iconClass: string;
+  iconColor: string;
 }
 
 export interface SyncTarget {
@@ -124,20 +136,30 @@ const detectWorkspaceSemantic = (
 
   const project = snapshot.projects.find((item) => owns(item.path));
   if (project) {
-    return { type: "project", id: project.id, icon: Blocks, iconClass: "text-muted-foreground" };
+    return {
+      type: "project",
+      id: project.id,
+      icon: CubeMultipleRegular,
+      iconColor: tokens.colorNeutralForeground2,
+    };
   }
   const experiment = snapshot.experiments.find((item) => owns(item.path));
   if (experiment) {
     return {
       type: "experiment",
       id: experiment.id,
-      icon: FlaskConical,
-      iconClass: "text-muted-foreground",
+      icon: BeakerRegular,
+      iconColor: tokens.colorNeutralForeground2,
     };
   }
   const run = snapshot.runs.find((item) => owns(item.path));
   if (run) {
-    return { type: "run", id: run.id, icon: PlayCircle, iconClass: "text-muted-foreground" };
+    return {
+      type: "run",
+      id: run.id,
+      icon: PlayCircleRegular,
+      iconColor: tokens.colorNeutralForeground2,
+    };
   }
 
   const parts = path.split("/");
@@ -146,7 +168,12 @@ const detectWorkspaceSemantic = (
   if (parentName === "assets") {
     const asset = snapshot.assets.find((item) => item.id === folderName);
     if (asset) {
-      return { type: "asset", id: asset.id, icon: Archive, iconClass: "text-muted-foreground" };
+      return {
+        type: "asset",
+        id: asset.id,
+        icon: ArchiveRegular,
+        iconColor: tokens.colorNeutralForeground2,
+      };
     }
   }
   return null;
@@ -181,8 +208,10 @@ export const buildFilesExplorerNodes = (
         ]
       : [];
     const semantic = isFile ? null : detectWorkspaceSemantic(node.path, snapshot);
-    const icon = semantic?.icon ?? (isFile ? FileText : Folder);
-    const iconClass = semantic?.iconClass ?? (isFile ? "text-muted-foreground" : "text-foreground");
+    const icon = semantic?.icon ?? (isFile ? DocumentTextRegular : FolderRegular);
+    const iconColor =
+      semantic?.iconColor ??
+      (isFile ? tokens.colorNeutralForeground2 : tokens.colorNeutralForeground1);
     const fileSelection: Selection = {
       objectType: "workspace-file",
       objectId: node.path,
@@ -199,7 +228,7 @@ export const buildFilesExplorerNodes = (
         ? { kind: "file", filePath: node.path, fileKind: fileSelection.fileKind }
         : undefined,
       icon,
-      iconClassName: iconClass,
+      iconColor: iconColor,
       right: rule ? (
         <SyncMark when={rule.when} intervalMinutes={rule.intervalMinutes} />
       ) : undefined,
@@ -264,7 +293,7 @@ export const buildFilesExplorerNodes = (
               ? [
                   {
                     id: "project-plugins",
-                    label: "Open Relations",
+                    label: "Open Knowledge Map",
                     onSelect: () => actions.onOpenProjectPlugins?.(semantic.id),
                   },
                 ]
@@ -339,15 +368,14 @@ type FilesExplorerProps = Pick<
 >;
 
 export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { fileSystem } = props;
-  const uploadInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   // The folder an upload goes into: a folder's “Upload…” sets it; the header icon uses the root.
-  const uploadFolder = useRef("");
   const { writeDeniedReason } = usePermissions();
   const { prompt, dialog: promptDialog } = usePrompt();
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const { alert, dialog: alertDialog } = useAlert();
   const hasWorkspace = Boolean(props.snapshot.workspaceRoot);
   const activeWorkspace =
     props.snapshot.workspaces.find((workspace) => workspace.active) ??
@@ -422,12 +450,38 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
         try {
           await fileSystem.onOpenWorkspace(path, { createIfMissing: true });
         } catch (retryError) {
-          await alert({ title: "Open failed", description: errorDetail(retryError) });
+          toast.error("Could not open the folder", errorDetail(retryError));
         }
         return;
       }
-      await alert({ title: "Open failed", description: errorDetail(error) });
+      toast.error("Could not open the folder", errorDetail(error));
     }
+  };
+
+  const uploadFile = (folder: string) => {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      const path = await prompt({
+        title: "Upload file",
+        label: "Destination path",
+        defaultValue: folder ? `${folder}/${file.name}` : file.name,
+        confirmLabel: "Upload",
+      });
+      if (!path) return;
+      setUploading(true);
+      try {
+        await workspaceApi.uploadFile(path, file, activeWorkspace?.key);
+        props.onRefresh();
+      } catch (error) {
+        toast.error("Could not upload the file", errorDetail(error));
+      } finally {
+        setUploading(false);
+      }
+    };
+    picker.click();
   };
 
   const nodes = buildFilesExplorerNodes(props.snapshot, {
@@ -444,10 +498,7 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
     onIntentDirectory: fileSystem.onExpandDirectory,
     onCreateDirectory: (path) => void createDirectory(path),
     onCreateFile: (path) => void createFile(path),
-    onUpload: (folder) => {
-      uploadFolder.current = folder;
-      uploadInput.current?.click();
-    },
+    onUpload: uploadFile,
     pathContext,
     onRefresh: props.onRefresh,
     writeDeniedReason,
@@ -460,79 +511,62 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
     : "";
   const syncRule = (rulesQuery.data ?? []).find((item) => item.path === syncRelative) ?? null;
   const actions = !hasWorkspace ? (
-    <WorkbenchIconAction
-      label="Open workspace"
-      kind="ghost"
-      deniedReason={writeDeniedReason}
-      onClick={() => void openWorkspace()}
-    >
-      <FolderOpen className="size-icon" />
-    </WorkbenchIconAction>
+    <Tooltip content={writeDeniedReason ?? "Open workspace"} relationship="label">
+      <Button
+        onClick={() => void openWorkspace()}
+        appearance="subtle"
+        size="small"
+        aria-label="Open workspace"
+        icon={<FolderOpenRegular className={layoutStyles.icon} />}
+        disabled={Boolean(writeDeniedReason)}
+      />
+    </Tooltip>
   ) : (
     <>
-      <WorkbenchIconAction
-        label="New file"
-        kind="ghost"
-        deniedReason={writeDeniedReason}
-        onClick={() => void createFile()}
-      >
-        <FilePlus className="size-icon" />
-      </WorkbenchIconAction>
-      <WorkbenchIconAction
-        label="New folder"
-        kind="ghost"
-        deniedReason={writeDeniedReason}
-        onClick={() => void createDirectory()}
-      >
-        <FolderPlus className="size-icon" />
-      </WorkbenchIconAction>
-      <WorkbenchIconAction
-        label="Upload file"
-        kind="ghost"
-        disabled={uploading}
-        deniedReason={writeDeniedReason}
-        onClick={() => {
-          uploadFolder.current = "";
-          uploadInput.current?.click();
-        }}
-      >
-        <Upload className="size-icon" />
-      </WorkbenchIconAction>
-      <WorkbenchIconAction label="Refresh files" kind="ghost" onClick={props.onRefresh}>
-        <RefreshCw className="size-4" />
-      </WorkbenchIconAction>
+      <Tooltip content={writeDeniedReason ?? "New file"} relationship="label">
+        <Button
+          onClick={() => void createFile()}
+          appearance="subtle"
+          size="small"
+          aria-label="New file"
+          icon={<DocumentAddRegular className={layoutStyles.icon} />}
+          disabled={Boolean(writeDeniedReason)}
+        />
+      </Tooltip>
+      <Tooltip content={writeDeniedReason ?? "New folder"} relationship="label">
+        <Button
+          onClick={() => void createDirectory()}
+          appearance="subtle"
+          size="small"
+          aria-label="New folder"
+          icon={<FolderAddRegular className={layoutStyles.icon} />}
+          disabled={Boolean(writeDeniedReason)}
+        />
+      </Tooltip>
+      <Tooltip content={writeDeniedReason ?? "Upload file"} relationship="label">
+        <Button
+          onClick={() => uploadFile("")}
+          appearance="subtle"
+          size="small"
+          aria-label="Upload file"
+          icon={<ArrowUploadRegular className={layoutStyles.icon} />}
+          disabled={Boolean(writeDeniedReason) || uploading}
+        />
+      </Tooltip>
+      <Tooltip content="Refresh files" relationship="label">
+        <Button
+          onClick={props.onRefresh}
+          appearance="subtle"
+          size="small"
+          aria-label="Refresh files"
+          icon={<ArrowSyncRegular className={layoutStyles.filesExplorerIcon} />}
+        />
+      </Tooltip>
     </>
   );
 
   return (
     <>
-      <input
-        type="file"
-        ref={uploadInput}
-        hidden
-        aria-label="Choose a file to upload"
-        onChange={async (event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (!file) return;
-          const path = await prompt({
-            title: "Upload file",
-            label: "Destination path",
-            defaultValue: uploadFolder.current ? `${uploadFolder.current}/${file.name}` : file.name,
-            confirmLabel: "Upload",
-          });
-          if (!path) return;
-          setUploading(true);
-          try {
-            await workspaceApi.uploadFile(path, file, activeWorkspace?.key);
-            props.onRefresh();
-          } catch (error) {
-            await alert({ title: "Upload failed", description: errorDetail(error) });
-          } finally {
-            setUploading(false);
-          }
-        }}
-      />
       <LeftExplorer title="Files" actions={actions}>
         <TreeView
           nodes={nodes}
@@ -558,7 +592,6 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
       ) : null}
       {promptDialog}
       {confirmDialog}
-      {alertDialog}
     </>
   );
 };

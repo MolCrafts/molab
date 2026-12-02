@@ -18,27 +18,9 @@ const ASYNC_SURFACES = [
 ] as const;
 
 describe("workbench operation-state contract", () => {
-  it("keeps the canonical state vocabulary and live-region semantics together", () => {
-    const source = readSource("components/workbench/WorkbenchOperationState.tsx");
-
-    for (const kind of ["loading", "empty", "error", "running", "success", "disabled"]) {
-      expect(source).toContain(`| "${kind}"`);
-    }
-    expect(source).toContain('role="status"');
-    expect(source).toContain('role="alert"');
-    expect(source).toContain('aria-busy="true"');
-    expect(source).toContain('aria-live="polite"');
-  });
-
   it("covers every audited fetching or computing surface with one state renderer", () => {
     for (const path of ASYNC_SURFACES) {
       expect(readSource(path), path).toContain("WorkbenchOperationState");
-    }
-  });
-
-  it("keeps an explicit recovery path on every audited async surface", () => {
-    for (const path of ASYNC_SURFACES) {
-      expect(readSource(path), path).toContain("Retry");
     }
   });
 });

@@ -117,3 +117,25 @@ def test_semantic_prefetch_batches_entity_metadata_without_payloads(
     names = {path.rsplit("/", 1)[-1] for paths in requested for path in paths}
     assert names == {"index.md", "execution.json"}
     assert all(len(paths) <= 128 for paths in requested)
+
+
+def test_remote_project_creation_and_guide_repair(molq_destination) -> None:
+    from molab.knowledge import Goal
+    from molab.services.agent_guide import sync_agent_files
+    from molab.workspace import Workspace
+    from molab.workspace.fs_remote import RemoteFS
+
+    client, _registry, cluster, root = molq_destination
+    fs = RemoteFS(client, cluster, str(root))
+    ws = Workspace(str(root / "remote"), name="remote", fs=fs)
+    ws.materialize()
+    project = ws.add_project("p")
+    directory = str(project.resolve())
+    assert fs.is_dir(fs.join(directory, "work"))
+    assert "## Verification" in Goal(project, "goal").read()
+    guide = fs.join(directory, "AGENTS.md")
+    fs.rm(guide)
+
+    assert sync_agent_files(ws).projects_updated == 1
+    assert "(knowledges/goal.md)" in fs.read_text(guide)
+    assert sync_agent_files(ws).projects_updated == 0

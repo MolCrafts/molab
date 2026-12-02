@@ -11,10 +11,10 @@ export const projectKeys = {
 
 export const assetKeys = {
   all: ["assets"] as const,
-  detail: (projectId: string, assetId: string) =>
-    [...assetKeys.all, getWorkspaceQueryScope(), projectId, assetId, "detail"] as const,
-  text: (projectId: string, assetId: string, limit: number) =>
-    [...assetKeys.all, getWorkspaceQueryScope(), projectId, assetId, "text", limit] as const,
+  detail: (assetId: string) =>
+    [...assetKeys.all, getWorkspaceQueryScope(), assetId, "detail"] as const,
+  text: (assetId: string, limit: number) =>
+    [...assetKeys.all, getWorkspaceQueryScope(), assetId, "text", limit] as const,
 };
 
 export const runKeys = {
@@ -172,26 +172,26 @@ export const projectAssetsQueryOptions = (projectId: string) =>
     queryFn: () => projectsApi.listProjectAssets(projectId),
   });
 
-export const assetDetailQueryOptions = (projectId: string, assetId: string) =>
+export const assetDetailQueryOptions = (assetId: string) =>
   queryOptions({
-    queryKey: assetKeys.detail(projectId, assetId),
+    queryKey: assetKeys.detail(assetId),
     queryFn: () => assetsApi.getAsset(assetId),
   });
 
 /** An asset's bytes as text, cut at `limit` (the asset preview, L08). Bytes never change. */
-export const assetTextQueryOptions = (projectId: string, assetId: string, limit: number) =>
+export const assetTextQueryOptions = (assetId: string, limit: number) =>
   queryOptions({
-    queryKey: assetKeys.text(projectId, assetId, limit),
-    queryFn: () => assetsApi.getText(projectId, assetId, limit),
+    queryKey: assetKeys.text(assetId, limit),
+    queryFn: () => assetsApi.getText(assetId, limit),
     staleTime: Number.POSITIVE_INFINITY,
   });
 
 /** Whole registered-asset bytes, including imports without a producing attempt. */
-export const assetBytesQueryOptions = (projectId: string, assetId: string) =>
+export const assetBytesQueryOptions = (assetId: string) =>
   queryOptions({
-    queryKey: [...assetKeys.detail(projectId, assetId), "bytes"] as const,
+    queryKey: [...assetKeys.detail(assetId), "bytes"] as const,
     queryFn: async (): Promise<Uint8Array> => {
-      const response = await fetch(assetsApi.downloadUrl(projectId, assetId), {
+      const response = await fetch(assetsApi.downloadUrl(assetId), {
         credentials: "same-origin",
       });
       if (!response.ok) {

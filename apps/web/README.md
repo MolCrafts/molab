@@ -37,7 +37,7 @@ npm run dev:api
 
 Build / check / preview (repo root). `npm run build:web` writes
 `src/molab/dist/`; an editable install does **not** need `uv pip` again.
-`-C build-web=true` is the wheel path only (never `build:ui`).
+`-C build-web=true` is the wheel path only.
 
 ```bash
 npm run build:web

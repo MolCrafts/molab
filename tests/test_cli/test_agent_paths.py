@@ -304,7 +304,7 @@ class TestAgentsSync:
         assert "<!-- molab:begin -->" in first
         assert "up to date" in " ".join(second.output.split())
         assert (lab / "AGENTS.md").read_text() == first
-        assert "@AGENTS.md" in (lab / "CLAUDE.md").read_text()
+        assert not (lab / "CLAUDE.md").exists()
 
     def test_init_runs_agents_sync_last(self, tmp_path: Path) -> None:
         _invoke("init", str(tmp_path / "fresh"))
@@ -315,7 +315,7 @@ class TestAgentsSync:
 
 
 class TestCheckJson:
-    """The JSON the harness hook parses (``molab_guard.py``)."""
+    """The verdict JSON of ``molab check``, which ``molab check hook`` answers from."""
 
     KEYS: ClassVar[set[str]] = {
         "in_workspace",
@@ -385,6 +385,75 @@ class TestCheckJson:
         )
         assert allowed["allowed"] is True
         assert allowed["in_workspace"] is False
+
+    def test_check_session_holds_a_session_to_what_it_wrote(
+        self, lab: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MOLAB_SESSION_DIR", str(tmp_path / "sessions"))
+        exp = lab / "projects" / "alpha" / "experiments" / "sweep"
+        index = exp / "index.md"
+        content = tmp_path / "content"
+        content.write_text(index.read_text() + "\nA note.\n")
+
+        allowed = json.loads(
+            _invoke(
+                "check", "path", str(index), "--op", "edit",
+                "--content-file", str(content), "--session", "s1", "--json",
+            ).stdout
+        )  # fmt: skip
+        assert allowed["allowed"] is True
+        clean = json.loads(_invoke("check", "session", "s1", "--json").stdout)
+        assert set(clean) == self.KEYS
+        assert (clean["in_workspace"], clean["allowed"]) == (True, True)
+
+        # Another writer leaves a stray; the session then breaks the record it wrote.
+        (exp / "stray.txt").write_text("x")
+        meta, body = frontmatter.split(index.read_text())
+        meta.pop("id")
+        index.write_text(frontmatter.dump(meta, body))
+        owed = json.loads(_invoke("check", "session", "s1", "--json").stdout)
+
+        assert owed["allowed"] is False
+        assert [(i["rule"], i["path"]) for i in owed["issues"]] == [
+            ("index.frontmatter", "projects/alpha/experiments/sweep")
+        ]
+        nothing = json.loads(_invoke("check", "session", "other", "--json").stdout)
+        assert (nothing["in_workspace"], nothing["allowed"]) == (False, True)
+
+    def test_check_command_with_a_session_records_its_destinations(
+        self, lab: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MOLAB_SESSION_DIR", str(tmp_path / "sessions"))
+        exp = lab / "projects" / "alpha" / "experiments" / "sweep"
+        _invoke(
+            "check", "command", "--command", "mkdir -p scratch/a && touch scratch/a/t.py",
+            "--cwd", str(exp), "--session", "s1", "--json",
+        )  # fmt: skip
+        rows = (tmp_path / "sessions" / "s1.jsonl").read_text().splitlines()
+        assert [json.loads(row)["path"] for row in rows] == [
+            "projects/alpha/experiments/sweep/scratch/a",
+            "projects/alpha/experiments/sweep/scratch/a/t.py",
+        ]
+
+    def test_check_hook_answers_an_event_from_stdin(
+        self, lab: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MOLAB_SESSION_DIR", str(tmp_path / "sessions"))
+        target = lab / "projects" / "alpha" / "experiments" / "sweep" / "plot.py"
+        event = {
+            "hook_event_name": "PreToolUse",
+            "session_id": "s1",
+            "cwd": str(lab),
+            "tool_name": "Write",
+            "tool_input": {"file_path": str(target), "content": "x"},
+        }
+        denied = json.loads(_invoke("check", "hook", stdin=json.dumps(event)).stdout)
+        assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+        stop = {"hook_event_name": "Stop", "session_id": "s1", "cwd": str(lab)}
+        assert _invoke("check", "hook", stdin=json.dumps(stop)).stdout.strip() == ""
+        # Exit 1, never 2: an agent treats 2 as a block.
+        assert runner.invoke(app, ["check", "hook"], input="not json").exit_code == 1
 
     def test_check_tree_snapshot_then_since(self, lab: Path) -> None:
         taken = json.loads(_invoke("check", "tree", str(lab), "--snapshot", "s1", "--json").stdout)

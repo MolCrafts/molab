@@ -7,26 +7,35 @@
  * count in the bar is the one place the filter's size is said. Selection swaps
  * the bar for the L03 selection bar.
  */
-
-import { ListFilter, ListVideo, RefreshCw, X } from "lucide-react";
+import {
+  Button,
+  Input,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowSyncRegular,
+  DismissRegular,
+  FilterRegular,
+  VideoClipRegular,
+} from "@fluentui/react-icons";
 import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isSoftRemoteWait } from "@/api/errors";
 import { useCompareSet } from "@/app/compare";
 import { itemFromWorkspaceRunRow } from "@/app/compare/entries";
 import { EntityPage } from "@/app/components/entity";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { runLabel } from "@/app/runs/runTitle";
 import { SelectionActions } from "@/app/runs/SelectionActions";
 import { CHART_GROUPS } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
-import {
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { FailureMessage } from "@/components/FailureMessage";
 import { applyFilters } from "./aggregates";
 import {
   type ArrayFilterKey,
@@ -46,6 +55,128 @@ import {
   WorkspaceRunsTable,
   workspaceRunKey,
 } from "./WorkspaceRunsTable";
+
+const useLayoutStyles = makeStyles({
+  busy: {
+    animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
+    animationDuration: "2s",
+    animationIterationCount: "infinite",
+    animationTimingFunction: "linear",
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  column: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    minHeight: "36px",
+    flexShrink: "0",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: "4px",
+  },
+  content: {
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  filterField: {
+    width: "min(36rem, 100%)",
+    minWidth: "0",
+    flexWrap: "wrap",
+  },
+  filterChips: {
+    maxWidth: "100%",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalXS,
+  },
+  activeFilter: {
+    ...shorthands.borderColor(tokens.colorBrandStroke1),
+  },
+  runsPageIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  runsPageRow2: {
+    display: "inline-flex",
+    height: "20px",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorBrandBackground2,
+    paddingLeft: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  runsPageRow3: {
+    display: "flex",
+    width: "20px",
+    height: "20px",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusMedium,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  runsPageIcon2: {
+    width: "12px",
+    height: "12px",
+  },
+  filterRuns: {
+    height: "24px",
+    minWidth: "96px",
+    flex: "1",
+    backgroundColor: "transparent",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+    "&::placeholder": {
+      fontFamily: tokens.fontFamilyBase,
+      color: tokens.colorNeutralForeground2,
+    },
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  runsPageCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runsPageContent3: {
+    paddingInline: tokens.spacingHorizontalXXL,
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+  },
+  text: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 interface RunsPageProps {
   snapshot: WorkspaceSnapshot;
@@ -96,6 +227,8 @@ const chipsOf = (
 };
 
 export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const filters = useMemo<WorkspaceRunsFilters>(
@@ -197,26 +330,30 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
 
   return (
     <EntityPage
-      icon={ListVideo}
+      icon={VideoClipRegular}
       title="Runs"
       actions={
-        <WorkbenchIconAction
-          label={loading ? "Refreshing runs" : "Refresh runs"}
+        <Button
           onClick={refresh}
           disabled={loading}
-        >
-          <RefreshCw
-            aria-hidden
-            className={cn("size-icon", loading && "mol-motion-progress-spin")}
-          />
-        </WorkbenchIconAction>
+          appearance="subtle"
+          size="small"
+          aria-label={loading ? "Refreshing runs" : "Refresh runs"}
+          title={loading ? "Refreshing runs" : "Refresh runs"}
+          icon={
+            <ArrowSyncRegular
+              aria-hidden
+              className={mergeClasses(layoutStyles.icon, loading && layoutStyles.busy)}
+            />
+          }
+        />
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <div className={layoutStyles.column}>
         <div
-          className={cn(
-            "flex min-h-9 shrink-0 flex-wrap items-center gap-2 px-6 py-1",
-            selectedRows.length > 0 && "bg-accent-muted",
+          className={mergeClasses(
+            layoutStyles.row,
+            selectedRows.length > 0 && layoutStyles.content,
           )}
         >
           {selectedRows.length > 0 ? (
@@ -232,84 +369,96 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
             />
           ) : (
             <>
-              <div
-                className={cn(
-                  "flex min-h-6 w-[28rem] max-w-full flex-wrap items-center gap-1 rounded-hairline border bg-background px-2 focus-within:border-ring",
-                  chips.length > 0 || filters.q ? "border-accent" : "border-border",
+              <Input
+                appearance="underline"
+                className={mergeClasses(
+                  layoutStyles.filterField,
+                  (chips.length > 0 || !!filters.q) && layoutStyles.activeFilter,
                 )}
-              >
-                <ListFilter aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-                {chips.map((chip) => (
-                  <span
-                    key={chip.key}
-                    className="inline-flex h-5 items-center gap-hairline rounded-hairline bg-accent-muted pl-2 font-mono text-label text-foreground"
-                  >
-                    {chip.label}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${chip.label}`}
-                      onClick={() => setFilters(chip.remove(filters))}
-                      className="flex size-5 items-center justify-center rounded-hairline text-muted-foreground hover:text-foreground"
-                    >
-                      <X aria-hidden className="size-3" />
-                    </button>
-                  </span>
-                ))}
-                <input
-                  type="search"
-                  aria-label="Filter runs"
-                  placeholder={
-                    chips.length > 0
-                      ? ""
-                      : "Filter  status:  project:  target:  driver:  timestep_fs>"
+                input={{ className: layoutStyles.filterRuns }}
+                contentBefore={{
+                  className: layoutStyles.filterChips,
+                  children: (
+                    <>
+                      <FilterRegular aria-hidden className={layoutStyles.runsPageIcon} />
+                      {chips.map((chip) => (
+                        <span key={chip.key} className={layoutStyles.runsPageRow2}>
+                          {chip.label}
+                          <Tooltip content={`Remove ${chip.label}`} relationship="label">
+                            <Button
+                              appearance="transparent"
+                              type="button"
+                              aria-label={`Remove ${chip.label}`}
+                              onClick={() => setFilters(chip.remove(filters))}
+                              className={layoutStyles.runsPageRow3}
+                            >
+                              <DismissRegular aria-hidden className={layoutStyles.runsPageIcon2} />
+                            </Button>
+                          </Tooltip>
+                        </span>
+                      ))}
+                    </>
+                  ),
+                }}
+                type="search"
+                aria-label="Filter runs"
+                placeholder={
+                  chips.length > 0
+                    ? ""
+                    : "Filter  status:  project:  target:  driver:  timestep_fs>"
+                }
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={commitDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitDraft();
+                  if (event.key === "Backspace" && draft === "" && chips.length > 0) {
+                    setFilters((chips.at(-1) as Chip).remove(filters));
                   }
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onBlur={commitDraft}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") commitDraft();
-                    if (event.key === "Backspace" && draft === "" && chips.length > 0) {
-                      setFilters((chips.at(-1) as Chip).remove(filters));
-                    }
-                  }}
-                  className="h-6 min-w-24 flex-1 bg-transparent font-mono text-label text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground"
-                />
-              </div>
-              <span className="text-label tabular-nums text-muted-foreground">{count}</span>
-              {trouble ? (
-                <span className="text-label text-muted-foreground">· {trouble}</span>
-              ) : null}
+                }}
+              />
+              <span className={layoutStyles.caption}>{count}</span>
+              {trouble ? <span className={layoutStyles.runsPageCaption}>· {trouble}</span> : null}
             </>
           )}
         </div>
-        {error && !loading && !isSoftRemoteWait(error) ? (
-          <div className="px-6">
-            <WorkbenchOperationState
-              kind="error"
-              density="compact"
-              title="Could not load runs"
-              detail={error}
-              action={<WorkbenchRetryAction onClick={refresh} />}
-            />
+        {error && !isSoftRemoteWait(error) ? (
+          <div className={layoutStyles.runsPageContent3}>
+            <FailureMessage title="Could not load runs">{error}</FailureMessage>
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-auto">
-          {filteredRuns.length === 0 && !loading ? (
-            <p className="px-6 py-4 text-body text-muted-foreground">
-              {rows.length === 0
-                ? "No runs in this workspace yet. Open an experiment and start a run."
-                : "No run matches this filter. Clear it to see every run."}
-            </p>
-          ) : (
-            <WorkspaceRunsTable
-              runs={filteredRuns}
-              previewedKey={previewedKey}
-              onPreview={(run) => preview.preview(runTarget(run))}
-              onOpen={(run, background = false) => preview.open(runTarget(run), { background })}
-              selection={selection}
-              onSelectionChange={setSelection}
-              sort={sort}
-              onSortChange={setSort}
+        <div className={layoutStyles.scrollArea}>
+          <WorkspaceRunsTable
+            runs={filteredRuns}
+            previewedKey={previewedKey}
+            onPreview={(run) => preview.preview(runTarget(run))}
+            onOpen={(run, background = false) => preview.open(runTarget(run), { background })}
+            selection={selection}
+            onSelectionChange={setSelection}
+            sort={sort}
+            onSortChange={setSort}
+          />
+          {!loading && !error && !filteredRuns.length && (
+            <EmptyState
+              title={
+                rows.length
+                  ? `No run matches “${[...chips.map((chip) => chip.label), draft].filter(Boolean).join(" ")}”.`
+                  : "No runs"
+              }
+              action={
+                rows.length ? (
+                  <Button
+                    onClick={() => {
+                      setDraft("");
+                      setFilters({});
+                    }}
+                  >
+                    Clear filter
+                  </Button>
+                ) : (
+                  <Button onClick={() => navigate("/projects")}>Open projects</Button>
+                )
+              }
             />
           )}
         </div>

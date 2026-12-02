@@ -28,6 +28,7 @@ class WorkspaceExecutionRow(ApiModel):
     createdAt: str
     startedAt: str | None = None
     finishedAt: str | None = None
+    errorMessage: str | None = None
     durationSeconds: float | None = None
     basedOnExecutionId: str | None = None
     schedulerJobId: str | None = None
@@ -119,6 +120,7 @@ def _build_execution_row(run_id: str, record: Execution) -> WorkspaceExecutionRo
     scheduler_job_id = executor.get("scheduler_job_id") or executor.get("job_id")
     backend = executor.get("backend") or executor.get("kind")
 
+    message = (record.error or {}).get("message")
     return WorkspaceExecutionRow(
         executionId=record.id,
         runId=run_id,
@@ -127,6 +129,7 @@ def _build_execution_row(run_id: str, record: Execution) -> WorkspaceExecutionRo
         createdAt=record.created_at.isoformat(),
         startedAt=started.isoformat() if started else None,
         finishedAt=finished.isoformat() if finished else None,
+        errorMessage=message if isinstance(message, str) else None,
         durationSeconds=duration,
         basedOnExecutionId=record.based_on_execution_id,
         schedulerJobId=scheduler_job_id,

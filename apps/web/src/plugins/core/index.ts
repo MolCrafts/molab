@@ -42,15 +42,15 @@ const corePlugin: MolabPluginModule = {
     });
 
     api.commands.register("reload-window", () => getHostActions().reloadWindow(), {
-      title: "Reload Window",
+      title: "Reload window",
       category: "View",
     });
     api.commands.register("reload-active", () => getHostActions().reloadActiveView(), {
-      title: "Reload Active View",
+      title: "Reload active view",
       category: "View",
     });
     api.commands.register("reconnect-remote", () => getHostActions().reconnectRemote(), {
-      title: "Reconnect Remote",
+      title: "Reconnect remote",
       category: "View",
       isVisible: () => getHostActions().isRemote(),
     });
@@ -65,21 +65,21 @@ const corePlugin: MolabPluginModule = {
     ): void => {
       api.commands.register(id, run, { title, category: "View", keybinding, isVisible });
     };
-    shell("toggle-side-bar", "Toggle Side Bar", "alt+b", () => getHostActions().toggleSideBar());
+    shell("toggle-side-bar", "Toggle side bar", "alt+b", () => getHostActions().toggleSideBar());
     shell(
       "toggle-panel",
-      "Toggle Panel",
+      "Toggle panel",
       "alt+j",
       () => getHostActions().togglePanel(),
       () => getHostActions().hasPanel(),
     );
-    shell("close-editor", "Close Editor", "alt+w", () => getHostActions().closeEditor());
-    shell("previous-editor", "Previous Editor", "alt+bracketleft", () =>
+    shell("close-editor", "Close editor", "alt+w", () => getHostActions().closeEditor());
+    shell("previous-editor", "Previous editor", "alt+bracketleft", () =>
       getHostActions().cycleEditor(-1),
     );
-    shell("next-editor", "Next Editor", "alt+bracketright", () => getHostActions().cycleEditor(1));
-    shell("focus-next-region", "Focus Next Region", "f6", () => getHostActions().focusRegion(1));
-    shell("focus-previous-region", "Focus Previous Region", "shift+f6", () =>
+    shell("next-editor", "Next editor", "alt+bracketright", () => getHostActions().cycleEditor(1));
+    shell("focus-next-region", "Focus next region", "f6", () => getHostActions().focusRegion(1));
+    shell("focus-previous-region", "Focus previous region", "shift+f6", () =>
       getHostActions().focusRegion(-1),
     );
   },

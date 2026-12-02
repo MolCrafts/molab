@@ -15,8 +15,7 @@ import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus } from "@/app/status/vocabulary";
 import { parseInstant } from "@/lib/format-time";
 import type { ComparedColumn } from "./compareModel";
-import type { CompareEntry } from "./types";
-import { refKey } from "./types";
+import { type CompareEntry, refKey } from "./types";
 
 export interface ComparedRun extends ComparedColumn {
   entry: CompareEntry;

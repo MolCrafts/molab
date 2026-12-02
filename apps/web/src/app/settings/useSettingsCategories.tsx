@@ -4,7 +4,7 @@
  * own, after the built-in ones.
  */
 
-import { Puzzle } from "lucide-react";
+import { PuzzlePieceRegular } from "@fluentui/react-icons";
 import { useAuth } from "@/app/auth";
 import { HISTORY_ENTRIES } from "@/app/history/HistoryPanel";
 import { SettingItem } from "@/components/settings";
@@ -36,7 +36,7 @@ const pluginSectionCategories = (): SettingsCategory[] =>
     return {
       id: section.id,
       label: section.title,
-      icon: Puzzle,
+      icon: PuzzlePieceRegular,
       entries: [
         {
           id: section.id,

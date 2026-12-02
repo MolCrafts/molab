@@ -52,17 +52,21 @@ KNOWLEDGE_WORKSPACE_INTERNALS = (r"\bentity_json_names\b", r"\bWORKSPACE_RUN_KIN
 
 
 def _py_files(root: Path) -> list[Path]:
-    return [path for path in root.rglob("*.py") if "__pycache__" not in path.parts]
+    paths = []
+    for directory, children, files in root.walk():
+        children[:] = [name for name in children if name not in {"__pycache__", "dist"}]
+        paths.extend(directory / name for name in files if name.endswith(".py"))
+    return paths
 
 
-def _hits(paths: list[Path], patterns: tuple[str, ...]) -> list[str]:
+def _hits(paths: list[Path], patterns: tuple[str, ...], *, root: Path = ROOT) -> list[str]:
     compiled = [re.compile(pattern) for pattern in patterns]
     found: list[str] = []
     for path in paths:
         text = path.read_text(encoding="utf-8")
         for pattern in compiled:
             if pattern.search(text):
-                found.append(f"{path.relative_to(ROOT)}: {pattern.pattern}")
+                found.append(f"{path.relative_to(root)}: {pattern.pattern}")
     return found
 
 
@@ -71,46 +75,29 @@ class TestRetiredVocabulary:
         for name in DELETED_MODULES:
             assert importlib.util.find_spec(name) is None, name
 
-    @pytest.mark.parametrize("pattern", RETIRED_TOKENS)
-    def test_symbol_has_zero_residue(self, pattern: str) -> None:
-        sources = [
-            path
-            for path in _py_files(SRC)
-            if WORKSPACE not in path.resolve().parents and path.resolve() != WORKSPACE
-        ]
-        tests = [
-            path for path in _py_files(TESTS) if path.resolve() not in {SELF, RESIDUAL, DOCS_VOCAB}
-        ]
-        assert _hits(sources + tests, (pattern,)) == []
+    def test_retired_symbols_have_zero_residue(self) -> None:
+        sources = [path for path in _py_files(SRC) if not path.is_relative_to(WORKSPACE)]
+        tests = [path for path in _py_files(TESTS) if path not in {SELF, RESIDUAL, DOCS_VOCAB}]
+        assert _hits(sources + tests, RETIRED_TOKENS) == []
 
-    @pytest.mark.parametrize("pattern", SERVER_RETIRED_TOKENS)
-    def test_server_and_knowledge_drop_directory_readers(self, pattern: str) -> None:
+    def test_server_and_knowledge_drop_directory_readers(self) -> None:
         roots = [SRC / "molab" / "server", SRC / "molab" / "knowledge"]
         paths = [path for root in roots for path in _py_files(root)]
-        assert _hits(paths, (pattern,)) == []
+        assert _hits(paths, SERVER_RETIRED_TOKENS) == []
 
     def test_knowledge_does_not_name_workspace_internals(self) -> None:
         assert _hits(_py_files(SRC / "molab" / "knowledge"), KNOWLEDGE_WORKSPACE_INTERNALS) == []
 
-    def test_a_planted_import_is_detected(self) -> None:
-        planted = TESTS / "_planted_retired_token.py"
-        planted.write_text("from molab.knowledge.bundle import Bundle\n", encoding="utf-8")
-        try:
-            hits = _hits([planted], (r"\bBundle\b", r"molab\.knowledge\.bundle\b"))
-        finally:
-            planted.unlink(missing_ok=True)
-
-        assert len(hits) == 2
-
-    def test_a_planted_directory_reader_is_detected(self) -> None:
-        planted = TESTS / "_planted_retired_token.py"
-        planted.write_text("concept_from_dir(x)\n", encoding="utf-8")
-        try:
-            hits = _hits([planted], (r"\bconcept_from_dir\b",))
-        finally:
-            planted.unlink(missing_ok=True)
-
-        assert len(hits) == 1
+    def test_a_planted_import_and_directory_reader_are_detected(self, tmp_path: Path) -> None:
+        planted = tmp_path / "retired.py"
+        planted.write_text(
+            "from molab.knowledge.bundle import Bundle\nconcept_from_dir(x)\n",
+            encoding="utf-8",
+        )
+        patterns = (r"\bBundle\b", r"molab\.knowledge\.bundle\b", r"\bconcept_from_dir\b")
+        assert _hits([planted], patterns, root=tmp_path) == [
+            f"retired.py: {pattern}" for pattern in patterns
+        ]
 
 
 class TestLegacyNames:

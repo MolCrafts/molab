@@ -22,6 +22,8 @@ import pytest
 
 from molab.workflow import CommandError, CommandTask, WorkflowError
 
+pytestmark = pytest.mark.integration
+
 
 class _CompletedStub:
     """Duck-typed stand-in for ``subprocess.CompletedProcess`` returned by a

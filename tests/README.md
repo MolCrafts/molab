@@ -14,6 +14,23 @@ domains, request validation/aliases, wire shapes, flag parsing, exit codes —
 never domain outcomes (those are already owned below; CLI and server share one
 services code path by law, so re-asserting the outcome twice tests nothing).
 
+## Running the two suites
+
+```sh
+uv run --extra dev pytest tests/ -q
+uv run --extra dev pytest tests/ -q -m integration
+```
+
+Unit tests exercise the smallest boundary that owns the behavior. Use tiny
+inputs, in-process fakes for external services, and assertions on results
+or state transitions. End-to-end flows, real RPC services, native worker
+processes and privileged sharing checks belong to the integration suite.
+Mark the integration test or its module with `pytest.mark.integration`.
+Tests using the shared real-service fixtures are marked at collection.
+Run both together locally with `-m ""`. Both suites are required in CI.
+The real-UID sharing test runs separately
+on Linux with the privileges it needs.
+
 **molab stands alone.** The Python agent layer was deleted (D86), and molab
 registers no plugin of its own. `test_import_direction.py` pins that the
 package stays gone and that molab boots, serves and runs science with every

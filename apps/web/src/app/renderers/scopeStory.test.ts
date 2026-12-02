@@ -24,7 +24,7 @@ describe("scope story", () => {
     expect(scopeVerdict([], experiments).subject).toBe("No runs yet");
   });
 
-  it("names the one group the failing runs sit in and the values they share", () => {
+  it("names the group and counts its affected runs", () => {
     const runs = [
       run("a", "succeeded", 0.5),
       run("b", "succeeded", 1),
@@ -36,9 +36,7 @@ describe("scope story", () => {
     expect(verdict.word).toBe("Failed");
     expect(verdict.subject).toBe("1 failed · 1 interrupted of 5 runs");
     expect(verdict.aside).toBe("1 active");
-    expect(verdict.evidence).toBe(
-      "Both in Integrator Benchmark, at timestep_fs = 2 fs · Energy drift exceeded the tolerance",
-    );
+    expect(verdict.evidence).toBe("Integrator Benchmark 2");
   });
 
   it("counts each group when the failures are spread across them, busiest first", () => {
@@ -52,9 +50,7 @@ describe("scope story", () => {
       run("c", "interrupted", 2, "nve"),
       run("d", "succeeded", 2, "nve"),
     ];
-    expect(scopeVerdict(runs, projects, PROJECTS).evidence).toBe(
-      "In 2 projects · NVE Drift 2 · Protein Folding 1",
-    );
+    expect(scopeVerdict(runs, projects, PROJECTS).evidence).toBe("NVE Drift 2 · Protein Folding 1");
   });
 
   it("groups the latest status of each run, skipping groups with none", () => {

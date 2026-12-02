@@ -36,8 +36,8 @@ CLI surface mirrors `gh auth`: `login` / `logout` / `status` / `switch` /
 Binding a non-loopback `--host` without `--auth` (or `auth.enabled` in
 `~/.molab/config.json`) is refused at startup.
 
-Admin users can manage accounts from **Settings → Users** in the UI (shadcn
-table + dialogs; data via TanStack Query).
+Admin users can manage accounts from **Settings → Users** with a Fluent table and dialogs.
+TanStack Query supplies the account data.
 
 | Config / flag | Meaning |
 |---|---|

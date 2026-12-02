@@ -1,27 +1,27 @@
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
+  Field,
   Input,
-  Label,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Textarea,
   Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@molcrafts/ui";
-import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+} from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { experimentsApi } from "@/api";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
 import { TargetsService } from "@/api/generated/services/TargetsService";
 import { parseWorkflowDocumentInput } from "@/app/components/workflowDocumentInput";
 import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
-import { AppDialog } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
 
 const NO_TARGET_VALUE = "__none__";
 
@@ -29,8 +29,9 @@ interface CreateExperimentDialogProps {
   projectId: string;
   onExperimentCreated: () => void;
   open?: boolean;
+  onDialogClosed?: () => void;
   onOpenChange?: (open: boolean) => void;
-  trigger?: ReactNode;
+  trigger?: ReactElement | null;
 }
 
 export function CreateExperimentDialog({
@@ -38,12 +39,13 @@ export function CreateExperimentDialog({
   onExperimentCreated,
   open: controlledOpen,
   onOpenChange,
+  onDialogClosed,
   trigger,
 }: CreateExperimentDialogProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [name, setName] = useState("");
   const [workflow, setWorkflow] = useState("");
-  const [description, setDescription] = useState("");
+  const [parameterError, setParameterError] = useState<string>();
   const [parameterSpace, setParameterSpace] = useState("{}");
   const [defaultTarget, setDefaultTarget] = useState<string>(NO_TARGET_VALUE);
   const [targets, setTargets] = useState<TargetResponse[]>([]);
@@ -67,29 +69,44 @@ export function CreateExperimentDialog({
     void refreshTargets();
   }, [open, refreshTargets]);
 
+  const [nameError, setNameError] = useState<string>();
   const handleSubmit = async () => {
+    if (!name.trim()) {
+      setNameError("Enter an experiment name.");
+      return;
+    }
+    setNameError(undefined);
     const parsed = parseWorkflowDocumentInput(workflow);
     if (!parsed.ok) {
       setWorkflowError(parsed.error);
       return;
     }
     setWorkflowError(null);
+    let parameters: Record<string, unknown>;
+    try {
+      parameters = JSON.parse(parameterSpace);
+      if (!parameters || Array.isArray(parameters) || typeof parameters !== "object")
+        throw new Error();
+    } catch {
+      setParameterError("Parameters must be a JSON object.");
+      return;
+    }
+    setParameterError(undefined);
     setIsLoading(true);
     setError(null);
 
     try {
       await experimentsApi.createExperiment(projectId, {
-        name,
+        name: name.trim(),
         workflowSource: parsed.document,
-        description,
-        parameterSpace: JSON.parse(parameterSpace),
+        description: "",
+        parameterSpace: parameters,
         defaultTarget: defaultTarget === NO_TARGET_VALUE ? null : defaultTarget,
       });
 
       setOpen(false);
       setName("");
       setWorkflow("");
-      setDescription("");
       setParameterSpace("{}");
       setDefaultTarget(NO_TARGET_VALUE);
       onExperimentCreated();
@@ -100,106 +117,127 @@ export function CreateExperimentDialog({
     }
   };
 
+  const opener =
+    trigger === undefined ? (
+      <Tooltip content="New experiment" relationship="label">
+        <Button appearance="subtle" aria-label="New experiment" icon={<AddRegular />} />
+      </Tooltip>
+    ) : (
+      trigger
+    );
+  const surface = (
+    <DialogSurface key="surface">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!isLoading) void handleSubmit();
+        }}
+        onKeyDown={(event) => {
+          if (isSubmitShortcut(event.nativeEvent)) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.requestSubmit();
+          }
+        }}
+      >
+        <DialogBody>
+          <DialogTitle>New experiment</DialogTitle>
+          <DialogContent>
+            <Field label="Name" required validationMessage={nameError}>
+              <Input
+                appearance="underline"
+                value={name}
+                onChange={(_, data) => {
+                  setName(data.value);
+                  setNameError(undefined);
+                }}
+              />
+            </Field>
+            <Field
+              label="Workflow IR (JSON)"
+              hint="Leave blank to start with an empty canvas."
+              validationMessage={workflowError ?? undefined}
+            >
+              <Textarea
+                appearance="filled-lighter"
+                value={workflow}
+                rows={4}
+                onChange={(_, data) => {
+                  setWorkflow(data.value);
+                  setWorkflowError(null);
+                }}
+              />
+            </Field>
+            <Field label="Parameters (JSON)" validationMessage={parameterError}>
+              <Textarea
+                appearance="filled-lighter"
+                value={parameterSpace}
+                rows={4}
+                onChange={(_, data) => {
+                  setParameterSpace(data.value);
+                  setParameterError(undefined);
+                }}
+              />
+            </Field>
+            <Field label="Default target">
+              <Select
+                appearance="underline"
+                value={defaultTarget}
+                onChange={(_, data) => setDefaultTarget(data.value)}
+              >
+                <option value={NO_TARGET_VALUE}>No default</option>
+                {targets.map((target) => (
+                  <option key={target.name} value={target.name}>
+                    {target.name} ({target.isRemote ? "remote" : "local"})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <AddTargetDialog
+              trigger={<Button icon={<AddRegular />}>Add new target</Button>}
+              onCreated={(target) => {
+                void refreshTargets();
+                setDefaultTarget(target.name);
+              }}
+            />
+            {error && (
+              <FailureMessage title="Could not create the experiment">{error}</FailureMessage>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button appearance="primary" type="submit" disabled={isLoading}>
+              {isLoading ? "Creating…" : "Create experiment"}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </form>
+    </DialogSurface>
+  );
   return (
-    <AppDialog
+    <Dialog
+      surfaceMotion={{
+        onMotionFinish: (_, { direction }) => {
+          if (direction === "exit" && onDialogClosed) requestAnimationFrame(onDialogClosed);
+        },
+      }}
       open={open}
-      onOpenChange={setOpen}
-      title="New experiment"
-      size="wide"
-      primaryLabel="Create experiment"
-      busyLabel="Creating…"
-      busy={isLoading}
-      primaryDisabled={!name}
-      onPrimary={handleSubmit}
-      error={error}
-      trigger={
-        trigger === undefined ? (
-          <WorkbenchIconAction label="New experiment">
-            <Plus className="size-3.5" />
-          </WorkbenchIconAction>
-        ) : (
-          trigger
-        )
-      }
+      onOpenChange={(_, data) => {
+        if (!isLoading) setOpen(data.open);
+      }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="exp-name">Name</Label>
-        <Input id="exp-name" value={name} onChange={(e) => setName(e.target.value)} required />
-      </div>
-      <div className="grid gap-2">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Label htmlFor="exp-workflow" className="w-fit">
-                Workflow IR (JSON)
-              </Label>
-            </TooltipTrigger>
-            <TooltipContent side="left">
-              Optional. Leave blank to start with an empty canvas.
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        <Textarea
-          id="exp-workflow"
-          value={workflow}
-          onChange={(e) => setWorkflow(e.target.value)}
-          className="font-mono text-label"
-          rows={4}
-          aria-invalid={workflowError ? true : undefined}
-        />
-        {workflowError ? (
-          <p
-            className="flex items-center gap-1 text-label text-status-failed-foreground"
-            role="alert"
-          >
-            {workflowError}
-          </p>
-        ) : null}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="exp-params">Parameters (JSON)</Label>
-        <Textarea
-          id="exp-params"
-          value={parameterSpace}
-          onChange={(e) => setParameterSpace(e.target.value)}
-          className="font-mono text-label"
-          rows={4}
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="exp-target">Default target</Label>
-        <div className="flex items-center gap-2">
-          <Select value={defaultTarget} onValueChange={setDefaultTarget}>
-            <SelectTrigger id="exp-target" className="min-w-0 flex-1">
-              <SelectValue placeholder="No default — pick at run time" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_TARGET_VALUE}>No default</SelectItem>
-              {targets.map((t) => (
-                <SelectItem key={t.name} value={t.name}>
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{t.name}</span>
-                    <span className="text-label font-medium text-muted-foreground">
-                      {t.isRemote ? "remote" : "local"}
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <AddTargetDialog
-            trigger={
-              <WorkbenchIconAction label="Add new target">
-                <Plus className="size-3.5" />
-              </WorkbenchIconAction>
-            }
-            onCreated={(t) => {
-              void refreshTargets();
-              setDefaultTarget(t.name);
-            }}
-          />
-        </div>
-      </div>
-    </AppDialog>
+      {opener
+        ? [
+            <DialogTrigger key="open" disableButtonEnhancement>
+              {opener}
+            </DialogTrigger>,
+            surface,
+          ]
+        : surface}
+    </Dialog>
   );
 }

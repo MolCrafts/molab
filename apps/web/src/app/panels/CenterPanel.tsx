@@ -1,3 +1,4 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 import { Suspense } from "react";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { SurfaceErrorBoundary } from "@/app/layout/SurfaceErrorBoundary";
@@ -5,9 +6,25 @@ import { getNavigationContribution } from "@/app/navigation/sections";
 import { listEntityTabs, resolveRenderersForSelection } from "@/app/registry";
 import { Watermark } from "@/app/shell/Watermark";
 import type { InspectorTarget, LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: tokens.spacingHorizontalXXL,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    flexDirection: "column",
+  },
+});
 
 interface CenterPanelProps {
   selection: Selection | null;
@@ -27,6 +44,8 @@ export const CenterPanel = ({
   onInspectorTargetChange,
   onRefresh,
 }: CenterPanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   // Plugin enable flags gate contributions — re-resolve when toggled.
   usePluginPreferencesGeneration();
   // Optional built-ins register after first render without requiring navigation.
@@ -40,24 +59,14 @@ export const CenterPanel = ({
         <SurfaceErrorBoundary
           resetKey={`landing:${navigation.id}`}
           fallback={(error) => (
-            <div className="flex h-full items-center justify-center p-6">
-              <WorkbenchOperationState
-                kind="error"
-                title="Could not load this view"
-                detail={error.message}
-                action={
-                  <WorkbenchRetryAction
-                    label="Reload application"
-                    onClick={() => window.location.reload()}
-                  />
-                }
-              />
+            <div className={layoutStyles.row}>
+              <FailureMessage title="Could not load this view">{error.message}</FailureMessage>
             </div>
           )}
         >
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center p-6">
+              <div className={layoutStyles.row}>
                 <WorkbenchOperationState kind="loading" title="Loading view" />
               </div>
             }
@@ -80,18 +89,14 @@ export const CenterPanel = ({
 
   if (renderers.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center p-6">
-        <WorkbenchOperationState
-          kind="empty"
-          title="Viewer unavailable"
-          detail="No enabled panel plugin owns this surface. Turn a plugin back on in Settings → UI plugins."
-        />
+      <div className={layoutStyles.row}>
+        <WorkbenchOperationState kind="empty" title="Viewer unavailable" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={layoutStyles.column}>
       {renderers.map((renderer) => (
         <LazySurface
           key={`${renderer.id}:${selection.objectId}`}

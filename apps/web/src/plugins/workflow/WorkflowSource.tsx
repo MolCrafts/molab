@@ -3,12 +3,11 @@
  * in the editor. A document workflow is its IR JSON, editable — the view saves
  * it like a graph edit; a code workflow is its `.py`, read only.
  */
-
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense } from "react";
 import { workspaceFileTextQueryOptions } from "@/app/state/entityQueries";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
-import { useUiTheme } from "@/lib/ui-theme";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { MonacoEditor } from "@/plugins/editor";
 
 const EDITOR_OPTIONS = {
@@ -26,14 +25,12 @@ export const DocumentSource = ({
   onChange: (next: string) => void;
   readOnly: boolean;
 }): JSX.Element => {
-  const theme = useUiTheme();
   return (
     <Suspense fallback={<WorkbenchOperationState kind="loading" title="Loading source editor…" />}>
       <MonacoEditor
         height="100%"
         language="json"
         value={text}
-        theme={theme === "dark" ? "vs-dark" : "light"}
         onChange={(next) => onChange(next ?? "")}
         options={{ ...EDITOR_OPTIONS, readOnly }}
       />
@@ -42,7 +39,6 @@ export const DocumentSource = ({
 };
 
 export const CodeSource = ({ path }: { path: string }): JSX.Element => {
-  const theme = useUiTheme();
   const query = useQuery({ ...workspaceFileTextQueryOptions(path), enabled: Boolean(path) });
   if (!path) {
     return (
@@ -58,12 +54,9 @@ export const CodeSource = ({ path }: { path: string }): JSX.Element => {
   }
   if (query.isError) {
     return (
-      <WorkbenchOperationState
-        kind="error"
-        title="Could not load workflow source"
-        detail={query.error instanceof Error ? query.error.message : path}
-        action={<WorkbenchRetryAction onClick={() => void query.refetch()} />}
-      />
+      <FailureMessage title="Could not load workflow source">
+        {query.error instanceof Error ? query.error.message : path}
+      </FailureMessage>
     );
   }
   return (
@@ -72,7 +65,6 @@ export const CodeSource = ({ path }: { path: string }): JSX.Element => {
         height="100%"
         language="python"
         value={query.data}
-        theme={theme === "dark" ? "vs-dark" : "light"}
         options={{ ...EDITOR_OPTIONS, readOnly: true }}
       />
     </Suspense>

@@ -1,17 +1,25 @@
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
   Input,
   Label,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Textarea,
-} from "@molcrafts/ui";
+  tokens,
+} from "@fluentui/react-components";
 import { type JSX, useEffect, useRef, useState } from "react";
 import type { DocCreateRequest } from "@/api/generated/models/DocCreateRequest";
 import { ChoiceToggle } from "@/app/components/entity";
-import { AppDialog } from "@/components/dialog/AppDialog";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import {
   DOC_SKELETON,
   fillSkeleton,
@@ -20,6 +28,22 @@ import {
   toHtmlBody,
 } from "./docTemplates";
 import { KNOWLEDGE_CLASSES, type KnowledgeClass } from "./knowledgeClass";
+
+const useLayoutStyles = makeStyles({
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalM,
+  },
+  createDocDialogGrid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 export type DocFormat = "md" | "html" | "tex";
 
@@ -43,19 +67,6 @@ interface FieldErrorState {
   message: string;
 }
 
-const FieldError = ({
-  error,
-  field,
-}: {
-  error: FieldErrorState | null;
-  field: ErrorField;
-}): JSX.Element | null =>
-  error?.field === field ? (
-    <p className="flex items-center gap-1 text-label text-status-failed-foreground" role="alert">
-      {error.message}
-    </p>
-  ) : null;
-
 export const CreateDocDialog = ({
   open,
   runs,
@@ -71,6 +82,8 @@ export const CreateDocDialog = ({
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: CreateDocInput) => Promise<void>;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [cls, setCls] = useState<KnowledgeClass>("Note");
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DocFormat>("md");
@@ -164,151 +177,197 @@ export const CreateDocDialog = ({
   };
 
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
-      title="New document"
-      // Several fields per class: ↵ must not create a half-filled document.
-      submitOnEnter={false}
-      size="wide"
-      primaryLabel="Create document"
-      busyLabel="Creating…"
-      busy={busy}
-      onPrimary={submit}
-      error={error}
+      onOpenChange={(_, data) => {
+        if (!busy) onOpenChange(data.open);
+      }}
     >
-      <div className="grid gap-3">
-        <div className="grid gap-2">
-          <Label htmlFor="doc-class">Class</Label>
-          <Select
-            value={cls}
-            onValueChange={(value) => {
-              const next = value as KnowledgeClass;
-              setCls(next);
-              // A Manuscript is LaTeX and nothing else is.
-              if (next === "Manuscript") setFormat("tex");
-              else if (format === "tex") setFormat("md");
-              setBody(DOC_SKELETON[next]);
-              setLocalError(null);
-            }}
-          >
-            <SelectTrigger id="doc-class">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KNOWLEDGE_CLASSES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {cls !== "Manuscript" && (
-          <div className="grid gap-2">
-            <Label>Format</Label>
-            <ChoiceToggle
-              label="Format"
-              value={format}
-              choices={[
-                { value: "md", label: "Markdown" },
-                { value: "html", label: "HTML" },
-              ]}
-              onChange={setFormat}
-            />
-          </div>
-        )}
-        <div className="grid gap-2">
-          <Label htmlFor="doc-name">Name</Label>
-          <Input
-            id="doc-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Tg result"
-            disabled={busy}
-          />
-          <FieldError error={localError} field="name" />
-        </div>
-        {runSourced && (
-          <div className="grid gap-2">
-            <Label htmlFor="doc-source">Source run</Label>
-            {runs.length === 0 ? (
-              <p className="text-label text-muted-foreground">This host has no run to cite yet.</p>
-            ) : (
-              <Select value={sourceRef} onValueChange={setSourceRef}>
-                <SelectTrigger id="doc-source">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {runs.map((run) => (
-                    <SelectItem key={run.ref} value={run.ref}>
-                      {run.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        )}
-        {cls === "Literature" && (
-          <div className="grid gap-2">
-            <Label htmlFor="doc-title">Title</Label>
-            <Input
-              id="doc-title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-            <Label htmlFor="doc-authors">Authors</Label>
-            <Input
-              id="doc-authors"
-              value={authors}
-              onChange={(event) => setAuthors(event.target.value)}
-              placeholder="Lin, Chen"
-            />
-            <Label htmlFor="doc-year">Year</Label>
-            <Input
-              id="doc-year"
-              value={year}
-              onChange={(event) => setYear(event.target.value)}
-              inputMode="numeric"
-            />
-            <FieldError error={localError} field="year" />
-            <Label htmlFor="doc-doi">DOI</Label>
-            <Input id="doc-doi" value={doi} onChange={(event) => setDoi(event.target.value)} />
-            <Label htmlFor="doc-venue">Venue</Label>
-            <Input
-              id="doc-venue"
-              value={venue}
-              onChange={(event) => setVenue(event.target.value)}
-            />
-            <Label htmlFor="doc-url">URL</Label>
-            <Input id="doc-url" value={url} onChange={(event) => setUrl(event.target.value)} />
-          </div>
-        )}
-        {cls === "Milestone" && (
-          <div className="grid gap-2">
-            <Label htmlFor="doc-criterion">Criterion</Label>
-            <Input
-              id="doc-criterion"
-              value={criterion}
-              onChange={(event) => setCriterion(event.target.value)}
-              placeholder="What must be true for the work to be accepted"
-              disabled={busy}
-            />
-            <FieldError error={localError} field="criterion" />
-          </div>
-        )}
-        <div className="grid gap-2">
-          <Label htmlFor="doc-body">Body</Label>
-          <Textarea
-            id="doc-body"
-            value={body}
-            rows={6}
-            onChange={(event) => setBody(event.target.value)}
-            disabled={busy}
-          />
-        </div>
-      </div>
-    </AppDialog>
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!busy) void submit();
+          }}
+          onKeyDown={(event) => handleDialogFormKey(event, false)}
+        >
+          <DialogBody>
+            <DialogTitle>New document</DialogTitle>
+            <DialogContent>
+              <div className={layoutStyles.grid}>
+                <div className={layoutStyles.createDocDialogGrid}>
+                  <Label htmlFor="doc-class">Class</Label>
+                  <Select
+                    appearance="underline"
+                    value={cls}
+                    id="doc-class"
+                    onChange={(_, { value }) => {
+                      const next = value as KnowledgeClass;
+                      setCls(next);
+                      // A Manuscript is LaTeX and nothing else is.
+                      if (next === "Manuscript") setFormat("tex");
+                      else if (next === "Goal" || format === "tex") setFormat("md");
+                      setBody(DOC_SKELETON[next]);
+                      setLocalError(null);
+                    }}
+                  >
+                    {KNOWLEDGE_CLASSES.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {cls !== "Manuscript" && cls !== "Goal" && (
+                  <div className={layoutStyles.createDocDialogGrid}>
+                    <Label>Format</Label>
+                    <ChoiceToggle
+                      label="Format"
+                      value={format}
+                      choices={[
+                        { value: "md", label: "Markdown" },
+                        { value: "html", label: "HTML" },
+                      ]}
+                      onChange={setFormat}
+                    />
+                  </div>
+                )}
+                <div className={layoutStyles.createDocDialogGrid}>
+                  <Field
+                    label="Name"
+                    validationMessage={
+                      localError?.field === "name" ? localError.message : undefined
+                    }
+                  >
+                    <Input
+                      appearance="underline"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Tg result"
+                      disabled={busy}
+                    />
+                  </Field>
+                </div>
+                {runSourced && (
+                  <div className={layoutStyles.createDocDialogGrid}>
+                    <Label htmlFor="doc-source">Source run</Label>
+                    {runs.length === 0 ? (
+                      <p className={layoutStyles.caption}>This host has no run to cite yet.</p>
+                    ) : (
+                      <Select
+                        appearance="underline"
+                        value={sourceRef}
+                        id="doc-source"
+                        onChange={(_, data) => setSourceRef(data.value)}
+                      >
+                        {runs.map((run) => (
+                          <option key={run.ref} value={run.ref}>
+                            {run.label}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </div>
+                )}
+                {cls === "Literature" && (
+                  <div className={layoutStyles.createDocDialogGrid}>
+                    <Label htmlFor="doc-title">Title</Label>
+                    <Input
+                      appearance="underline"
+                      id="doc-title"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                    />
+                    <Label htmlFor="doc-authors">Authors</Label>
+                    <Input
+                      appearance="underline"
+                      id="doc-authors"
+                      value={authors}
+                      onChange={(event) => setAuthors(event.target.value)}
+                      placeholder="Lin, Chen"
+                    />
+                    <Field
+                      label="Year"
+                      validationMessage={
+                        localError?.field === "year" ? localError.message : undefined
+                      }
+                    >
+                      <Input
+                        appearance="underline"
+                        value={year}
+                        onChange={(event) => setYear(event.target.value)}
+                        inputMode="numeric"
+                      />
+                    </Field>
+                    <Label htmlFor="doc-doi">DOI</Label>
+                    <Input
+                      appearance="underline"
+                      id="doc-doi"
+                      value={doi}
+                      onChange={(event) => setDoi(event.target.value)}
+                    />
+                    <Label htmlFor="doc-venue">Venue</Label>
+                    <Input
+                      appearance="underline"
+                      id="doc-venue"
+                      value={venue}
+                      onChange={(event) => setVenue(event.target.value)}
+                    />
+                    <Label htmlFor="doc-url">URL</Label>
+                    <Input
+                      appearance="underline"
+                      id="doc-url"
+                      value={url}
+                      onChange={(event) => setUrl(event.target.value)}
+                    />
+                  </div>
+                )}
+                {cls === "Milestone" && (
+                  <div className={layoutStyles.createDocDialogGrid}>
+                    <Field
+                      label="Criterion"
+                      validationMessage={
+                        localError?.field === "criterion" ? localError.message : undefined
+                      }
+                    >
+                      <Input
+                        appearance="underline"
+                        value={criterion}
+                        onChange={(event) => setCriterion(event.target.value)}
+                        placeholder="What must be true for the work to be accepted"
+                        disabled={busy}
+                      />
+                    </Field>
+                  </div>
+                )}
+                <div className={layoutStyles.createDocDialogGrid}>
+                  <Label htmlFor="doc-body">Body</Label>
+                  <Textarea
+                    appearance="filled-lighter"
+                    id="doc-body"
+                    value={body}
+                    rows={6}
+                    onChange={(event) => setBody(event.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+              </div>
+              {error && (
+                <FailureMessage title="Could not create the document">{error}</FailureMessage>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button appearance="primary" type="submit" disabled={busy}>
+                {busy ? "Creating…" : "Create document"}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 };

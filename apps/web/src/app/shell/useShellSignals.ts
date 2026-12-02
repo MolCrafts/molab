@@ -24,6 +24,7 @@ export const attentionCount = (runs: readonly WorkspaceRunRow[] | undefined): nu
   runs ? applyFilters([...runs], { status: [...ATTENTION_STATUSES] }).length : 0;
 
 export interface ShellSignals {
+  runsUnavailable: boolean;
   attention: number;
   lastSyncedAt: Date | null;
 }
@@ -31,6 +32,7 @@ export interface ShellSignals {
 export const useShellSignals = (): ShellSignals => {
   const query = useQuery({ ...workspaceRunsQueryOptions(), refetchInterval: STATUS_BAR_POLL_MS });
   return {
+    runsUnavailable: query.isError,
     attention: attentionCount(query.data?.runs),
     lastSyncedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt) : null,
   };

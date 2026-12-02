@@ -1,10 +1,51 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+
 import type { FilePreviewContentProps } from "@/lib/file-preview-plugins";
 
+const useLayoutStyles = makeStyles({
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+    padding: tokens.spacingHorizontalM,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  workflowPreviewCaption: {
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 20%, transparent)",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  pre: {
+    maxHeight: "26.25rem",
+    overflow: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+});
+
 export const WorkflowPreview = ({ content, name, path }: FilePreviewContentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   return (
-    <div className="space-y-2 p-3">
-      <div className="text-label text-muted-foreground">Workflow preview</div>
-      <div className="rounded-control border border-border bg-muted/20 px-3 py-2 text-label">
+    <div className={layoutStyles.content}>
+      <div className={layoutStyles.caption}>Workflow preview</div>
+      <div className={layoutStyles.workflowPreviewCaption}>
         <p>
           <strong>Name:</strong> {name}
         </p>
@@ -12,9 +53,7 @@ export const WorkflowPreview = ({ content, name, path }: FilePreviewContentProps
           <strong>Path:</strong> {path}
         </p>
       </div>
-      <pre className="max-h-chart-lg overflow-auto rounded-control border border-border bg-background p-3 text-label">
-        {content}
-      </pre>
+      <pre className={layoutStyles.pre}>{content}</pre>
     </div>
   );
 };

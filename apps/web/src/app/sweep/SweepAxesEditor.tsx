@@ -1,12 +1,53 @@
 /**
  * The axis rows of a sweep. The dialog owns the draft; this only edits it.
  */
+import {
+  Button,
+  Input,
+  Label,
+  makeStyles,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
 
-import { Input, Label } from "@molcrafts/ui";
-import { Plus, X } from "lucide-react";
+import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
-import { WorkbenchAction } from "@/components/workbench";
+
 import { type AxisDraft, axisDraft } from "./grid";
+
+const useLayoutStyles = makeStyles({
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalM,
+  },
+  fieldset: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    padding: tokens.spacingHorizontalM,
+  },
+  legend: {
+    paddingInline: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  sweepAxesEditorGrid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+    "@media (width >= 40rem)": {
+      gridTemplateColumns: "minmax(0,8rem) minmax(0,1fr) auto",
+      alignItems: "flex-end",
+    },
+  },
+  sweepAxesEditorGrid2: {
+    display: "grid",
+    gap: "4px",
+  },
+});
 
 export interface SweepAxesEditorProps {
   drafts: readonly AxisDraft[];
@@ -19,28 +60,32 @@ export const SweepAxesEditor = ({
   disabled = false,
   onChange,
 }: SweepAxesEditorProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const update = (id: string, patch: Partial<AxisDraft>): void => {
     onChange(drafts.map((draft) => (draft.id === id ? { ...draft, ...patch } : draft)));
   };
 
   return (
-    <div className="grid gap-3">
+    <div className={layoutStyles.grid}>
       {drafts.map((draft, index) => (
-        <fieldset key={draft.id} className="grid gap-2 border border-border p-3">
-          <legend className="px-1 text-micro text-muted-foreground">Axis {index + 1}</legend>
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] sm:items-end">
-            <div className="grid gap-1">
+        <fieldset key={draft.id} className={layoutStyles.fieldset}>
+          <legend className={layoutStyles.legend}>Axis {index + 1}</legend>
+          <div className={layoutStyles.sweepAxesEditorGrid}>
+            <div className={layoutStyles.sweepAxesEditorGrid2}>
               <Label htmlFor={`sweep-name-${draft.id}`}>Name</Label>
               <Input
+                appearance="underline"
                 id={`sweep-name-${draft.id}`}
                 value={draft.name}
                 disabled={disabled}
                 onChange={(event) => update(draft.id, { name: event.target.value })}
               />
             </div>
-            <div className="grid gap-1">
+            <div className={layoutStyles.sweepAxesEditorGrid2}>
               <Label htmlFor={`sweep-values-${draft.id}`}>Values</Label>
               <Input
+                appearance="underline"
                 id={`sweep-values-${draft.id}`}
                 value={draft.valuesText}
                 disabled={disabled}
@@ -48,31 +93,31 @@ export const SweepAxesEditor = ({
                 onChange={(event) => update(draft.id, { valuesText: event.target.value })}
               />
             </div>
-            <WorkbenchAction
-              icon={<X aria-hidden />}
-              kind="ghost"
-              size="compact"
-              type="button"
-              disabled={disabled || drafts.length === 1}
-              onClick={() => onChange(drafts.filter((item) => item.id !== draft.id))}
-            >
-              Remove
-            </WorkbenchAction>
+            <Tooltip content="Remove" relationship="label">
+              <Button
+                icon={<DismissRegular aria-hidden />}
+                type="button"
+                disabled={disabled || drafts.length === 1}
+                onClick={() => onChange(drafts.filter((item) => item.id !== draft.id))}
+                appearance="subtle"
+                size="small"
+              />
+            </Tooltip>
           </div>
         </fieldset>
       ))}
-      <WorkbenchAction
-        icon={<Plus aria-hidden />}
-        kind="ghost"
-        size="compact"
+      <Button
+        icon={<AddRegular aria-hidden />}
         type="button"
         disabled={disabled}
         onClick={() =>
           onChange([...drafts, axisDraft(`axis-${drafts.length}-${drafts.at(-1)?.id ?? "0"}`)])
         }
+        appearance="subtle"
+        size="small"
       >
         Add axis
-      </WorkbenchAction>
+      </Button>
     </div>
   );
 };

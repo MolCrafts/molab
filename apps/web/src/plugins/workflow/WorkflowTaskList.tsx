@@ -1,12 +1,68 @@
+import { Button, makeStyles, shorthands, tokens } from "@fluentui/react-components";
+
 /**
  * The workflow as a list (Figma L06-8, decision 8): on a phone the canvas is
  * too small to read, so the tasks come in run order — name, type, and what
  * each runs after. A tap previews the task definition (L12).
  */
 
-import { ChevronRight, Workflow } from "lucide-react";
+import { ChevronRightRegular, FlowRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import type { TaskGraphJson } from "./task-graph-ir";
+
+const useLayoutStyles = makeStyles({
+  tasksInRunOrder: {
+    height: "100%",
+    overflow: "auto",
+    paddingInline: tokens.spacingHorizontalL,
+  },
+  li: {
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  row: {
+    display: "flex",
+    minHeight: "48px",
+    width: "100%",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    textAlign: "left",
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    minWidth: "0",
+    flex: "1",
+  },
+  label: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  identifier: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 export interface OrderedTask {
   id: string;
@@ -53,26 +109,30 @@ export const WorkflowTaskList = ({
 }: {
   graph: TaskGraphJson;
   onPreview: (taskId: string) => void;
-}): JSX.Element => (
-  <ol aria-label="Tasks in run order" className="h-full overflow-auto px-4">
-    {taskOrder(graph).map((task) => (
-      <li key={task.id} className="border-b border-border">
-        <button
-          type="button"
-          onClick={() => onPreview(task.id)}
-          className="flex min-h-12 w-full items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <Workflow aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-body text-foreground">{task.id}</span>
-            <span className="block truncate font-mono text-label text-muted-foreground">
-              {task.type}
-              {task.after.length > 0 ? ` · after ${task.after.join(", ")}` : ""}
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ol aria-label="Tasks in run order" className={layoutStyles.tasksInRunOrder}>
+      {taskOrder(graph).map((task) => (
+        <li key={task.id} className={layoutStyles.li}>
+          <Button
+            appearance="transparent"
+            type="button"
+            onClick={() => onPreview(task.id)}
+            className={layoutStyles.row}
+          >
+            <FlowRegular aria-hidden className={layoutStyles.icon} />
+            <span className={layoutStyles.detail}>
+              <span className={layoutStyles.label}>{task.id}</span>
+              <span className={layoutStyles.identifier}>
+                {task.type}
+                {task.after.length > 0 ? ` · after ${task.after.join(", ")}` : ""}
+              </span>
             </span>
-          </span>
-          <ChevronRight aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-        </button>
-      </li>
-    ))}
-  </ol>
-);
+            <ChevronRightRegular aria-hidden className={layoutStyles.icon} />
+          </Button>
+        </li>
+      ))}
+    </ol>
+  );
+};

@@ -1,3 +1,4 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Settings › Compute targets (L11): each target is a setting — its name,
  * "Local / cluster · scratch path · last test" as the description, and Test
@@ -5,7 +6,8 @@
  * is the last setting.
  */
 
-import { Button } from "@molcrafts/ui";
+import { Button, Tooltip } from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
@@ -73,16 +75,13 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
           category={category}
           title={target.name}
           description={
-            <span className="inline-flex flex-wrap items-center gap-1">
-              {where} · <span className="font-mono">{target.scratchRoot}</span> ·{" "}
-              <TestStatus outcome={outcome} />
+            <span>
+              {where} · <code>{target.scratchRoot}</code> · <TestStatus outcome={outcome} />
             </span>
           }
         >
           <SettingActions>
             <Button
-              size="sm"
-              variant="secondary"
               disabled={disabled}
               onClick={() =>
                 void run(
@@ -100,27 +99,25 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
             >
               Test connection
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={disabled}
-              title={writeDeniedReason ?? undefined}
-              onClick={() =>
-                void run(
-                  target.name,
-                  () => remove.mutateAsync(target.name).then(() => undefined),
-                  "Could not remove the target",
-                )
-              }
-            >
-              Remove
-            </Button>
+            <Tooltip content="Remove" relationship="label">
+              <Button
+                icon={<DeleteRegular />}
+                disabled={disabled}
+                onClick={() =>
+                  void run(
+                    target.name,
+                    () => remove.mutateAsync(target.name).then(() => undefined),
+                    "Could not remove the target",
+                  )
+                }
+              />
+            </Tooltip>
           </SettingActions>
           <TestChecks outcome={outcome} />
           {errors[target.name] ? (
-            <p role="alert" className="text-label text-status-failed-foreground">
+            <FailureMessage title="Could not update the compute target">
               {errors[target.name]}
-            </p>
+            </FailureMessage>
           ) : null}
         </SettingItem>
       ),
@@ -141,16 +138,12 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
       >
         <SettingActions>
           {writeDeniedReason ? (
-            <Button size="sm" variant="secondary" disabled title={writeDeniedReason}>
+            <Button disabled title={writeDeniedReason}>
               Add compute target
             </Button>
           ) : (
             <AddTargetDialog
-              trigger={
-                <Button size="sm" variant="secondary">
-                  Add compute target
-                </Button>
-              }
+              trigger={<Button>Add compute target</Button>}
               onCreated={() => void invalidate()}
             />
           )}
@@ -169,16 +162,7 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
         title: "Compute targets",
         render: (category) => (
           <SettingItem key="status" category={category} title="Compute targets">
-            <p
-              role={list.isError ? "alert" : undefined}
-              className={
-                list.isError
-                  ? "text-label text-status-failed-foreground"
-                  : "text-label text-muted-foreground"
-              }
-            >
-              {text}
-            </p>
+            <p role={list.isError ? "alert" : "status"}>{text}</p>
           </SettingItem>
         ),
       },

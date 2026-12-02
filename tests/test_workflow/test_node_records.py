@@ -31,6 +31,8 @@ from molab.workflow._engine.values import UnrecordableValueError, ValueStore
 from molab.workflow.execute import execute_run
 from molab.workspace.validate import validate_workspace
 
+pytestmark = pytest.mark.integration
+
 _CALLS: dict[str, int] = {}
 _SWITCH = {"fail_b": False}
 

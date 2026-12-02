@@ -169,6 +169,7 @@ node_modules
 nosetests.xml
 openapi.json
 package-lock.json
+!/package-lock.json
 parts/
 pip-delete-this-directory.txt
 pip-log.txt

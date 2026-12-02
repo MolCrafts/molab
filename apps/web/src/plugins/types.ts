@@ -54,28 +54,6 @@ export interface UiBundleManifest {
   capabilities?: string[];
 }
 
-export interface UiPluginModule extends Partial<MolabPluginModule> {
-  id: string;
-  /** Human-readable name for Settings / catalog. Defaults to `id`. */
-  name?: string;
-  /** Short description shown under the toggle in Settings. */
-  description?: string;
-  /**
-   * When false the plugin is always on and hidden from the user toggle list.
-   * Defaults to true (panel plugins are user-controllable).
-   */
-  userToggleable?: boolean;
-  /**
-   * Preferred entry. Host constructs `PluginAPI` and tracks disposers.
-   */
-  activate?: (api: PluginAPI) => void | Promise<void>;
-  deactivate?: (api: PluginAPI) => void | Promise<void>;
-  /**
-   * @deprecated v1 shim. Host still accepts `register()`-only modules.
-   */
-  register?: () => void | Promise<void>;
-}
-
 /**
  * Lightweight metadata for one bundled plugin. The descriptor is safe to keep
  * in the application entry chunk; `load` is the only edge to the plugin's
@@ -86,5 +64,5 @@ export interface InternalPluginDescriptor {
   name: string;
   description?: string;
   userToggleable: boolean;
-  load: () => Promise<{ default: UiPluginModule }>;
+  load: () => Promise<{ default: MolabPluginModule }>;
 }

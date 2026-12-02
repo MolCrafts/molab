@@ -4,7 +4,7 @@
  * confirmation ("Copied") stays a one-line report in the status bar.
  *
  * Call `toast("Copied")`, `toast.success("Attempt e02 created", { action })`
- * or `toast.error("…")` from anywhere.
+ * or `toast.error("Could not save the file", detail)` from anywhere.
  */
 
 import { createContext, type ReactNode, useContext, useMemo } from "react";
@@ -12,7 +12,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { pushNotification, routeOf } from "@/components/notifications/notificationStore";
 import { reportStatus, type StatusReportType } from "@/lib/status-report";
 
-export type ToastKind = "default" | "success" | "error";
+type ToastKind = "default" | "success";
 
 export interface ToastAction {
   label: string;
@@ -28,11 +28,10 @@ export interface ToastOptions {
 
 type ToastFn = ((message: string, options?: ToastOptions) => void) & {
   success: (message: string, options?: Omit<ToastOptions, "kind">) => void;
-  error: (message: string, options?: Omit<ToastOptions, "kind">) => void;
+  error: (message: string, detail: string) => void;
 };
 
 function kindToType(kind: ToastKind | undefined): StatusReportType {
-  if (kind === "error") return "error";
   if (kind === "success") return "success";
   return "info";
 }
@@ -57,8 +56,8 @@ export const toast: ToastFn = Object.assign(
     success: (message: string, options?: Omit<ToastOptions, "kind">) => {
       push(message, { ...options, kind: "success" });
     },
-    error: (message: string, options?: Omit<ToastOptions, "kind">) => {
-      push(message, { ...options, kind: "error" });
+    error: (message: string, detail: string) => {
+      pushNotification({ kind: "error", message, detail });
     },
   },
 );

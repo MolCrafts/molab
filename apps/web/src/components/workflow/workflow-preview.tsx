@@ -1,45 +1,37 @@
-/**
- * WorkflowPreview — the composable, app-decoupled read-only workflow surface.
- *
- * Give it either a parsed {@link TaskGraphJson} (`ir`) or a serialized IR string
- * (`source`, e.g. the contents of a `workflow.json` file) and it renders the
- * {@link WorkflowGraph} canvas next to a {@link WorkflowNodeDetails} panel,
- * wiring node-click selection between them with internal state.
- *
- * It depends on nothing from the app shell (no store / router / API), so it is
- * the single mount point every reuse site shares: the in-app file viewer and the
- * molab VSCode extension webview both render `<WorkflowPreview source={...} />`.
- */
-
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo, useState } from "react";
+import { FailureMessage } from "@/components/FailureMessage";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
-import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
 import { WorkflowNodeDetails } from "@/components/workflow/workflow-node-details";
 
-export interface WorkflowPreviewProps {
-  /** Parsed IR. Mutually exclusive with `source` — `ir` wins when both given. */
-  ir?: TaskGraphJson | null;
-  /** Serialized IR string (a `workflow.json` payload); parsed internally. */
-  source?: string | null;
-  /** Canvas height in px (default 420). */
-  height?: number;
-  /** Hide the side details panel, showing only the graph. */
-  hideDetails?: boolean;
-  className?: string;
-}
+const useLayoutStyles = makeStyles({
+  row: {
+    height: "100%",
+    display: "flex",
+    gap: tokens.spacingHorizontalM,
+  },
+  workflowGraph: {
+    minWidth: "0",
+    flex: "1",
+  },
+  scrollArea: {
+    width: "288px",
+    flexShrink: "0",
+    overflow: "auto",
+  },
+});
 
+/** Show a serialized workflow in the webview and inspect its selected node. */
 export const WorkflowPreview = ({
-  ir,
   source,
-  height = 420,
-  hideDetails = false,
-  className,
-}: WorkflowPreviewProps): JSX.Element => {
-  const graph = useMemo<TaskGraphJson | null>(
-    () => ir ?? parseTaskGraphIr(source ?? null),
-    [ir, source],
-  );
+  onOpenSource,
+}: {
+  source: string;
+  onOpenSource: () => void;
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  const graph = useMemo(() => parseTaskGraphIr(source), [source]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selectedNode = useMemo(
@@ -49,29 +41,23 @@ export const WorkflowPreview = ({
 
   if (!graph) {
     return (
-      <p
-        className={`rounded-control border border-dashed border-border/60 bg-muted/10 px-3 py-2 text-label italic text-muted-foreground ${className ?? ""}`}
-      >
-        Not a workflow IR document.
-      </p>
-    );
-  }
-
-  if (hideDetails) {
-    return (
-      <WorkflowGraph ir={graph} height={height} onNodeClick={setSelectedId} className={className} />
+      <FailureMessage
+        title="Could not display this workflow"
+        explanation="The document does not contain a workflow definition."
+      />
     );
   }
 
   return (
-    <div className={`flex gap-3 ${className ?? ""}`} style={{ height }}>
+    <div className={layoutStyles.row}>
       <WorkflowGraph
+        emptyAction={<Button onClick={onOpenSource}>Open source</Button>}
         ir={graph}
-        height={height}
+        height="100%"
         onNodeClick={setSelectedId}
-        className="min-w-0 flex-1"
+        className={layoutStyles.workflowGraph}
       />
-      <div className="w-72 shrink-0 overflow-hidden">
+      <div className={layoutStyles.scrollArea}>
         <WorkflowNodeDetails node={selectedNode} />
       </div>
     </div>

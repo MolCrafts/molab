@@ -1,3 +1,4 @@
+import { Spinner } from "@fluentui/react-components";
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/app/auth/AuthContext";
@@ -11,11 +12,7 @@ export function AuthGate({ children }: { children: ReactNode }): JSX.Element {
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-body text-muted-foreground">
-        Checking session…
-      </div>
-    );
+    return <Spinner label="Checking session…" />;
   }
 
   if (enabled && !authenticated) {

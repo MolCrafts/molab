@@ -9,6 +9,7 @@ import { sweepSpec } from "@/app/components/entity/gauges/vega/chartSpecs";
 import { asSpec, type OverviewPalette, tooltip } from "@/app/components/entity/gauges/vega/common";
 import { formatParameter, formatParameterValue, runLabel } from "@/app/runs/runTitle";
 import { normalizeStatus } from "@/app/status/vocabulary";
+import { light } from "@/lib/brand";
 import { runValue } from "./runQuery";
 
 export interface MetricRun {
@@ -144,7 +145,16 @@ type LayeredSpec = VegaLiteSpec & {
 
 /** The Overview's sweep spec, plus failed runs as ✗ on the same x and y scales. */
 export const metricSpec = (palette: OverviewPalette, axis: MetricAxis): VegaLiteSpec => {
-  const sweep = sweepSpec(palette, axis) as LayeredSpec;
+  // Evidence is printed on paper in both modes. Resolve the marks and axes on that surface.
+  const paper = {
+    ...palette,
+    accent: light.colorBrandForeground1,
+    ink: light.colorNeutralForeground1,
+    muted: light.colorNeutralForeground2,
+    rule: light.colorNeutralStroke2,
+    ground: light.colorNeutralBackground1,
+  };
+  const sweep = sweepSpec(paper, axis) as LayeredSpec;
   const encoding = sweep.layer[0]?.encoding ?? {};
   const failures = {
     transform: [{ filter: "datum.failed" }],
@@ -154,9 +164,9 @@ export const metricSpec = (palette: OverviewPalette, axis: MetricAxis): VegaLite
       angle: 45,
       filled: true,
       size: 72,
-      color: palette.status.failed,
+      color: light.colorStatusDangerForeground1,
     },
     encoding: { x: encoding.x, y: encoding.y, tooltip },
   };
-  return asSpec({ ...sweep, layer: [...sweep.layer, failures] });
+  return asSpec({ ...sweep, background: paper.ground, layer: [...sweep.layer, failures] });
 };

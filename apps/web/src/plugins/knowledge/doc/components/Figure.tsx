@@ -1,19 +1,55 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * `<molab-figure src=… caption=…>` (L10): an image with a caption bar. `src` is
  * a path relative to the document (served through the workspace file blob
  * route) or a `molab:` asset ref (served through the asset's download route).
  */
 
-import { Image as ImageIcon } from "lucide-react";
+import { ImageRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { assetsApi } from "@/api/assets";
 import type { RendererSnapshot } from "@/app/types";
 import { isMolabRef, type MolabRefTarget } from "@/lib/molab-ref";
 import { proxyKnowledgeImageUrl } from "../../knowledgeMedia";
-import type { DocComponentProps, DocComponentSpec } from "../context";
-import { useDoc } from "../context";
-import { ComponentFrame, ComponentNotice } from "../frame";
+import { type DocComponentProps, type DocComponentSpec, useDoc } from "../context";
+
+import { ComponentFrame } from "../frame";
 import { resolveDocRef } from "../RefChip";
+
+const useLayoutStyles = makeStyles({
+  img: {
+    marginInline: "auto",
+    display: "block",
+    height: "auto",
+    maxWidth: "100%",
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalSNudge,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+});
 
 const NAME = "molab-figure";
 
@@ -30,11 +66,7 @@ const assetSource = (
     assets.find((item) => item.ref === ref) ??
     (target?.kind === "asset" ? assets.find((item) => item.id === target.assetId) : undefined);
   if (!asset) return { problem: `${ref} does not resolve.` };
-  // The server serves an asset's bytes through its project; a workspace-level
-  // asset has no download route yet.
-  if (!asset.projectId)
-    return { problem: `${asset.name} has no download route (not in a project).` };
-  return { url: assetsApi.downloadUrl(asset.projectId, asset.id) };
+  return { url: assetsApi.downloadUrl(asset.id) };
 };
 
 const Picture = ({
@@ -46,21 +78,21 @@ const Picture = ({
   caption: string | undefined;
   alt: string;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   // Whether the browser could draw the bytes is UI state, not server data.
   const [broken, setBroken] = useState(false);
-  if (broken) return <ComponentNotice name={NAME}>Cannot show {alt}.</ComponentNotice>;
+  if (broken)
+    return (
+      <FailureMessage title="Could not display the figure" explanation={`Cannot show ${alt}.`} />
+    );
   return (
     <ComponentFrame label={caption || alt}>
-      <img
-        src={url}
-        alt={alt}
-        onError={() => setBroken(true)}
-        className="mx-auto block h-auto max-w-full"
-      />
+      <img src={url} alt={alt} onError={() => setBroken(true)} className={layoutStyles.img} />
       {caption ? (
-        <div className="flex items-center gap-2 border-t border-border px-3 py-row-pad text-label text-muted-foreground">
-          <ImageIcon aria-hidden className="size-icon-sm flex-none" />
-          <span className="min-w-0 truncate">{caption}</span>
+        <div className={layoutStyles.row}>
+          <ImageRegular aria-hidden className={layoutStyles.icon} />
+          <span className={layoutStyles.label}>{caption}</span>
         </div>
       ) : null}
     </ComponentFrame>
@@ -70,11 +102,15 @@ const Picture = ({
 export const Figure = ({ attrs }: DocComponentProps): JSX.Element => {
   const doc = useDoc();
   const src = attrs.src?.trim();
-  if (!src) return <ComponentNotice name={NAME}>Needs a src= attribute.</ComponentNotice>;
+  if (!src)
+    return (
+      <FailureMessage title="Could not display the figure" explanation="Needs a src= attribute." />
+    );
   const source: Source = isMolabRef(src)
     ? assetSource(src, doc.refIndex, doc.snapshot)
     : { url: proxyKnowledgeImageUrl(doc.relPath, src) };
-  if ("problem" in source) return <ComponentNotice name={NAME}>{source.problem}</ComponentNotice>;
+  if ("problem" in source)
+    return <FailureMessage title="Could not display the figure">{source.problem}</FailureMessage>;
   // Keyed by the URL so a new src starts unbroken.
   return (
     <Picture
@@ -91,7 +127,7 @@ export const figureSpec: DocComponentSpec = {
   label: "Figure",
   description: "An image beside the document, or an asset, with its caption",
   keywords: ["figure", "image", "picture", "plot", "asset", "caption"],
-  icon: ImageIcon,
+  icon: ImageRegular,
   template: { src: "", caption: "" },
   Component: Figure,
 };

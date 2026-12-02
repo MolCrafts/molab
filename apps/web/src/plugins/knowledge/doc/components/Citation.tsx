@@ -1,18 +1,82 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * `<molab-citation>` (L10, Figma v4_01): a reference — its title, a muted
  * "authors · year · venue" line, then link chips: the DOI (mono, to
  * doi.org), the PDF, the Zotero item.
  */
 
-import { BookOpen, FileText, Link as LinkIcon, Quote } from "lucide-react";
+import {
+  BookOpenRegular,
+  DocumentTextRegular,
+  LinkRegular,
+  TextQuoteRegular,
+} from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import type { DocComponentProps, DocComponentSpec } from "../context";
-import { ComponentFrame, ComponentNotice } from "../frame";
+import { ComponentFrame } from "../frame";
+
+const useLayoutStyles = makeStyles({
+  a: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+    textDecorationLine: "none",
+    "&:hover": {
+      ...shorthands.borderColor(tokens.colorNeutralStroke1),
+    },
+  },
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  text: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  citationA: {
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalS,
+    paddingTop: "4px",
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+});
 
 const NAME = "molab-citation";
-
-const chipClass =
-  "inline-flex h-6 items-center gap-1 rounded-control border border-border bg-surface px-2 text-label text-foreground no-underline hover:border-input";
 
 /** `10.1080/…`, `doi:10.1080/…` or a doi.org URL → the bare DOI. */
 export const bareDoi = (doi: string): string =>
@@ -21,17 +85,25 @@ export const bareDoi = (doi: string): string =>
     .replace(/^doi:\s*/i, "")
     .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
 
-const Chip = ({ href, children }: { href: string; children: ReactNode }): JSX.Element => (
-  <a href={href} target="_blank" rel="noreferrer noopener" className={chipClass}>
-    {children}
-  </a>
-);
+const Chip = ({ href, children }: { href: string; children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" className={layoutStyles.a}>
+      {children}
+    </a>
+  );
+};
 
 export const Citation = ({ attrs }: DocComponentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const title = attrs.title?.trim();
   if (!title)
     return (
-      <ComponentNotice name={NAME}>Set title (and authors, year, venue, doi).</ComponentNotice>
+      <FailureMessage
+        title="Could not display the citation"
+        explanation="Set title (and authors, year, venue, doi)."
+      />
     );
   const byline = [attrs.authors, attrs.year, attrs.venue]
     .map((part) => part?.trim())
@@ -41,34 +113,39 @@ export const Citation = ({ attrs }: DocComponentProps): JSX.Element => {
   const link = attrs.url?.trim();
   return (
     <ComponentFrame label="Citation">
-      <div className="space-y-1 px-3 py-3">
-        <p className="text-body font-medium text-foreground">
+      <div className={layoutStyles.content}>
+        <p className={layoutStyles.text}>
           {link ? (
-            <a href={link} target="_blank" rel="noreferrer noopener" className="hover:underline">
+            <a
+              href={link}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={layoutStyles.citationA}
+            >
               {title}
             </a>
           ) : (
             title
           )}
         </p>
-        {byline ? <p className="text-label text-muted-foreground">{byline}</p> : null}
+        {byline ? <p className={layoutStyles.caption}>{byline}</p> : null}
         {doi || attrs.pdf || attrs.zotero ? (
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className={layoutStyles.row}>
             {doi ? (
               <Chip href={`https://doi.org/${doi}`}>
-                <LinkIcon aria-hidden className="size-icon-sm text-muted-foreground" />
-                <span className="font-mono">{doi}</span>
+                <LinkRegular aria-hidden className={layoutStyles.icon} />
+                <span className={layoutStyles.identifier}>{doi}</span>
               </Chip>
             ) : null}
             {attrs.pdf ? (
               <Chip href={attrs.pdf}>
-                <FileText aria-hidden className="size-icon-sm text-muted-foreground" />
+                <DocumentTextRegular aria-hidden className={layoutStyles.icon} />
                 PDF
               </Chip>
             ) : null}
             {attrs.zotero ? (
               <Chip href={attrs.zotero}>
-                <BookOpen aria-hidden className="size-icon-sm text-muted-foreground" />
+                <BookOpenRegular aria-hidden className={layoutStyles.icon} />
                 Zotero
               </Chip>
             ) : null}
@@ -84,7 +161,7 @@ export const citationSpec: DocComponentSpec = {
   label: "Citation",
   description: "A reference: title, authors · year · venue, DOI / PDF / Zotero.",
   keywords: ["citation", "reference", "paper", "doi", "literature", "zotero"],
-  icon: Quote,
+  icon: TextQuoteRegular,
   template: { title: "", authors: "", year: "", doi: "" },
   Component: Citation,
 };

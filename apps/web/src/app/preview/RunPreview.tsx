@@ -4,13 +4,12 @@
  * from the entity catalog, or from the workspace runs table when a chart or a
  * table names a run whose experiment is not loaded.
  */
-
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { itemKey } from "@/app/compare/types";
 import { useCompareSet } from "@/app/compare/useCompareSet";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
 import { runPath } from "@/app/entities/paths";
 import { runVerdict, taskClock } from "@/app/renderers/run/runStory";
 import { TaskClock } from "@/app/renderers/run/TaskClock";
@@ -21,13 +20,30 @@ import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { workspaceRunsQueryOptions } from "@/app/runs/useWorkspaceRuns";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import type { ExecutionRecordSummary, RunSummary, WorkspaceSnapshot } from "@/app/types";
-import { useAlert, useConfirm } from "@/components/ConfirmDialog";
-import { WorkbenchAction } from "@/components/workbench";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 import { type PreviewCopy, PreviewFrame, PreviewKV } from "./PreviewFrame";
 import { PreviewGone, PreviewLoading } from "./PreviewStates";
 import { PreviewEvidence, PreviewVerdict } from "./previewParts";
 import type { PreviewTarget } from "./target";
+
+const useLayoutStyles = makeStyles({
+  button: {
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForegroundOnBrand,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackgroundHover,
+    },
+  },
+  runPreviewButton: {
+    fontWeight: tokens.fontWeightRegular,
+  },
+  content: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+  },
+});
 
 type RunTarget = Extract<PreviewTarget, { kind: "run" | "attempt" }>;
 
@@ -86,6 +102,8 @@ export const RunPreview = ({
   onOpenInBackground,
   onClose,
 }: RunPreviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { run, loading } = useRun(target, snapshot);
   const foreign = isForeign(target, snapshot);
   const queryClient = useQueryClient();
@@ -118,7 +136,6 @@ export const RunPreview = ({
   const tasks = useMemo(() => taskClock(graph, attempt ?? null, now), [graph, attempt, now]);
   const compare = useCompareSet();
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const { alert, dialog: alertDialog } = useAlert();
 
   const label = run ? runLabel(run) : ("label" in target && target.label) || target.runId;
   const frame = {
@@ -131,11 +148,7 @@ export const RunPreview = ({
   if (loading) return <PreviewLoading {...frame} kindLabel="run" />;
   if (!run || !attempt) {
     return run && !attempt && target.kind === "run" ? (
-      <PreviewFrame
-        {...frame}
-        lead={<StatusIcon status="pending" className="size-icon" />}
-        context={`run · ${run.id}`}
-      >
+      <PreviewFrame {...frame} lead={<StatusBadge status="pending" />} context={`run · ${run.id}`}>
         <PreviewVerdict status="none" subject="Not run yet" />
       </PreviewFrame>
     ) : (
@@ -177,32 +190,27 @@ export const RunPreview = ({
   // The create-attempt dialog continues from the latest attempt; an older one
   // has nothing to resume from here. A foreign run is read-only (↗ first).
   const primary = foreign ? null : latest && canResume(attempt.status) ? (
-    <WorkbenchAction
-      kind="primary"
-      size="content"
-      className="h-shell-button rounded-hairline bg-accent px-3 font-normal text-accent-foreground hover:bg-accent-hover"
-      // The run page owns the create-attempt dialog (mode, target, cache);
-      // `new=resume` opens it with Resume preselected.
+    <Button
+      className={layoutStyles.button}
       onClick={() =>
         onOpen(
           target,
           runPath(run.projectId, run.experimentId, run.id, undefined, { create: "resume" }),
         )
       }
+      appearance="primary"
+      size="small"
     >
       Resume
-    </WorkbenchAction>
+    </Button>
   ) : canCancel(attempt.status) ? (
-    <WorkbenchAction
-      kind="secondary"
-      size="content"
-      className="h-shell-button rounded-hairline px-3 font-normal"
+    <Button
+      className={layoutStyles.runPreviewButton}
       onClick={() =>
         void confirmAndStopExecution({
           run,
           execution: attempt,
           confirm,
-          alert,
           onStopped: () => {
             void queryClient.invalidateQueries({ queryKey: ["workspace-runs"] });
             void queryClient.invalidateQueries({ queryKey: journalKey });
@@ -210,19 +218,21 @@ export const RunPreview = ({
           },
         })
       }
+      appearance="secondary"
+      size="small"
     >
       Stop {attempt.executionId}
-    </WorkbenchAction>
+    </Button>
   ) : isTerminalStatus(attempt.status) ? (
-    <WorkbenchAction
-      kind="secondary"
-      size="content"
-      className="h-shell-button rounded-hairline px-3 font-normal"
+    <Button
+      className={layoutStyles.runPreviewButton}
       aria-pressed={pinned}
       onClick={() => (pinned ? compare.remove(itemKey(compareItem.ref)) : compare.add(compareItem))}
+      appearance="secondary"
+      size="small"
     >
       {pinned ? "Unpin" : "Compare"}
-    </WorkbenchAction>
+    </Button>
   ) : null;
 
   const copies: PreviewCopy[] = [
@@ -234,23 +244,22 @@ export const RunPreview = ({
   return (
     <PreviewFrame
       {...frame}
-      lead={<StatusIcon status={status} className="size-icon" />}
+      lead={<StatusBadge status={status} />}
       context={context}
       announcement={`${frame.title}. ${verdict.headline}`}
       copies={copies}
       actions={
         <>
           {primary}
-          <WorkbenchAction
-            kind="secondary"
-            size="content"
-            className="h-shell-button rounded-hairline bg-interactive px-3 font-normal"
+          <Button
+            className={layoutStyles.runPreviewButton}
             onClick={() => onOpen(target, logsTarget)}
+            appearance="secondary"
+            size="small"
           >
             Logs
-          </WorkbenchAction>
+          </Button>
           {confirmDialog}
-          {alertDialog}
         </>
       }
     >
@@ -261,7 +270,7 @@ export const RunPreview = ({
       />
       {verdict.evidence ? <PreviewEvidence>{verdict.evidence}</PreviewEvidence> : null}
       {target.kind === "attempt" ? (
-        <div className="pl-6">
+        <div className={layoutStyles.content}>
           <PreviewKV label="mode" mono={false}>
             {attempt.mode}
           </PreviewKV>
@@ -277,7 +286,7 @@ export const RunPreview = ({
           ) : null}
         </div>
       ) : null}
-      {tasks.length > 0 ? <TaskClock rows={tasks} labelWidth="w-32" /> : null}
+      {tasks.length > 0 ? <TaskClock rows={tasks} compact /> : null}
     </PreviewFrame>
   );
 };

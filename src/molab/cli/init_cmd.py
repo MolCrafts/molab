@@ -17,7 +17,7 @@ Behavior:
 - A ``Workspace`` handle writes nothing on its own, so init materializes it
   (the root ``index.md`` record, id minted once) and, on a local disk, starts the git
   history with its ignore rules and, last, runs ``molab agents sync`` (the
-  ``AGENTS.md`` guide block, the ``CLAUDE.md`` import, the validation baseline).
+  ``AGENTS.md`` guide block and validation baseline).
 """
 
 from __future__ import annotations
@@ -80,6 +80,7 @@ def init(
         else:
             from molab.workspace.index_projection import sync_index
 
+            sync_agent_files(ws)
             sync_index(ws)
     except Exception as exc:
         rprint(f"[red]Failed to initialize workspace:[/red] {exc}")

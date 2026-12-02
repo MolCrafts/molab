@@ -1,8 +1,97 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 import type { ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
-
 import { DashboardCard } from "./Dashboard";
+
+const useLayoutStyles = makeStyles({
+  scrollArea: {
+    flex: "1",
+    overflow: "auto",
+  },
+  grid: {
+    display: "grid",
+    minHeight: "100%",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalL,
+    padding: tokens.spacingHorizontalL,
+  },
+  content: {
+    "@media (width >= 80rem)": {
+      gridTemplateColumns: "var(--molab-overview-grid-columns)",
+    },
+  },
+  overviewPageContent: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+  },
+  aside: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    paddingTop: tokens.spacingVerticalL,
+    "@media (width >= 80rem)": {
+      borderLeftStyle: "solid",
+      borderLeftWidth: "1px",
+      borderTopStyle: "solid",
+      borderTopWidth: "0",
+      paddingLeft: tokens.spacingHorizontalL,
+      paddingTop: "0",
+    },
+  },
+  text: {
+    marginBottom: tokens.spacingVerticalM,
+    maxWidth: "42rem",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  overviewHighlightContent: {
+    borderLeftStyle: "solid",
+    borderLeftWidth: "1px",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    paddingBlock: "4px",
+    paddingLeft: tokens.spacingHorizontalM,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  overviewHighlightText: {
+    marginTop: "4px",
+    minWidth: "0",
+    overflowWrap: "break-word",
+    fontSize: tokens.fontSizeBase600,
+    lineHeight: tokens.lineHeightBase600,
+    fontWeight: tokens.fontWeightSemibold,
+    letterSpacing: "-0.02em",
+    color: tokens.colorNeutralForeground1,
+  },
+  overviewHighlightCaption: {
+    marginTop: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: "20px",
+    color: tokens.colorNeutralForeground2,
+  },
+  overviewHighlightGridGrid: {
+    display: "grid",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalM,
+    "@media (width >= 40rem)": {
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
+    "@media (width >= 80rem)": {
+      gridTemplateColumns: "repeat(1, minmax(0, 1fr))",
+    },
+  },
+});
 
 interface OverviewPageProps {
   children: ReactNode;
@@ -11,20 +100,13 @@ interface OverviewPageProps {
 }
 
 export const OverviewPage = ({ children, aside, className }: OverviewPageProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   return (
-    <div className={cn("flex-1 overflow-auto", className)}>
-      <div
-        className={cn(
-          "grid min-h-full gap-x-4 gap-y-4 p-4",
-          aside && "xl:grid-cols-(--overview-grid-columns)",
-        )}
-      >
-        <div className="min-w-0 space-y-4">{children}</div>
-        {aside && (
-          <aside className="min-w-0 space-y-4 border-t border-border/60 pt-4 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
-            {aside}
-          </aside>
-        )}
+    <div className={mergeClasses(layoutStyles.scrollArea, className)}>
+      <div className={mergeClasses(layoutStyles.grid, Boolean(aside) && layoutStyles.content)}>
+        <div className={layoutStyles.overviewPageContent}>{children}</div>
+        {aside && <aside className={layoutStyles.aside}>{aside}</aside>}
       </div>
     </div>
   );
@@ -43,16 +125,15 @@ export const OverviewSection = ({
   description,
   children,
   className,
-}: OverviewSectionProps): JSX.Element => (
-  <DashboardCard title={title} className={className}>
-    {description ? (
-      <p className="mb-3 max-w-2xl text-body leading-relaxed text-muted-foreground">
-        {description}
-      </p>
-    ) : null}
-    {children}
-  </DashboardCard>
-);
+}: OverviewSectionProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <DashboardCard title={title} className={className}>
+      {description ? <p className={layoutStyles.text}>{description}</p> : null}
+      {children}
+    </DashboardCard>
+  );
+};
 
 interface OverviewHighlightProps {
   label: string;
@@ -65,13 +146,13 @@ export const OverviewHighlight = ({
   value,
   detail,
 }: OverviewHighlightProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   return (
-    <div className="border-l border-border/70 py-1 pl-3">
-      <div className="text-label text-muted-foreground">{label}</div>
-      <div className="mt-1 min-w-0 break-words text-heading font-semibold tracking-tight text-foreground">
-        {value}
-      </div>
-      {detail && <div className="mt-1 text-label leading-5 text-muted-foreground">{detail}</div>}
+    <div className={layoutStyles.overviewHighlightContent}>
+      <div className={layoutStyles.caption}>{label}</div>
+      <div className={layoutStyles.overviewHighlightText}>{value}</div>
+      {detail && <div className={layoutStyles.overviewHighlightCaption}>{detail}</div>}
     </div>
   );
 };
@@ -81,5 +162,7 @@ interface OverviewHighlightGridProps {
 }
 
 export const OverviewHighlightGrid = ({ children }: OverviewHighlightGridProps): JSX.Element => {
-  return <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-1">{children}</div>;
+  const layoutStyles = useLayoutStyles();
+
+  return <div className={layoutStyles.overviewHighlightGridGrid}>{children}</div>;
 };

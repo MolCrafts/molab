@@ -1,3 +1,17 @@
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { ArrowDownloadRegular, OpenRegular } from "@fluentui/react-icons";
+import { assetsApi } from "@/api";
+import { EmptyState } from "@/app/components/entity/EmptyState";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
  * Run Overview (Figma L04-1…L04-4): level 2 is one verdict line — the status
  * word in its colour, what it is about, the elapsed time; level 3 is one line
@@ -7,15 +21,15 @@
  * tallies, no cards. Everything reads the attempt the page shows.
  */
 
-import { useQuery } from "@tanstack/react-query";
 import {
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  LoaderCircle,
-  Terminal,
-} from "lucide-react";
+  ArrowSyncRegular,
+  BookOpenRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
+  DocumentTextRegular,
+  WindowConsoleRegular,
+} from "@fluentui/react-icons";
+import { useQuery } from "@tanstack/react-query";
 import {
   type ComponentType,
   type JSX,
@@ -25,7 +39,7 @@ import {
   useState,
 } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
-import { OverviewCanvas, StatusIcon, SweepChart } from "@/app/components/entity";
+import { OverviewCanvas, SweepChart } from "@/app/components/entity";
 import { type ComparedRun, keyMetric, sweepOf } from "@/app/renderers/run/runCompare";
 import {
   clockWindow,
@@ -42,9 +56,287 @@ import { useExecutionLog } from "@/app/state/executionLog";
 import { isActiveStatus, STATUS } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { formatBytes } from "@/lib/format-bytes";
-import { cn } from "@/lib/utils";
 import { entityCitationsQueryOptions } from "@/plugins/knowledge/queries";
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
+
+const useLayoutStyles = makeStyles({
+  menu: { marginInlineStart: "auto" },
+  busy: {
+    animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
+    animationDuration: "2s",
+    animationIterationCount: "infinite",
+    animationTimingFunction: "linear",
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  section: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+  },
+  header: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "baseline",
+    gap: tokens.spacingHorizontalM,
+  },
+  h2: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  identifier: {
+    marginLeft: "auto",
+    flexShrink: "0",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  verdictSection: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  verdictH2: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  text: {
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  verdictText: {
+    marginLeft: "auto",
+    flexShrink: "0",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground1,
+  },
+  verdictRow: {
+    marginLeft: tokens.spacingHorizontalXXL,
+    display: "flex",
+    maxWidth: "100%",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  chevron: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+  },
+  verdictLabel: {
+    marginLeft: tokens.spacingHorizontalXXL,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    marginTop: tokens.spacingVerticalM,
+    marginLeft: tokens.spacingHorizontalXXL,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  verdictContent: {
+    backgroundColor: tokens.colorStatusWarningBackground1,
+  },
+  verdictContent2: {
+    backgroundColor: tokens.colorStatusDangerBackground1,
+  },
+  verdictRow2: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  detail: {
+    minWidth: "0",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+  },
+  verdictRow3: {
+    marginLeft: tokens.spacingHorizontalXXL,
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  verdictIcon: workbenchLayout.compactIcon,
+  ul: {
+    margin: 0,
+    padding: 0,
+    listStyleType: "none",
+    maxWidth: "72rem",
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    },
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  li: {
+    display: "flex",
+    height: "1.75rem",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  outputsIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  outputsIdentifier: {
+    justifyContent: "flex-start",
+    flex: "0 1 36%",
+    maxWidth: "16rem",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    textAlign: "left",
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  outputsIdentifier2: {
+    flex: "0 1 36%",
+    maxWidth: "16rem",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  outputsRow: {
+    minWidth: 0,
+    display: "flex",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  siblingsContent: {
+    maxWidth: "44rem",
+  },
+  citedByRow: {
+    display: "flex",
+    minWidth: "0",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalS,
+    rowGap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  citedByRow2: workbenchLayout.inlineDetails,
+  citedByText: {
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  runOverviewText2: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 /** A run view a file opens in: a plugin's tab, or Logs. */
 export interface OpenInView {
@@ -54,6 +346,8 @@ export interface OpenInView {
 }
 
 export interface RunOverviewProps {
+  onStart: () => void;
+  attemptMenu: ReactNode;
   run: RunSummary;
   /** The attempt the page shows; null when the run has none. */
   attempt: ExecutionRecordSummary | null;
@@ -77,41 +371,47 @@ const Section = ({
   title: string;
   readout?: ReactNode;
   children: ReactNode;
-}): JSX.Element => (
-  <section aria-label={title} className="min-w-0 space-y-3">
-    <header className="flex min-w-0 items-baseline gap-3">
-      <h2 className="min-w-0 truncate text-body text-foreground">{title}</h2>
-      {readout ? (
-        <span className="ml-auto shrink-0 font-mono text-label text-muted-foreground">
-          {readout}
-        </span>
-      ) : null}
-    </header>
-    {children}
-  </section>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <section aria-label={title} className={layoutStyles.section}>
+      <header className={layoutStyles.header}>
+        <h2 className={layoutStyles.h2}>{title}</h2>
+        {readout ? <span className={layoutStyles.identifier}>{readout}</span> : null}
+      </header>
+      {children}
+    </section>
+  );
+};
 
-const Pending = ({ label }: { label: string }): JSX.Element => (
-  <span role="status" aria-label={label}>
-    <LoaderCircle
-      aria-hidden
-      className="mol-motion-progress-spin size-icon text-muted-foreground"
-    />
-  </span>
-);
+const Pending = ({ label }: { label: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span role="status" aria-label={label}>
+      <ArrowSyncRegular
+        aria-hidden
+        className={mergeClasses(layoutStyles.icon, layoutStyles.busy)}
+      />
+    </span>
+  );
+};
 
 /** Level 2 and 3: the verdict line and its one line of evidence. */
 const Verdict = ({
   run,
   attempt,
+  attemptMenu,
   verdict,
   onOpenView,
 }: {
   run: RunSummary;
   attempt: ExecutionRecordSummary;
+  attemptMenu: ReactNode;
   verdict: ReturnType<typeof runVerdict>;
   onOpenView?: RunOverviewProps["onOpenView"];
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(false);
   const expandable = Boolean(verdict.error);
   // The run log is read only once the evidence is opened, to find the error's line.
@@ -121,63 +421,59 @@ const Verdict = ({
   });
   const line = open ? errorLine(log.data?.text, verdict.error) : null;
   const tone = verdict.status === "none" ? null : STATUS[verdict.status].tone;
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const Chevron = open ? ChevronDownRegular : ChevronRightRegular;
   return (
-    <section aria-label={verdict.headline} className="min-w-0 space-y-1">
-      <div className="flex min-w-0 items-center gap-2">
-        {verdict.status !== "none" ? (
-          <StatusIcon status={verdict.status} className="size-icon shrink-0" />
-        ) : null}
-        <h2 className="min-w-0 truncate text-title font-semibold">
+    <section aria-label={verdict.headline} className={layoutStyles.verdictSection}>
+      <div className={layoutStyles.row}>
+        {verdict.status !== "none" ? <StatusBadge status={verdict.status} /> : null}
+        <h2 className={layoutStyles.verdictH2}>
           {/* Icon OR text (retrofit R3): the glyph is the status; the label what it is about. */}
-          <span className="font-semibold text-foreground">
+          <span className={layoutStyles.text}>
             {verdict.label ?? (verdict.status === "none" ? verdict.word : "")}
           </span>
         </h2>
         {verdict.elapsed ? (
-          <span className="ml-auto shrink-0 text-body tabular-nums text-foreground">
-            {verdict.elapsed}
-          </span>
+          <span className={layoutStyles.verdictText}>{verdict.elapsed}</span>
         ) : null}
+        <span className={layoutStyles.menu}>{attemptMenu}</span>
       </div>
       {verdict.evidence ? (
         expandable ? (
-          <button
+          <Button
+            appearance="transparent"
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
-            className="ml-6 flex max-w-full items-center gap-1 rounded-hairline text-left text-body text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className={layoutStyles.verdictRow}
           >
-            <span className="min-w-0 truncate">{verdict.evidence}</span>
-            <Chevron aria-hidden className="size-icon-sm shrink-0" />
-          </button>
+            <span className={layoutStyles.label}>{verdict.evidence}</span>
+            <Chevron aria-hidden className={layoutStyles.chevron} />
+          </Button>
         ) : (
-          <p className="ml-6 truncate text-body text-muted-foreground">{verdict.evidence}</p>
+          <p className={layoutStyles.verdictLabel}>{verdict.evidence}</p>
         )
       ) : null}
       {open && verdict.error ? (
         <div
-          className={cn(
-            "mt-3 ml-6 space-y-2 rounded-hairline px-3 py-2",
-            tone === "warning" ? "bg-status-warning-soft" : "bg-status-failed-soft",
+          className={mergeClasses(
+            layoutStyles.content,
+            tone === "warning" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
           )}
         >
-          <p className="flex items-start gap-2 font-mono text-label text-foreground">
-            <StatusIcon
-              status={verdict.status === "none" ? "failed" : verdict.status}
-              className="mt-px size-icon-sm shrink-0"
-            />
-            <span className="min-w-0 whitespace-pre-wrap break-words">{verdict.error}</span>
+          <p className={layoutStyles.verdictRow2}>
+            <StatusBadge status={verdict.status === "none" ? "failed" : verdict.status} />
+            <span className={layoutStyles.detail}>{verdict.error}</span>
           </p>
           {onOpenView ? (
-            <button
+            <Button
+              appearance="transparent"
               type="button"
               onClick={() => onOpenView("logs", line ? { line } : undefined)}
-              className="ml-6 flex items-center gap-1 text-label text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className={layoutStyles.verdictRow3}
             >
-              <Terminal aria-hidden className="size-icon-sm" />
+              <WindowConsoleRegular aria-hidden className={layoutStyles.verdictIcon} />
               {line ? `Open in Logs at line ${line}` : "Open in Logs"}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -202,7 +498,7 @@ const outputRows = (
 ): OutputRow[] => {
   const viewOf = (path: string): OpenInView | null =>
     /(^|\/)(run|stdout|stderr)\.log$/.test(path)
-      ? { value: "logs", label: "Logs", Icon: Terminal }
+      ? { value: "logs", label: "Logs", Icon: WindowConsoleRegular }
       : (openIn?.({ name: basename(path), relPath: path }) ?? null);
   return [
     ...(outputs?.assets ?? []).map((asset) => ({
@@ -233,42 +529,58 @@ const Outputs = ({
   rows: readonly OutputRow[];
   onPreviewAsset?: (assetId: string) => void;
   onOpenView?: RunOverviewProps["onOpenView"];
-}): JSX.Element => (
-  <ul className="max-w-[72rem] divide-y divide-border border-b border-border">
-    {rows.map((row) => {
-      const Icon = row.view?.Icon;
-      return (
-        <li key={row.key} className="flex h-list-row min-w-0 items-center gap-3 text-body">
-          <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-          {row.assetId && onPreviewAsset ? (
-            <button
-              type="button"
-              onClick={() => row.assetId && onPreviewAsset(row.assetId)}
-              className="w-64 min-w-0 truncate text-left font-mono text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              {row.name}
-            </button>
-          ) : (
-            <span className="w-64 min-w-0 truncate font-mono text-foreground">{row.name}</span>
-          )}
-          <span className="min-w-0 flex-1 truncate text-label text-muted-foreground">
-            {row.meta}
-          </span>
-          {row.view && onOpenView ? (
-            <button
-              type="button"
-              onClick={() => row.view && onOpenView(row.view.value)}
-              className="flex shrink-0 items-center gap-1 text-label text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              {Icon ? <Icon aria-hidden className="size-icon-sm" /> : null}
-              {row.view.label}
-            </button>
-          ) : null}
-        </li>
-      );
-    })}
-  </ul>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ul className={layoutStyles.ul}>
+      {rows.map((row) => {
+        const Icon = row.view?.Icon;
+        return (
+          <li key={row.key} className={layoutStyles.li}>
+            <DocumentTextRegular aria-hidden className={layoutStyles.outputsIcon} />
+            {row.assetId && onPreviewAsset ? (
+              <Button
+                appearance="transparent"
+                type="button"
+                onClick={() => row.assetId && onPreviewAsset(row.assetId)}
+                className={layoutStyles.outputsIdentifier}
+              >
+                {row.name}
+              </Button>
+            ) : (
+              <span className={layoutStyles.outputsIdentifier2}>{row.name}</span>
+            )}
+            <span className={layoutStyles.caption}>{row.meta}</span>
+            {row.view && onOpenView ? (
+              <Tooltip content={`Open in ${row.view.label}`} relationship="label">
+                <Button
+                  appearance="transparent"
+                  type="button"
+                  onClick={() => row.view && onOpenView(row.view.value)}
+                  className={layoutStyles.outputsRow}
+                >
+                  {Icon ? <Icon aria-hidden /> : <OpenRegular aria-hidden />}
+                </Button>
+              </Tooltip>
+            ) : null}
+            {row.assetId && (
+              <Tooltip content={`Download ${row.name}`} relationship="label">
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  as="a"
+                  download
+                  href={assetsApi.downloadUrl(row.assetId)}
+                  icon={<ArrowDownloadRegular />}
+                />
+              </Tooltip>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 /** This run among its siblings, on the experiment's swept axis, by its key result. */
 const Siblings = ({
@@ -280,6 +592,8 @@ const Siblings = ({
   results: Record<string, unknown> | undefined;
   onPreviewRun?: (runId: string) => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const { siblings, loading } = useRunSiblings(run, { results: true });
   const sweep = useMemo(() => {
     const self: ComparedRun = {
@@ -298,7 +612,7 @@ const Siblings = ({
       title={`${sweep.metric} across ${sweep.axisKey}`}
       readout={`from ${sweep.siblingsWithResult} sibling ${sweep.siblingsWithResult === 1 ? "run" : "runs"}`}
     >
-      <div className="max-w-[44rem]">
+      <div className={layoutStyles.siblingsContent}>
         <SweepChart
           points={sweep.points}
           selfSeries={sweep.selfSeries}
@@ -317,25 +631,28 @@ const CitedBy = ({
   run: RunSummary;
   onOpenKnowledge?: (path: string) => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const citations = useQuery(
     entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
   );
   const rows = citations.data ?? [];
   if (rows.length === 0) return null;
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted-foreground">
-      <BookOpen aria-hidden className="size-icon-sm shrink-0" />
+    <p className={layoutStyles.citedByRow}>
+      <BookOpenRegular aria-hidden className={layoutStyles.chevron} />
       Cited by
       {rows.map((row, index) => (
-        <span key={row.path} className="flex items-center gap-2">
-          <button
+        <span key={row.path} className={layoutStyles.citedByRow2}>
+          <Button
+            appearance="transparent"
             type="button"
             title={`${row.role} · ${row.path}`}
             onClick={() => onOpenKnowledge?.(row.path)}
-            className="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className={layoutStyles.citedByText}
           >
             {row.title}
-          </button>
+          </Button>
           {index < rows.length - 1 ? <span aria-hidden>·</span> : null}
         </span>
       ))}
@@ -344,6 +661,8 @@ const CitedBy = ({
 };
 
 export const RunOverview = ({
+  attemptMenu,
+  onStart,
   run,
   attempt,
   outputs,
@@ -354,6 +673,8 @@ export const RunOverview = ({
   onPreviewAsset,
   onOpenKnowledge,
 }: RunOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const history = run.executionHistory;
   const journal = useQuery({
     ...executionJournalQueryOptions(
@@ -404,17 +725,22 @@ export const RunOverview = ({
   return (
     <OverviewCanvas>
       {attempt ? (
-        <Verdict run={run} attempt={attempt} verdict={verdict} onOpenView={onOpenView} />
+        <Verdict
+          attemptMenu={attemptMenu}
+          run={run}
+          attempt={attempt}
+          verdict={verdict}
+          onOpenView={onOpenView}
+        />
       ) : (
-        <section aria-label="Not run yet" className="space-y-1">
-          <div className="flex items-center gap-2">
-            <StatusIcon status="pending" className="size-icon shrink-0" />
-            <h2 className="text-title font-semibold text-muted-foreground">Not started</h2>
-          </div>
-          <p className="ml-6 text-body text-muted-foreground">
-            No attempt yet. Start it from the editor actions.
-          </p>
-        </section>
+        <EmptyState
+          title="No attempts yet"
+          action={
+            <Button appearance="primary" onClick={onStart}>
+              Start run
+            </Button>
+          }
+        />
       )}
 
       {attempt ? (
@@ -424,7 +750,7 @@ export const RunOverview = ({
           ) : rows.length > 0 ? (
             <TaskClock rows={rows} onPreviewTask={onPreviewTask} />
           ) : (
-            <p className="text-body text-muted-foreground">This attempt journalled no tasks.</p>
+            <p className={layoutStyles.runOverviewText2}>This attempt recorded no tasks.</p>
           )}
         </Section>
       ) : null}

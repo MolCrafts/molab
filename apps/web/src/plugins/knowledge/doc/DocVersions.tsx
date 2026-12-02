@@ -1,3 +1,4 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * A knowledge page's git versions (L10): the switcher in the header's class
  * line, the banner over an old version, and that version's diff against the
@@ -6,17 +7,23 @@
  */
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
-import { Check, ChevronDown, History } from "lucide-react";
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+} from "@fluentui/react-components";
+import { CheckmarkRegular, ChevronDownRegular, HistoryRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import type { DocumentHistory } from "@/api/generated/models/DocumentHistory";
-import { WorkbenchAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { occurrences } from "@/lib/occurrences";
+
 import {
   diffLineTone,
   latestVersion,
@@ -26,6 +33,135 @@ import {
   versionToOpen,
 } from "../knowledgeVersions";
 import { useKnowledgeVersionDiffQuery } from "../queries";
+
+const useLayoutStyles = makeStyles({
+  added: {
+    backgroundColor: tokens.colorStatusSuccessBackground1,
+    color: tokens.colorStatusSuccessForeground1,
+  },
+  removed: {
+    backgroundColor: tokens.colorStatusDangerBackground1,
+    color: tokens.colorStatusDangerForeground1,
+  },
+  hunk: { color: tokens.colorNeutralForeground2 },
+  context: {},
+  row: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:disabled": {
+      pointerEvents: "none",
+      opacity: 0.6,
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  menuPopover: {
+    width: "320px",
+  },
+  menuItem: {
+    justifyContent: "space-between",
+  },
+  column: {
+    display: "flex",
+    minWidth: "0",
+    flexDirection: "column",
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    fontVariantNumeric: "tabular-nums",
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  versionSwitcherCaption: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  versionBannerColumn: {
+    marginBottom: tokens.spacingVerticalXXL,
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorBrandForeground1) 30%, transparent)"),
+    backgroundColor: tokens.colorBrandBackground2,
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForeground1,
+  },
+  versionBannerRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: "4px",
+  },
+  versionBannerIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+  },
+  versionBannerDetail: {
+    minWidth: "0",
+    flex: "1",
+    fontWeight: tokens.fontWeightMedium,
+    fontVariantNumeric: "tabular-nums",
+  },
+  versionDiffText: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+    fontStyle: "italic",
+  },
+  versionDiffText3: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  pre: {
+    overflowX: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingBlock: tokens.spacingVerticalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  versionDiffDetail: {
+    display: "block",
+    paddingInline: tokens.spacingHorizontalM,
+    whiteSpace: "pre",
+  },
+});
 
 const shortDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -46,65 +182,73 @@ export const VersionSwitcher = ({
   disabledReason,
   onSelect,
 }: VersionSwitcherProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const label = versionSwitcherLabel(history, viewing);
   const liveIsLatest = !history.uncommitted;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabledReason !== null}>
-        <button
+    <Menu>
+      <MenuTrigger disableButtonEnhancement>
+        <Button
+          appearance="transparent"
+          disabled={disabledReason !== null}
           type="button"
           title={disabledReason ?? "Document versions"}
           aria-label={`Document version: ${label}`}
-          className="inline-flex h-6 items-center gap-1 rounded-control px-1 text-label text-muted-foreground tabular-nums hover:bg-interactive hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+          className={layoutStyles.row}
         >
-          <History aria-hidden className="size-icon-sm" />
+          <HistoryRegular aria-hidden className={layoutStyles.icon} />
           {label}
-          <ChevronDown aria-hidden className="size-icon-sm" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
-        {history.uncommitted ? (
-          <>
-            <DropdownMenuItem onSelect={() => onSelect(null)} className="justify-between">
-              <span className="flex min-w-0 flex-col">
-                <span>Working copy</span>
-                <span className="text-micro text-muted-foreground">
-                  Uncommitted changes since v{latestVersion(history)}
+          <ChevronDownRegular aria-hidden className={layoutStyles.icon} />
+        </Button>
+      </MenuTrigger>
+      <MenuPopover className={layoutStyles.menuPopover}>
+        <MenuList>
+          {history.uncommitted ? (
+            <>
+              <MenuItem className={layoutStyles.menuItem} onClick={() => onSelect(null)}>
+                <span className={layoutStyles.column}>
+                  <span>Working copy</span>
+                  <span className={layoutStyles.caption}>
+                    Uncommitted changes since v{latestVersion(history)}
+                  </span>
                 </span>
-              </span>
-              {viewing === null ? <Check aria-hidden className="size-icon-sm" /> : null}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        {history.versions.map((version, index) => {
-          const shown = versionToOpen(history, version.number);
-          const selected = shown === viewing;
-          const agent = versionAgent(version);
-          return (
-            <DropdownMenuItem
-              key={version.commit}
-              onSelect={() => onSelect(shown)}
-              className="justify-between"
-            >
-              <span className="flex min-w-0 flex-col">
-                <span className="tabular-nums">
-                  v{version.number}
-                  {index === 0 && liveIsLatest ? " · latest" : ""}
-                  <span className="text-muted-foreground"> · {shortDate(version.occurred_at)}</span>
+                {viewing === null ? (
+                  <CheckmarkRegular aria-hidden className={layoutStyles.icon} />
+                ) : null}
+              </MenuItem>
+              <MenuDivider />
+            </>
+          ) : null}
+          {history.versions.map((version, index) => {
+            const shown = versionToOpen(history, version.number);
+            const selected = shown === viewing;
+            const agent = versionAgent(version);
+            return (
+              <MenuItem
+                key={version.commit}
+                className={layoutStyles.menuItem}
+                onClick={() => onSelect(shown)}
+              >
+                <span className={layoutStyles.column}>
+                  <span className={layoutStyles.detail}>
+                    v{version.number}
+                    {index === 0 && liveIsLatest ? " · latest" : ""}
+                    <span className={layoutStyles.text}> · {shortDate(version.occurred_at)}</span>
+                  </span>
+                  <span className={layoutStyles.versionSwitcherCaption} title={version.summary}>
+                    {versionEvent(version)}
+                    {agent ? ` · ${agent}` : ""}
+                    {` · ${version.commit.slice(0, 8)}`}
+                  </span>
                 </span>
-                <span className="truncate text-micro text-muted-foreground" title={version.summary}>
-                  {versionEvent(version)}
-                  {agent ? ` · ${agent}` : ""}
-                  {` · ${version.commit.slice(0, 8)}`}
-                </span>
-              </span>
-              {selected ? <Check aria-hidden className="size-icon-sm" /> : null}
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+                {selected ? <CheckmarkRegular aria-hidden className={layoutStyles.icon} /> : null}
+              </MenuItem>
+            );
+          })}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
   );
 };
 
@@ -124,45 +268,38 @@ export const VersionBanner = ({
   onCompare,
   onLatest,
 }: VersionBannerProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const shown = history?.versions.find((item) => item.number === version) ?? null;
   const latest = history ? latestVersion(history) : null;
   const live = history?.uncommitted ? "the working copy" : latest ? `v${latest}` : "the live file";
   return (
-    <div
-      role="status"
-      className="mb-6 flex flex-col gap-1 rounded-control border border-info/30 bg-info-soft px-3 py-2 text-label text-info-foreground"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <History aria-hidden className="size-icon-sm shrink-0" />
-        <span className="min-w-0 flex-1 font-medium tabular-nums">
+    <div role="status" className={layoutStyles.versionBannerColumn}>
+      <div className={layoutStyles.versionBannerRow}>
+        <HistoryRegular aria-hidden className={layoutStyles.versionBannerIcon} />
+        <span className={layoutStyles.versionBannerDetail}>
           Viewing v{version}
           {shown ? ` · ${shortDate(shown.occurred_at)}` : ""} — latest is {live}
         </span>
-        <WorkbenchAction
-          size="compact"
+        <Button
           aria-pressed={comparing}
           onClick={() => onCompare(!comparing)}
+          appearance="subtle"
+          size="small"
         >
           {comparing ? "Show version" : "Compare with latest"}
-        </WorkbenchAction>
-        <WorkbenchAction size="compact" onClick={onLatest}>
+        </Button>
+        <Button onClick={onLatest} appearance="subtle" size="small">
           Back to latest
-        </WorkbenchAction>
+        </Button>
       </div>
-      <p className="text-micro text-muted-foreground">
+      <p className={layoutStyles.caption}>
         Read-only. Figures cited as <code>molab:asset/&lt;id&gt;</code> show the asset's current
         bytes, not the bytes at this version.
       </p>
     </div>
   );
 };
-
-const TONE_CLASS = {
-  added: "bg-diff-added-soft text-diff-added-foreground",
-  removed: "bg-diff-removed-soft text-diff-removed-foreground",
-  hunk: "text-muted-foreground",
-  context: "",
-} as const;
 
 /** Version *version* against the working copy, as a unified diff of the whole file (record included). */
 export const VersionDiff = ({
@@ -172,28 +309,29 @@ export const VersionDiff = ({
   relPath: string;
   version: number;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const query = useKnowledgeVersionDiffQuery(relPath, version);
   if (query.isPending) {
-    return <p className="text-body text-muted-foreground italic">Reading the diff…</p>;
+    return <p className={layoutStyles.versionDiffText}>Reading the diff…</p>;
   }
   if (query.error) {
     return (
-      <p role="alert" className="text-body text-status-failed">
+      <FailureMessage title="Could not compare document versions">
         {query.error instanceof Error ? query.error.message : "Couldn't read the diff."}
-      </p>
+      </FailureMessage>
     );
   }
   const diff = query.data.diff ?? "";
   if (diff === "") {
-    return <p className="text-body text-muted-foreground">No changes since v{version}.</p>;
+    return <p className={layoutStyles.versionDiffText3}>No changes since v{version}.</p>;
   }
   return (
-    <pre className="overflow-x-auto rounded-control border border-border bg-surface py-2 font-mono text-label">
-      {diff.split("\n").map((line, index) => (
+    <pre className={layoutStyles.pre}>
+      {occurrences(diff.split("\n"), String).map(({ value: line, key }) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positions in an immutable diff
-          key={index}
-          className={cn("block px-3 whitespace-pre", TONE_CLASS[diffLineTone(line)])}
+          key={key}
+          className={mergeClasses(layoutStyles.versionDiffDetail, layoutStyles[diffLineTone(line)])}
         >
           {line || " "}
         </span>

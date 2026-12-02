@@ -3,7 +3,7 @@
  * The page provides it; components read it with `useDoc()`.
  */
 
-import type { LucideIcon } from "lucide-react";
+import type { FluentIcon } from "@fluentui/react-icons";
 import { type ComponentType, createContext, useContext } from "react";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { RendererSnapshot } from "@/app/types";
@@ -57,7 +57,7 @@ export interface DocComponentSpec {
   /** One line for the "/" menu. */
   description: string;
   keywords: readonly string[];
-  icon: LucideIcon;
+  icon: FluentIcon;
   /** Attributes a fresh insert starts with (may be empty). */
   template: Readonly<Record<string, string>>;
   Component: ComponentType<DocComponentProps>;

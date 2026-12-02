@@ -1,3 +1,4 @@
+import { tokens } from "@fluentui/react-components";
 // ─────────────────────────────────────────────────────────────────────────────
 // Entity model — the single source of truth for "what kinds of things exist and
 // how they look". Every navigable thing in the workspace is an ``EntityRef``:
@@ -7,15 +8,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import {
-  Archive,
-  Blocks,
-  BookOpen,
-  Box,
-  FileText,
-  FlaskConical,
-  PlayCircle,
-  Workflow as WorkflowIcon,
-} from "lucide-react";
+  ArchiveRegular,
+  BeakerRegular,
+  BookOpenRegular,
+  BoxRegular,
+  CubeMultipleRegular,
+  DocumentTextRegular,
+  FlowRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
 import type { ComponentType } from "react";
 import type { SemanticObjectType } from "@/app/types";
 
@@ -40,8 +41,8 @@ export interface EntityKindMeta {
   label: string;
   plural: string;
   icon: ComponentType<{ className?: string }>;
-  /** Entity type is carried by the Lucide glyph; its colour stays neutral. */
-  iconClassName: string;
+  /** Entity type is carried by the glyph; its colour stays neutral. */
+  iconColor: string;
 }
 
 export const ENTITY_META: Record<EntityKind, EntityKindMeta> = {
@@ -49,57 +50,57 @@ export const ENTITY_META: Record<EntityKind, EntityKindMeta> = {
     kind: "project",
     label: "Project",
     plural: "Projects",
-    icon: Blocks,
-    iconClassName: "text-muted-foreground",
+    icon: CubeMultipleRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   experiment: {
     kind: "experiment",
     label: "Experiment",
     plural: "Experiments",
-    icon: FlaskConical,
-    iconClassName: "text-muted-foreground",
+    icon: BeakerRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   run: {
     kind: "run",
     label: "Run",
     plural: "Runs",
-    icon: PlayCircle,
-    iconClassName: "text-muted-foreground",
+    icon: PlayCircleRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   task: {
     kind: "task",
     label: "Task",
     plural: "Tasks",
-    icon: Box,
-    iconClassName: "text-muted-foreground",
+    icon: BoxRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   workflow: {
     kind: "workflow",
     label: "Workflow",
     plural: "Workflows",
-    icon: WorkflowIcon,
-    iconClassName: "text-muted-foreground",
+    icon: FlowRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   asset: {
     kind: "asset",
     label: "Asset",
     plural: "Assets",
-    icon: Archive,
-    iconClassName: "text-muted-foreground",
+    icon: ArchiveRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   "workspace-file": {
     kind: "workspace-file",
     label: "File",
     plural: "Files",
-    icon: FileText,
-    iconClassName: "text-muted-foreground",
+    icon: DocumentTextRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
   knowledge: {
     kind: "knowledge",
     label: "Knowledge",
     plural: "Knowledge",
-    icon: BookOpen,
-    iconClassName: "text-muted-foreground",
+    icon: BookOpenRegular,
+    iconColor: tokens.colorNeutralForeground2,
   },
 };
 

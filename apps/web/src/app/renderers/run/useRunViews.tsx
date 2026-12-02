@@ -2,7 +2,7 @@
  * The run page's plugin views (L14): every registered run view whose `files`
  * the page's attempt has (or that has no `files`), in tab order, with its
  * count badge; and the host services each view reaches through the
- * `@molcrafts/molab-plugin/ui` hooks.
+ * `@molcrafts/molab-plugin` hooks.
  */
 
 import type {
@@ -13,12 +13,8 @@ import type {
   RunViewHost,
 } from "@molcrafts/molab-plugin";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
-import {
-  runFileBlobQueryOptions,
-  runFilesQueryOptions,
-  runFileTextQueryOptions,
-} from "@/app/state/entityQueries";
+import { useMemo } from "react";
+import { runFilesQueryOptions, runFileTextQueryOptions } from "@/app/state/entityQueries";
 import { listRunViewContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { flattenFileNodes, matchesMatcher } from "@/lib/file-type-discovery";
 import { usePluginPreferencesGeneration } from "@/lib/plugin-preferences";
@@ -119,7 +115,7 @@ const read = <T,>(query: {
 /** The services a run view reaches; hooks inside are stable functions. */
 export const useRunViewHost = (
   attempt: RunAttempt | null,
-  links: { openFile: (path: string) => void; openLogs: (line?: number) => void },
+  openFile: RunViewHost["openFile"],
 ): RunViewHost | null =>
   useMemo(() => {
     if (!attempt) return null;
@@ -131,28 +127,5 @@ export const useRunViewHost = (
           enabled: Boolean(path),
         }),
       );
-    const useAttemptBlob = (path: string | null): AttemptRead<string> => {
-      const query = useQuery({
-        ...runFileBlobQueryOptions(projectId, experimentId, runId, executionId, path ?? ""),
-        enabled: Boolean(path),
-      });
-      const url = useMemo(
-        () => (query.data ? URL.createObjectURL(query.data) : undefined),
-        [query.data],
-      );
-      useEffect(
-        () => () => {
-          if (url) URL.revokeObjectURL(url);
-        },
-        [url],
-      );
-      return { ...read(query), data: url };
-    };
-    return {
-      attempt,
-      useAttemptText,
-      useAttemptBlob,
-      openFile: links.openFile,
-      openLogs: links.openLogs,
-    };
-  }, [attempt, links.openFile, links.openLogs]);
+    return { useAttemptText, openFile };
+  }, [attempt, openFile]);

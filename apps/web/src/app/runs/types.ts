@@ -14,6 +14,7 @@ export interface WorkspaceExecutionRow {
   startedAt: string | null;
   finishedAt: string | null;
   durationSeconds: number | null;
+  errorMessage?: string | null;
   basedOnExecutionId: string | null;
   schedulerJobId: string | null;
   backend: string | null;

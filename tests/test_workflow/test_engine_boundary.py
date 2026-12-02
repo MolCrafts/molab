@@ -36,7 +36,11 @@ WORKFLOW_ROOT = SRC_ROOT / "workflow"
 
 
 def _iter_py_files(root: Path) -> list[Path]:
-    return [p for p in root.rglob("*.py") if "__pycache__" not in p.parts and "dist" not in p.parts]
+    paths = []
+    for directory, children, files in root.walk():
+        children[:] = [name for name in children if name not in {"__pycache__", "dist"}]
+        paths.extend(directory / name for name in files if name.endswith(".py"))
+    return paths
 
 
 def _classes_in(path: Path) -> list[ast.ClassDef]:
@@ -52,7 +56,10 @@ def test_no_pydantic_graph_import_anywhere_in_src():
     import it — top-level, lazy, or TYPE_CHECKING alike."""
     offenders: list[str] = []
     for path in _iter_py_files(SRC_ROOT):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        if "pydantic_graph" not in source:
+            continue
+        tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:

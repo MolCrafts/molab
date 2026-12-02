@@ -12,30 +12,303 @@
  */
 
 import {
+  Button,
   Checkbox,
   Input,
+  Link,
+  makeStyles,
+  mergeClasses,
   Popover,
-  PopoverContent,
+  PopoverSurface,
   PopoverTrigger,
+  shorthands,
+  Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
+  TableHeaderCell,
   TableRow,
-} from "@molcrafts/ui";
-import { ArrowUpDown, Equal, GitCompareArrows, ListFilter } from "lucide-react";
+  ToggleButton,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowSortRegular,
+  BranchCompareRegular,
+  FilterRegular,
+  MathFormulaRegular,
+} from "@fluentui/react-icons";
 import { type JSX, type PointerEvent, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
-import {
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchToggleAction,
-} from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import { WorkbenchOperationState } from "@/components/workbench";
 import type { RunAllSeries } from "@/plugins/molplot";
 import { formatScalar } from "@/plugins/molplot/scalar-format";
 
 import { type CompareEntry, refKey } from "./types";
+
+const useLayoutStyles = makeStyles({
+  overlay: {
+    position: "absolute",
+    insetBlock: "0",
+    right: "-4px",
+    zIndex: "30",
+    width: "8px",
+    cursor: "col-resize",
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackground,
+    },
+  },
+  edgeResizeOverlay: {
+    position: "absolute",
+    insetInline: "0",
+    bottom: "-4px",
+    zIndex: "30",
+    height: "8px",
+    cursor: "row-resize",
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackground,
+    },
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  emptyFrame: workbenchLayout.panelInset,
+  icon: {
+    width: "1.25rem",
+    height: "1.25rem",
+  },
+  compareTableIcon: workbenchLayout.compactIcon,
+  popoverSurface: {
+    display: "flex",
+    maxHeight: "320px",
+    width: "288px",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalS,
+    overflowY: "auto",
+    padding: tokens.spacingHorizontalM,
+  },
+  tableHeaderCell: {
+    position: "sticky",
+    left: "0",
+    top: "0",
+    zIndex: "30",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: "4px",
+    paddingBlock: "4px",
+  },
+  compareTableRow2: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    paddingRight: tokens.spacingHorizontalS,
+  },
+  runs: {
+    minWidth: "0",
+    flex: "1",
+    ...shorthands.borderStyle("solid"),
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  compareTableColumn: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  scrollArea: workbenchLayout.panelScroll,
+  table: {
+    width: "max-content",
+    minWidth: "100%",
+    borderCollapse: "separate",
+    borderSpacing: "0",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  compareTableTableHeaderCell: {
+    position: "sticky",
+    top: "0",
+    zIndex: "20",
+    height: "1.75rem",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: "4px",
+    paddingBlock: "0",
+    textAlign: "center",
+    fontWeight: tokens.fontWeightMedium,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  compareTableRow3: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "4px",
+  },
+  compareTableTableHeaderCell2: {
+    position: "sticky",
+    top: "0",
+    zIndex: "20",
+    height: "1.75rem",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: "4px",
+    paddingBlock: "0",
+    textAlign: "center",
+    fontWeight: tokens.fontWeightMedium,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "&:last-child": {
+      borderRightStyle: "solid",
+      borderRightWidth: "0",
+    },
+  },
+  compareTableTableHeaderCell3: {
+    position: "sticky",
+    zIndex: "20",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: "4px",
+    paddingBlock: "0",
+    "&:last-child": {
+      borderRightStyle: "solid",
+      borderRightWidth: "0",
+    },
+  },
+  compareTableTableHeaderCell4: {
+    top: "1.75rem",
+  },
+  compareTableTableHeaderCell5: {
+    top: "0",
+  },
+  measureHeading: {
+    display: "block",
+    width: "100%",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    textAlign: "right",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  tableRow: {
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 40%, transparent)"),
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    "&:last-child": {
+      borderBottomStyle: "solid",
+      borderBottomWidth: "0",
+    },
+  },
+  groupRowsTableHeaderCell: {
+    position: "sticky",
+    left: "0",
+    zIndex: "10",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: "4px",
+    paddingBlock: "0",
+    textAlign: "left",
+    verticalAlign: "middle",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  content: {
+    minWidth: "0",
+    paddingRight: "4px",
+  },
+  caption: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  groupRowsLabel: workbenchLayout.truncatedLabel,
+  tableCell: {
+    minWidth: "0",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 40%, transparent)"),
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    paddingInline: "4px",
+    paddingBlock: "0",
+    textAlign: "right",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    "&:last-child": {
+      borderRightStyle: "solid",
+      borderRightWidth: "0",
+    },
+  },
+  groupRowsTableCell: {
+    cursor: "pointer",
+    "&:hover": {
+      backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground1Hover) 50%, transparent)",
+    },
+  },
+  groupRowsTableCell2: {
+    backgroundColor: tokens.colorStatusWarningBackground1,
+    color: tokens.colorNeutralForeground1,
+  },
+  groupRowsTableCell3: {
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 60%, transparent)",
+    color: tokens.colorNeutralForeground1,
+  },
+  groupRowsTableCell4: {
+    color: "color-mix(in oklab, var(--colorNeutralForeground2) 50%, transparent)",
+  },
+  groupRowsLabel2: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+});
 
 const MISSING = "—";
 
@@ -299,28 +572,27 @@ const EdgeResize = ({
   min: number;
   max: number;
   onSize: (px: number) => void;
-}): JSX.Element => (
-  <span
-    aria-hidden
-    className={
-      orientation === "vertical"
-        ? "absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize hover:bg-accent"
-        : "absolute inset-x-0 -bottom-1 z-30 h-2 cursor-row-resize hover:bg-accent"
-    }
-    onPointerDown={(event) => {
-      const start = size;
-      const origin = orientation === "vertical" ? event.clientX : event.clientY;
-      beginDrag(event, origin, orientation === "vertical" ? "x" : "y", (delta) =>
-        onSize(clampWidth(start + delta, min, max)),
-      );
-    }}
-    onDoubleClick={(event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      onSize(0);
-    }}
-  />
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span
+      aria-hidden
+      className={orientation === "vertical" ? layoutStyles.overlay : layoutStyles.edgeResizeOverlay}
+      onPointerDown={(event) => {
+        const start = size;
+        const origin = orientation === "vertical" ? event.clientX : event.clientY;
+        beginDrag(event, origin, orientation === "vertical" ? "x" : "y", (delta) =>
+          onSize(clampWidth(start + delta, min, max)),
+        );
+      }}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onSize(0);
+      }}
+    />
+  );
+};
 
 const MeasureChecks = ({
   measures,
@@ -331,19 +603,21 @@ const MeasureChecks = ({
   hidden: ReadonlySet<string>;
   onToggle: (key: string, on: boolean) => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   if (measures.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className={layoutStyles.column}>
       {measures.map((measure) => {
         const id = `compare-col-${measure.kind}-${measure.key}`;
         return (
-          <div key={measure.key} className="flex min-w-0 items-center gap-1 text-micro">
+          <div key={measure.key} className={layoutStyles.row}>
             <Checkbox
               id={id}
               checked={!hidden.has(measure.key)}
-              onCheckedChange={(value) => onToggle(measure.key, value === true)}
+              onChange={(_, { checked: value }) => onToggle(measure.key, value === true)}
             />
-            <label htmlFor={id} className="min-w-0 truncate font-mono" title={measure.key}>
+            <label htmlFor={id} className={layoutStyles.label} title={measure.key}>
               {measure.key}
             </label>
           </div>
@@ -366,6 +640,8 @@ export const CompareTable = ({
   scanned,
   onOpenMetric,
 }: CompareTableProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [showIdentical, setShowIdentical] = useState(false);
   const [runQuery, setRunQuery] = useState("");
   const [sortKey, setSortKey] = useState<RunSortKey>("run");
@@ -447,8 +723,8 @@ export const CompareTable = ({
 
   if (ordered.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon={<GitCompareArrows className="size-icon-lg" />} title="No runs" />
+      <div className={layoutStyles.emptyFrame}>
+        <EmptyState icon={<BranchCompareRegular className={layoutStyles.icon} />} title="No runs" />
       </div>
     );
   }
@@ -458,69 +734,84 @@ export const CompareTable = ({
       return <WorkbenchOperationState kind="loading" skeletonRows={8} />;
     }
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <EmptyState icon={<GitCompareArrows className="size-icon-lg" />} title="Nothing recorded" />
+      <div className={layoutStyles.emptyFrame}>
+        <EmptyState
+          icon={<BranchCompareRegular className={layoutStyles.icon} />}
+          title="Nothing recorded"
+        />
       </div>
     );
   }
 
   const columnFilter = (kind: "parameter" | "metric"): JSX.Element => (
-    <Popover>
-      <PopoverTrigger asChild>
-        <WorkbenchIconAction label={kind === "parameter" ? "Parameters" : "Metrics"}>
-          <ListFilter className="size-icon-sm" />
-        </WorkbenchIconAction>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="flex max-h-80 w-72 flex-col gap-2 overflow-y-auto p-3"
-      >
+    <Popover positioning={{ position: "below", align: "start" }}>
+      <Tooltip content={kind === "parameter" ? "Parameters" : "Metrics"} relationship="label">
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            appearance="subtle"
+            size="small"
+            aria-label={kind === "parameter" ? "Parameters" : "Metrics"}
+            icon={<FilterRegular className={layoutStyles.compareTableIcon} />}
+          />
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverSurface className={layoutStyles.popoverSurface}>
         <MeasureChecks
           measures={kind === "parameter" ? parameters : metrics}
           hidden={hidden}
           onToggle={toggleColumn}
         />
         {kind === "metric" ? (
-          <WorkbenchToggleAction
-            label="Show identical columns"
-            pressed={showIdentical}
-            onClick={() => setShowIdentical((current) => !current)}
-          >
-            <Equal className="size-icon-sm" />
-          </WorkbenchToggleAction>
+          <Tooltip content="Show identical columns" relationship="label">
+            <ToggleButton
+              onClick={() => setShowIdentical((current) => !current)}
+              appearance="subtle"
+              size="small"
+              checked={showIdentical}
+              aria-label="Show identical columns"
+              icon={<MathFormulaRegular className={layoutStyles.compareTableIcon} />}
+            />
+          </Tooltip>
         ) : null}
-      </PopoverContent>
+      </PopoverSurface>
     </Popover>
   );
 
   const runHeader = (
-    <TableHead
+    <TableHeaderCell
       rowSpan={splitHeader ? 2 : 1}
-      className="relative sticky left-0 top-0 z-30 border-border/60 border-r border-b bg-background px-1 py-1"
+      className={layoutStyles.tableHeaderCell}
       style={runColStyle}
     >
-      <div className="flex min-w-0 items-center gap-1 pr-2">
+      <div className={layoutStyles.compareTableRow2}>
         <Input
+          appearance="underline"
           aria-label="Runs"
           value={runQuery}
           onChange={(event) => setRunQuery(event.target.value)}
-          className="h-control-compact min-w-0 flex-1 border-0 bg-transparent px-1 font-mono text-micro shadow-none focus-visible:ring-0"
+          className={layoutStyles.runs}
         />
-        <WorkbenchIconAction
-          label={`Sort by ${sortKey}`}
-          onClick={() => setSortKey((current) => nextRunSort(current))}
-        >
-          <ArrowUpDown className="size-icon-sm" />
-        </WorkbenchIconAction>
+        <Tooltip content={`Sort by ${sortKey}`} relationship="label">
+          <Button
+            onClick={() => setSortKey((current) => nextRunSort(current))}
+            appearance="subtle"
+            size="small"
+            aria-label={`Sort by ${sortKey}`}
+            icon={<ArrowSortRegular className={layoutStyles.compareTableIcon} />}
+          />
+        </Tooltip>
         {splitHeader ? null : columnFilter("metric")}
         {splitHeader ? null : (
-          <WorkbenchToggleAction
-            label="Show identical columns"
-            pressed={showIdentical}
-            onClick={() => setShowIdentical((current) => !current)}
-          >
-            <Equal className="size-icon-sm" />
-          </WorkbenchToggleAction>
+          <Tooltip content="Show identical columns" relationship="label">
+            <ToggleButton
+              onClick={() => setShowIdentical((current) => !current)}
+              appearance="subtle"
+              size="small"
+              checked={showIdentical}
+              aria-label="Show identical columns"
+              icon={<MathFormulaRegular className={layoutStyles.compareTableIcon} />}
+            />
+          </Tooltip>
         )}
       </div>
       <EdgeResize
@@ -530,13 +821,13 @@ export const CompareTable = ({
         max={RUN_MAX}
         onSize={setRunWidth}
       />
-    </TableHead>
+    </TableHeaderCell>
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-max min-w-full border-separate border-spacing-0 text-micro">
+    <div className={layoutStyles.compareTableColumn}>
+      <div className={layoutStyles.scrollArea}>
+        <Table className={layoutStyles.table}>
           <colgroup>
             <col style={runWidth > 0 ? { width: runWidth } : undefined} />
             {columns.map((measure) => (
@@ -550,24 +841,29 @@ export const CompareTable = ({
             {splitHeader ? (
               <TableRow>
                 {runHeader}
-                <TableHead
-                  colSpan={paramCols.length}
-                  className="sticky top-0 z-20 h-control-compact border-border/60 border-r border-b bg-background px-1 py-0 text-center font-medium text-micro text-muted-foreground"
-                >
-                  <div className="flex items-center justify-center gap-1">
-                    <span>Parameters</span>
-                    {columnFilter("parameter")}
-                  </div>
-                </TableHead>
-                <TableHead
-                  colSpan={metricCols.length}
-                  className="sticky top-0 z-20 h-control-compact border-border/60 border-b bg-background px-1 py-0 text-center font-medium text-micro text-muted-foreground last:border-r-0"
-                >
-                  <div className="flex items-center justify-center gap-1">
-                    <span>Metrics</span>
-                    {columnFilter("metric")}
-                  </div>
-                </TableHead>
+                {(
+                  [
+                    [
+                      "parameter",
+                      "Parameters",
+                      paramCols.length,
+                      layoutStyles.compareTableTableHeaderCell,
+                    ],
+                    [
+                      "metric",
+                      "Metrics",
+                      metricCols.length,
+                      layoutStyles.compareTableTableHeaderCell2,
+                    ],
+                  ] as const
+                ).map(([kind, title, span, className]) => (
+                  <TableHeaderCell key={kind} colSpan={span} className={className}>
+                    <div className={layoutStyles.compareTableRow3}>
+                      <span>{title}</span>
+                      {columnFilter(kind)}
+                    </div>
+                  </TableHeaderCell>
+                ))}
               </TableRow>
             ) : null}
             <TableRow>
@@ -575,28 +871,27 @@ export const CompareTable = ({
               {columns.map((measure) => {
                 const width = colWidth(measure.key);
                 return (
-                  <TableHead
+                  <TableHeaderCell
                     key={`${measure.kind}:${measure.key}`}
-                    className={cn(
-                      "relative sticky z-20 border-border/60 border-r border-b bg-background px-1 py-0 last:border-r-0",
-                      splitHeader ? "top-control-compact" : "top-0",
+                    className={mergeClasses(
+                      layoutStyles.compareTableTableHeaderCell3,
+                      splitHeader
+                        ? layoutStyles.compareTableTableHeaderCell4
+                        : layoutStyles.compareTableTableHeaderCell5,
                     )}
                     style={width ? { width, minWidth: width } : { minWidth: COL_MIN }}
                   >
                     {measure.kind === "metric" ? (
-                      <button
-                        type="button"
+                      <Link
+                        as="button"
                         title={measure.key}
-                        className="flex h-control-compact w-full min-w-0 items-center justify-center truncate font-mono text-micro text-foreground hover:text-link"
+                        className={layoutStyles.measureHeading}
                         onClick={() => openMetric(measure.key)}
                       >
                         {measure.key}
-                      </button>
+                      </Link>
                     ) : (
-                      <span
-                        title={measure.key}
-                        className="flex h-control-compact w-full min-w-0 items-center justify-center truncate font-mono text-micro text-muted-foreground"
-                      >
+                      <span title={measure.key} className={layoutStyles.measureHeading}>
                         {measure.key}
                       </span>
                     )}
@@ -607,7 +902,7 @@ export const CompareTable = ({
                       max={COL_MAX}
                       onSize={(px) => setColWidth(measure.key, px)}
                     />
-                  </TableHead>
+                  </TableHeaderCell>
                 );
               })}
             </TableRow>
@@ -629,7 +924,7 @@ export const CompareTable = ({
               />
             ))}
           </TableBody>
-        </table>
+        </Table>
       </div>
     </div>
   );
@@ -657,71 +952,72 @@ const GroupRows = ({
   onRowHeight: (px: number) => void;
   onRunWidth: (px: number) => void;
   onOpenMetric: (metricKey: string) => void;
-}): JSX.Element => (
-  <>
-    {runs.map((entry, offset) => {
-      const index = start + offset;
-      const groupStart = offset === 0 && label;
-      return (
-        <TableRow
-          key={refKey(entry.ref)}
-          className="border-border/40 border-b last:border-b-0"
-          style={{ height: rowHeight }}
-        >
-          <TableHead
-            scope="row"
-            className="relative sticky left-0 z-10 border-border/60 border-r bg-background px-1 py-0 text-left align-middle font-mono text-micro text-foreground"
-            style={runWidth > 0 ? { width: runWidth, minWidth: runWidth } : { minWidth: RUN_MIN }}
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <>
+      {runs.map((entry, offset) => {
+        const index = start + offset;
+        const groupStart = offset === 0 && label;
+        return (
+          <TableRow
+            key={refKey(entry.ref)}
+            className={layoutStyles.tableRow}
+            style={{ height: rowHeight }}
           >
-            <div className="min-w-0 pr-1">
-              {groupStart ? (
-                <div className="truncate text-micro text-muted-foreground">{label}</div>
-              ) : null}
-              <div className="truncate" title={entry.runName}>
-                {entry.runName}
+            <TableHeaderCell
+              scope="row"
+              className={layoutStyles.groupRowsTableHeaderCell}
+              style={runWidth > 0 ? { width: runWidth, minWidth: runWidth } : { minWidth: RUN_MIN }}
+            >
+              <div className={layoutStyles.content}>
+                {groupStart ? <div className={layoutStyles.caption}>{label}</div> : null}
+                <div className={layoutStyles.groupRowsLabel} title={entry.runName}>
+                  {entry.runName}
+                </div>
               </div>
-            </div>
-            <EdgeResize
-              orientation="vertical"
-              size={runWidth > 0 ? runWidth : RUN_MIN}
-              min={RUN_MIN}
-              max={RUN_MAX}
-              onSize={onRunWidth}
-            />
-            <EdgeResize
-              orientation="horizontal"
-              size={rowHeight}
-              min={ROW_MIN}
-              max={ROW_MAX}
-              onSize={onRowHeight}
-            />
-          </TableHead>
-          {columns.map((measure, columnIndex) => {
-            const value = measure.values[index] ?? MISSING;
-            const number = measure.numeric[index] ?? null;
-            const bound = extrema[columnIndex];
-            const isMin = bound !== null && number === bound.min;
-            const isMax = bound !== null && number === bound.max;
-            const chartable = measure.kind === "metric";
-            return (
-              <TableCell
-                key={`${measure.kind}:${measure.key}`}
-                title={measure.counts[index] > 1 ? `${value} · ${measure.counts[index]}` : value}
-                className={cn(
-                  "min-w-0 border-border/40 border-r px-1 py-0 text-right font-mono text-micro tabular-nums last:border-r-0",
-                  chartable && "cursor-pointer hover:bg-interactive/50",
-                  isMax && "bg-diff-modified-soft text-foreground",
-                  isMin && "bg-muted/60 text-foreground",
-                  value === MISSING && "text-muted-foreground/50",
-                )}
-                onClick={chartable ? () => onOpenMetric(measure.key) : undefined}
-              >
-                <span className="block truncate">{value}</span>
-              </TableCell>
-            );
-          })}
-        </TableRow>
-      );
-    })}
-  </>
-);
+              <EdgeResize
+                orientation="vertical"
+                size={runWidth > 0 ? runWidth : RUN_MIN}
+                min={RUN_MIN}
+                max={RUN_MAX}
+                onSize={onRunWidth}
+              />
+              <EdgeResize
+                orientation="horizontal"
+                size={rowHeight}
+                min={ROW_MIN}
+                max={ROW_MAX}
+                onSize={onRowHeight}
+              />
+            </TableHeaderCell>
+            {columns.map((measure, columnIndex) => {
+              const value = measure.values[index] ?? MISSING;
+              const number = measure.numeric[index] ?? null;
+              const bound = extrema[columnIndex];
+              const isMin = bound !== null && number === bound.min;
+              const isMax = bound !== null && number === bound.max;
+              const chartable = measure.kind === "metric";
+              return (
+                <TableCell
+                  key={`${measure.kind}:${measure.key}`}
+                  title={measure.counts[index] > 1 ? `${value} · ${measure.counts[index]}` : value}
+                  className={mergeClasses(
+                    layoutStyles.tableCell,
+                    chartable && layoutStyles.groupRowsTableCell,
+                    isMax && layoutStyles.groupRowsTableCell2,
+                    isMin && layoutStyles.groupRowsTableCell3,
+                    value === MISSING && layoutStyles.groupRowsTableCell4,
+                  )}
+                  onClick={chartable ? () => onOpenMetric(measure.key) : undefined}
+                >
+                  <span className={layoutStyles.groupRowsLabel2}>{value}</span>
+                </TableCell>
+              );
+            })}
+          </TableRow>
+        );
+      })}
+    </>
+  );
+};

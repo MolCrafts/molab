@@ -8,11 +8,45 @@
  * `onChange` with the rebuilt object on every edit. Mount it fresh (e.g. per
  * dialog open) when the initial value changes.
  */
+import { Button, Input, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 
-import { Input } from "@molcrafts/ui";
-import { Plus, X } from "lucide-react";
+import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  parameterName: {
+    flex: "1",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorStatusDangerForeground1,
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  parametersFormIcon: {
+    width: "14px",
+    height: "14px",
+  },
+});
 
 interface Row {
   id: number;
@@ -61,6 +95,8 @@ export interface ParametersFormProps {
 }
 
 export function ParametersForm({ value, onChange }: ParametersFormProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [rows, setRows] = useState<Row[]>(() => toRows(value));
   const [nextId, setNextId] = useState(() => toRows(value).length);
 
@@ -84,38 +120,48 @@ export function ParametersForm({ value, onChange }: ParametersFormProps): JSX.El
   };
 
   return (
-    <div className="space-y-2">
+    <div className={layoutStyles.content}>
       {rows.map((row) => (
-        <div key={row.id} className="flex items-center gap-2">
+        <div key={row.id} className={layoutStyles.row}>
           <Input
+            appearance="underline"
             value={row.key}
             onChange={(e) => setRow(row.id, { key: e.target.value })}
             placeholder="name"
-            className="h-control flex-1 font-mono text-label"
+            className={layoutStyles.parameterName}
             aria-label="Parameter name"
           />
-          <span className="text-muted-foreground">=</span>
+          <span className={layoutStyles.text}>=</span>
           <Input
+            appearance="underline"
             value={row.value}
             onChange={(e) => setRow(row.id, { value: e.target.value })}
             placeholder="value"
-            className="h-control flex-1 font-mono text-label"
+            className={layoutStyles.parameterName}
             aria-label="Parameter value"
           />
-          <WorkbenchIconAction
-            label={`Remove parameter ${row.key || "row"}`}
-            kind="ghost"
-            type="button"
-            className="flex-none text-muted-foreground hover:text-destructive"
-            onClick={() => removeRow(row.id)}
-          >
-            <X className="size-icon-sm" />
-          </WorkbenchIconAction>
+          <Tooltip content={`Remove parameter ${row.key || "row"}`} relationship="label">
+            <Button
+              type="button"
+              className={layoutStyles.button}
+              onClick={() => removeRow(row.id)}
+              appearance="subtle"
+              size="small"
+              aria-label={`Remove parameter ${row.key || "row"}`}
+              icon={<DismissRegular className={layoutStyles.icon} />}
+            />
+          </Tooltip>
         </div>
       ))}
-      <WorkbenchIconAction label="Add parameter" onClick={addRow}>
-        <Plus className="size-3.5" />
-      </WorkbenchIconAction>
+      <Tooltip content="Add parameter" relationship="label">
+        <Button
+          onClick={addRow}
+          appearance="subtle"
+          size="small"
+          aria-label="Add parameter"
+          icon={<AddRegular className={layoutStyles.parametersFormIcon} />}
+        />
+      </Tooltip>
     </div>
   );
 }

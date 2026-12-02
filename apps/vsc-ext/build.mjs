@@ -3,24 +3,19 @@
  *
  *   - extension host:  src/extension.ts  -> dist/extension.js   (node / cjs)
  *   - webview bundle:  webview/main.tsx  -> dist/webview.js      (browser / iife)
- *                      (+ dist/webview.css, the flowgram canvas CSS esbuild
- *                       collects from the JS graph)
- *   - webview theme:   webview/index.css -> dist/theme.css       (Tailwind v4
- *                       + shadcn tokens, via @tailwindcss/postcss)
+ *                      (+ dist/webview.css for the document and FlowGram canvas)
  *
  * The webview reuses the molab UI components directly: the `@/` alias points at
  * `../web/src`, so `import { WorkflowPreview } from "@/components/workflow"`
  * resolves to the very files `molab serve` ships. All third-party packages
- * (react, @flowgram.ai, radix, …) resolve from the hoisted repo-root
+ * (React, FlowGram, Fluent UI) resolve from the hoisted repo-root
  * `node_modules`.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import tailwindcss from "@tailwindcss/postcss";
-import postcss from "postcss";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiSrc = resolve(here, "../web/src");
@@ -31,6 +26,7 @@ if (!existsSync(uiSrc)) {
   console.error(`[build] cannot find molab UI src at ${uiSrc}`);
   process.exit(1);
 }
+rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
 const nodePaths = [
@@ -65,30 +61,16 @@ const webviewConfig = {
   target: "es2020",
   jsx: "automatic",
   alias: { "@": uiSrc },
-  loader: { ".css": "css" },
+  loader: { ".css": "css", ".png": "dataurl" },
   define: { "process.env.NODE_ENV": '"production"' },
 };
-
-/** Compile the Tailwind theme stylesheet through @tailwindcss/postcss. */
-async function buildTheme() {
-  const input = resolve(here, "webview/index.css");
-  const css = readFileSync(input, "utf8");
-  const result = await postcss([tailwindcss()]).process(css, {
-    from: input,
-    to: resolve(dist, "theme.css"),
-  });
-  writeFileSync(resolve(dist, "theme.css"), result.css);
-  console.log("[build] wrote dist/theme.css");
-}
 
 if (watch) {
   const ctxExt = await esbuild.context(extensionConfig);
   const ctxWeb = await esbuild.context(webviewConfig);
   await Promise.all([ctxExt.watch(), ctxWeb.watch()]);
-  await buildTheme();
   console.log("[build] watching…");
 } else {
   await Promise.all([esbuild.build(extensionConfig), esbuild.build(webviewConfig)]);
-  await buildTheme();
   console.log("[build] done");
 }

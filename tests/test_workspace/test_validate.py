@@ -281,7 +281,7 @@ class TestValidateWorkspace:
         assert classify_entry("execution", "out", True) is None
         assert classify_entry("execution", "execution.json", False) is None
         assert classify_entry("execution", "notes.txt", False) == "layout.stray"
-        assert classify_entry("project", "knowledges", True) == "layout.stray"
+        assert classify_entry("project", "knowledges", True) is None
         assert (
             classify_entry(
                 "project", "knowledges", True, extra={"project": frozenset({"knowledges"})}

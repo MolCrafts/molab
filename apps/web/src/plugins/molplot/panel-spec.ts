@@ -29,7 +29,7 @@ export interface SeriesSpecOptions {
   raw: boolean;
 }
 
-const config = (p: OverviewPalette): NonNullable<VegaLiteSpec["config"]> => ({
+const config = (p: OverviewPalette) => ({
   ...baseConfig(p),
   mark: { cursor: "default" },
 });

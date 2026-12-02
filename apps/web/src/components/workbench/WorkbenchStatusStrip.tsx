@@ -1,30 +1,31 @@
-/** Persistent connection, activity and progress status for the workbench. */
-
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@molcrafts/ui";
-import { useQuery } from "@tanstack/react-query";
 import {
-  AlertCircle,
-  AlertTriangle,
-  Check,
-  ChevronsLeftRight,
-  CloudOff,
-  GitCommitHorizontal,
-  Info,
-  Laptop,
-  Loader2,
-  RefreshCw,
-  Server,
-  X,
-  XCircle,
-} from "lucide-react";
+  Badge,
+  Button,
+  makeStyles,
+  mergeClasses,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  ProgressBar,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  CloudOffRegular,
+  DismissRegular,
+  ErrorCircle16Filled,
+  LaptopRegular,
+  ServerRegular,
+} from "@fluentui/react-icons";
+import { useQuery } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
 import type { ServedWorkspaceSummary } from "@/app/types";
+import { toast } from "@/components/ui/toast";
 import { useStatusMessage } from "@/hooks/useStatusMessage";
-import { reportStatus, type StatusReportType } from "@/lib/status-report";
-import { cn } from "@/lib/utils";
+import { reportStatus } from "@/lib/status-report";
+
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
-import { WorkbenchIconAction } from "./WorkbenchAction";
 
 export interface WorkbenchStatusStripProps {
   className?: string;
@@ -50,6 +51,7 @@ export interface WorkbenchStatusStripProps {
   attention?: { count: number; onOpen: () => void } | null;
   /** When the workspace was last read; shown while nothing else is reporting. */
   lastSyncedAt?: Date | null;
+  loadFailed?: boolean;
 }
 
 const LOADING_TIP = "Loading workspace…";
@@ -74,76 +76,35 @@ interface CacheStatus {
   message: string;
 }
 
-function ActivityIcon({
-  type,
-  progress,
-  running,
-}: {
-  type: StatusReportType;
-  progress?: number;
-  running?: boolean;
-}): JSX.Element {
-  const className = "size-3 shrink-0";
-  if (type === "error") {
-    return <AlertCircle className={cn(className, "text-statusbar-foreground")} />;
-  }
-  if (type === "warning") {
-    return <AlertTriangle className={cn(className, "text-statusbar-foreground")} />;
-  }
-  if (type === "success") {
-    return <Check className={cn(className, "text-statusbar-foreground")} />;
-  }
-  if (progress !== undefined || running) {
-    return (
-      <Loader2 className={cn(className, "mol-motion-progress-spin text-statusbar-foreground")} />
-    );
-  }
-  return <Info className={cn(className, "text-statusbar-foreground")} />;
-}
-
-function activityTextClass(type: StatusReportType): string {
-  void type;
-  return "text-statusbar-foreground";
-}
-
-/**
- * Loading progress track.
- * - *percent* set → determinate fill
- * - otherwise → indeterminate shimmer (counting / generic sync)
- */
-function ProgressTrack({
-  percent,
-  indeterminate,
-}: {
-  percent?: number;
-  indeterminate?: boolean;
-}): JSX.Element {
-  const clamped =
-    percent !== undefined && Number.isFinite(percent)
-      ? Math.max(0, Math.min(100, percent))
-      : undefined;
-
-  return (
-    <div
-      className="relative h-1 min-w-22 max-w-48 flex-1 overflow-hidden rounded-full bg-statusbar-foreground/25 sm:min-w-32"
-      role="progressbar"
-      aria-valuenow={clamped !== undefined ? Math.round(clamped) : undefined}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-busy={indeterminate || clamped === undefined}
-    >
-      {clamped !== undefined && !indeterminate ? (
-        <div
-          className="h-full rounded-full bg-statusbar-foreground transition-[width] duration-150 ease-out"
-          style={{ width: `${clamped}%` }}
-        />
-      ) : (
-        <div className="mol-status-progress-indeterminate h-full w-1/3 rounded-full bg-statusbar-foreground/90" />
-      )}
-    </div>
-  );
-}
-
+const useStyles = makeStyles({
+  strip: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    paddingInline: tokens.spacingHorizontalS,
+    gap: tokens.spacingHorizontalS,
+    backgroundColor: tokens.colorNeutralBackground2,
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  offline: { backgroundColor: tokens.colorStatusDangerBackground1 },
+  activity: {
+    display: "flex",
+    alignItems: "center",
+    flex: "1 1 0",
+    minWidth: 0,
+    gap: tokens.spacingHorizontalS,
+  },
+  text: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  progress: { minWidth: "5rem", flexGrow: 1, maxWidth: "12rem" },
+  surface: {
+    display: "grid",
+    gap: tokens.spacingVerticalS,
+    maxWidth: "24rem",
+    overflowWrap: "anywhere",
+  },
+});
 function isRemoteIndexing(body: CacheStatus | null): boolean {
   if (!body?.cached) return false;
   // "counting" kept for back-compat with older servers; current code skips it.
@@ -157,21 +118,21 @@ function connectionHeadline(args: {
   hasWorkspace: boolean;
 }): {
   label: string;
-  tone: string;
+  color: "subtle" | "danger" | "informative" | "success";
 } {
   if (args.needsAuth) {
-    return { label: "Verification code", tone: "text-muted-foreground" };
+    return { label: "Verification code", color: "subtle" };
   }
   if (args.unreachable) {
-    return { label: "Unreachable", tone: "text-status-failed-foreground" };
+    return { label: "Not connected", color: "danger" };
   }
   if (args.busy) {
-    return { label: "Syncing", tone: "text-status-running-foreground" };
+    return { label: "Syncing", color: "informative" };
   }
   if (!args.hasWorkspace) {
-    return { label: "No workspace", tone: "text-muted-foreground" };
+    return { label: "No workspace", color: "subtle" };
   }
-  return { label: "Connected", tone: "text-status-completed-foreground" };
+  return { label: "Connected", color: "success" };
 }
 
 export const WorkbenchStatusStrip = ({
@@ -183,7 +144,9 @@ export const WorkbenchStatusStrip = ({
   extras,
   attention = null,
   lastSyncedAt = null,
+  loadFailed = false,
 }: WorkbenchStatusStripProps): JSX.Element => {
+  const styles = useStyles();
   const { activity, dismissActivity } = useStatusMessage();
   const cacheQuery = useQuery({
     queryKey: ["remote-cache-status", getWorkspaceQueryScope(), activeWorkspace?.key],
@@ -222,7 +185,10 @@ export const WorkbenchStatusStrip = ({
         reportStatus("Remote index ready", "success");
         onRemoteIndexReady?.();
       } else if (body?.phase === "error") {
-        reportStatus(body.message || "Remote indexing stopped", "warning");
+        toast.error(
+          "Remote indexing stopped",
+          body.message || "The remote file index could not be completed.",
+        );
       }
     }
     wasIndexing.current = active;
@@ -292,12 +258,6 @@ export const WorkbenchStatusStrip = ({
         ? "Loading workspace…"
         : "";
 
-  const lineType: StatusReportType = hasBusActivity
-    ? activity.type
-    : cacheStatus?.phase === "error"
-      ? "error"
-      : "info";
-
   // Determinate only when we know a real percent; counting / generic load →
   // indeterminate. Treat progress 0 as "started, unknown fraction" so the bar
   // never freezes as a zero-width determinate fill.
@@ -312,9 +272,9 @@ export const WorkbenchStatusStrip = ({
       cacheStatus?.phase === "counting" ||
       (showSyncing && !remoteBusy));
 
-  const isAlert = hasBusActivity && (activity.type === "error" || activity.type === "warning");
+  const isAlert = hasBusActivity && activity.type === "warning";
   const busy = Boolean(isRefreshing || remoteBusy);
-  const unreachable = Boolean(activeWorkspace?.unreachable);
+  const unreachable = loadFailed || Boolean(activeWorkspace?.unreachable);
   const needsAuth = Boolean(activeWorkspace?.needsAuth);
   const connection = connectionHeadline({
     busy,
@@ -323,176 +283,125 @@ export const WorkbenchStatusStrip = ({
     hasWorkspace: Boolean(activeWorkspace),
   });
   const WorkspaceIcon =
-    unreachable && !needsAuth ? CloudOff : activeWorkspace?.isRemote ? Server : Laptop;
+    unreachable && !needsAuth
+      ? CloudOffRegular
+      : activeWorkspace?.isRemote
+        ? ServerRegular
+        : LaptopRegular;
   const disconnected = unreachable && !needsAuth;
 
   const host = activeWorkspace ? parseHostQualifiedLabel(activeWorkspace.label)?.host : null;
-  const connectionLabel = activeWorkspace?.isRemote
-    ? `SSH: ${host ?? "Remote"}`
-    : activeWorkspace
-      ? "Local"
-      : "Open folder";
+  const connectionLabel = unreachable
+    ? "Not connected"
+    : activeWorkspace?.isRemote
+      ? `SSH: ${host ?? "Remote"}`
+      : activeWorkspace
+        ? "Local"
+        : "Open folder";
 
+  const reconnectLabel = needsAuth
+    ? "Enter verification code"
+    : unreachable
+      ? "Reconnect"
+      : "Reload";
   return (
     <footer
-      className={cn(
-        "flex h-shell-status shrink-0 items-center border-t border-border bg-statusbar text-statusbar-foreground",
-        // A lost connection turns the whole line red (VS Code's offline status bar).
-        disconnected && "border-destructive bg-destructive text-destructive-foreground",
-        className,
-      )}
       data-shell-region="statusbar"
+      className={mergeClasses(styles.strip, disconnected && styles.offline, className)}
     >
-      <div className="flex h-full min-w-0 shrink-0 items-center">
-        <Popover open={statusOpen} onOpenChange={setStatusOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="ghost"
-              className={cn(
-                "h-full max-w-52 gap-2 rounded-none border-0 px-2 text-micro",
-                disconnected
-                  ? "bg-transparent text-destructive-foreground hover:bg-destructive-foreground/15 hover:text-destructive-foreground"
-                  : "bg-accent text-accent-foreground hover:bg-accent-hover hover:text-accent-foreground",
-              )}
-              aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
-              title={`${connectionLabel} — ${connection.label}`}
-            >
-              {unreachable && !needsAuth ? (
-                <CloudOff className="size-3.5 shrink-0" aria-hidden />
-              ) : activeWorkspace?.isRemote ? (
-                <ChevronsLeftRight className="size-3.5 shrink-0" aria-hidden />
-              ) : (
-                <Laptop className="size-3.5 shrink-0" aria-hidden />
-              )}
-              <span className="truncate">{connectionLabel}</span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start" sideOffset={8} className="w-64 p-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <WorkspaceIcon
-                className={cn(
-                  "size-icon-sm flex-none",
-                  unreachable && !needsAuth
-                    ? "text-status-failed-foreground"
-                    : "text-muted-foreground",
-                )}
-                aria-hidden
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs text-foreground" title={activeWorkspace?.label}>
-                  {connectionLabel}
-                </p>
-                <p className={cn("text-micro", connection.tone)}>{connection.label}</p>
-              </div>
-              {onReconnect ? (
-                <WorkbenchIconAction
-                  label={
-                    needsAuth ? "Enter verification code" : unreachable ? "Reconnect" : "Reload"
-                  }
-                  onClick={() => {
-                    setStatusOpen(false);
-                    onReconnect();
-                  }}
-                >
-                  <RefreshCw className="size-icon-sm" aria-hidden />
-                </WorkbenchIconAction>
-              ) : null}
-            </div>
-            {activeWorkspace ? (
-              <p className="mt-2 break-all border-t border-border pt-2 text-micro text-muted-foreground">
-                {parseHostQualifiedLabel(activeWorkspace.label)?.root ?? activeWorkspace.label}
-              </p>
-            ) : null}
-          </PopoverContent>
-        </Popover>
-      </div>
-      <div
-        role="status"
-        aria-live={lineType === "error" ? "assertive" : "polite"}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 overflow-hidden px-2 font-mono text-micro tabular-nums"
+      <Popover
+        open={statusOpen}
+        onOpenChange={(_, data) => setStatusOpen(data.open)}
+        positioning="above-start"
       >
-        {lineText && isAlert ? (
-          <div
-            key={activity.pulse}
-            className="flex min-w-0 max-w-[55%] items-center gap-1 overflow-hidden sm:max-w-[60%]"
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            size="small"
+            appearance="subtle"
+            icon={<WorkspaceIcon />}
+            aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
           >
-            <div className="flex min-w-0 items-center gap-2 overflow-hidden" title={lineText}>
-              <ActivityIcon type={lineType} progress={lineProgress} />
-              <span className={cn("min-w-0 truncate leading-none", activityTextClass(lineType))}>
-                {lineText}
-              </span>
-            </div>
-            <WorkbenchIconAction
-              label="Dismiss status"
-              size="compact"
-              className="shrink-0 text-statusbar-foreground hover:bg-statusbar-foreground/15 hover:text-statusbar-foreground"
-              onClick={dismissActivity}
+            {connectionLabel}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface aria-label="Connection status" className={styles.surface}>
+          <strong>{connectionLabel}</strong>
+          <Badge color={connection.color}>{connection.label}</Badge>
+          {activeWorkspace && (
+            <code>
+              {parseHostQualifiedLabel(activeWorkspace.label)?.root ?? activeWorkspace.label}
+            </code>
+          )}
+          {onReconnect && (
+            <Button
+              onClick={() => {
+                setStatusOpen(false);
+                onReconnect();
+              }}
             >
-              <X className="size-3" aria-hidden />
-            </WorkbenchIconAction>
-          </div>
-        ) : lineText ? (
-          <div
-            key={
-              hasBusActivity
-                ? activity.pulse
-                : showRemote
-                  ? `remote-${cacheStatus?.phase}`
-                  : "syncing"
-            }
-            className="flex min-w-0 max-w-[55%] items-center gap-2 overflow-hidden sm:max-w-[60%]"
-            title={lineText}
-          >
-            <ActivityIcon type={lineType} progress={lineProgress} running={loading} />
-            <span className={cn("min-w-0 truncate leading-none", activityTextClass(lineType))}>
+              {reconnectLabel}
+            </Button>
+          )}
+        </PopoverSurface>
+      </Popover>
+      <div role="status" aria-live="polite" className={styles.activity}>
+        {lineText ? (
+          <>
+            <span key={activity.pulse} title={lineText} className={styles.text}>
               {lineText}
             </span>
-          </div>
-        ) : lastSyncedAt ? (
-          // Icon only (retrofit R4); the words are the tooltip.
-          <span
-            role="img"
-            aria-label={`Synced ${relativeAge(lastSyncedAt, Date.now())}`}
-            className="flex items-center text-statusbar-foreground"
-            title={`Synced ${relativeAge(lastSyncedAt, Date.now())} · read at ${lastSyncedAt.toLocaleTimeString()}`}
-          >
-            <GitCommitHorizontal className="size-3.5 shrink-0" aria-hidden />
-          </span>
+            {isAlert && (
+              <Tooltip content="Dismiss status" relationship="label">
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  aria-label="Dismiss status"
+                  icon={<DismissRegular />}
+                  onClick={dismissActivity}
+                />
+              </Tooltip>
+            )}
+          </>
         ) : (
-          <div className="min-w-0 max-w-[40%]" />
+          !unreachable &&
+          lastSyncedAt && (
+            <span title={lastSyncedAt.toLocaleTimeString()}>
+              Synced {relativeAge(lastSyncedAt, Date.now())}
+            </span>
+          )
         )}
-
-        {showProgressTrack ? (
-          <ProgressTrack percent={lineProgress} indeterminate={indeterminate} />
-        ) : null}
-
-        {/* Explicit fraction when we have totals (easier to read than % alone). */}
+        {showProgressTrack && (
+          <ProgressBar
+            className={styles.progress}
+            aria-label="Workspace progress"
+            max={100}
+            value={
+              indeterminate || lineProgress === undefined
+                ? undefined
+                : Math.min(100, Math.max(0, lineProgress))
+            }
+          />
+        )}
         {remoteBusy && cacheStatus && cacheStatus.total > 0 && cacheStatus.phase !== "counting" ? (
-          <span className="shrink-0 font-mono text-micro tabular-nums text-statusbar-foreground/80">
+          <span>
             {cacheStatus.done}/{cacheStatus.total}
           </span>
-        ) : lineProgress !== undefined && !indeterminate ? (
-          <span className="shrink-0 font-mono text-micro tabular-nums text-statusbar-foreground/80">
-            {Math.round(lineProgress)}%
-          </span>
-        ) : null}
+        ) : (
+          lineProgress !== undefined && !indeterminate && <span>{Math.round(lineProgress)}%</span>
+        )}
       </div>
-      {attention && attention.count > 0 ? (
-        <button
-          type="button"
-          className="flex h-full shrink-0 items-center gap-1 px-2 text-micro tabular-nums hover:bg-statusbar-foreground/10"
-          title={`${attention.count} ${attention.count === 1 ? "run needs" : "runs need"} attention — show them`}
+      {!unreachable && attention && attention.count > 0 && (
+        <Button
+          size="small"
+          appearance="subtle"
+          icon={<ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />}
           aria-label={`${attention.count} runs need attention`}
           onClick={attention.onOpen}
         >
-          <XCircle
-            className={cn("size-3.5 shrink-0", !disconnected && "text-status-failed")}
-            aria-hidden
-          />
           {attention.count}
-        </button>
-      ) : null}
-      {extras ? <div className="flex shrink-0 items-center gap-1 px-1">{extras}</div> : null}
+        </Button>
+      )}
+      {extras}
     </footer>
   );
 };

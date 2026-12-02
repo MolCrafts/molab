@@ -1,3 +1,18 @@
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
+  Input,
+  Spinner,
+} from "@fluentui/react-components";
+import { apiErrorMessage } from "@/api/errors";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * VS Code "Add Folder to Workspace" quick-input.
  * Accepts a local absolute path, remote `cluster:/abs`, or `@registry-name`.
@@ -7,7 +22,7 @@ import { type JSX, useCallback, useEffect, useState } from "react";
 import { workspacesApi } from "@/api";
 import { requestRemoteAuth } from "@/app/layout/remoteAuthPrompt";
 import type { ServedWorkspaceSummary } from "@/app/types";
-import { QuickInput } from "@/components/dialog/QuickInput";
+
 export interface AddWorkspaceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -24,15 +39,6 @@ const detectKind = (raw: string): "local" | "remote" => {
   return "local";
 };
 
-const shortFailure = (raw: string): string => {
-  const t = raw.toLowerCase();
-  if (t.includes("not found") || t.includes("404")) return "Path not found";
-  if (t.includes("not a directory")) return "Not a directory";
-  if (t.includes("already") || t.includes("exists")) return "Already in workspace";
-  if (t.includes("target") && t.includes("not found")) return "Unknown remote target";
-  return raw.length > 80 ? "Couldn't add folder" : raw || "Couldn't add folder";
-};
-
 export const AddWorkspaceDialog = ({
   open,
   onOpenChange,
@@ -40,12 +46,12 @@ export const AddWorkspaceDialog = ({
 }: AddWorkspaceDialogProps): JSX.Element => {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setValue("");
-      setHint(null);
+      setError(null);
       setBusy(false);
     }
   }, [open]);
@@ -54,7 +60,7 @@ export const AddWorkspaceDialog = ({
     const raw = value.trim();
     if (!raw || busy) return;
     setBusy(true);
-    setHint(null);
+    setError(null);
     try {
       const kind = detectKind(raw);
       let added: ServedWorkspaceSummary;
@@ -101,28 +107,63 @@ export const AddWorkspaceDialog = ({
       }
       onAdded();
     } catch (err) {
-      setHint(shortFailure(err instanceof Error ? err.message : String(err)));
+      setError(apiErrorMessage(err, String(err)));
     } finally {
       setBusy(false);
     }
   }, [value, busy, onOpenChange, onAdded]);
 
   return (
-    <QuickInput
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
-      title="Add folder to workspace"
-      prompt="Add folder to workspace · a local path, cluster:/abs/path, or @name · ↵ to add, Esc to cancel"
-      value={value}
-      onValueChange={(next) => {
-        setValue(next);
-        if (hint) setHint(null);
+      onOpenChange={(_, data) => {
+        onOpenChange(data.open);
       }}
-      onSubmit={() => void submit()}
-      placeholder="/path/to/workspace  or  cluster:/abs/path"
-      error={hint}
-      busy={busy}
-      mono
-    />
+    >
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!busy) void submit();
+          }}
+        >
+          <DialogBody>
+            <DialogTitle>Add folder to workspace</DialogTitle>
+            <DialogContent>
+              <Field
+                label={
+                  "Add folder to workspace · a local path, cluster:/abs/path, or @name · ↵ to add, Esc to cancel"
+                }
+              >
+                <Input
+                  appearance="underline"
+                  value={value}
+                  disabled={busy}
+                  placeholder={"/path/to/workspace  or  cluster:/abs/path"}
+                  onFocus={(event) => event.currentTarget.select()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(_, { value: next }) => {
+                    setValue(next);
+                    if (error) setError(null);
+                  }}
+                />
+              </Field>
+              {error && <FailureMessage title="Could not add the folder">{error}</FailureMessage>}
+              {busy && <Spinner size="tiny" label="Working…" />}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button appearance="primary" type="submit" disabled={busy}>
+                Add folder
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 };

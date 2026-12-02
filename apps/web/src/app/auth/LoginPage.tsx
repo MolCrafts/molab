@@ -1,22 +1,49 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Sign in (L15): the molab mark, "Sign in to <host>", two fields, one
  * full-width button that says what it does, the server's message under the
  * password when it fails, and the real command that resets a password.
  */
 
-import { Button, Input, Label } from "@molcrafts/ui";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import {
+  Button,
+  Field,
+  Input,
+  makeStyles,
+  Spinner,
+  Title2,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { EyeOffRegular, EyeRegular } from "@fluentui/react-icons";
 import { type FormEvent, type JSX, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/app/auth/AuthContext";
 import { ProductMark } from "@/app/shell/ProductMark";
-import { cn } from "@/lib/utils";
+
+const useStyles = makeStyles({
+  bar: {
+    height: "40px",
+    display: "flex",
+    alignItems: "center",
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  page: {
+    display: "grid",
+    minHeight: "calc(100dvh - 40px)",
+    placeItems: "center",
+    padding: tokens.spacingHorizontalL,
+  },
+  form: { display: "grid", width: "min(100%, 24rem)", gap: tokens.spacingVerticalL },
+  fields: { display: "grid", gap: tokens.spacingVerticalM },
+});
 
 /** Default username matches CLI ``molab auth login`` bootstrap. */
 const DEFAULT_USERNAME = "admin";
 const PAGE_TITLE = "Sign in · molab";
 
 export function LoginPage(): JSX.Element {
+  const styles = useStyles();
   const { login, enabled, authenticated, loading } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -65,84 +92,68 @@ export function LoginPage(): JSX.Element {
   const host = typeof window === "undefined" ? "" : window.location.host;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface-subtle px-4">
-      <div className="flex w-full max-w-sm flex-col gap-6">
-        <header className="flex flex-col items-start gap-4">
-          <span className="flex items-center gap-2 text-title font-semibold text-foreground">
-            <ProductMark className="size-6 text-accent" />
-            molab
-          </span>
-          <div className="flex flex-col gap-1">
-            <h1 className="text-title font-semibold text-foreground">Sign in</h1>
-            {host ? (
-              <p className="text-body text-muted-foreground">
-                to <span className="font-mono text-foreground">{host}</span>
+    <>
+      <header className={styles.bar}>
+        <ProductMark />
+      </header>
+      <main className={styles.page}>
+        <div className={styles.form}>
+          <header>
+            <Title2 as="h1">Sign in</Title2>
+            {host && (
+              <p>
+                to <code>{host}</code>
               </p>
-            ) : null}
-          </div>
-        </header>
-
-        <form className="flex flex-col gap-4" onSubmit={(event) => void onSubmit(event)} noValidate>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="username">Username</Label>
-            <Input
-              id="username"
-              name="username"
-              autoComplete="username"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
+            )}
+          </header>
+          <form className={styles.fields} onSubmit={onSubmit} noValidate>
+            <Field label="Username" required>
               <Input
+                appearance="underline"
+                name="username"
+                autoComplete="username"
+                value={username}
+                onChange={(_, d) => setUsername(d.value)}
+              />
+            </Field>
+            <Field label="Password" required>
+              <Input
+                appearance="underline"
                 ref={passwordRef}
-                id="password"
                 name="password"
                 type={shown ? "text" : "password"}
                 autoComplete="current-password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? "login-error" : undefined}
-                className={cn("pr-8", error && "border-destructive focus-visible:ring-destructive")}
-                required
+                onChange={(_, d) => setPassword(d.value)}
+                contentAfter={
+                  <Tooltip content={shown ? "Hide password" : "Show password"} relationship="label">
+                    <Button
+                      type="button"
+                      appearance="transparent"
+                      icon={shown ? <EyeOffRegular /> : <EyeRegular />}
+                      aria-label={shown ? "Hide password" : "Show password"}
+                      onClick={() => setShown(!shown)}
+                    />
+                  </Tooltip>
+                }
               />
-              <button
-                type="button"
-                onClick={() => setShown((value) => !value)}
-                aria-label={shown ? "Hide password" : "Show password"}
-                title={shown ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {shown ? (
-                  <EyeOff aria-hidden className="size-icon-sm" />
-                ) : (
-                  <Eye aria-hidden className="size-icon-sm" />
-                )}
-              </button>
-            </div>
-            {error ? (
-              <p id="login-error" role="alert" className="text-label text-destructive">
-                {error}
-              </p>
-            ) : null}
-          </div>
-          <Button type="submit" className="w-full" disabled={submitting} aria-busy={submitting}>
-            {submitting ? (
-              <LoaderCircle aria-hidden className="size-icon-sm mol-motion-progress-spin" />
-            ) : null}
-            {submitting ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
-
-        <p className="text-label leading-relaxed text-muted-foreground">
-          Forgot the password? An admin resets it with{" "}
-          <code className="font-mono text-foreground">molab auth users passwd &lt;name&gt;</code>.
-        </p>
-      </div>
-    </main>
+            </Field>
+            <Button
+              appearance="primary"
+              type="submit"
+              disabled={submitting}
+              icon={submitting ? <Spinner size="tiny" /> : undefined}
+            >
+              {submitting ? "Signing in…" : "Sign in"}
+            </Button>
+            {error && <FailureMessage title="Could not sign in">{error}</FailureMessage>}
+          </form>
+          <p>
+            Forgot the password? An admin resets it with{" "}
+            <code>molab auth users passwd &lt;name&gt;</code>.
+          </p>
+        </div>
+      </main>
+    </>
   );
 }

@@ -45,7 +45,7 @@ from molab.entry import entry
 from molab.param import GridSpace, ParamSpace, UniformSpace
 from molab.path import Path
 from molab.workspace.experiment import Experiment
-from molab.workspace.project import Project
+from molab.workspace.project import Project, _set_project_scaffold
 from molab.workspace.run import Run, RunContext, RunWorkflowExecutor, set_run_executor
 
 # The current execution and its stdio (D92). ``from molab import print``
@@ -146,6 +146,17 @@ class _LazyRunExecutor:
 # The annotation makes ``ty check`` verify the proxy against the Protocol.
 _RUN_EXECUTOR: RunWorkflowExecutor = _LazyRunExecutor()
 set_run_executor(_RUN_EXECUTOR)
+
+
+def _sync_project_scaffold(project: Project) -> bool:
+    from molab.services.agent_guide import sync_project_files
+
+    return sync_project_files(project)
+
+
+# Keep the workspace layer independent of the application that supplies the
+# project guide and owns the contents of the document container.
+_set_project_scaffold(_sync_project_scaffold, directories=frozenset({"knowledges"}))
 
 #: Process-global, in-code molab config — a live ``molcfg.Config``. The
 #: sanctioned place to register runtime values in code, never from environment

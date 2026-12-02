@@ -1,12 +1,4 @@
-/**
- * Text size preference for the whole UI.
- *
- * Every type, spacing, and control token is in `rem`, so one root font size
- * scales the interface uniformly. The choice lives in localStorage (it is a
- * per-viewer reading preference, not workspace state) and is applied to
- * `<html>` before the first render so the page never flashes at the old size.
- */
-
+import type { Theme } from "@fluentui/react-components";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "molab.ui.text-scale";
@@ -14,7 +6,7 @@ const STORAGE_KEY = "molab.ui.text-scale";
 export interface TextScaleOption {
   id: string;
   label: string;
-  /** Root font size as a percentage of the browser default (16px). */
+  /** Percentage of the official Fluent type ramp. */
   percent: number;
 }
 
@@ -47,12 +39,6 @@ let current: string = typeof window === "undefined" ? DEFAULT_TEXT_SCALE : load(
 const percentOf = (id: string): number =>
   TEXT_SCALES.find((option) => option.id === id)?.percent ?? 100;
 
-/** Set `<html>` font size from the stored choice. Call once before rendering. */
-export const applyTextScale = (id: string = current): void => {
-  if (typeof document === "undefined") return;
-  document.documentElement.style.fontSize = `${percentOf(id)}%`;
-};
-
 export const setTextScale = (id: string): void => {
   if (!isKnown(id) || id === current) return;
   current = id;
@@ -61,7 +47,6 @@ export const setTextScale = (id: string): void => {
   } catch {
     // Private mode / quota: keep the choice for this tab only.
   }
-  applyTextScale(id);
   for (const fn of subscribers) fn();
 };
 
@@ -78,3 +63,16 @@ export const useTextScale = (): string =>
     () => current,
     () => DEFAULT_TEXT_SCALE,
   );
+
+/** Fluent's type ramp is expressed in pixels. Keep every other token intact. */
+export function scaleTheme(theme: Theme, scale: string): Theme {
+  const factor = percentOf(scale) / 100;
+  if (factor === 1) return theme;
+  return Object.fromEntries(
+    Object.entries(theme).map(([key, value]) =>
+      /^(fontSize|lineHeight)(Base|Hero)\d+$/.test(key)
+        ? [key, `${Number.parseFloat(String(value)) * factor}px`]
+        : [key, value],
+    ),
+  ) as Theme;
+}

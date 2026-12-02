@@ -1,12 +1,12 @@
 /**
  * Lightweight status bus for UI tips that land in the bottom status bar.
- * One notification channel for the workbench — no floating toast cards.
+ * Persistent error notifications use the workbench notification host.
  *
  * Call sites may use {@link reportStatus} directly or the `toast` façade
  * (`@/components/ui/toast`), which routes here.
  */
 
-export type StatusReportType = "info" | "error" | "success" | "warning";
+export type StatusReportType = "info" | "success" | "warning";
 
 export interface StatusReport {
   text: string;

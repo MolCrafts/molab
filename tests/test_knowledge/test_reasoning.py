@@ -57,7 +57,8 @@ class TestHypothesis:
     def test_an_unknown_verdict_is_refused_and_nothing_lands(self, lab: Any) -> None:
         with pytest.raises(ValueError, match="verdict"):
             _write(lab, Hypothesis, "Tg rises", {"verdict": "maybe"})
-        assert not (Path(str(lab.get_project("p").resolve())) / "knowledges").exists()
+        container = Path(str(lab.get_project("p").resolve())) / "knowledges"
+        assert {path.name for path in container.iterdir()} == {"goal.md"}
 
     def test_a_rewrite_cannot_store_an_unknown_verdict(self, lab: Any) -> None:
         doc = _write(lab, Hypothesis, "Tg rises")

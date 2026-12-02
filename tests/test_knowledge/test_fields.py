@@ -42,12 +42,12 @@ class TestAWriteCarriesOnlyDeclaredFields:
     def test_a_class_without_fields_refuses_any_key(self, lab: Any) -> None:
         with pytest.raises(ValueError, match="foo"):
             _sourced(lab, Finding, "Tg result", {"foo": 1})
-        assert not _container(lab).exists()
+        assert {path.name for path in _container(lab).iterdir()} == {"goal.md"}
 
     def test_an_unknown_key_beside_a_declared_one_is_refused(self, lab: Any) -> None:
         with pytest.raises(ValueError, match="confidence"):
             _sourced(lab, Hypothesis, "Tg rises", {"verdict": "open", "confidence": 0.9})
-        assert not _container(lab).exists()
+        assert {path.name for path in _container(lab).iterdir()} == {"goal.md"}
 
     def test_status_is_a_note_field_and_no_other_class_s(self, lab: Any) -> None:
         note = write_knowledge(
@@ -108,7 +108,7 @@ class TestReplacingTheFields:
 
     def test_replace_clears_a_stray_key_on_a_class_without_fields(self, lab: Any) -> None:
         folder = _container(lab)
-        folder.mkdir(parents=True)
+        folder.mkdir(parents=True, exist_ok=True)
         path = folder / "legacy.md"
         path.write_text(
             "---\nclass: Finding\nname: Legacy\nkind: x\n---\n# L\n\n"

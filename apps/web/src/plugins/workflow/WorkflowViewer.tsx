@@ -1,4 +1,5 @@
-import { Hash, Shapes, Workflow } from "lucide-react";
+import { makeStyles, tokens } from "@fluentui/react-components";
+import { FlowRegular, NumberSymbolRegular, ShapesRegular } from "@fluentui/react-icons";
 import { useState } from "react";
 import {
   type CountBar,
@@ -18,8 +19,35 @@ import {
 } from "@/app/components/entity";
 import { countStatuses, type StatusCounts } from "@/app/status/vocabulary";
 import type { RendererProps } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import type { TaskNodeJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraphViewer } from "@/plugins/workflow/WorkflowGraphViewer";
+
+const useLayoutStyles = makeStyles({
+  text: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  workflowOverviewBodyText: {
+    maxWidth: "65ch",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalL,
+  },
+});
 
 const taskStatusCounts = (tasks: readonly TaskNodeJson[]): StatusCounts =>
   countStatuses(tasks.map((task) => task.status));
@@ -35,34 +63,34 @@ const taskTypeCounts = (tasks: readonly TaskNodeJson[]): { type: string; count: 
     .sort((left, right) => right.count - left.count || left.type.localeCompare(right.type));
 };
 
-const TaskTable = ({ tasks }: { tasks: readonly TaskNodeJson[] }): JSX.Element => (
-  <OverviewSurface>
-    <InventoryCanvas>
-      <DataTable
-        columns={[
-          {
-            key: "task",
-            header: "Task",
-            cell: (task) => (
-              <span className="text-body text-foreground">{task.label || task.id}</span>
-            ),
-          },
-          {
-            key: "type",
-            header: "Type",
-            cell: (task) => (
-              <span className="font-mono text-label text-muted-foreground">{task.type}</span>
-            ),
-          },
-        ]}
-        data={[...tasks]}
-        getRowKey={(task) => task.id}
-        getRowLabel={(task) => task.label || task.id}
-        empty={<EmptyState title="No tasks yet" />}
-      />
-    </InventoryCanvas>
-  </OverviewSurface>
-);
+const TaskTable = ({ tasks }: { tasks: readonly TaskNodeJson[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <OverviewSurface>
+      <InventoryCanvas>
+        <DataTable
+          columns={[
+            {
+              key: "task",
+              flexible: true,
+              header: "Task",
+              cell: (task) => <span className={layoutStyles.text}>{task.label || task.id}</span>,
+            },
+            {
+              key: "type",
+              header: "Type",
+              cell: (task) => <span className={layoutStyles.identifier}>{task.type}</span>,
+            },
+          ]}
+          data={[...tasks]}
+          getRowKey={(task) => task.id}
+          getRowLabel={(task) => task.label || task.id}
+          empty={<EmptyState title="No tasks yet" />}
+        />
+      </InventoryCanvas>
+    </OverviewSurface>
+  );
+};
 
 const WorkflowOverviewBody = ({
   tasks,
@@ -73,6 +101,8 @@ const WorkflowOverviewBody = ({
   summary: string | null | undefined;
   onOpenTasks: () => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const statuses = taskStatusCounts(tasks);
   const types = taskTypeCounts(tasks);
   const bars: CountBar[] = types.map((item) => ({
@@ -86,18 +116,18 @@ const WorkflowOverviewBody = ({
   if (tasks.length === 0) {
     return (
       <OverviewCanvas>
-        <EmptyState title="No tasks yet" description="This workflow's graph has no tasks." />
+        <EmptyState title="No tasks yet" />
       </OverviewCanvas>
     );
   }
 
   return (
     <OverviewCanvas>
-      {summary ? <p className="max-w-[65ch] text-body text-muted-foreground">{summary}</p> : null}
-      <InstrumentStrip label="Workflow gauges" lead={statuses.total > 0}>
+      {summary ? <p className={layoutStyles.workflowOverviewBodyText}>{summary}</p> : null}
+      <InstrumentStrip label="Workflow gauges">
         {statuses.total > 0 ? (
-          <Instrument title="State" inline>
-            <span className="flex min-w-0 items-center gap-4">
+          <Instrument title="State">
+            <span className={layoutStyles.row}>
               <SuccessDial counts={statuses} />
               <DialLegend counts={statuses} unit={["task", "tasks"]} />
             </span>
@@ -108,13 +138,12 @@ const WorkflowOverviewBody = ({
           figure={tasks.length}
           caption={
             <Tally
-              icon={Shapes}
+              icon={ShapesRegular}
               value={types.length}
               label={`${types.length} task ${types.length === 1 ? "type" : "types"}`}
             />
           }
           onSelect={onOpenTasks}
-          selectHint="Tasks"
           selectLabel={`${tasks.length} tasks. Open the list`}
         />
         <Instrument
@@ -123,7 +152,7 @@ const WorkflowOverviewBody = ({
           caption={
             types[0] ? (
               <Tally
-                icon={Hash}
+                icon={NumberSymbolRegular}
                 value={`${types[0].count}/${tasks.length}`}
                 label={`${types[0].count} of ${tasks.length} tasks`}
               />
@@ -144,14 +173,19 @@ export const WorkflowViewer = (props: RendererProps): JSX.Element => {
   const [activeTab, setActiveTab] = useState("graph");
 
   if (!workflow) {
-    return <div className="p-8 text-muted-foreground">Workflow not found.</div>;
+    return (
+      <FailureMessage
+        title="Workflow not found"
+        explanation={`The workspace has no workflow with the identifier ${selection.objectId}.`}
+      />
+    );
   }
 
   const tasks = workflow.graph?.task_configs ?? [];
 
   return (
     <EntityPage
-      icon={Workflow}
+      icon={FlowRegular}
       title={workflow.name}
       activeTab={activeTab}
       onActiveTabChange={setActiveTab}

@@ -47,13 +47,11 @@ ISSUE_KEYS = {"rule", "severity", "path", "hint"}
 
 @pytest.fixture
 def lab(tmp_path: Path) -> dict[str, Any]:
-    """A workspace with one run that has a sealed attempt ``e01``."""
+    """Workspace records through the run level."""
     ws = Workspace(tmp_path / "lab")
     ws.materialize()
     exp = ws.add_project("alpha").add_experiment("sweep")
     run = exp.add_run(params={"t": 1})
-    with run.start():
-        pass
     root = Path(str(ws.resolve()))
     return {
         "ws": ws,
@@ -62,6 +60,16 @@ def lab(tmp_path: Path) -> dict[str, Any]:
         "run": Path(str(run.resolve())),
         "attempt": Path(str(run.resolve())) / "executions" / "e01",
     }
+
+
+@pytest.fixture
+def sealed_lab(lab: dict[str, Any]) -> dict[str, Any]:
+    """Only the rules that inspect attempts need to create one."""
+    ws = lab["ws"]
+    run = ws.project("alpha").get_experiment("sweep").list_runs()[0]
+    with run.start():
+        pass
+    return lab
 
 
 def _verdict(path: Path, content: str | None = "x", op: str = "write") -> Verdict:
@@ -168,15 +176,15 @@ class TestCheckPathDeny:
             "checkpoints/c1.pt",
         ],
     )
-    def test_what_an_attempt_owns(self, lab: dict[str, Any], rel: str) -> None:
-        verdict = _verdict(lab["attempt"] / rel)
+    def test_what_an_attempt_owns(self, sealed_lab: dict[str, Any], rel: str) -> None:
+        verdict = _verdict(sealed_lab["attempt"] / rel)
         _deny(verdict, "execution.owned")
         assert "molab runs adopt" in verdict.command
 
     @pytest.mark.parametrize("rel", ["out/nve/log.lammps", "out/new.json", "work/tmp.txt"])
-    def test_the_task_tier_of_a_sealed_attempt(self, lab: dict[str, Any], rel: str) -> None:
+    def test_the_task_tier_of_a_sealed_attempt(self, sealed_lab: dict[str, Any], rel: str) -> None:
         # What a finished attempt wrote is the evidence of what ran.
-        target = lab["attempt"] / rel
+        target = sealed_lab["attempt"] / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         _deny(_verdict(target), "execution.sealed")
         target.write_text("old")
@@ -185,10 +193,10 @@ class TestCheckPathDeny:
         assert "--rerun" in verdict.command
 
     def test_an_attempt_record_that_is_not_a_record_reads_as_unsealed(
-        self, lab: dict[str, Any]
+        self, sealed_lab: dict[str, Any]
     ) -> None:
-        (lab["attempt"] / "execution.json").write_text("[]", encoding="utf-8")
-        assert _verdict(lab["attempt"] / "out" / "x.dat").allowed
+        (sealed_lab["attempt"] / "execution.json").write_text("[]", encoding="utf-8")
+        assert _verdict(sealed_lab["attempt"] / "out" / "x.dat").allowed
 
     def test_a_new_attempt_by_hand(self, lab: dict[str, Any]) -> None:
         _deny(_verdict(lab["run"] / "executions" / "e02" / "out" / "x.dat"), "execution.owned")
@@ -201,14 +209,14 @@ class TestCheckPathDeny:
         assert "--class" in verdict.command
         _deny(_verdict(lab["exp"] / "knowledges" / "data.csv"), "knowledge.stray")
 
-    def test_a_new_stray(self, lab: dict[str, Any]) -> None:
-        verdict = _verdict(lab["exp"] / "analysis.py")
+    def test_a_new_stray(self, sealed_lab: dict[str, Any]) -> None:
+        verdict = _verdict(sealed_lab["exp"] / "analysis.py")
         _deny(verdict, "layout.stray")
         assert "projects/alpha/experiments/sweep/scratch/" in verdict.reason
         assert "molab runs adopt" in verdict.reason
-        _deny(_verdict(lab["root"] / "notes" / "todo.md"), "layout.stray")
-        _deny(_verdict(lab["run"] / "plot.png"), "layout.stray")
-        _deny(_verdict(lab["attempt"] / "notes.txt"), "layout.stray")
+        _deny(_verdict(sealed_lab["root"] / "notes" / "todo.md"), "layout.stray")
+        _deny(_verdict(sealed_lab["run"] / "plot.png"), "layout.stray")
+        _deny(_verdict(sealed_lab["attempt"] / "notes.txt"), "layout.stray")
 
 
 class TestCheckPathAllow:
@@ -405,14 +413,16 @@ class TestHookCost:
         for item in [path, *path.rglob("*")]:
             os.utime(item, (stamp, stamp), follow_symlinks=False)
 
-    def test_changed_scope_names_only_the_touched_experiment(self, lab: dict[str, Any]) -> None:
-        ws = lab["ws"]
+    def test_changed_scope_names_only_the_touched_experiment(
+        self, sealed_lab: dict[str, Any]
+    ) -> None:
+        ws = sealed_lab["ws"]
         ws.project("alpha").add_experiment("quiet")
-        self._age(lab["root"] / "projects", 3600)
+        self._age(sealed_lab["root"] / "projects", 3600)
         since = time.time() - 60
         assert changed_scope(ws, since) == frozenset()
 
-        (lab["attempt"] / "execution.json").touch()
+        (sealed_lab["attempt"] / "execution.json").touch()
         assert changed_scope(ws, since) == {"projects/alpha/experiments/sweep"}
 
     def test_a_new_stray_in_a_project_level_is_scoped_to_the_project(
@@ -422,14 +432,14 @@ class TestHookCost:
         (lab["root"] / "projects/alpha/notes.txt").write_text("x")
         assert changed_scope(lab["ws"], time.time() - 60) == {"projects/alpha"}
 
-    def test_scratch_and_task_output_are_not_changes(self, lab: dict[str, Any]) -> None:
-        (lab["exp"] / "scratch").mkdir()
-        (lab["attempt"] / "out").mkdir(exist_ok=True)
-        self._age(lab["root"] / "projects", 3600)
-        (lab["exp"] / "scratch" / "deep").mkdir()
-        (lab["exp"] / "scratch" / "deep" / "traj.dcd").write_text("x")
-        (lab["attempt"] / "out" / "log.lammps").write_text("x")
-        assert changed_scope(lab["ws"], time.time() - 60) == frozenset()
+    def test_scratch_and_task_output_are_not_changes(self, sealed_lab: dict[str, Any]) -> None:
+        (sealed_lab["exp"] / "scratch").mkdir()
+        (sealed_lab["attempt"] / "out").mkdir(exist_ok=True)
+        self._age(sealed_lab["root"] / "projects", 3600)
+        (sealed_lab["exp"] / "scratch" / "deep").mkdir()
+        (sealed_lab["exp"] / "scratch" / "deep" / "traj.dcd").write_text("x")
+        (sealed_lab["attempt"] / "out" / "log.lammps").write_text("x")
+        assert changed_scope(sealed_lab["ws"], time.time() - 60) == frozenset()
 
     def test_since_skips_warnings_and_unchanged_experiments(self, lab: dict[str, Any]) -> None:
         ws = lab["ws"]

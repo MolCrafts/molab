@@ -1,27 +1,18 @@
-/**
- * The run page (Figma L04): views Overview · Params · Attempts (n) · Logs, a
- * rule, then plugin views (L14 `api.runViews`, each in `<RunView>`). The
- * state's primary action and ⋯ sit at the right of the editor tab row. Every
- * view follows one attempt — the page's, kept in the URL, named by the chip at
- * the right end of the views (and the breadcrumb's last segment).
- */
-
-import type { RunAttempt } from "@molcrafts/molab-plugin";
-import { RunViewHostProvider } from "@molcrafts/molab-plugin/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
-  FileQuestion,
-  History,
-  PlayCircle,
-  Puzzle,
-  SlidersHorizontal,
-  Terminal,
-} from "lucide-react";
+  HistoryRegular,
+  OptionsRegular,
+  PlayCircleRegular,
+  PulseRegular,
+  PuzzlePieceRegular,
+  WindowConsoleRegular,
+} from "@fluentui/react-icons";
+import type { RunAttempt } from "@molcrafts/molab-plugin";
+import { RunViewHostProvider } from "@molcrafts/molab-plugin";
+import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
-import { EmptyState, EntityPage, ViewLabel } from "@/app/components/entity";
+import { EntityPage } from "@/app/components/entity";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { RunAttemptsPanel } from "@/app/renderers/RunAttemptsPanel";
@@ -37,7 +28,8 @@ import { runLabel } from "@/app/runs/runTitle";
 import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { journalRefetchInterval } from "@/app/state/entityQueries";
-import { useAlert, useConfirm } from "@/components/ConfirmDialog";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { FailureMessage } from "@/components/FailureMessage";
 import { matchesMatcher } from "@/lib/file-type-discovery";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
 
@@ -62,11 +54,17 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   const preview = usePreview();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const { alert, dialog: alertDialog } = useAlert();
 
   // `?new=resume` (a Preview's Resume) opens New attempt with Resume chosen, once.
   const [searchParams, setSearchParams] = useSearchParams();
-  const createRequest = searchParams.get("new") === "resume" ? ({ mode: "resume" } as const) : null;
+  const mode = searchParams.get("new");
+  const createRequest = mode === "resume" || mode === "initial" ? ({ mode } as const) : null;
+  const startRun = () =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("new", "initial");
+      return next;
+    });
   const clearCreateRequest = useCallback(() => {
     setSearchParams(
       (previous) => {
@@ -140,33 +138,14 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     },
     [attemptDir, setSelection],
   );
-  const openLogsAt = useCallback(
-    (line?: number) => {
-      if (!run) return;
-      setActiveTab("logs");
-      setSelection({
-        objectType: "run",
-        objectId: run.id,
-        objectView: "logs",
-        ...(selectedExecutionId && selectedExecutionId !== run.executionHistory.at(-1)?.executionId
-          ? { attemptId: selectedExecutionId }
-          : {}),
-        ...(line ? { logLine: line } : {}),
-      });
-    },
-    [run, selectedExecutionId, setActiveTab, setSelection],
-  );
-  const runViewLinks = useMemo(
-    () => ({ openFile: openAttemptPath, openLogs: openLogsAt }),
-    [openAttemptPath, openLogsAt],
-  );
-  const runViewHost = useRunViewHost(runAttempt, runViewLinks);
+  const runViewHost = useRunViewHost(runAttempt, openAttemptPath);
 
   if (!run) {
     return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <EmptyState icon={<FileQuestion className="size-icon-lg" />} title="Run not found" />
-      </div>
+      <FailureMessage
+        title="Run not found"
+        explanation={`The workspace has no run with the identifier ${props.selection.objectId}.`}
+      />
     );
   }
 
@@ -195,14 +174,24 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     return null;
   };
   const stop = (execution: (typeof history)[number]): void =>
-    void confirmAndStopExecution({ run, execution, confirm, alert, onStopped: props.onRefresh });
+    void confirmAndStopExecution({ run, execution, confirm, onStopped: props.onRefresh });
 
+  const attemptMenu = (
+    <RunAttemptChip
+      history={run.executionHistory}
+      selected={selectedExecutionId}
+      onSelect={setSelectedExecutionId}
+    />
+  );
   const tabs = [
     {
       value: "overview",
-      label: <ViewLabel icon={Activity}>Overview</ViewLabel>,
+      label: "Overview",
+      icon: PulseRegular,
       content: (
         <RunOverview
+          attemptMenu={attemptMenu}
+          onStart={startRun}
           run={run}
           attempt={attempt}
           outputs={outputs}
@@ -225,7 +214,8 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     },
     {
       value: "parameters",
-      label: <ViewLabel icon={SlidersHorizontal}>Params</ViewLabel>,
+      label: "Params",
+      icon: OptionsRegular,
       content: (
         <RunParams
           run={run}
@@ -238,13 +228,12 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     },
     {
       value: "executions",
-      label: (
-        <ViewLabel icon={History} count={attemptCount}>
-          Attempts
-        </ViewLabel>
-      ),
+      label: "Attempts",
+      icon: HistoryRegular,
+      count: attemptCount,
       content: (
         <RunAttemptsPanel
+          onStart={startRun}
           run={run}
           workflow={workflow}
           selectedExecutionId={selectedExecutionId}
@@ -271,9 +260,11 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     },
     {
       value: "logs",
-      label: <ViewLabel icon={Terminal}>Logs</ViewLabel>,
+      label: "Logs",
+      icon: WindowConsoleRegular,
       content: (
         <RunLogsPanel
+          onStart={startRun}
           key={`${run.id}:${selectedExecutionId ?? "none"}`}
           execution={runCoords}
           live={journalRefetchInterval(attempt?.status) !== false}
@@ -287,11 +278,9 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       return {
         value: contribution.id,
         dividerBefore: index === 0,
-        label: (
-          <ViewLabel icon={contribution.icon ?? Puzzle} count={count ?? undefined}>
-            {contribution.label}
-          </ViewLabel>
-        ),
+        label: contribution.label,
+        icon: contribution.icon ?? PuzzlePieceRegular,
+        count: count ?? undefined,
         content:
           runAttempt && runViewHost ? (
             <LazySurface
@@ -312,52 +301,36 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   return (
     <>
       <EntityPage
-        icon={PlayCircle}
+        icon={PlayCircleRegular}
         title={runLabel(run)}
         actions={
-          <>
-            <span className="sm:hidden">
-              <RunAttemptChip
-                history={run.executionHistory}
-                selected={selectedExecutionId}
-                onSelect={setSelectedExecutionId}
-              />
-            </span>
-            <RunEditorActions
-              run={run}
-              pageExecutionId={selectedExecutionId}
-              compareEntry={compareEntry}
-              onStop={stop}
-              onCreated={(executionId) => {
-                props.onRefresh();
-                // The new attempt is the latest: the page follows it on Overview.
-                void executionId;
-                setActiveTab("overview");
-                setSelection({ objectType: "run", objectId: run.id });
-              }}
-              onOpenLogs={() => openView("logs")}
-              onHarvested={(path) => {
-                void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
-                if (path) setSelection({ objectType: "knowledge", objectId: path });
-              }}
-              request={createRequest}
-              onRequestHandled={clearCreateRequest}
-            />
-          </>
+          <RunEditorActions
+            run={run}
+            pageExecutionId={selectedExecutionId}
+            compareEntry={compareEntry}
+            onStop={stop}
+            onCreated={(executionId) => {
+              props.onRefresh();
+              // The new attempt is the latest: the page follows it on Overview.
+              void executionId;
+              setActiveTab("overview");
+              setSelection({ objectType: "run", objectId: run.id });
+            }}
+            onOpenLogs={() => openView("logs")}
+            onHarvested={(path) => {
+              void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
+              if (path) setSelection({ objectType: "knowledge", objectId: path });
+            }}
+            request={createRequest}
+            onRequestHandled={clearCreateRequest}
+          />
         }
         activeTab={activeTab}
         onActiveTabChange={(value) => openView(value)}
         tabs={tabs}
-        tabsTrailing={
-          <RunAttemptChip
-            history={run.executionHistory}
-            selected={selectedExecutionId}
-            onSelect={setSelectedExecutionId}
-          />
-        }
+        tabsTrailing={activeTab === "overview" ? undefined : attemptMenu}
       />
       {confirmDialog}
-      {alertDialog}
     </>
   );
 };

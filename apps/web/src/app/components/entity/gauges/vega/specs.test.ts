@@ -1,5 +1,5 @@
-import { compileVegaLite } from "@molcrafts/ui-vega-lite";
 import { describe, expect, it } from "@rstest/core";
+import { compileChart } from "@/__fixtures__/compileChart";
 
 import {
   activitySpec,
@@ -34,7 +34,7 @@ const axis = { domain: [600, 7200] as [number, number], ticks: [900, 1800, 3600]
 const window = { from: Date.parse("2026-11-01T00:00:00Z"), to: Date.parse("2026-11-02T00:00:00Z") };
 
 const signalNames = async (spec: ReturnType<typeof dialSpec>): Promise<string[]> =>
-  ((await compileVegaLite(spec)).signals ?? []).map((signal) => signal.name);
+  ((await compileChart(spec)).signals ?? []).map((signal) => signal.name);
 
 describe("overview chart specs", () => {
   it.each([
@@ -60,7 +60,7 @@ describe("overview chart specs", () => {
       }),
     ],
   ])("%s compiles to Vega", async (_name, spec) => {
-    await expect(compileVegaLite(spec)).resolves.toBeTruthy();
+    await expect(compileChart(spec)).resolves.toBeTruthy();
   });
 
   it("exposes the shared interaction signals", async () => {
@@ -82,11 +82,11 @@ describe("dialRows", () => {
   it("starts the completed segment at the dial's zero and skips empty shares", () => {
     const segments = dialRows(shares).filter((row) => row.layer === "segment");
     expect(segments.map((row) => row.key)).toEqual(["succeeded", "failed"]);
-    const sweep = (4 * Math.PI) / 3;
-    expect(segments[0]?.theta).toBeCloseTo(-sweep / 2, 6);
-    expect(segments[1]?.theta2).toBeCloseTo(sweep / 2, 6);
+    const sweep = 2 * Math.PI;
+    expect(segments[0]?.theta).toBeCloseTo(0, 6);
+    expect(segments[1]?.theta2).toBeCloseTo(sweep, 6);
     // 3 of 4 over the sweep left after one gap.
-    expect(segments[0]?.theta2).toBeCloseTo(-sweep / 2 + 0.75 * (sweep - 0.035), 6);
+    expect(segments[0]?.theta2).toBeCloseTo(0.75 * (sweep - 0.035), 6);
   });
 
   it("draws only the track and ticks before anything finishes", () => {
@@ -117,6 +117,6 @@ describe("count bars", () => {
     ["vertical", barsSpec(palette, "vertical", 4, "format(datum.value, 'd')")],
     ["horizontal", barsSpec(palette, "horizontal", 3, "format(datum.value, 'd')")],
   ])("%s bars compile", async (_name, spec) => {
-    await expect(compileVegaLite(spec)).resolves.toBeTruthy();
+    await expect(compileChart(spec)).resolves.toBeTruthy();
   });
 });

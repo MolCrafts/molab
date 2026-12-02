@@ -14,7 +14,12 @@ import {
   workspaceApi,
   workspacesApi,
 } from "@/api";
-import { activeNeedsAuth, isSoftRemoteWait, shouldShowFailure } from "@/api/errors";
+import {
+  activeNeedsAuth,
+  apiErrorMessage,
+  isSoftRemoteWait,
+  shouldShowFailure,
+} from "@/api/errors";
 import {
   buildEmptySnapshot,
   mapAssets,
@@ -24,7 +29,7 @@ import {
   mapWorkflows,
 } from "@/app/state/api";
 import type { LeftPanelView, ProjectSummary, ServeScope, WorkspaceSnapshot } from "@/app/types";
-import { reportStatus } from "@/lib/status-report";
+import { toast } from "@/components/ui/toast";
 import {
   direntsToTreeNodes,
   getWorkspaceFs,
@@ -66,7 +71,7 @@ const childLoadError = (
   needsAuth: boolean,
 ): string | undefined => {
   if (!shouldShowFailure(query?.error, { fetching: query?.fetching, needsAuth })) return undefined;
-  return query?.error instanceof Error ? query.error.message : "Could not load";
+  return apiErrorMessage(query?.error, "Could not load");
 };
 
 export interface WorkspaceState {
@@ -447,7 +452,10 @@ export const useWorkspaceState = (activeView?: LeftPanelView): WorkspaceState =>
       );
     } catch (error) {
       if (isSoftRemoteWait(error)) return;
-      reportStatus(error instanceof Error ? error.message : "Could not read directory", "error");
+      toast.error(
+        "Could not read the directory",
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
   const refresh = useCallback(() => {

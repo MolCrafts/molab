@@ -215,13 +215,11 @@ def _asset_record(asset: Asset) -> dict[str, Any]:
     return versioned_payload(record)
 
 
-def asset_by_digest(workspace: Workspace, digest: str) -> Asset | None:
+def asset_by_digest(workspace: Workspace, digest: str, *, size: int | None = None) -> Asset | None:
     """The one asset in *workspace* whose content digest is *digest*."""
     found: list[Asset] = []
     for repository in scan_asset_repositories(workspace):
-        for asset in repository.list():
-            if asset.content.digest == digest:
-                found.append(asset)
+        found.extend(repository.matching_digest(digest, size))
     if not found:
         return None
     if len(found) > 1:
@@ -359,7 +357,7 @@ class AssetRepository:
                 if occupant.content.digest != content.digest:
                     raise ValueError(f"asset {title!r} already holds other bytes ({occupant.id}).")
                 return occupant, False
-            existing = asset_by_digest(self.workspace, content.digest)
+            existing = asset_by_digest(self.workspace, content.digest, size=content.size)
             if existing is not None:
                 if occupant is not None and occupant.id != existing.id:
                     self.remove(occupant.id)
@@ -468,6 +466,36 @@ class AssetRepository:
         found: list[Asset] = []
         for path in sorted(self.fs.glob(self.assets_dir, "*/asset.json")):
             found.append(self._read_asset(self.fs.dirname(path)))
+        return found
+
+    def matching_digest(self, digest: str, size: int | None) -> builtins.list[Asset]:
+        """Find matching current bytes without requiring migration of unrelated assets."""
+        if not self.fs.exists(self.assets_dir):
+            return []
+        found = []
+        for path in self.fs.glob(self.assets_dir, "*/asset.json"):
+            directory = self.fs.dirname(path)
+            try:
+                asset = self._read_asset(directory)
+            except UnmigratedAssetError:
+                versions = sorted(self.fs.glob(directory, "versions/v*.json"))
+                record = json.loads(self.fs.read_text(versions[-1] if versions else path))
+                content = record.get("content") or {}
+                recorded = content.get("digest")
+                if recorded is None:
+                    payloads = list(self.fs.glob(directory, "payload*"))
+                    if len(payloads) != 1:
+                        raise
+                    payload = payloads[0]
+                    stat = self.fs.stat(payload)
+                    if stat.is_file and size is not None and stat.size != size:
+                        continue
+                    recorded = content_ref(self.fs, payload).digest
+                if recorded == digest:
+                    raise
+                continue
+            if asset.content.digest == digest:
+                found.append(asset)
         return found
 
     def migrate_legacy(self) -> builtins.list[Asset]:
@@ -584,7 +612,7 @@ class AssetRepository:
             asset = self.get(asset_id)
             if content.digest == asset.content.digest:
                 return asset
-            other = asset_by_digest(self.workspace, content.digest)
+            other = asset_by_digest(self.workspace, content.digest, size=content.size)
             if other is not None and other.id != asset.id:
                 raise ValueError(
                     f"these bytes are already {other.ref} ({other.title}); "
@@ -679,7 +707,7 @@ class AssetRepository:
                     f"asset slug {slug!r} in {self.scope.urn} belongs to another asset; "
                     f"{asset.id} cannot take it"
                 )
-            other = asset_by_digest(self.workspace, asset.content.digest)
+            other = asset_by_digest(self.workspace, asset.content.digest, size=asset.content.size)
             if other is not None and other.id != asset.id:
                 raise ValueError(f"the bytes of {asset.id} are already {other.ref} ({other.title})")
             if current is not None:
@@ -857,13 +885,6 @@ class AssetRepository:
             path = self.fs.join(self.assets_dir, slug, "asset.json")
             if not self.fs.exists(path):
                 continue
-            directory = self.fs.join(self.assets_dir, slug)
-            if self.fs.exists(self.fs.join(directory, "versions")):
-                raise UnmigratedAssetError(
-                    path,
-                    "versioned asset record",
-                    workspace_root=self.root,
-                )
             raw = json.loads(self.fs.read_text(path))
             if raw.get("id") == asset_id:
                 return slug

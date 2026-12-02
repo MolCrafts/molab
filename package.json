@@ -8,7 +8,7 @@
     "!apps/dsh"
   ],
   "scripts": {
-    "prepare": "node -e \"process.exit(process.env.CI ? 0 : 1)\" || pre-commit install --hook-type pre-commit --hook-type pre-push",
+    "prepare": "node -e \"process.exit(process.env.CI ? 0 : 1)\" || pre-commit install",
     "dev:web": "npm run dev -w molab-web --",
     "dev:api": "npm run dev:api -w molab-web --",
     "dev:vsc-ext": "npm run dev -w molab-workflow-preview --",
@@ -16,19 +16,21 @@
     "build:molwasm": "npm run build:molwasm -w molab-web --",
     "build:rsdoctor": "npm run build:rsdoctor -w molab-web --",
     "build:vsc-ext": "npm run build -w molab-workflow-preview --",
-    "build:all": "npm run build:web && npm run build:vsc-ext",
+    "build": "npm run build:web && npm run build:vsc-ext",
     "preview:web": "npm run preview -w molab-web --",
     "typecheck:web": "npm run typecheck -w molab-web --",
     "typecheck:vsc-ext": "npm run typecheck -w molab-workflow-preview --",
-    "typecheck": "npm run typecheck:web && npm run typecheck:vsc-ext",
+    "typecheck": "npm run typecheck:web && npm run typecheck -w @molcrafts/molab-plugin && npm run typecheck:vsc-ext",
     "test:web": "npm run test -w molab-web --",
     "test:watch": "npm run test:watch -w molab-web --",
     "test": "npm run test:web",
-    "lint": "npm run lint -w molab-web --",
+    "lint": "npm run lint -w molab-web && npm run check:ui",
     "lint:fix": "npm run lint:fix -w molab-web --",
     "format": "npm run format -w molab-web --",
     "generate:api": "npm run generate:api -w molab-web --",
-    "generate:sharing": "uv run python scripts/dump_sharing_openapi.py && npm run generate:sharing -w molab-web"
+    "generate:sharing": "uv run python scripts/dump_sharing_openapi.py && npm run generate:sharing -w molab-web",
+    "check:ui": "npm run check:ui -w molab-web -w @molcrafts/molab-plugin -w molab-workflow-preview && npm --prefix apps/dsh run check:ui",
+    "test:browser": "npm run test:browser -w molab-web --"
   },
   "devDependencies": {
     "@rsbuild/core": "^2.2.5"

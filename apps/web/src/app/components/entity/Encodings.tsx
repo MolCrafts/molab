@@ -1,16 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// Visual encodings for workbench overviews.
-//
-// The vocabulary an Overview reaches for when the reader forms an *impression*
-// rather than picks a row: magnitude in a cell, a distribution, a schedule, a
-// status mix repeated across groups. Kept beside the section primitives in
-// `Dashboard.tsx` so an entity surface never has to choose between a table and
-// a wall of hero numbers — those are the two shapes an overview gets wrong.
-//
-// Colour has exactly two jobs here. Run state uses the fixed status ramp and is
-// always paired with a label, never colour alone. A magnitude, including a
-// duration histogram, uses the accent. It does not borrow the status ramp.
-// ─────────────────────────────────────────────────────────────────────────────
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 
 import { type JSX, type ReactNode, useId } from "react";
 
@@ -19,14 +7,225 @@ import {
   type ChartGroupId,
   chartGroup,
   type StatusCounts,
-  TONE_FILL,
+  toneColor,
 } from "@/app/status/vocabulary";
-import { WorkbenchAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
 
 import { StatusDistribution } from "./Dashboard";
 import { formatSpan } from "./gauges/scale";
 import { BarInstrument } from "./InstrumentChart";
+
+const useLayoutStyles = makeStyles({
+  live: {
+    animationName: { from: { opacity: 1 }, to: { opacity: 0.5 } },
+    animationDuration: "1s",
+    animationIterationCount: "infinite",
+    animationDirection: "alternate",
+    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  },
+  factRow: {
+    gridColumn: "span 4",
+    display: "grid",
+    gridTemplateColumns: "subgrid",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+  },
+  grid: {
+    display: "grid",
+    alignItems: "flex-end",
+    gap: tokens.spacingHorizontalM,
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBottom: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    position: "relative",
+    display: "block",
+    height: "16px",
+  },
+  overlay: {
+    position: "absolute",
+    bottom: "0",
+  },
+  scheduleOverlay: {
+    position: "absolute",
+    right: "0",
+    bottom: "0",
+    color: tokens.colorNeutralForeground1,
+  },
+  ol: {
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+    },
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  scheduleGrid: {
+    display: "grid",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  scheduleDetail: {
+    position: "relative",
+    height: "12px",
+  },
+  scheduleOverlay2: {
+    position: "absolute",
+    insetBlock: "0",
+    width: "1px",
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)",
+  },
+  scheduleOverlay3: {
+    position: "absolute",
+    insetBlock: "0",
+    right: "0",
+    width: "1px",
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralForeground1) 40%, transparent)",
+  },
+  scheduleOverlay4: {
+    position: "absolute",
+    top: "calc(1 / 2 * 100%)",
+    height: "8px",
+    transform: "translateY(-50%)",
+    borderRadius: tokens.borderRadiusMedium,
+  },
+  scheduleOverlay5: {
+    position: "absolute",
+    insetBlock: "0",
+    left: "0",
+    display: "flex",
+    alignItems: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  identifier: {
+    textAlign: "right",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  li: {
+    minWidth: "0",
+  },
+  ul: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: "4px",
+  },
+  statusLegendLi: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  statusLegendDetail: {
+    width: "6px",
+    height: "6px",
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  statusLegendDetail2: {
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralForeground1),
+    backgroundColor: "transparent",
+  },
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  statusBreakdownUl: {
+    display: "grid",
+    gridTemplateColumns: "fit-content(9rem) minmax(5rem,1fr) auto auto",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalS,
+  },
+  statusBreakdownCaption: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  statusBreakdownCaption2: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  statusDistribution: {
+    justifyContent: "flex-end",
+  },
+  statusBreakdownCaption3: {
+    textAlign: "right",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground1,
+  },
+  statusBreakdownCaption4: {
+    textAlign: "right",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+  },
+  text: {
+    color: tokens.colorStatusDangerForeground1,
+  },
+  statusBreakdownText: {
+    color: tokens.colorNeutralForeground2,
+  },
+  statusBreakdownLi: {
+    gridColumn: "span 4 / span 4",
+    display: "grid",
+    minWidth: "0",
+    gridTemplateColumns: "subgrid",
+  },
+  button: {
+    width: "100%",
+    textAlign: "left",
+  },
+  statusBreakdownDetail: {
+    paddingBlock: "4px",
+  },
+});
 
 // ── Histogram ────────────────────────────────────────────────────────────────
 
@@ -175,6 +374,8 @@ interface ScheduleProps {
  * One line per item; the clock sits on top and a rule marks now.
  */
 export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode => {
+  const layoutStyles = useLayoutStyles();
+
   const now = Date.now();
   const starts = items.map((item) => item.start).filter((value): value is number => value !== null);
   if (starts.length === 0) return empty ?? null;
@@ -189,29 +390,29 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
     <div className={className}>
       <div
         aria-hidden
-        className="grid items-end gap-3 px-2 pb-1 font-mono text-micro tabular-nums text-muted-foreground"
+        className={layoutStyles.grid}
         style={{ gridTemplateColumns: SCHEDULE_COLUMNS }}
       >
         <span />
-        <span className="relative block h-4">
+        <span className={layoutStyles.detail}>
           {ticks.map((tick) => (
-            <span key={tick} className="absolute bottom-0" style={{ left: pct(tick) }}>
+            <span key={tick} className={layoutStyles.overlay} style={{ left: pct(tick) }}>
               {formatScheduleAxis(tick, span)}
             </span>
           ))}
-          <span className="absolute right-0 bottom-0 text-foreground">now</span>
+          <span className={layoutStyles.scheduleOverlay}>now</span>
         </span>
         <span />
       </div>
-      <ol className="divide-y divide-border/50 border-t border-border">
+      <ol className={layoutStyles.ol}>
         {items.map((item) => {
           const start = item.start;
           const end = item.end ?? now;
           const left = start === null ? 0 : ((start - min) / span) * 100;
           const width = start === null ? 0 : Math.max(0.8, ((end - start) / span) * 100);
           const fill = item.status
-            ? TONE_FILL[chartGroup(item.status).tone]
-            : "bg-muted-foreground/40";
+            ? toneColor(chartGroup(item.status).tone)
+            : tokens.colorNeutralStroke1;
           const duration = start === null ? "" : formatSpan(Math.max(0, end - start) / 1000);
           const statusWord = CHART_GROUPS.find((group) => group.id === item.status)?.label ?? null;
           const title = [item.label, item.detail, statusWord, duration]
@@ -219,43 +420,44 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
             .join(" · ");
           const row = (
             <span
-              className="grid min-w-0 items-center gap-3 px-2 py-2"
+              className={layoutStyles.scheduleGrid}
               style={{ gridTemplateColumns: SCHEDULE_COLUMNS }}
               title={title}
             >
-              <span className="min-w-0 truncate text-body text-foreground">{item.label}</span>
-              <span className="relative h-3">
+              <span className={layoutStyles.label}>{item.label}</span>
+              <span className={layoutStyles.scheduleDetail}>
                 {ticks.slice(1).map((tick) => (
                   <span
                     key={tick}
                     aria-hidden
-                    className="absolute inset-y-0 w-px bg-border/60"
+                    className={layoutStyles.scheduleOverlay2}
                     style={{ left: pct(tick) }}
                   />
                 ))}
-                <span aria-hidden className="absolute inset-y-0 right-0 w-px bg-foreground/40" />
+                <span aria-hidden className={layoutStyles.scheduleOverlay3} />
                 {start !== null ? (
                   <span
-                    className={cn(
-                      "absolute top-1/2 h-2 -translate-y-1/2 rounded-hairline",
-                      fill,
-                      item.end === null && "mol-motion-progress-pulse",
+                    className={mergeClasses(
+                      layoutStyles.scheduleOverlay4,
+                      item.end === null && layoutStyles.live,
                     )}
-                    style={{ left: `${left}%`, width: `${Math.min(100 - left, width)}%` }}
+                    style={{
+                      backgroundColor: fill,
+                      left: `${left}%`,
+                      width: `${Math.min(100 - left, width)}%`,
+                    }}
                   />
                 ) : (
-                  <span className="absolute inset-y-0 left-0 flex items-center text-micro text-muted-foreground">
+                  <span className={layoutStyles.scheduleOverlay5}>
                     {statusWord ?? "not started"}
                   </span>
                 )}
               </span>
-              <span className="text-right font-mono text-label tabular-nums text-muted-foreground">
-                {duration}
-              </span>
+              <span className={layoutStyles.identifier}>{duration}</span>
             </span>
           );
           return (
-            <li key={item.id} className="min-w-0">
+            <li key={item.id} className={layoutStyles.li}>
               {item.render ? item.render(row) : row}
             </li>
           );
@@ -268,23 +470,26 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
 // ── StatusLegend + StatusBreakdown ───────────────────────────────────────────
 
 /** One legend for a whole page of small multiples, so no bar is colour-alone. */
-export const StatusLegend = ({ className }: { className?: string }): JSX.Element => (
-  <ul className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", className)}>
-    {CHART_GROUPS.map((group) => (
-      <li key={group.id} className="flex items-center gap-2 text-label text-muted-foreground">
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 rounded-full",
-            group.outline && "border border-status-queued bg-transparent",
-          )}
-          style={group.outline ? undefined : { backgroundColor: group.color }}
-        />
-        {group.label}
-      </li>
-    ))}
-  </ul>
-);
+export const StatusLegend = ({ className }: { className?: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ul className={mergeClasses(layoutStyles.ul, className)}>
+      {CHART_GROUPS.map((group) => (
+        <li key={group.id} className={layoutStyles.statusLegendLi}>
+          <span
+            aria-hidden
+            className={mergeClasses(
+              layoutStyles.statusLegendDetail,
+              group.outline && layoutStyles.statusLegendDetail2,
+            )}
+            style={group.outline ? undefined : { backgroundColor: group.color }}
+          />
+          {group.label}
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 export interface BreakdownGroup {
   id: string;
@@ -312,41 +517,41 @@ export const StatusBreakdown = ({
   caption,
   className,
 }: StatusBreakdownProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const captionId = useId();
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={mergeClasses(layoutStyles.content, className)}>
       {caption != null && (
-        <p id={captionId} className="text-label text-muted-foreground">
+        <p id={captionId} className={layoutStyles.caption}>
           {caption}
         </p>
       )}
       <ul
         aria-labelledby={caption != null ? captionId : undefined}
-        className="grid grid-cols-[fit-content(9rem)_minmax(5rem,1fr)_auto_auto] gap-x-3 gap-y-2"
+        className={layoutStyles.statusBreakdownUl}
       >
         {groups.map((group) => {
           const body = (
             <>
-              <span className="min-w-0">
-                <span className="block truncate text-label text-foreground" title={group.label}>
+              <span className={layoutStyles.li}>
+                <span className={layoutStyles.statusBreakdownCaption} title={group.label}>
                   {group.label}
                 </span>
                 {group.detail != null && (
-                  <span className="block truncate text-micro text-muted-foreground">
-                    {group.detail}
-                  </span>
+                  <span className={layoutStyles.statusBreakdownCaption2}>{group.detail}</span>
                 )}
               </span>
-              <StatusDistribution counts={group.counts} variant="meter" className="justify-end" />
-              <span className="text-right text-label tabular-nums text-foreground">
-                {group.counts.total}
-              </span>
+              <StatusDistribution
+                counts={group.counts}
+                variant="meter"
+                className={layoutStyles.statusDistribution}
+              />
+              <span className={layoutStyles.statusBreakdownCaption3}>{group.counts.total}</span>
               <span
-                className={cn(
-                  "text-right text-label tabular-nums",
-                  group.counts.failed > 0
-                    ? "text-status-failed-foreground"
-                    : "text-muted-foreground",
+                className={mergeClasses(
+                  layoutStyles.statusBreakdownCaption4,
+                  group.counts.failed > 0 ? layoutStyles.text : layoutStyles.statusBreakdownText,
                 )}
               >
                 {group.counts.failed > 0
@@ -356,20 +561,22 @@ export const StatusBreakdown = ({
             </>
           );
           // Rows share the list's columns, so every bar starts at the longest label.
-          const layout = "col-span-4 grid grid-cols-subgrid items-center gap-x-3";
+          const layout = layoutStyles.factRow;
           return (
-            <li key={group.id} className="col-span-4 grid min-w-0 grid-cols-subgrid">
+            <li key={group.id} className={layoutStyles.statusBreakdownLi}>
               {group.onSelect ? (
-                <WorkbenchAction
-                  kind="ghost"
-                  size="content"
+                <Button
                   onClick={group.onSelect}
-                  className={cn(layout, "w-full rounded-control py-1 text-left")}
+                  className={mergeClasses(layout, layoutStyles.button)}
+                  appearance="subtle"
+                  size="small"
                 >
                   {body}
-                </WorkbenchAction>
+                </Button>
               ) : (
-                <span className={cn(layout, "py-1")}>{body}</span>
+                <span className={mergeClasses(layout, layoutStyles.statusBreakdownDetail)}>
+                  {body}
+                </span>
               )}
             </li>
           );

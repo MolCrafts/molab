@@ -1,5 +1,12 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import {
+  ArchiveRegular,
+  DocumentArrowRightRegular,
+  DocumentRegular,
+  FolderRegular,
+  WindowConsoleRegular,
+} from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, File, FileOutput, Folder, Terminal } from "lucide-react";
 import { type JSX, Suspense, useMemo, useState } from "react";
 import { ApiError } from "@/api/generated";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
@@ -13,6 +20,7 @@ import {
   runFileBytesQueryOptions,
   runFileTextQueryOptions,
 } from "@/app/state/entityQueries";
+import { FailureMessage } from "@/components/FailureMessage";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { formatBytes } from "@/lib/format-bytes";
@@ -22,6 +30,111 @@ import {
   structureRank,
 } from "@/lib/structure-files";
 import { useObjectUrl } from "@/lib/use-object-url";
+
+const useLayoutStyles = makeStyles({
+  fill: { height: "100%", minHeight: 0 },
+  chart: { height: "320px" },
+  row: {
+    display: "flex",
+  },
+  content: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  runExecutionOutputsCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runExecutionOutputsCaption2: {
+    letterSpacing: "-0.02em",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  grid: {
+    display: "grid",
+  },
+  scrollArea: {
+    minHeight: "0",
+    gridTemplateColumns: "minmax(240px,34%) 1fr",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  runExecutionOutputsScrollArea: {
+    minHeight: "0",
+    overflow: "auto",
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    padding: tokens.spacingHorizontalS,
+  },
+  runExecutionOutputsScrollArea2: {
+    position: "relative",
+    minHeight: "0",
+    overflow: "auto",
+  },
+  runExecutionOutputsRow: {
+    display: "flex",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runExecutionOutputsCaption3: {
+    padding: tokens.spacingHorizontalL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  iframe: {
+    height: "100%",
+    width: "100%",
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("0"),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  binaryPreviewRow: {
+    display: "flex",
+    minHeight: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalL,
+  },
+  img: {
+    maxHeight: "100%",
+    maxWidth: "100%",
+    objectFit: "contain",
+  },
+  icon: {
+    marginRight: tokens.spacingHorizontalS,
+    width: "1rem",
+    height: "1rem",
+  },
+  pre: {
+    height: "100%",
+    overflow: "auto",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    padding: tokens.spacingHorizontalL,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+});
 
 type SelectedOutput =
   | { kind: "artifact"; id: string }
@@ -89,7 +202,7 @@ const buildFileTree = (rows: RunFileNode[], onSelect: (path: string) => void): T
     const leaf: TreeNode = {
       id: `file:${row.relPath}`,
       label: parts[parts.length - 1] ?? row.name,
-      icon: File,
+      icon: DocumentRegular,
       meta: formatSize(row.size),
       onSelect: () => onSelect(row.relPath),
     };
@@ -100,7 +213,7 @@ const buildFileTree = (rows: RunFileNode[], onSelect: (path: string) => void): T
       const dirId = `dir:${currentPath}`;
       let dir = dirs.get(dirId);
       if (!dir) {
-        dir = { id: dirId, label: parts[index], icon: Folder, children: [] };
+        dir = { id: dirId, label: parts[index], icon: FolderRegular, children: [] };
         dirs.set(dirId, dir);
         siblings.push(dir);
       }
@@ -126,6 +239,8 @@ export const RunExecutionOutputs = ({
   onUserPick,
   assetGroupLabel = "Run products",
 }: RunExecutionOutputsProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [picked, setPicked] = useState<{
     executionId: string;
     selected: SelectedOutput;
@@ -162,7 +277,7 @@ export const RunExecutionOutputs = ({
     userPick ?? (selectedExecutionId !== null ? (preferred ?? defaultStructure) : null);
   const readingExecutionId =
     !userPick && preferredExecutionId ? preferredExecutionId : (selectedExecutionId ?? "");
-  const frameClass = fill ? "h-full min-h-0" : "h-chart-lg";
+  const frameClass = fill ? layoutStyles.fill : layoutStyles.chart;
   const choose = (next: SelectedOutput): void => {
     if (!selectedExecutionId) return;
     setPicked({ executionId: selectedExecutionId, selected: next });
@@ -270,18 +385,16 @@ export const RunExecutionOutputs = ({
 
   if (!selectedExecutionId) {
     return (
-      <div
-        className={`flex ${frameClass} items-center justify-center rounded-md border border-border bg-canvas`}
-      >
-        <EmptyState title="Select an attempt" description="Files belong to one attempt." />
+      <div className={mergeClasses(layoutStyles.row, frameClass, layoutStyles.content)}>
+        <EmptyState title="Select an attempt" />
       </div>
     );
   }
   if (error) {
-    return <p className="text-label text-destructive">{error}</p>;
+    return <FailureMessage title="Could not load the outputs">{error}</FailureMessage>;
   }
   if (!outputs) {
-    return <p className="text-label text-muted-foreground">Loading outputs…</p>;
+    return <p className={layoutStyles.runExecutionOutputsCaption}>Loading outputs…</p>;
   }
 
   const registered = outputs.assets ?? [];
@@ -290,12 +403,10 @@ export const RunExecutionOutputs = ({
   const assetNodes: TreeNode[] = registered.map((item) => ({
     id: `artifact:${item.id}`,
     label: item.title,
-    icon: Archive,
+    icon: ArchiveRegular,
     meta: formatBytes(item.size),
     right: item.mediaType ? (
-      <span className="uppercase tracking-tight text-micro text-muted-foreground">
-        {item.mediaType}
-      </span>
+      <span className={layoutStyles.runExecutionOutputsCaption2}>{item.mediaType}</span>
     ) : undefined,
     onSelect: () => choose({ kind: "artifact", id: item.id }),
   }));
@@ -303,7 +414,7 @@ export const RunExecutionOutputs = ({
   const stdioNodes: TreeNode[] = (["stdout", "stderr", "runtime"] as const).map((name) => ({
     id: `stdio:${name}`,
     label: name,
-    icon: Terminal,
+    icon: WindowConsoleRegular,
     onSelect: () => choose({ kind: "stdio", name }),
   }));
 
@@ -313,7 +424,7 @@ export const RunExecutionOutputs = ({
           {
             id: "assets",
             label: assetGroupLabel,
-            icon: Archive,
+            icon: ArchiveRegular,
             children: assetNodes,
           } satisfies TreeNode,
         ]
@@ -323,7 +434,7 @@ export const RunExecutionOutputs = ({
           {
             id: "files",
             label: "Attempt files",
-            icon: Folder,
+            icon: FolderRegular,
             children: buildFileTree(files, (path) => choose({ kind: "file", path })),
           } satisfies TreeNode,
         ]
@@ -331,7 +442,7 @@ export const RunExecutionOutputs = ({
     {
       id: "stdio",
       label: "StdIO",
-      icon: Terminal,
+      icon: WindowConsoleRegular,
       children: stdioNodes,
     },
   ];
@@ -347,10 +458,8 @@ export const RunExecutionOutputs = ({
       : undefined;
 
   return (
-    <div
-      className={`grid ${frameClass} min-h-0 grid-cols-[minmax(240px,34%)_1fr] overflow-hidden rounded-md border border-border bg-canvas`}
-    >
-      <div className="min-h-0 overflow-auto border-r border-border p-2">
+    <div className={mergeClasses(layoutStyles.grid, frameClass, layoutStyles.scrollArea)}>
+      <div className={layoutStyles.runExecutionOutputsScrollArea}>
         <TreeView
           nodes={nodes}
           activeId={activeId}
@@ -358,24 +467,18 @@ export const RunExecutionOutputs = ({
           emptyTitle="No outputs"
         />
       </div>
-      <div className="relative min-h-0 overflow-auto">
+      <div className={layoutStyles.runExecutionOutputsScrollArea2}>
         {binaryKind && !previewError ? (
           <BinaryPreview kind={binaryKind} url={blobUrl} name={filePath} />
         ) : previewPending &&
           !previewError &&
           (wantsBytes ? previewBytes == null : preview == null) ? (
-          <div className="flex h-full items-center justify-center text-label text-muted-foreground">
-            Loading preview…
-          </div>
+          <div className={layoutStyles.runExecutionOutputsRow}>Loading preview…</div>
         ) : plugin &&
           !previewError &&
           (wantsBytes ? previewBytes !== null : typeof preview === "string") ? (
           <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center text-label text-muted-foreground">
-                Loading preview…
-              </div>
-            }
+            fallback={<div className={layoutStyles.runExecutionOutputsRow}>Loading preview…</div>}
           >
             <plugin.Component
               content={typeof preview === "string" ? preview : ""}
@@ -387,7 +490,7 @@ export const RunExecutionOutputs = ({
             />
           </Suspense>
         ) : binaryTrajectory && !plugin ? (
-          <p className="p-4 text-label text-muted-foreground">
+          <p className={layoutStyles.runExecutionOutputsCaption3}>
             No preview plugin claims this file.
           </p>
         ) : (
@@ -407,19 +510,17 @@ const BinaryPreview = ({
   url: string | null;
   name: string;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   if (!url) {
-    return (
-      <div className="flex h-full items-center justify-center text-label text-muted-foreground">
-        Loading preview…
-      </div>
-    );
+    return <div className={layoutStyles.runExecutionOutputsRow}>Loading preview…</div>;
   }
   if (kind === "pdf") {
-    return <iframe title={name} src={url} className="h-full w-full border-0 bg-background" />;
+    return <iframe title={name} src={url} className={layoutStyles.iframe} />;
   }
   return (
-    <div className="flex min-h-full items-center justify-center bg-background p-4">
-      <img src={url} alt={name} className="max-h-full max-w-full object-contain" />
+    <div className={layoutStyles.binaryPreviewRow}>
+      <img src={url} alt={name} className={layoutStyles.img} />
     </div>
   );
 };
@@ -433,18 +534,16 @@ const Preview = ({
   error: string | null;
   empty: string;
 }): JSX.Element => {
-  if (error) return <p className="p-4 text-label text-destructive">{error}</p>;
+  const layoutStyles = useLayoutStyles();
+
+  if (error) return <FailureMessage title="Could not preview the output">{error}</FailureMessage>;
   if (value === null) {
     return (
-      <div className="flex h-full items-center justify-center text-label text-muted-foreground">
-        <FileOutput className="mr-2 size-icon" />
+      <div className={layoutStyles.runExecutionOutputsRow}>
+        <DocumentArrowRightRegular className={layoutStyles.icon} />
         {empty}
       </div>
     );
   }
-  return (
-    <pre className="h-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-micro leading-relaxed text-foreground">
-      {value}
-    </pre>
-  );
+  return <pre className={layoutStyles.pre}>{value}</pre>;
 };

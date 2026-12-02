@@ -257,6 +257,13 @@ class TestUnmigrated:
             "title": current["title"],
         }
         (record / "asset.json").write_text(json.dumps(stub), encoding="utf-8")
+        other_scope = ws.add_project("other")
+        other_source = tmp_path / "independent.txt"
+        other_source.write_text("independent", encoding="utf-8")
+        other = other_scope.import_asset("other", other_source)
+        assert ws.find(other.ref) == other
+        with pytest.raises(UnmigratedAssetError):
+            other_scope.import_asset("same legacy bytes", _src(tmp_path))
         migrated = ws.assets.migrate_legacy()
         assert [item.id for item in migrated] == [asset.id]
         assert not (record / "versions").exists()

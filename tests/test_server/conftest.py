@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,6 +23,12 @@ RunFixture = tuple[Workspace, Experiment, Run]
 IrDocument = dict[str, object]
 
 ECHO_TASK_TYPE = "arch_own_echo"
+
+
+@pytest.fixture(scope="session")
+def openapi_schema() -> dict[str, Any]:
+    """Build the API-only wire schema once for its read-only contract tests."""
+    return create_app(serve_static=False).openapi()
 
 
 @pytest.fixture

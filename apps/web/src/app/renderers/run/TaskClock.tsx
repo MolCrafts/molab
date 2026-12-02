@@ -1,46 +1,114 @@
+import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+
 /**
- * An attempt's tasks on its clock (L04): glyph and name in a column, beside a
+ * An attempt's tasks on its clock (L04): status and name in a column, beside a
  * chart of neutral bars whose status shows only as an end mark; a task that
  * never ran says why in words. Shared by the run Overview and its Preview.
  */
 
 import type { JSX } from "react";
-import { StatusIcon, TaskClockChart } from "@/app/components/entity";
+import { TaskClockChart } from "@/app/components/entity";
 import type { ClockRow } from "@/app/renderers/run/runStory";
 import { chartGroupOf } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
 
-/** The attempt's tasks: glyph and name beside a clock of neutral bars. */
+const useLayoutStyles = makeStyles({
+  compact: { width: "min(48%, 12rem)" },
+  wide: { width: "min(48%, 12rem)", "@media (min-width:640px)": { width: "min(48%, 18rem)" } },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    gap: tokens.spacingHorizontalL,
+  },
+  list: { listStyleType: "none", padding: 0, margin: 0 },
+  ul: {
+    flexShrink: "0",
+  },
+  li: {
+    height: "24px",
+  },
+  taskClockRow: {
+    display: "flex",
+    height: "24px",
+    width: "100%",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: "4px",
+    justifyContent: "flex-start",
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  content: {
+    minWidth: "0",
+    flex: "1",
+  },
+  taskClockLi: {
+    display: "flex",
+    height: "24px",
+    alignItems: "center",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+});
+
+/** The task rows align with their bars on the attempt clock. */
 export const TaskClock = ({
   rows,
   onPreviewTask,
-  labelWidth = "w-32 sm:w-44",
+  compact = false,
 }: {
   rows: readonly ClockRow[];
   onPreviewTask?: (taskId: string) => void;
-  /** Width of the glyph + name column. */
-  labelWidth?: string;
+  /** Use a compact task column in previews. */
+  compact?: boolean;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const started = rows.some((row) => row.start !== null);
   return (
-    <div className="flex min-w-0 gap-4">
-      <ul className={cn("shrink-0", labelWidth)}>
+    <div className={layoutStyles.row}>
+      <ul
+        className={mergeClasses(
+          layoutStyles.list,
+          layoutStyles.ul,
+          compact ? layoutStyles.compact : layoutStyles.wide,
+        )}
+      >
         {rows.map((row) => (
-          <li key={row.key} className="h-6">
-            <button
+          <li key={row.key} className={layoutStyles.li}>
+            <Button
+              appearance="transparent"
               type="button"
               title={row.tip}
               onClick={() => onPreviewTask?.(row.key)}
-              className="flex h-6 w-full min-w-0 items-center gap-2 rounded-hairline px-1 text-left text-body text-foreground hover:bg-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className={layoutStyles.taskClockRow}
             >
-              <StatusIcon status={row.status} className="size-icon-sm shrink-0" />
-              <span className="min-w-0 truncate">{row.label}</span>
-            </button>
+              <StatusIcon status={row.status} />
+              <span className={layoutStyles.label}>{row.label}</span>
+            </Button>
           </li>
         ))}
       </ul>
       {started ? (
-        <div className="min-w-0 flex-1">
+        <div className={layoutStyles.content}>
           <TaskClockChart
             label="The attempt's tasks on its clock"
             tasks={rows.map((row) => ({
@@ -55,9 +123,9 @@ export const TaskClock = ({
           />
         </div>
       ) : (
-        <ul className="min-w-0 flex-1">
+        <ul className={mergeClasses(layoutStyles.list, layoutStyles.content)}>
           {rows.map((row) => (
-            <li key={row.key} className="flex h-6 items-center text-body text-muted-foreground">
+            <li key={row.key} className={layoutStyles.taskClockLi}>
               {row.note}
             </li>
           ))}

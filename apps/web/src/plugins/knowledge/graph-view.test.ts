@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import type { GraphViewState } from "./graph-view";
-import { DEFAULT_GRAPH_VIEW, projectGraphView, revealGraphNode } from "./graph-view";
+import { arrowKey, DEFAULT_GRAPH_VIEW, projectGraphView, revealGraphNode } from "./graph-view";
 import type { MapNode } from "./research-map";
 
 const node = (id: string, cls = "Finding", state: string | null = null): MapNode => ({
@@ -46,6 +46,11 @@ describe("orthogonal graph view", () => {
       projectGraphView(map, view({ roles: ["supports"] })).edges.map((edge) => edge.role),
     ).toEqual(["supports"]);
   });
+  it("can hide one of two arrows between the same documents", () => {
+    const v = view({ hiddenArrows: [arrowKey(map.edges[2])] });
+    expect(projectGraphView(map, v).edges).toEqual([map.edges[0], map.edges[1], map.edges[3]]);
+    expect(shown(v)).toEqual(shown(view()));
+  });
   it("keeps state filters local to their class and intersects manual/type filters", () => {
     expect(shown(view({ hiddenStates: { Hypothesis: ["supported"] } }))).toContain("d");
     expect(
@@ -59,16 +64,17 @@ describe("orthogonal graph view", () => {
     ).toEqual(["d", "isolated"]);
   });
   it("traverses relation direction and bounded depth from a fixed anchor", () => {
-    expect(shown(view({ focus: { anchor: "a", direction: "incoming", depth: 1 } }))).toEqual([
+    expect(shown(view({ focus: { anchor: "a", direction: "outgoing", depth: 1 } }))).toEqual([
       "a",
       "b",
     ]);
-    expect(shown(view({ focus: { anchor: "a", direction: "incoming", depth: 2 } }))).toEqual([
+    expect(shown(view({ focus: { anchor: "a", direction: "outgoing", depth: 2 } }))).toEqual([
       "a",
       "b",
       "c",
+      "d",
     ]);
-    expect(shown(view({ focus: { anchor: "a", direction: "outgoing", depth: "all" } }))).toEqual([
+    expect(shown(view({ focus: { anchor: "a", direction: "incoming", depth: "all" } }))).toEqual([
       "a",
     ]);
     expect(
@@ -81,7 +87,7 @@ describe("orthogonal graph view", () => {
     const v = view({
       hiddenNodes: ["b"],
       roles: ["derived_from"],
-      focus: { anchor: "a", direction: "incoming", depth: "all" },
+      focus: { anchor: "a", direction: "outgoing", depth: "all" },
     });
     expect(shown(v)).toEqual(["a", "c"]);
     expect(projectGraphView(map, v).edges).toEqual([]);

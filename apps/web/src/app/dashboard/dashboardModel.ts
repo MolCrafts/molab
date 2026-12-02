@@ -15,8 +15,7 @@ export interface DashboardAttentionItem {
   title: string;
   detail: string;
   href?: string;
-  retry?: "runs";
-  actionLabel: string;
+  actionLabel?: string;
   tone: "critical" | "warning";
 }
 
@@ -172,8 +171,6 @@ export const buildDashboardModel = (
         kind: "data",
         title: "Runs are unavailable",
         detail: options.runsError,
-        retry: "runs",
-        actionLabel: "Retry",
         tone: "critical",
       },
       500,
@@ -190,8 +187,6 @@ export const buildDashboardModel = (
         kind: "workspace",
         title: `${workspace.label} is unreachable`,
         detail: "Check the connection in Settings.",
-        href: "/settings",
-        actionLabel: "Open settings",
         tone: "critical",
       },
       450,
@@ -214,8 +209,6 @@ export const buildDashboardModel = (
         kind: "workspace",
         title: `${label} did not return runs`,
         detail: "This workspace was left out of the run list.",
-        retry: "runs",
-        actionLabel: "Retry",
         tone: "critical",
       },
       440,

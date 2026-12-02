@@ -1,3 +1,6 @@
+import { Button, makeStyles, mergeClasses, Tooltip, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * `<molab-log run=… attempt=e01 file=run.log lines=1182-1185>` (L10): an
  * excerpt of one attempt's log, its lines numbered, error lines marked. ↗
@@ -7,8 +10,8 @@
  * never composes a workspace path.
  */
 
+import { DocumentTextRegular, OpenRegular, WindowConsoleRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, ScrollText, Terminal } from "lucide-react";
 import type { JSX } from "react";
 import { runPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
@@ -16,7 +19,6 @@ import { runLabel } from "@/app/runs/runTitle";
 import { journalRefetchInterval, runFileTextQueryOptions } from "@/app/state/entityQueries";
 import { executionLogQueryOptions } from "@/app/state/executionLog";
 import type { RunSummary } from "@/app/types";
-import { cn } from "@/lib/utils";
 import type { DocComponentProps, DocComponentSpec } from "../context";
 import { ComponentFrame, ComponentLoading, ComponentNotice } from "../frame";
 import { runPreviewTarget, useDocRun } from "./docRuns";
@@ -28,6 +30,73 @@ import {
   streamOfFile,
 } from "./logExcerpt";
 
+const useLayoutStyles = makeStyles({
+  ol: {
+    overflowX: "auto",
+    paddingBlock: tokens.spacingVerticalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  li: {
+    display: "flex",
+    minWidth: "max-content",
+  },
+  linesLi: {
+    backgroundColor: tokens.colorStatusDangerBackground1,
+    color: tokens.colorStatusDangerForeground1,
+  },
+  text: {
+    width: "48px",
+    flex: "none",
+    WebkitUserSelect: "none",
+    userSelect: "none",
+    paddingRight: tokens.spacingHorizontalM,
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    whiteSpace: "pre",
+    paddingRight: tokens.spacingHorizontalM,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  identifier: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  openInLogs: {
+    marginLeft: "auto",
+    flex: "none",
+    borderRadius: tokens.borderRadiusMedium,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  footerIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  caption: {
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
+
 const NAME = "molab-log";
 const DEFAULT_FILE = "run.log";
 
@@ -36,7 +105,7 @@ interface LogSource {
   /** The head of the log was not read: line numbers are unknown. */
   truncated: boolean;
   loading: boolean;
-  error: boolean;
+  error: Error | null;
 }
 
 /** The attempt named, else the run's latest. */
@@ -70,35 +139,35 @@ const useLogSource = (run: RunSummary, executionId: string, file: string): LogSo
       text: log.data?.text ?? null,
       truncated: log.data?.truncated ?? false,
       loading: log.isPending,
-      error: log.isError,
+      error: log.error,
     };
   }
   return {
     text: other.data ?? null,
     truncated: false,
     loading: other.isPending,
-    error: other.isError,
+    error: other.error,
   };
 };
 
-const Lines = ({ lines }: { lines: readonly ExcerptLine[] }): JSX.Element => (
-  <ol className="overflow-x-auto py-2 font-mono text-label">
-    {lines.map((line) => (
-      <li
-        key={line.number}
-        className={cn("flex min-w-max", line.error && "bg-status-failed-soft text-status-failed")}
-      >
-        <span
-          aria-hidden
-          className="w-12 flex-none select-none pr-3 text-right tabular-nums text-muted-foreground"
+const Lines = ({ lines }: { lines: readonly ExcerptLine[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ol className={layoutStyles.ol}>
+      {lines.map((line) => (
+        <li
+          key={line.number}
+          className={mergeClasses(layoutStyles.li, line.error && layoutStyles.linesLi)}
         >
-          {line.number}
-        </span>
-        <span className="whitespace-pre pr-3">{line.text}</span>
-      </li>
-    ))}
-  </ol>
-);
+          <span aria-hidden className={layoutStyles.text}>
+            {line.number}
+          </span>
+          <span className={layoutStyles.detail}>{line.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+};
 
 const Footer = ({
   run,
@@ -111,6 +180,8 @@ const Footer = ({
   file: string;
   range: LineRange | null;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const preview = usePreview();
   const path = runPath(run.projectId, run.experimentId, run.id, "logs", {
     attempt: executionId,
@@ -118,19 +189,21 @@ const Footer = ({
   });
   return (
     <>
-      <Terminal aria-hidden className="size-icon-sm flex-none" />
-      <span className="min-w-0 truncate font-mono">
+      <WindowConsoleRegular aria-hidden className={layoutStyles.icon} />
+      <span className={layoutStyles.identifier}>
         {[runLabel(run), executionId, file].join(" · ")}
       </span>
-      <button
-        type="button"
-        aria-label="Open in Logs"
-        title="Open in Logs"
-        onClick={() => preview.open(runPreviewTarget(run), { path })}
-        className="ml-auto flex-none rounded-hairline hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <ExternalLink aria-hidden className="size-icon-sm" />
-      </button>
+      <Tooltip content="Open in Logs" relationship="label">
+        <Button
+          appearance="transparent"
+          type="button"
+          aria-label="Open in Logs"
+          onClick={() => preview.open(runPreviewTarget(run), { path })}
+          className={layoutStyles.openInLogs}
+        >
+          <OpenRegular aria-hidden className={layoutStyles.footerIcon} />
+        </Button>
+      </Tooltip>
     </>
   );
 };
@@ -146,13 +219,15 @@ const Excerpt = ({
   file: string;
   range: LineRange | null;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const source = useLogSource(run, executionId, file);
   if (source.loading) return <ComponentLoading name={NAME} />;
   if (source.error || source.text === null) {
     return (
-      <ComponentNotice name={NAME}>
-        Cannot read {file} of {executionId}.
-      </ComponentNotice>
+      <FailureMessage title="Could not display the log excerpt">
+        {source.error?.message ?? `No log text is available for ${file} of ${executionId}.`}
+      </FailureMessage>
     );
   }
   if (source.truncated) {
@@ -169,7 +244,7 @@ const Excerpt = ({
       footer={<Footer run={run} executionId={executionId} file={file} range={range} />}
     >
       {lines.length === 0 ? (
-        <p className="px-3 py-2 text-label text-muted-foreground">
+        <p className={layoutStyles.caption}>
           {range
             ? `Lines ${range.from}–${range.to} are past the end of ${file}.`
             : `${file} is empty.`}
@@ -185,13 +260,25 @@ export const Log = ({ attrs }: DocComponentProps): JSX.Element => {
   const run = useDocRun(attrs.run);
   const range = parseLineRange(attrs.lines);
   if (!attrs.run)
-    return <ComponentNotice name={NAME}>Needs a run=molab:run/… attribute.</ComponentNotice>;
-  if (!run) return <ComponentNotice name={NAME}>{attrs.run} does not resolve.</ComponentNotice>;
+    return (
+      <FailureMessage
+        title="Could not display the log excerpt"
+        explanation="Needs a run=molab:run/… attribute."
+      />
+    );
+  if (!run)
+    return (
+      <FailureMessage
+        title="Could not display the log excerpt"
+        explanation={`${attrs.run} does not resolve.`}
+      />
+    );
   if (attrs.lines && !range) {
     return (
-      <ComponentNotice name={NAME}>
-        Cannot read lines={attrs.lines} (write 1182-1185).
-      </ComponentNotice>
+      <FailureMessage
+        title="Could not display the log excerpt"
+        explanation={`Cannot read lines=${attrs.lines} (write 1182-1185).`}
+      />
     );
   }
   const executionId = attemptOf(run, attrs.attempt);
@@ -207,7 +294,7 @@ export const logSpec: DocComponentSpec = {
   label: "Log excerpt",
   description: "Numbered lines of an attempt's log, error lines marked; ↗ opens Logs there",
   keywords: ["log", "excerpt", "error", "traceback", "run.log", "stdout"],
-  icon: ScrollText,
+  icon: DocumentTextRegular,
   template: { run: "molab:run/", attempt: "e01", file: "run.log", lines: "" },
   Component: Log,
 };

@@ -2,23 +2,44 @@
  * Import a file already in the served workspace as a project asset (L08) —
  * the same verb as `molab asset import` (`POST /projects/{id}/assets`).
  */
-
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
   Input,
   Label,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
+  tokens,
+} from "@fluentui/react-components";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useEffect, useState } from "react";
 import { assetsApi } from "@/api";
 import { projectKeys } from "@/app/state/entityQueries";
 import type { ProjectSummary } from "@/app/types";
-import { AppDialog } from "@/components/dialog/AppDialog";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { toast } from "@/components/ui/toast";
+
+const useLayoutStyles = makeStyles({
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalM,
+  },
+  importAssetDialogGrid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  input: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+});
 
 interface ImportAssetDialogProps {
   open: boolean;
@@ -47,6 +68,8 @@ export const ImportAssetDialog = ({
   projectId: initialProjectId,
   onImported,
 }: ImportAssetDialogProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const [projectId, setProjectId] = useState(initialProjectId ?? projects[0]?.id ?? "");
   const [path, setPath] = useState("");
@@ -84,54 +107,77 @@ export const ImportAssetDialog = ({
   };
 
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
-      title="Import asset"
-      size="form"
-      primaryLabel="Import asset"
-      busyLabel="Importing…"
-      busy={busy}
-      primaryDisabled={!projectId || !path.trim() || Boolean(problem)}
-      onPrimary={submit}
-      error={error ?? problem}
+      onOpenChange={(_, data) => {
+        if (!busy) onOpenChange(data.open);
+      }}
     >
-      <div className="grid gap-3">
-        <div className="grid gap-2">
-          <Label htmlFor="import-project">Project</Label>
-          <Select value={projectId} onValueChange={setProjectId}>
-            <SelectTrigger id="import-project">
-              <SelectValue placeholder="Choose a project" />
-            </SelectTrigger>
-            <SelectContent>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="import-path">File in the workspace</Label>
-          <Input
-            id="import-path"
-            value={path}
-            placeholder="data/ligands.csv"
-            className="font-mono"
-            onChange={(event) => setPath(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="import-title">Title</Label>
-          <Input
-            id="import-title"
-            value={title}
-            placeholder={baseName(path) || "The file name"}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </div>
-      </div>
-    </AppDialog>
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!(!projectId || !path.trim() || Boolean(problem) || busy)) void submit();
+          }}
+          onKeyDown={(event) => handleDialogFormKey(event)}
+        >
+          <DialogBody>
+            <DialogTitle>Import asset</DialogTitle>
+            <DialogContent>
+              <div className={layoutStyles.grid}>
+                <div className={layoutStyles.importAssetDialogGrid}>
+                  <Label htmlFor="import-project">Project</Label>
+                  <Select
+                    appearance="underline"
+                    value={projectId}
+                    id="import-project"
+                    onChange={(_, data) => setProjectId(data.value)}
+                  >
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <Field label="File in the workspace" validationMessage={problem ?? undefined}>
+                  <Input
+                    appearance="underline"
+                    value={path}
+                    placeholder="data/ligands.csv"
+                    className={layoutStyles.input}
+                    onChange={(event) => setPath(event.target.value)}
+                  />
+                </Field>
+                <div className={layoutStyles.importAssetDialogGrid}>
+                  <Label htmlFor="import-title">Title</Label>
+                  <Input
+                    appearance="underline"
+                    id="import-title"
+                    value={title}
+                    placeholder={baseName(path) || "The file name"}
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                </div>
+              </div>
+              {error && <FailureMessage title="Could not import the asset">{error}</FailureMessage>}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button
+                appearance="primary"
+                type="submit"
+                disabled={!projectId || !path.trim() || Boolean(problem) || busy}
+              >
+                {busy ? "Importing…" : "Import asset"}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 };

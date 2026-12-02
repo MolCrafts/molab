@@ -1,5 +1,16 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, Suspense } from "react";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
+
+const useLayoutStyles = makeStyles({
+  text: {
+    whiteSpace: "pre-wrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+    overflowWrap: "anywhere",
+  },
+});
 
 const MarkdownContentImpl = lazyWithPrefetch(() =>
   import("./markdown-impl").then((module) => ({ default: module.MarkdownContent })),
@@ -20,14 +31,11 @@ export const MarkdownContent = ({
 }: {
   text: string;
   className?: string;
-}): JSX.Element => (
-  <Suspense
-    fallback={
-      <p className="whitespace-pre-wrap text-body-lg leading-relaxed text-foreground [overflow-wrap:anywhere]">
-        {text}
-      </p>
-    }
-  >
-    <MarkdownContentImpl text={text} className={className} />
-  </Suspense>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Suspense fallback={<p className={layoutStyles.text}>{text}</p>}>
+      <MarkdownContentImpl text={text} className={className} />
+    </Suspense>
+  );
+};

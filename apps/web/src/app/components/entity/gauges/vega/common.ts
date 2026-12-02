@@ -8,9 +8,9 @@
 // Colours arrive resolved: Vega cannot paint `var(--status-*)`.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { ChartTheme, VegaLiteSpec } from "@molcrafts/ui-vega-lite";
-
 import type { ChartGroupId } from "@/app/status/vocabulary";
+import type { VegaLiteSpec } from "@/plugins/molplot";
+import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
 import { INSTRUMENT_MONO } from "../../instruments";
 
@@ -27,14 +27,13 @@ export interface OverviewPalette {
 export const paletteOf = (
   theme: ChartTheme,
   status: Record<ChartGroupId, string>,
-  read: (name: string, fallback: string) => string,
 ): OverviewPalette => ({
   status,
-  accent: read("--molab-accent", theme.primary),
-  ink: read("--molab-foreground", theme.foreground),
-  muted: read("--molab-muted-foreground", theme.mutedForeground),
-  rule: read("--molab-border", theme.border),
-  ground: read("--molab-background", theme.background),
+  accent: theme.primary,
+  ink: theme.foreground,
+  muted: theme.mutedForeground,
+  rule: theme.border,
+  ground: theme.background,
   font: theme.font,
 });
 
@@ -66,7 +65,7 @@ export const SPAN_EXPR = (value: string): string =>
   `${value} < 86400 ? floor(${value} / 3600) + 'h' + (${value} % 3600 >= 60 ? ' ' + format((${value} % 3600) / 60, '.0f') + 'm' : '') : ` +
   `format(${value} / 86400, '.1f') + 'd'`;
 
-export const baseConfig = (p: OverviewPalette): NonNullable<VegaLiteSpec["config"]> => ({
+export const baseConfig = (p: OverviewPalette) => ({
   font: p.font,
   background: "transparent",
   view: { stroke: "transparent" },

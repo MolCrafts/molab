@@ -1,3 +1,4 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Settings › Remote workspaces (L11): each workspace is a setting — its name
  * (Active when it is the one shown), "cluster · path · last test" as the
@@ -5,14 +6,14 @@
  * under it; a test lists its checks right there. Adding is the last setting.
  */
 
-import { Button } from "@molcrafts/ui";
+import { Badge, Button, MessageBar, MessageBarBody, Tooltip } from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
 import { type JSX, useState } from "react";
 import type { WorkspaceTargetResponse } from "@/api/generated/models/WorkspaceTargetResponse";
 import { WorkspaceService } from "@/api/generated/services/WorkspaceService";
 import { usePermissions } from "@/app/auth";
-import { SettingActions, SettingItem, SettingTag } from "@/components/settings";
+import { SettingActions, SettingItem } from "@/components/settings";
 import { emitWorkspaceSwitching } from "../state/workspaceSwitchEvents";
 import { AddRemoteWorkspaceDialog } from "./AddRemoteWorkspaceDialog";
 import { TestChecks, type TestOutcome, TestStatus } from "./ConnectionTest";
@@ -122,82 +123,53 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
           id={`remote-${target.name}`}
           category={category}
           title={target.name}
-          tag={active ? <SettingTag>Active</SettingTag> : null}
+          tag={active ? <Badge>Active</Badge> : null}
           description={
-            <span className="inline-flex flex-wrap items-center gap-1">
-              {target.clusterId} · <span className="font-mono">{target.rootPath}</span> ·{" "}
-              <TestStatus outcome={outcome} />
+            <span>
+              {target.clusterId} · <code>{target.rootPath}</code> · <TestStatus outcome={outcome} />
             </span>
           }
         >
           <SettingActions>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={disabled}
-              onClick={() => void test(target.name)}
-            >
+            <Button disabled={disabled} onClick={() => void test(target.name)}>
               Test connection
             </Button>
             {active ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={disabled}
-                onClick={() => void refreshCache(target.name)}
-              >
+              <Button disabled={disabled} onClick={() => void refreshCache(target.name)}>
                 Refresh cache
               </Button>
             ) : (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={disabled}
-                onClick={() => void makeActive(target.name)}
-              >
+              <Button disabled={disabled} onClick={() => void makeActive(target.name)}>
                 Make active
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={disabled || active}
-              title={
-                active ? "Make another workspace active first" : (writeDeniedReason ?? undefined)
-              }
-              onClick={() => void removeOne(target.name)}
-            >
-              Remove
-            </Button>
+            <Tooltip content="Remove" relationship="label">
+              <Button
+                icon={<DeleteRegular />}
+                disabled={disabled || active}
+                onClick={() => void removeOne(target.name)}
+              />
+            </Tooltip>
           </SettingActions>
           <TestChecks outcome={outcome} />
           {errors[target.name] ? (
-            <p role="alert" className="text-label text-status-failed-foreground">
+            <FailureMessage title="Could not update the remote workspace">
               {errors[target.name]}
-            </p>
+            </FailureMessage>
           ) : null}
-          {active && cacheNote ? (
-            <p className="text-label text-muted-foreground">{cacheNote}</p>
-          ) : null}
+          {active && cacheNote ? <p role="status">{cacheNote}</p> : null}
           {active && warnings.length ? <Warnings warnings={warnings} /> : null}
         </SettingItem>
       ),
     };
   };
 
-  const statusEntry = (title: string, text: string, alert = false): SettingEntry => ({
+  const statusEntry = (content: JSX.Element): SettingEntry => ({
     id: "remote:status",
-    title,
+    title: "Remote workspaces",
     render: (category) => (
-      <SettingItem key="status" category={category} title={title}>
-        <p
-          role={alert ? "alert" : undefined}
-          className={
-            alert ? "text-label text-status-failed-foreground" : "text-label text-muted-foreground"
-          }
-        >
-          {text}
-        </p>
+      <SettingItem key="status" category={category} title="Remote workspaces">
+        {content}
       </SettingItem>
     ),
   });
@@ -216,16 +188,12 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
       >
         <SettingActions>
           {writeDeniedReason ? (
-            <Button size="sm" variant="secondary" disabled title={writeDeniedReason}>
+            <Button disabled title={writeDeniedReason}>
               Add remote workspace
             </Button>
           ) : (
             <AddRemoteWorkspaceDialog
-              trigger={
-                <Button size="sm" variant="secondary">
-                  Add remote workspace
-                </Button>
-              }
+              trigger={<Button>Add remote workspace</Button>}
               onCreated={() => void invalidate()}
             />
           )}
@@ -234,13 +202,13 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
     ),
   };
 
-  if (list.isPending) return [statusEntry("Remote workspaces", "Loading…"), add];
+  if (list.isPending) return [statusEntry(<p role="status">Loading…</p>), add];
   if (list.isError)
     return [
       statusEntry(
-        "Remote workspaces",
-        message(list.error, "Could not list remote workspaces"),
-        true,
+        <FailureMessage title="Could not list remote workspaces">
+          {message(list.error, "The request failed.")}
+        </FailureMessage>,
       ),
       add,
     ];
@@ -264,18 +232,17 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
 };
 
 const Warnings = ({ warnings }: { warnings: string[] }): JSX.Element => (
-  <div className="flex flex-col gap-1 rounded-md bg-status-warning-soft px-3 py-2 text-label">
-    <span className="flex items-center gap-2 font-medium text-status-warning-foreground">
-      <AlertTriangle aria-hidden className="size-icon-sm" />
-      {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} while fetching the
-      navigation tree
-    </span>
-    <ul className="flex flex-col gap-1 text-muted-foreground">
-      {warnings.map((warning) => (
-        <li key={warning} className="break-all">
-          {warning}
-        </li>
-      ))}
-    </ul>
-  </div>
+  <MessageBar intent="warning">
+    <MessageBarBody>
+      <span>
+        {warnings.length} {warnings.length === 1 ? "warning" : "warnings"} while fetching the
+        navigation tree
+      </span>
+      <ul>
+        {warnings.map((warning) => (
+          <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+    </MessageBarBody>
+  </MessageBar>
 );

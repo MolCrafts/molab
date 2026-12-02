@@ -1,96 +1,26 @@
-import {
-  type ChartData,
-  type ChartTheme,
-  type VegaLiteSpec,
-  VegaLiteView,
-} from "@molcrafts/ui-vega-lite";
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import { VegaLiteView } from "@molcrafts/ui-vega-lite";
+import { type JSX, useMemo } from "react";
 import { CHART_GROUPS, type ChartGroupId, type StatusCounts } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
+import { useWorkbenchTheme } from "@/lib/ui-theme";
+
+import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
 import { type BarDatum, barSpec, statusBarSpec } from "./instruments";
 
-/** Resolved status ramp. Vega cannot paint `var(--status-*)` itself. */
-export const useStatusColors = (): Record<ChartGroupId, string> | null => {
-  const [colors, setColors] = useState<Record<ChartGroupId, string> | null>(null);
-  useEffect(() => {
-    const read = (): void => {
-      const probe = document.createElement("span");
-      probe.style.display = "none";
-      document.documentElement.append(probe);
-      const next = {} as Record<ChartGroupId, string>;
-      for (const group of CHART_GROUPS) {
-        probe.style.color = group.color;
-        next[group.id] = getComputedStyle(probe).color;
-      }
-      probe.remove();
-      setColors((previous) =>
-        JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
-      );
-    };
-    const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "style", "data-mol-theme"],
-    });
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    media.addEventListener("change", read);
-    read();
-    return () => {
-      observer.disconnect();
-      media.removeEventListener("change", read);
-    };
-  }, []);
-  return colors;
-};
-
-const chartClass = "outline-none focus-visible:ring-1 focus-visible:ring-ring";
-
-/** Product color. `--primary` is not set on this page, so the chart theme falls through to a system color. */
-export const readCssColor = (name: string, fallback: string): string => {
-  if (typeof document === "undefined") return fallback;
-  const probe = document.createElement("span");
-  probe.style.display = "none";
-  document.documentElement.append(probe);
-  probe.style.color = `var(${name}, ${fallback})`;
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  return resolved || fallback;
-};
-
-const asRows = (rows: readonly object[]): Record<string, unknown>[] =>
-  rows.map((row) => ({ ...row }));
-
-export const InstrumentChart = ({
-  spec,
-  data,
-  label,
-  width,
-  height,
-  loading = false,
-  className,
-}: {
-  spec: (theme: ChartTheme) => VegaLiteSpec;
-  data?: ChartData;
-  label: string;
-  width?: number;
-  height: number;
-  loading?: boolean;
-  className?: string;
-}): JSX.Element => (
-  <VegaLiteView
-    spec={spec}
-    data={data}
-    label={label}
-    labelHidden
-    width={width}
-    height={height}
-    loading={loading}
-    renderer="svg"
-    className={cn(chartClass, className)}
-  />
-);
-
+export function useStatusColors(): Record<ChartGroupId, string> {
+  const theme = useWorkbenchTheme();
+  return useMemo(
+    () => ({
+      running: theme.colorBrandForeground1,
+      queued: theme.colorNeutralForeground2,
+      succeeded: theme.colorStatusSuccessForeground1,
+      failed: theme.colorStatusDangerForeground1,
+      interrupted: theme.colorStatusWarningForeground1,
+      cancelled: theme.colorNeutralForeground3,
+    }),
+    [theme],
+  );
+}
 /** One horizontal bar per occupied status. Height tracks the row count. */
 export const StatusBarChart = ({
   counts,
@@ -105,45 +35,27 @@ export const StatusBarChart = ({
   height?: number;
 }): JSX.Element => {
   const colors = useStatusColors();
-  const specs = groups ? CHART_GROUPS.filter((group) => groups.includes(group.id)) : CHART_GROUPS;
-  const occupied = specs.filter((group) => counts[group.id] > 0);
-  const colorKey = colors == null ? "" : occupied.map((group) => colors[group.id]).join("|");
-  const signature = `${occupied.map((group) => `${group.id}:${counts[group.id]}`).join(",")}|${colorKey}`;
-  const latest = useRef({ occupied, colors, counts });
-  latest.current = { occupied, colors, counts };
-  const spec = useMemo(
-    () => (theme: ChartTheme) =>
-      statusBarSpec({
-        ...theme,
-        foreground: readCssColor("--molab-foreground", theme.foreground),
-        border: readCssColor("--molab-border", theme.border),
-        mutedForeground: readCssColor("--molab-muted-foreground", theme.mutedForeground),
-      }),
-    [],
-  );
-  const data = useMemo((): ChartData => {
-    const current = latest.current;
-    const stamp = signature;
+  const data = useMemo(() => {
+    const occupied = CHART_GROUPS.filter(
+      (group) => counts[group.id] > 0 && (!groups || groups.includes(group.id)),
+    );
     return {
-      statuses: asRows(
-        current.occupied.map((group, index) => ({
-          order: String(index).padStart(4, "0"),
-          label: group.label,
-          value: current.counts[group.id],
-          color: current.colors?.[group.id] ?? "transparent",
-          tooltip: `${group.label}: ${current.counts[group.id]}`,
-          stamp,
-        })),
-      ),
+      statuses: occupied.map((group, index) => ({
+        order: String(index).padStart(4, "0"),
+        label: group.label,
+        value: counts[group.id],
+        color: colors[group.id],
+        tooltip: `${group.label}: ${counts[group.id]}`,
+      })),
     };
-  }, [signature]);
+  }, [colors, counts, groups]);
   return (
-    <InstrumentChart
-      spec={spec}
+    <VegaLiteView
+      labelHidden
+      spec={statusBarSpec}
       data={data}
       label={label}
-      height={height ?? Math.max(88, occupied.length * 28 + 36)}
-      loading={colors == null}
+      height={height ?? Math.max(88, data.statuses.length * 28 + 36)}
     />
   );
 };
@@ -166,41 +78,27 @@ export const BarInstrument = ({
   className?: string;
   height?: number;
 }): JSX.Element => {
-  const signature = bars
-    .map((bar) => `${bar.id}:${bar.label}:${bar.value}:${bar.tooltip}`)
-    .join("|");
   const single = bars.length === 1;
-  const latest = useRef(bars);
-  latest.current = bars;
-  const spec = useMemo(
-    () => (theme: ChartTheme) =>
-      barSpec(
-        {
-          ...theme,
-          primary: readCssColor("--molab-accent", theme.primary),
-          border: readCssColor("--molab-border", theme.border),
-          mutedForeground: readCssColor("--molab-muted-foreground", theme.mutedForeground),
-        },
-        single,
-      ),
-    [single],
-  );
-  const data = useMemo((): ChartData => {
-    const stamp = signature;
+  const spec = useMemo(() => (theme: ChartTheme) => barSpec(theme, single), [single]);
+  const data = useMemo(() => {
     const seen = new Map<string, number>();
     return {
-      bars: asRows(
-        latest.current.map((bar, index) => ({
-          order: String(index).padStart(4, "0"),
-          axis: axisLabel(bar.label, seen),
-          value: bar.value,
-          tooltip: bar.tooltip,
-          stamp,
-        })),
-      ),
+      bars: bars.map((bar, index) => ({
+        order: String(index).padStart(4, "0"),
+        axis: axisLabel(bar.label, seen),
+        value: bar.value,
+        tooltip: bar.tooltip,
+      })),
     };
-  }, [signature]);
+  }, [bars]);
   return (
-    <InstrumentChart spec={spec} data={data} label={label} height={height} className={className} />
+    <VegaLiteView
+      labelHidden
+      spec={spec}
+      data={data}
+      label={label}
+      height={height}
+      className={className}
+    />
   );
 };

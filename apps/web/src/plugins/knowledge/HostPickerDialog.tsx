@@ -1,17 +1,17 @@
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
+  Button,
+  Combobox,
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
+  DialogSurface,
   DialogTitle,
-} from "@molcrafts/ui";
-import type { JSX } from "react";
+  Field,
+  Option,
+  OptionGroup,
+} from "@fluentui/react-components";
+import { type JSX, useState } from "react";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import type { HostOption } from "./knowledgeDocTree";
 
 const GROUPS = [
@@ -32,46 +32,74 @@ export const HostPickerDialog = ({
   onOpenChange: (open: boolean) => void;
   options: HostOption[];
   onPick: (hostPath: string) => void;
-}): JSX.Element => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="gap-0 overflow-hidden p-0">
-      <DialogHeader className="px-4 pt-4">
-        <DialogTitle>Move document</DialogTitle>
-        <DialogDescription>Choose the host that should own this document.</DialogDescription>
-      </DialogHeader>
-      <Command>
-        <CommandInput placeholder="Filter hosts…" />
-        <CommandList>
-          <CommandEmpty>No matching host.</CommandEmpty>
-          {GROUPS.map(([kind, heading]) => {
-            const items = options.filter((option) => option.kind === kind);
-            if (items.length === 0) return null;
-            return (
-              <CommandGroup key={kind} heading={heading}>
-                {items.map((option) => (
-                  <CommandItem
-                    key={`${kind}:${option.hostPath}`}
-                    value={`${heading} ${option.label} ${option.hostPath || "root"}`}
-                    disabled={option.disabled}
-                    onSelect={() => {
-                      if (option.disabled) return;
-                      onPick(option.hostPath);
-                      onOpenChange(false);
-                    }}
-                  >
-                    <span className="truncate">{option.label}</span>
-                    {option.hostPath ? (
-                      <span className="ml-auto truncate font-mono text-micro text-muted-foreground">
-                        {option.hostPath}
-                      </span>
-                    ) : null}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            );
-          })}
-        </CommandList>
-      </Command>
-    </DialogContent>
-  </Dialog>
-);
+}): JSX.Element => {
+  const [query, setQuery] = useState("");
+  const visible = options.filter((option) =>
+    `${option.kind} ${option.label} ${option.hostPath}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(_, data) => {
+        setQuery("");
+        onOpenChange(data.open);
+      }}
+    >
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>Move document</DialogTitle>
+          <DialogContent>
+            <Field label="Destination" hint="Choose the host that should own this document.">
+              <Combobox
+                appearance="underline"
+                inlinePopup
+                placeholder="Filter hosts…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onOptionSelect={(_, data) => {
+                  const host = options.find((option) => option.hostPath === data.optionValue);
+                  if (host && !host.disabled) {
+                    onPick(host.hostPath);
+                    setQuery("");
+                    onOpenChange(false);
+                  }
+                }}
+              >
+                {GROUPS.map(([kind, label]) => {
+                  const hosts = visible.filter((option) => option.kind === kind);
+                  return hosts.length ? (
+                    <OptionGroup key={kind} label={label}>
+                      {hosts.map((option) => (
+                        <Option
+                          key={option.hostPath}
+                          value={option.hostPath}
+                          text={option.label}
+                          disabled={option.disabled}
+                        >
+                          {option.label} {option.hostPath}
+                        </Option>
+                      ))}
+                    </OptionGroup>
+                  ) : null;
+                })}
+              </Combobox>
+            </Field>
+            {!visible.length && (
+              <EmptyState
+                density="compact"
+                title={`No host matches “${query}”.`}
+                action={
+                  <Button size="small" onClick={() => setQuery("")}>
+                    Clear filter
+                  </Button>
+                }
+              />
+            )}
+          </DialogContent>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+};

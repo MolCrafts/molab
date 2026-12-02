@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 export const MOBILE_BREAKPOINT = 768;
 
 /**
- * Track whether the viewport is narrower than `breakpoint` (default 768px / Tailwind `md`).
+ * Track whether the viewport is narrower than `breakpoint` (default 768px).
  *
  * Used by the shell to swap its fixed 3-column resizable layout for a single-column
  * layout with the nav + inspector moved into edge drawers on small screens. SPA-only

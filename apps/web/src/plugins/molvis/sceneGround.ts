@@ -3,12 +3,7 @@
  * runtime (it is an oklch value, and the stage takes `#RRGGBB`), and read
  * again when the theme changes.
  */
-
-import { useMemo } from "react";
-import { useUiTheme } from "@/lib/ui-theme";
-
-const GROUND_TOKEN = "--color-background";
-
+import { useWorkbenchTheme } from "@/lib/ui-theme";
 /** `#RRGGBB` from three 0–255 channels. */
 export const hexFromRgb = (red: number, green: number, blue: number): string =>
   `#${[red, green, blue]
@@ -30,22 +25,5 @@ export const cssColourToHex = (colour: string): string | null => {
   return hexFromRgb(red, green, blue);
 };
 
-const readGround = (): string | null => {
-  if (typeof document === "undefined") return null;
-  const probe = document.createElement("span");
-  probe.style.display = "none";
-  probe.style.color = `var(${GROUND_TOKEN})`;
-  document.documentElement.append(probe);
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  return cssColourToHex(resolved);
-};
-
-/** The page ground as `#RRGGBB`, following the light / dark theme. */
-export const useSceneGround = (): string | null => {
-  const theme = useUiTheme();
-  return useMemo(() => {
-    void theme;
-    return readGround();
-  }, [theme]);
-};
+/** Resolved Fluent colors are already hex values the molecular stage can draw. */
+export const useSceneGround = (): string => useWorkbenchTheme().colorNeutralBackground1;

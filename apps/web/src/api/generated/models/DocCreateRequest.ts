@@ -29,6 +29,7 @@ export type DocCreateRequest = {
 export namespace DocCreateRequest {
     export enum cls {
         NOTE = 'Note',
+        GOAL = 'Goal',
         LITERATURE = 'Literature',
         REPORT = 'Report',
         FINDING = 'Finding',

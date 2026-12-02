@@ -7,16 +7,22 @@
  * Dragging over Activity, or picking a backend, narrows the whole page; a strip
  * says so and clears it. Lists of runs live in the side bar, not here.
  */
-
-import { Funnel, X } from "lucide-react";
-import { type JSX, useMemo, useState } from "react";
 import {
-  GaugeSection,
-  MixChart,
-  OverviewCanvas,
-  StatusGlyphLegend,
-  StatusIcon,
-} from "@/app/components/entity";
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  Button,
+  makeStyles,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { GaugeSection, MixChart, OverviewCanvas, StatusGlyphLegend } from "@/app/components/entity";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import { RunList } from "@/app/dashboard/DashboardExplorer";
 import { dashboardLists } from "@/app/dashboard/dashboardLists";
 import {
@@ -40,8 +46,79 @@ import {
   scopeVerdict,
 } from "@/app/renderers/scopeStory";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  overviewFilter: {
+    display: "flex",
+    height: "28px",
+    minWidth: "0",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorBrandBackground2,
+    paddingInline: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  b: {
+    fontVariantNumeric: "tabular-nums",
+  },
+  clearFilter: {
+    marginLeft: "auto",
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  needsAttention: {
+    marginInline: "-16px",
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    "@media (width >= 40rem)": {
+      display: "none",
+    },
+  },
+  h3: {
+    paddingInline: tokens.spacingHorizontalL,
+    paddingTop: tokens.spacingVerticalS,
+    paddingBottom: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+  },
+  grid: {
+    display: "grid",
+    minWidth: "0",
+    columnGap: "48px",
+    rowGap: tokens.spacingVerticalXXXL,
+    "@media (width >= 64rem)": {
+      gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)",
+    },
+  },
+  statusGlyphLegend: {
+    paddingTop: tokens.spacingVerticalL,
+  },
+});
 
 const RUN_WORDING = { unit: ["run", "runs"] } as const;
 const ATTEMPT_WORDING = { unit: ["attempt", "attempts"] } as const;
@@ -49,8 +126,6 @@ const ATTEMPT_WORDING = { unit: ["attempt", "attempts"] } as const;
 export interface WorkspaceOverviewProps {
   rows: readonly WorkspaceRunRow[];
   projects: readonly NamedGroup[];
-  /** Runs the snapshot already holds, for their first error line. */
-  known: readonly { id: string; errorMessage?: string | null }[];
   /** The inventory is a truncated page, or part of it failed to load. */
   partial: boolean;
   inventoryBlocked: boolean;
@@ -76,80 +151,42 @@ const FilterStrip = ({
   shown: number;
   total: number;
   onClear: () => void;
-}): JSX.Element => (
-  <div
-    role="status"
-    aria-label="Overview filter"
-    className="flex h-7 min-w-0 shrink-0 items-center gap-2 border-b border-border bg-accent-muted px-6 text-label text-foreground"
-  >
-    <Funnel aria-hidden className="size-icon-sm text-muted-foreground" />
-    <span className="min-w-0 truncate">
-      Showing <b className="tabular-nums">{shown}</b> of {total} runs
-      {filter.window ? ` · ran ${clock(filter.window[0])}–${clock(filter.window[1])}` : ""}
-      {filter.backend ? ` · on ${filter.backend}` : ""}
-    </span>
-    <WorkbenchIconAction label="Clear filter" className="ml-auto" onClick={onClear}>
-      <X aria-hidden />
-    </WorkbenchIconAction>
-  </div>
-);
-
-/** Nothing has run: what is there, in order, with the one action each needs. */
-const FirstSteps = ({
-  projects,
-  onNewProject,
-  onOpenRuns,
-}: {
-  projects: readonly NamedGroup[];
-  onNewProject: () => void;
-  onOpenRuns: () => void;
-}): JSX.Element => (
-  <ol
-    aria-label="What this workspace needs"
-    className="max-w-[40rem] divide-y divide-border border-b border-border"
-  >
-    <li className="flex min-h-11 items-center gap-3 py-1">
-      <StatusIcon
-        status={projects.length > 0 ? "succeeded" : "pending"}
-        className="size-icon shrink-0"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body text-foreground">Projects</span>
-        <span className="block truncate text-label text-muted-foreground">
-          {projects.length > 0
-            ? projects.map((project) => project.name).join(" · ")
-            : "None yet · a project holds experiments, an experiment holds runs"}
-        </span>
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div role="status" aria-label="Overview filter" className={layoutStyles.overviewFilter}>
+      <FilterRegular aria-hidden className={layoutStyles.icon} />
+      <span className={layoutStyles.label}>
+        Showing <b className={layoutStyles.b}>{shown}</b> of {total} runs
+        {filter.window ? ` · ran ${clock(filter.window[0])}–${clock(filter.window[1])}` : ""}
+        {filter.backend ? ` · on ${filter.backend}` : ""}
       </span>
-      <DialogButton kind="secondary" onClick={onNewProject}>
-        New project…
-      </DialogButton>
-    </li>
-    <li className="flex min-h-11 items-center gap-3 py-1">
-      <StatusIcon status="pending" className="size-icon shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body text-foreground">Runs</span>
-        <span className="block truncate text-label text-muted-foreground">
-          None yet · start one from an experiment, or adopt a job that ran outside molab
-        </span>
-      </span>
-      <DialogButton kind="secondary" onClick={onOpenRuns}>
-        Open runs
-      </DialogButton>
-    </li>
-  </ol>
-);
+      <Tooltip content="Clear filter" relationship="label">
+        <Button
+          className={layoutStyles.clearFilter}
+          onClick={onClear}
+          appearance="subtle"
+          size="small"
+          aria-label="Clear filter"
+          icon={<DismissRegular aria-hidden />}
+        />
+      </Tooltip>
+    </div>
+  );
+};
 
 export const WorkspaceOverview = ({
   rows,
   projects,
-  known,
   partial,
   inventoryBlocked,
   onOpenRuns,
   onPreviewProject,
   onNewProject,
 }: WorkspaceOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  const navigate = useNavigate();
+
   const [filter, setFilter] = useState<OverviewFilter>(NO_FILTER);
   // Activity keeps its whole window as context for the brush; the backend pick narrows it.
   const byBackend = useMemo(
@@ -162,7 +199,7 @@ export const WorkspaceOverview = ({
     () => backendGroups(applyOverviewFilter(rows, { window: filter.window, backend: null })),
     [rows, filter.window],
   );
-  const runs = useMemo(() => scopeRunsOf(scoped, known, "project"), [scoped, known]);
+  const runs = useMemo(() => scopeRunsOf(scoped, "project"), [scoped]);
   const verdict = useMemo(() => {
     const told = scopeVerdict(runs, projects, PROJECTS);
     return partial ? { ...told, subject: `${told.subject} (partial)` } : told;
@@ -172,7 +209,7 @@ export const WorkspaceOverview = ({
 
   const nothingRan = rows.length === 0;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className={layoutStyles.column}>
       {isFiltered(filter) ? (
         <FilterStrip
           filter={filter}
@@ -182,21 +219,25 @@ export const WorkspaceOverview = ({
         />
       ) : null}
       <OverviewCanvas>
-        <Verdict verdict={verdict} onOpenRuns={onOpenRuns} />
+        {!nothingRan && <Verdict verdict={verdict} onOpenRuns={onOpenRuns} />}
         {/* Phones have no side bar on screen: its first list sits under the verdict (L01-8). */}
         {attention.length > 0 ? (
-          <section aria-label="Needs attention" className="-mx-4 border-y border-border sm:hidden">
-            <h3 className="px-4 pt-2 pb-1 text-label font-medium text-muted-foreground">
-              Needs attention · {attention.length}
-            </h3>
+          <section aria-label="Needs attention" className={layoutStyles.needsAttention}>
+            <h3 className={layoutStyles.h3}>Needs attention · {attention.length}</h3>
             <RunList runs={attention} more="more in Runs" empty="" />
           </section>
         ) : null}
         {nothingRan ? (
-          <FirstSteps
-            projects={projects}
-            onNewProject={onNewProject}
-            onOpenRuns={() => onOpenRuns()}
+          <EmptyState
+            title={projects.length ? "No runs yet" : "Create your first project"}
+            action={
+              <Button
+                appearance="primary"
+                onClick={projects.length ? () => navigate("/projects") : onNewProject}
+              >
+                {projects.length ? "Open projects" : "New project"}
+              </Button>
+            }
           />
         ) : (
           <>
@@ -213,44 +254,51 @@ export const WorkspaceOverview = ({
               selection={filter.window}
               onSelect={(window) => setFilter((current) => ({ ...current, window }))}
             />
-            <div className="grid min-w-0 gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <GaugeSection title="Outcome by project" readout="latest attempt of each run">
-                {groups.length === 0 ? (
-                  <EmptyLine>No runs in this view.</EmptyLine>
-                ) : (
-                  <>
-                    <MixChart
-                      groups={groups}
-                      label="Outcome by project"
-                      onPick={onPreviewProject}
-                      wording={RUN_WORDING}
-                    />
-                    <StatusGlyphLegend className="pt-4" />
-                  </>
-                )}
-              </GaugeSection>
-              <GaugeSection title="Backends" readout="attempts · a bar narrows the page">
-                {backends.length === 0 ? (
-                  <EmptyLine>No executor recorded yet.</EmptyLine>
-                ) : (
-                  <MixChart
-                    groups={backends}
-                    label="Attempts by backend"
-                    selected={filter.backend}
-                    wording={ATTEMPT_WORDING}
-                    onPick={(backend) =>
-                      setFilter((current) => ({
-                        ...current,
-                        backend: current.backend === backend ? null : backend,
-                      }))
-                    }
-                  />
-                )}
-              </GaugeSection>
-            </div>
-            <GaugeSection title="Duration by project" readout="each finished run">
-              <DurationsBy rows={scoped} groupBy="project" />
-            </GaugeSection>
+            <Accordion collapsible>
+              <AccordionItem value="breakdown">
+                <AccordionHeader>Project and backend breakdown</AccordionHeader>
+                <AccordionPanel>
+                  <div className={layoutStyles.grid}>
+                    <GaugeSection title="Outcome by project" readout="latest attempt of each run">
+                      {groups.length === 0 ? (
+                        <EmptyLine>No runs in this view.</EmptyLine>
+                      ) : (
+                        <>
+                          <MixChart
+                            groups={groups}
+                            label="Outcome by project"
+                            onPick={onPreviewProject}
+                            wording={RUN_WORDING}
+                          />
+                          <StatusGlyphLegend className={layoutStyles.statusGlyphLegend} />
+                        </>
+                      )}
+                    </GaugeSection>
+                    <GaugeSection title="Backends" readout="attempts · a bar narrows the page">
+                      {backends.length === 0 ? (
+                        <EmptyLine>No executor recorded yet.</EmptyLine>
+                      ) : (
+                        <MixChart
+                          groups={backends}
+                          label="Attempts by backend"
+                          selected={filter.backend}
+                          wording={ATTEMPT_WORDING}
+                          onPick={(backend) =>
+                            setFilter((current) => ({
+                              ...current,
+                              backend: current.backend === backend ? null : backend,
+                            }))
+                          }
+                        />
+                      )}
+                    </GaugeSection>
+                  </div>
+                  <GaugeSection title="Duration by project" readout="each finished run">
+                    <DurationsBy rows={scoped} groupBy="project" />
+                  </GaugeSection>
+                </AccordionPanel>
+              </AccordionItem>
+            </Accordion>
           </>
         )}
       </OverviewCanvas>

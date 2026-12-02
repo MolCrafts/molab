@@ -4,35 +4,45 @@
  * under `jobs/`. The job shows its verdict line, lifetime and submission
  * facts; a file shows its text. The attempt is the host's, never picked here.
  */
-
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { DocumentTextRegular, OpenRegular } from "@fluentui/react-icons";
 import type { RunViewProps } from "@molcrafts/molab-plugin";
-import {
-  RunView,
-  type RunViewFileItem,
-  type RunViewStateSpec,
-  useAttemptText,
-  useRunAttempt,
-  useRunLinks,
-} from "@molcrafts/molab-plugin/ui";
+import { useAttemptText, useOpenAttemptFile } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, FileText } from "lucide-react";
 import { type JSX, useMemo, useState } from "react";
-import { StatusIcon } from "@/app/components/entity";
+import type { RunViewFileItem, RunViewStateSpec } from "@/components/run/RunOutputView";
+import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import { formatBytes } from "@/lib/format-bytes";
 import { executorText, isMolqExecutor, jobLabel, sortSchedulerFiles } from "./job";
 import { MolqFileText } from "./MolqFileText";
 import { MolqDuration, MolqJob, MolqVerdict } from "./MolqJob";
 import { molqExecutionQueryOptions } from "./queries";
 
+const useLayoutStyles = makeStyles({
+  job: {
+    display: "inline-flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalS,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+});
+
 /** The files list's first item: the job, not a file. */
-export const JOB_ITEM = "job";
+const JOB_ITEM = "job";
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-export const MolqRunView = ({ files }: RunViewProps): JSX.Element => {
-  const attempt = useRunAttempt();
-  const { openFile } = useRunLinks();
+export const MolqRunView = ({ attempt, files }: RunViewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
+  const openFile = useOpenAttemptFile();
   const record = useQuery(molqExecutionQueryOptions(attempt));
   const [picked, setPicked] = useState(JOB_ITEM);
   const scheduler = useMemo(() => sortSchedulerFiles(files), [files]);
@@ -44,19 +54,23 @@ export const MolqRunView = ({ files }: RunViewProps): JSX.Element => {
   const items: RunViewFileItem[] = [
     {
       id: JOB_ITEM,
-      label: jobLabel(executor),
-      icon: <StatusIcon status={status} />,
+      label: (
+        <span className={layoutStyles.job}>
+          <StatusBadge status={status} />
+          <span>{jobLabel(executor)}</span>
+        </span>
+      ),
       selected: !file,
     },
     ...scheduler.map((item) => ({
       id: item.relPath,
       label: item.relPath,
       meta: formatBytes(item.size),
-      icon: <FileText aria-hidden className="size-icon-sm" />,
+      icon: <DocumentTextRegular aria-hidden className={layoutStyles.icon} />,
       selected: item.relPath === file?.relPath,
     })),
   ];
-  const filesPanel = <RunView.Files title="Files" mode="pick" items={items} onPick={setPicked} />;
+  const filesPanel = <RunOutputFiles mode="pick" items={items} onSelect={setPicked} />;
 
   if (file) {
     const state: RunViewStateSpec | null = text.loading
@@ -69,20 +83,28 @@ export const MolqRunView = ({ files }: RunViewProps): JSX.Element => {
             onRetry: text.refetch,
           }
         : !text.data
-          ? { kind: "empty", title: `${file.relPath} is empty` }
+          ? {
+              kind: "empty",
+              title: `${file.relPath} is empty`,
+              detail: "The scheduler has not written any output to this file.",
+              action: <Button onClick={text.refetch}>Reload file</Button>,
+            }
           : null;
     return (
-      <RunView
+      <RunOutputView
         files={filesPanel}
         actions={
-          <RunView.IconButton label={`Open ${file.relPath}`} onClick={() => openFile(file.relPath)}>
-            <ExternalLink aria-hidden className="size-icon-sm" />
-          </RunView.IconButton>
+          <Button
+            appearance="subtle"
+            aria-label={`Open ${file.relPath}`}
+            onClick={() => openFile(file.relPath)}
+            icon={<OpenRegular aria-hidden className={layoutStyles.icon} />}
+          />
         }
         state={state}
       >
         <MolqFileText text={text.data ?? ""} />
-      </RunView>
+      </RunOutputView>
     );
   }
 
@@ -104,13 +126,13 @@ export const MolqRunView = ({ files }: RunViewProps): JSX.Element => {
           }
         : null;
   return (
-    <RunView
+    <RunOutputView
       files={filesPanel}
       header={molq ? <MolqVerdict status={status} executor={executor} /> : null}
       actions={molq ? <MolqDuration record={record.data} /> : null}
       state={state}
     >
       <MolqJob record={record.data} status={status} executor={executor} />
-    </RunView>
+    </RunOutputView>
   );
 };

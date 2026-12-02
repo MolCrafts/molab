@@ -5,14 +5,14 @@
  * run page / primary row control. Right-click is copy-only (id + absolute path).
  */
 
-import { Copy, FolderOpen, type LucideIcon } from "lucide-react";
+import { CopyRegular, type FluentIcon, FolderOpenRegular } from "@fluentui/react-icons";
 import { runPhase } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
 
 export interface RunListAction {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: FluentIcon;
   disabled?: boolean;
   destructive?: boolean;
   separatorBefore?: boolean;
@@ -54,13 +54,13 @@ export function buildRunListActions(run: RunSummary, handlers: RunListHandlers):
     {
       id: "copy-id",
       label: "Copy ID",
-      icon: Copy,
+      icon: CopyRegular,
       onSelect: () => handlers.copyId(run),
     },
     {
       id: "copy-path",
       label: "Copy path",
-      icon: FolderOpen,
+      icon: FolderOpenRegular,
       title: "Absolute path (host-qualified when remote)",
       onSelect: () => handlers.copyPath(run),
     },

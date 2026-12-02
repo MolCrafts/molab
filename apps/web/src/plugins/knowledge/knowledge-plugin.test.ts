@@ -1,3 +1,4 @@
+import type { MolabPluginModule } from "@molcrafts/molab-plugin";
 import { beforeEach, describe, expect, it } from "@rstest/core";
 import { listEntityTabs, registerRendererContribution, tryResolveRenderer } from "@/app/registry";
 import { createPluginAPI } from "@/plugins/api/create_api";
@@ -10,10 +11,9 @@ import {
   resetPluginPreferencesForTests,
   setPluginEnabled,
 } from "@/plugins/preferences";
-import type { UiPluginModule } from "@/plugins/types";
 import knowledgePlugin from "./plugin";
 
-const knowledgeMeta: Pick<UiPluginModule, "id" | "name" | "userToggleable"> = {
+const knowledgeMeta: Pick<MolabPluginModule, "id" | "name" | "userToggleable"> = {
   id: "knowledge",
   name: "Knowledge",
   userToggleable: true,
@@ -55,10 +55,12 @@ beforeEach(() => {
 });
 
 describe("knowledge plugin", () => {
-  it("registers Relations only for projects, and removes it on disable or disposal", async () => {
+  it("registers Knowledge Map only for projects, and removes it on disable or disposal", async () => {
     const { api, disposeAll } = createPluginAPI("knowledge");
     await knowledgePlugin.activate(api);
-    expect(listEntityTabs("project").map((view) => view.value)).toEqual(["relations"]);
+    expect(listEntityTabs("project")).toMatchObject([
+      { value: "relations", label: "Knowledge Map" },
+    ]);
     expect(listEntityTabs("experiment")).toEqual([]);
     expect(listEntityTabs("knowledge")).toEqual([]);
     setPluginEnabled("knowledge", false);

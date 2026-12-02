@@ -30,12 +30,37 @@ describe("the status vocabulary (DS v1.4 §3)", () => {
       ["running", "Running", "running"],
       ["finalizing", "Finalizing", "running"],
       ["queued", "Queued", "queued"],
-      ["pending", "Not started", "queued"],
+      ["pending", "Pending", "queued"],
       ["cancelled", "Cancelled", "cancelled"],
-      ["cached", "Reused", null],
+      ["cached", "Cached", null],
     ]);
   });
 
+  it("C7.1 C7.2 maps every domain state to a readable word and badge color", () => {
+    const expected = {
+      succeeded: ["Succeeded", "success"],
+      failed: ["Failed", "danger"],
+      interrupted: ["Interrupted", "warning"],
+      running: ["Running", "brand"],
+      finalizing: ["Finalizing", "brand"],
+      queued: ["Queued", "informative"],
+      pending: ["Pending", "informative"],
+      cancelled: ["Cancelled", "informative"],
+      cached: ["Cached", "informative"],
+      draft: ["Draft", "informative"],
+      attention: ["Needs review", "warning"],
+      unavailable: ["Unavailable", "warning"],
+      unknown: ["Unknown", "informative"],
+    };
+    expect(
+      Object.fromEntries(
+        Object.keys(STATUS).map((raw) => {
+          const state = STATUS[normalizeStatus(raw)];
+          return [raw, [state.word, state.badgeColor]];
+        }),
+      ),
+    ).toEqual(expected);
+  });
   it("gives interrupted its own colour and keeps queued / not started apart", () => {
     expect(STATUS.interrupted.tone).not.toBe(STATUS.cancelled.tone);
     expect(STATUS.queued.glyph).not.toBe(STATUS.pending.glyph);
@@ -75,7 +100,7 @@ describe("the status vocabulary (DS v1.4 §3)", () => {
 
   it("words a status for people", () => {
     expect(statusWord("completed")).toBe("Succeeded");
-    expect(statusWord("not_started")).toBe("Not started");
+    expect(statusWord("not_started")).toBe("Pending");
   });
 });
 

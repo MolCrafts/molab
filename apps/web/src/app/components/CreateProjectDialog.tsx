@@ -1,9 +1,21 @@
-import { Input, Label } from "@molcrafts/ui";
-import { Plus } from "lucide-react";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
+  Field,
+  Input,
+  Tooltip,
+} from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
 import { useState } from "react";
 import { projectsApi } from "@/api";
-import { AppDialog } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
 
 interface CreateProjectDialogProps {
   onProjectCreated: () => void;
@@ -30,14 +42,20 @@ export function CreateProjectDialog({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [nameError, setNameError] = useState<string>();
   const handleSubmit = async () => {
+    if (!name.trim()) {
+      setNameError("Enter a project name.");
+      return;
+    }
+    setNameError(undefined);
     if (writeDeniedReason) return;
     setIsLoading(true);
     setError(null);
 
     try {
       await projectsApi.createProject({
-        name,
+        name: name.trim(),
         description: "",
       });
 
@@ -51,48 +69,81 @@ export function CreateProjectDialog({
     }
   };
 
-  return (
-    <>
-      {showTrigger && writeDeniedReason ? (
-        <WorkbenchIconAction
-          label="New project"
-          kind="ghost"
-          className="h-control-compact w-control-compact"
-          aria-label="New project"
-          deniedReason={writeDeniedReason}
-        >
-          <Plus className="size-icon" />
-        </WorkbenchIconAction>
-      ) : null}
-      <AppDialog
-        open={open}
-        onOpenChange={setOpen}
-        title="New project"
-        size="form"
-        primaryLabel="Create project"
-        busyLabel="Creating…"
-        busy={isLoading}
-        primaryDisabled={!name}
-        onPrimary={handleSubmit}
-        error={error}
-        trigger={
-          showTrigger && !writeDeniedReason ? (
-            <WorkbenchIconAction
-              label="New project"
-              kind="ghost"
-              className="h-control-compact w-control-compact"
-              aria-label="New project"
-            >
-              <Plus className="size-icon" />
-            </WorkbenchIconAction>
-          ) : undefined
-        }
+  const opener = showTrigger ? (
+    <Tooltip content="New project" relationship="label">
+      <Button
+        appearance="subtle"
+        aria-label="New project"
+        disabledFocusable={Boolean(writeDeniedReason)}
+        icon={<AddRegular />}
+      />
+    </Tooltip>
+  ) : null;
+  const surface = (
+    <DialogSurface key="surface">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!isLoading) void handleSubmit();
+        }}
+        onKeyDown={(event) => {
+          if (isSubmitShortcut(event.nativeEvent)) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.requestSubmit();
+          }
+        }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="name">Name</Label>
-          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-        </div>
-      </AppDialog>
-    </>
+        <DialogBody>
+          <DialogTitle>New project</DialogTitle>
+          <DialogContent>
+            <Field label="Name" required validationMessage={nameError}>
+              <Input
+                appearance="underline"
+                value={name}
+                onChange={(_, data) => {
+                  setName(data.value);
+                  setNameError(undefined);
+                }}
+              />
+            </Field>
+            {error && <FailureMessage title="Could not create the project">{error}</FailureMessage>}
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button appearance="primary" type="submit" disabled={isLoading}>
+              {isLoading ? "Creating…" : "Create project"}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </form>
+    </DialogSurface>
+  );
+  if (opener && writeDeniedReason)
+    return (
+      <Tooltip content={writeDeniedReason} relationship="description">
+        {opener}
+      </Tooltip>
+    );
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(_, data) => {
+        if (!isLoading) setOpen(data.open);
+      }}
+    >
+      {opener
+        ? [
+            <DialogTrigger key="open" disableButtonEnhancement>
+              {opener}
+            </DialogTrigger>,
+            surface,
+          ]
+        : surface}
+    </Dialog>
   );
 }

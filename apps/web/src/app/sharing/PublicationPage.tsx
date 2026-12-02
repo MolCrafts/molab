@@ -1,12 +1,136 @@
-import { Button, Input, Label } from "@molcrafts/ui";
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  makeStyles,
+  Select,
+  shorthands,
+  tokens,
+} from "@fluentui/react-components";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublicationSelection } from "@/api/sharing-generated";
+import { FailureMessage } from "@/components/FailureMessage";
 import { PageHeader } from "@/components/layout/PageHeader";
 
+const useLayoutStyles = makeStyles({
+  text: {
+    marginBlock: tokens.spacingVerticalL,
+    color: tokens.colorNeutralForeground2,
+  },
+  fieldset: {
+    border: 0,
+    padding: 0,
+    margin: 0,
+    minWidth: 0,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+  },
+  publicationPageFieldset: {
+    border: 0,
+    margin: 0,
+    padding: 0,
+    "& > :not(:last-child)": {
+      borderBottomColor: tokens.colorNeutralStroke2,
+      borderBottomStyle: "solid",
+      borderBottomWidth: "1px",
+    },
+    borderBlockColor: tokens.colorNeutralStroke2,
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+  },
+  legend: {
+    paddingBottom: tokens.spacingVerticalS,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  content: {
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  label: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  publicationPageContent: {
+    marginLeft: tokens.spacingHorizontalXXL,
+    marginTop: tokens.spacingVerticalS,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+  },
+  publicationPageLabel: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  detail: {
+    wordBreak: "break-all",
+  },
+  publicationPageLegend: {
+    marginBottom: tokens.spacingVerticalS,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  row: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalL,
+  },
+  caption: {
+    marginTop: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  p: {
+    marginTop: tokens.spacingVerticalL,
+  },
+  publicationPreview: {
+    marginTop: tokens.spacingVerticalXXL,
+    borderTopColor: tokens.colorNeutralStroke2,
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    paddingTop: tokens.spacingVerticalL,
+  },
+  h2: {
+    fontWeight: tokens.fontWeightMedium,
+  },
+  publicationPageText: {
+    marginBlock: tokens.spacingVerticalS,
+    color: tokens.colorNeutralForeground2,
+  },
+  details: {
+    marginBlock: tokens.spacingVerticalL,
+  },
+  summary: {
+    cursor: "pointer",
+  },
+  pre: {
+    marginTop: tokens.spacingVerticalM,
+    maxHeight: "384px",
+    overflow: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  link: {
+    color: tokens.colorBrandForegroundLink,
+  },
+});
+
 export function PublicationPage({ principal }: { principal: Principal }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const inventory = useQuery({
     queryKey: ["sharing", principal.id, "worker-inventory"],
     queryFn: ({ signal }) => sharingApi.inventory(signal),
@@ -37,15 +161,17 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
   return (
     <>
       <PageHeader title="Publish project results" />
-      <p className="my-4 text-muted-foreground">
+      <p className={layoutStyles.text}>
         Choose the experiments, runs and values your collaborators can see. Review the exact data
         before publishing.
       </p>
       {inventory.isError ? (
-        <p role="alert">
-          Your workspace service is unavailable. Open this page through your cluster's Molab entry
-          point.
-        </p>
+        <FailureMessage
+          title="Could not connect to your workspace"
+          explanation="Open this page through your cluster’s MolAb entry point."
+        >
+          {inventory.error.message}
+        </FailureMessage>
       ) : inventory.isPending ? (
         <p role="status">Loading your projects…</p>
       ) : (
@@ -56,13 +182,11 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
             review.mutate(selection);
           }}
         >
-          <fieldset disabled={publish.isPending} className="space-y-4">
-            <div>
-              <Label htmlFor="publication-project">Project</Label>
-              <select
-                id="publication-project"
+          <fieldset disabled={publish.isPending} className={layoutStyles.fieldset}>
+            <Field label="Project" required>
+              <Select
+                appearance="underline"
                 required
-                className="mt-1 block h-9 w-full rounded-md border bg-background px-3"
                 value={selection.project_id}
                 onChange={(event) => {
                   setSelection({ project_id: event.target.value });
@@ -75,17 +199,17 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
                     {p.name}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
             {project && (
               <>
-                <fieldset className="divide-y border-y">
-                  <legend className="pb-2 font-medium">Experiments and runs</legend>
+                <fieldset className={layoutStyles.publicationPageFieldset}>
+                  <legend className={layoutStyles.legend}>Experiments and runs</legend>
                   {project.experiments.map((experiment) => (
-                    <div key={experiment.id} className="py-3">
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
+                    <div key={experiment.id} className={layoutStyles.content}>
+                      <div className={layoutStyles.label}>
+                        <Checkbox
+                          label={{ children: <>{experiment.name}</> }}
                           checked={selection.experiment_ids?.includes(experiment.id) ?? false}
                           onChange={(event) => {
                             const checked = event.target.checked;
@@ -104,14 +228,19 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
                             });
                           }}
                         />
-                        {experiment.name}
-                      </label>
+                      </div>
                       {selection.experiment_ids?.includes(experiment.id) && (
-                        <div className="ml-6 mt-2 space-y-2">
+                        <div className={layoutStyles.publicationPageContent}>
                           {experiment.runs.map((run) => (
-                            <label key={run.ref} className="flex items-center gap-2 text-label">
-                              <input
-                                type="checkbox"
+                            <div key={run.ref} className={layoutStyles.publicationPageLabel}>
+                              <Checkbox
+                                label={{
+                                  children: (
+                                    <>
+                                      <span className={layoutStyles.detail}>{run.name}</span>
+                                    </>
+                                  ),
+                                }}
                                 checked={selection.run_refs?.includes(run.ref) ?? false}
                                 onChange={(event) =>
                                   setSelection({
@@ -124,21 +253,22 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
                                   })
                                 }
                               />
-                              <span className="break-all">{run.name}</span>
-                            </label>
+                            </div>
                           ))}
                         </div>
                       )}
                     </div>
                   ))}
                 </fieldset>
-                <fieldset>
-                  <legend className="mb-2 font-medium">Parameters to include</legend>
-                  <div className="flex flex-wrap gap-4">
+                <fieldset className={layoutStyles.fieldset}>
+                  <legend className={layoutStyles.publicationPageLegend}>
+                    Parameters to include
+                  </legend>
+                  <div className={layoutStyles.row}>
                     {parameterKeys.map((key) => (
-                      <label key={key} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
+                      <div key={key} className={layoutStyles.label}>
+                        <Checkbox
+                          label={{ children: <>{key}</> }}
                           checked={selection.parameter_keys?.includes(key) ?? false}
                           onChange={(event) =>
                             setSelection({
@@ -151,16 +281,16 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
                             })
                           }
                         />
-                        {key}
-                      </label>
+                      </div>
                     ))}
                   </div>
                 </fieldset>
-                <div>
-                  <Label htmlFor="publication-metrics">
-                    Numeric metric names, separated by commas
-                  </Label>
+                <Field
+                  label="Numeric metric names, separated by commas"
+                  hint="Only these recorded numeric series will be included, up to 2,000 points each."
+                >
                   <Input
+                    appearance="underline"
                     key={project.id}
                     id="publication-metrics"
                     defaultValue=""
@@ -175,20 +305,16 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
                     }
                     placeholder="For example: energy, temperature"
                   />
-                  <p className="mt-1 text-label text-muted-foreground">
-                    Only these recorded numeric series will be included, up to 2,000 points each.
-                  </p>
-                </div>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                </Field>
+                <div className={layoutStyles.label}>
+                  <Checkbox
+                    label={{ children: <>Include project and experiment descriptions</> }}
                     checked={selection.include_descriptions ?? false}
                     onChange={(event) =>
                       setSelection({ ...selection, include_descriptions: event.target.checked })
                     }
                   />
-                  Include project and experiment descriptions
-                </label>
+                </div>
               </>
             )}
             <Button type="submit" disabled={!project || review.isPending}>
@@ -198,22 +324,22 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
         </form>
       )}
       {review.isError && (
-        <p role="alert" className="mt-4">
+        <FailureMessage title="Could not preview publication">
           {review.error.message}
-        </p>
+        </FailureMessage>
       )}
       {approved && (
-        <section aria-label="Publication preview" className="mt-6 border-t pt-4">
-          <h2 className="font-medium">Review: {approved.preview.project.name}</h2>
-          <p className="my-2 text-muted-foreground">
+        <section aria-label="Publication preview" className={layoutStyles.publicationPreview}>
+          <h2 className={layoutStyles.h2}>Review: {approved.preview.project.name}</h2>
+          <p className={layoutStyles.publicationPageText}>
             {approved.preview.experiments.length} experiments · {approved.preview.runs.length} runs.
             New runs and metrics will require another review.
           </p>
-          <details className="my-4">
-            <summary className="cursor-pointer">Review all values that will be shared</summary>
-            <pre className="mt-3 max-h-96 overflow-auto rounded-md border bg-muted p-3 text-label">
-              {JSON.stringify(approved.preview, null, 2)}
-            </pre>
+          <details className={layoutStyles.details}>
+            <summary className={layoutStyles.summary}>
+              Review all values that will be shared
+            </summary>
+            <pre className={layoutStyles.pre}>{JSON.stringify(approved.preview, null, 2)}</pre>
           </details>
           <Button
             disabled={publish.isPending}
@@ -224,14 +350,14 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
         </section>
       )}
       {publish.isError && (
-        <p role="alert" className="mt-4">
+        <FailureMessage title="Could not publish project results">
           {publish.error.message}
-        </p>
+        </FailureMessage>
       )}
       {publish.isSuccess && (
-        <p role="status" className="mt-4">
+        <p role="status" className={layoutStyles.p}>
           Published.{" "}
-          <Link className="underline" to={`/shared/projects/${publish.data.project_id}`}>
+          <Link className={layoutStyles.link} to={`/shared/projects/${publish.data.project_id}`}>
             Invite collaborators
           </Link>
         </p>

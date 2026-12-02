@@ -18,8 +18,7 @@ import type React from "react";
  * this generic so plugins can pass concrete components without a circular
  * import of the web app types.
  */
-// biome-ignore lint/suspicious/noExplicitAny: host slot props vary; plugins pass concrete components
-export type PluginComponent = React.ComponentType<any>;
+export type PluginComponent = React.JSXElementConstructor<never>;
 
 export type Disposer = () => void;
 
@@ -57,12 +56,6 @@ export interface MolabPluginModule {
    */
   userToggleable?: boolean;
   activate(api: PluginAPI): void | Promise<void>;
-  deactivate?(api: PluginAPI): void | Promise<void>;
-  /**
-   * @deprecated v1 shim. Prefer `activate(api)`. The host still accepts a
-   * `register()`-only default export for one compatibility version.
-   */
-  register?: () => void | Promise<void>;
 }
 
 export type PluginCommandFn<A = unknown, R = unknown> = (args?: A) => R | Promise<R>;
@@ -217,7 +210,7 @@ export interface RunViewProps {
  * A view on the run page (L14), after the core views. Its tab is `label` (a
  * word, R1) with an optional count badge; it exists for an attempt when that
  * attempt has a file `files` matches (no `files`: always). The component
- * renders inside `<RunView>` from `@molcrafts/molab-plugin/ui`.
+ * receives the selected attempt and matching files from the host.
  */
 export interface RunViewContribution {
   id: string;
@@ -245,20 +238,14 @@ export interface AttemptRead<T> {
 }
 
 /**
- * Host services a run view reaches through the `@molcrafts/molab-plugin/ui`
- * hooks (`useAttemptText`, `useAttemptBlob`, `useRunLinks`). Reads are cached
+ * Host file services for the selected attempt. Reads are cached
  * per attempt by the host; a view never composes a workspace path.
  */
 export interface RunViewHost {
-  attempt: RunAttempt;
   /** A hook: the text of an attempt-relative file. */
   useAttemptText: (path: string | null) => AttemptRead<string>;
-  /** A hook: an object URL for an attempt-relative file. */
-  useAttemptBlob: (path: string | null) => AttemptRead<string>;
   /** Open an attempt-relative file in the editor. */
   openFile: (path: string) => void;
-  /** Open the run's Logs view (at a line). */
-  openLogs: (line?: number) => void;
 }
 
 export interface EntityTabContribution {
@@ -345,8 +332,7 @@ export function namespacePluginId(pluginId: string, id: string): string {
 }
 
 /**
- * Facade handed to every plugin. All `register*` calls are reversed on
- * deactivate / disable / unload.
+ * Workbench contribution API passed to each plugin during activation.
  *
  * ## Domains
  *
@@ -359,7 +345,7 @@ export function namespacePluginId(pluginId: string, id: string): string {
  * | `panels` | bottom drawer (v1) |
  * | `statusBar` | 28px status strip |
  * | `settings` | Settings sections |
- * | `runViews` | run page views (L14): `<RunView>` files · view · style |
+ * | `runViews` | views for the selected run attempt |
  * | `fileTypes` | filename tabs of non-run objects |
  * | `entityTabs` | entity tabs of non-run objects |
  * | `execution` | execution table columns / details |

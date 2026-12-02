@@ -4,16 +4,21 @@
  * whether to recompute everything. Resume is preselected after a failure. The
  * run's parameters and inputs are immutable; this creates one new attempt.
  */
-
 import {
+  Button,
   Checkbox,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
   Label,
+  makeStyles,
+  mergeClasses,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
+  tokens,
+} from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { runsApi } from "@/api";
@@ -30,9 +35,80 @@ import {
 import { executionJournalQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { AppDialog } from "@/components/dialog/AppDialog";
-import { cn } from "@/lib/utils";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
+
+const useLayoutStyles = makeStyles({
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalL,
+  },
+  newAttemptDialogGrid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  fieldset: {
+    display: "flex",
+    width: "max-content",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: tokens.spacingHorizontalXXS,
+  },
+  text: {
+    height: "24px",
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  newAttemptDialogButton: {
+    "&:disabled": {
+      opacity: 0.6,
+    },
+    "&:disabled:hover": {
+      color: tokens.colorNeutralForeground2,
+    },
+  },
+  newAttemptDialogText: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  select: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  newAttemptDialogCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  label: {
+    fontWeight: tokens.fontWeightRegular,
+  },
+});
 
 /** What the dialog opens with: a mode, and for "from scratch" the cache bypassed. */
 export interface NewAttemptRequest {
@@ -102,6 +178,8 @@ export function NewAttemptDialog({
   pageExecutionId,
   onCreated,
 }: NewAttemptDialogProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const history = run.executionHistory;
   const finished = useMemo(
     () => [...history].reverse().filter((execution) => isTerminalStatus(execution.status)),
@@ -191,128 +269,146 @@ export function NewAttemptDialog({
     }
   };
 
+  const changeOpen = (next: boolean) => {
+    onOpenChange(next);
+    if (!next) reset();
+  };
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
+      onOpenChange={(_, data) => {
+        if (!busy) changeOpen(data.open);
       }}
-      title="New attempt"
-      size="form"
-      primaryLabel={history.length === 0 ? "Start" : "Create attempt"}
-      busyLabel="Creating…"
-      busy={busy}
-      primaryDisabled={!selected?.enabled}
-      onPrimary={create}
-      error={error}
     >
-      <div className="grid gap-4">
-        {choices.length > 1 ? (
-          <div className="grid gap-2">
-            <Label id="attempt-mode-label">Mode</Label>
-            <fieldset
-              aria-labelledby="attempt-mode-label"
-              className="flex w-max items-center gap-hairline rounded-hairline bg-muted p-hairline"
-            >
-              {choices.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={option.value === mode}
-                  disabled={!option.enabled}
-                  title={option.reason ?? option.description}
-                  onClick={() => setChosen(option.value)}
-                  className={cn(
-                    "h-6 rounded-hairline px-3 text-body text-muted-foreground",
-                    "hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                    "disabled:opacity-50 disabled:hover:text-muted-foreground",
-                    option.value === mode && "bg-background text-foreground",
-                  )}
-                >
-                  {MODE_LABEL[option.value]}
-                </button>
-              ))}
-            </fieldset>
-            <p className="text-label text-muted-foreground">
-              {selected?.enabled
-                ? modeSentence(mode, base, tasks, bypass)
-                : (selected?.reason ?? selected?.description)}
-            </p>
-          </div>
-        ) : null}
-        {finished.length > 0 ? (
-          <div className="grid gap-2">
-            <Label htmlFor="attempt-base">Based on</Label>
-            <Select
-              value={base?.executionId ?? ""}
-              onValueChange={(value) => {
-                if (!value) return;
-                setBaseId(value);
-                setChosen(null);
-              }}
-            >
-              <SelectTrigger id="attempt-base" className="font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {finished.map((execution) => (
-                  <SelectItem
-                    key={execution.executionId}
-                    value={execution.executionId}
-                    className="font-mono"
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!(!selected?.enabled || busy)) void create();
+          }}
+          onKeyDown={(event) => handleDialogFormKey(event)}
+        >
+          <DialogBody>
+            <DialogTitle>New attempt</DialogTitle>
+            <DialogContent>
+              <div className={layoutStyles.grid}>
+                {choices.length > 1 ? (
+                  <div className={layoutStyles.newAttemptDialogGrid}>
+                    <Label id="attempt-mode-label">Mode</Label>
+                    <fieldset
+                      aria-labelledby="attempt-mode-label"
+                      className={layoutStyles.fieldset}
+                    >
+                      {choices.map((option) => (
+                        <Button
+                          appearance="transparent"
+                          key={option.value}
+                          type="button"
+                          aria-pressed={option.value === mode}
+                          disabled={!option.enabled}
+                          title={option.reason ?? option.description}
+                          onClick={() => setChosen(option.value)}
+                          className={mergeClasses(
+                            layoutStyles.text,
+                            layoutStyles.button,
+                            layoutStyles.newAttemptDialogButton,
+                            option.value === mode && layoutStyles.newAttemptDialogText,
+                          )}
+                        >
+                          {MODE_LABEL[option.value]}
+                        </Button>
+                      ))}
+                    </fieldset>
+                    <p className={layoutStyles.caption}>
+                      {selected?.enabled
+                        ? modeSentence(mode, base, tasks, bypass)
+                        : (selected?.reason ?? selected?.description)}
+                    </p>
+                  </div>
+                ) : null}
+                {finished.length > 0 ? (
+                  <div className={layoutStyles.newAttemptDialogGrid}>
+                    <Label htmlFor="attempt-base">Based on</Label>
+                    <Select
+                      appearance="underline"
+                      value={base?.executionId ?? ""}
+                      id="attempt-base"
+                      className={layoutStyles.select}
+                      onChange={(_, { value }) => {
+                        if (!value) return;
+                        setBaseId(value);
+                        setChosen(null);
+                      }}
+                    >
+                      {finished.map((execution) => (
+                        <option
+                          key={execution.executionId}
+                          value={execution.executionId}
+                          className={layoutStyles.select}
+                        >
+                          {[
+                            execution.executionId,
+                            statusWord(execution.status).toLowerCase(),
+                            clockOf(execution.startedAt ?? execution.createdAt),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ) : null}
+                {blocking ? (
+                  <p className={layoutStyles.newAttemptDialogCaption}>
+                    <span className={layoutStyles.select}>{blocking.executionId}</span> is still{" "}
+                    {statusWord(blocking.status).toLowerCase()}. Stop it before starting another
+                    attempt.
+                  </p>
+                ) : null}
+                <div className={layoutStyles.newAttemptDialogGrid}>
+                  <Label htmlFor="attempt-target">Target</Label>
+                  <Select
+                    appearance="underline"
+                    value={target}
+                    id="attempt-target"
+                    onChange={(_, { value }) => value && setTargetChosen(value)}
                   >
-                    {[
-                      execution.executionId,
-                      statusWord(execution.status).toLowerCase(),
-                      clockOf(execution.startedAt ?? execution.createdAt),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-        {blocking ? (
-          <p className="text-label text-foreground">
-            <span className="font-mono">{blocking.executionId}</span> is still{" "}
-            {statusWord(blocking.status).toLowerCase()}. Stop it before starting another attempt.
-          </p>
-        ) : null}
-        <div className="grid gap-2">
-          <Label htmlFor="attempt-target">Target</Label>
-          <Select
-            value={target}
-            // Radix reports "" when the list it holds is replaced (targets arriving); not a choice.
-            onValueChange={(value) => value && setTargetChosen(value)}
-          >
-            <SelectTrigger id="attempt-target">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {targetNames.length === 0 ? <SelectItem value="local">local</SelectItem> : null}
-              {targetNames.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="attempt-bypass-cache"
-            checked={mode === "reproduce" || bypass}
-            disabled={mode === "reproduce"}
-            onCheckedChange={(value) => setBypassChosen(value === true)}
-          />
-          <Label htmlFor="attempt-bypass-cache" className="font-normal">
-            Recompute everything (bypass cache)
-          </Label>
-        </div>
-      </div>
-    </AppDialog>
+                    {targetNames.length === 0 ? <option value="local">local</option> : null}
+                    {targetNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className={layoutStyles.row}>
+                  <Checkbox
+                    id="attempt-bypass-cache"
+                    checked={mode === "reproduce" || bypass}
+                    disabled={mode === "reproduce"}
+                    onChange={(_, { checked: value }) => setBypassChosen(value === true)}
+                  />
+                  <Label htmlFor="attempt-bypass-cache" className={layoutStyles.label}>
+                    Recompute everything (bypass cache)
+                  </Label>
+                </div>
+              </div>
+              {error && (
+                <FailureMessage title="Could not start the attempt">{error}</FailureMessage>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>
+                Cancel
+              </Button>
+              <Button appearance="primary" type="submit" disabled={!selected?.enabled || busy}>
+                {busy ? "Creating…" : history.length === 0 ? "Start" : "Create attempt"}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 }

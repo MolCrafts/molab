@@ -1,7 +1,94 @@
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import type { JSX } from "react";
-import { RunStatusBadge } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import type { TaskProduct } from "./taskProducts";
+
+const useLayoutStyles = makeStyles({
+  tasksInThisAttempt: {
+    flexShrink: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+  },
+  h3: {
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    paddingBottom: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  ul: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+  },
+  li: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  dl: {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: "4px",
+  },
+  taskProductListRow: {
+    display: "flex",
+    minWidth: "0",
+    gap: "4px",
+  },
+  dt: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  taskProductListRow2: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px",
+  },
+  taskProductListIdentifier: {
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  text: {
+    ...shorthands.borderColor(tokens.colorBrandBackground),
+    backgroundColor: tokens.colorBrandBackground2,
+    color: tokens.colorBrandForeground2,
+  },
+  taskProductListText: {
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+});
 
 /** Status and per-task scalars for one attempt. The run result lives on Overview. */
 export const TaskProductList = ({
@@ -13,47 +100,46 @@ export const TaskProductList = ({
   activePath: string | null;
   onOpen: (path: string) => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   if (products.length === 0) return null;
   return (
-    <section aria-label="Tasks in this attempt" className="shrink-0 space-y-4">
-      <h3 className="border-b border-border/70 pb-2 text-label font-medium text-foreground">
-        Tasks
-      </h3>
-      <ul className="space-y-3">
+    <section aria-label="Tasks in this attempt" className={layoutStyles.tasksInThisAttempt}>
+      <h3 className={layoutStyles.h3}>Tasks</h3>
+      <ul className={layoutStyles.ul}>
         {products.map((product) => (
-          <li key={product.taskId} className="min-w-0 space-y-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="font-mono text-label text-foreground">{product.taskId}</span>
-              <RunStatusBadge status={product.status} size="sm" />
+          <li key={product.taskId} className={layoutStyles.li}>
+            <div className={layoutStyles.row}>
+              <span className={layoutStyles.identifier}>{product.taskId}</span>
+              <StatusBadge status={product.status} />
             </div>
             {product.scalars.length > 0 ? (
-              <dl className="flex flex-wrap gap-x-4 gap-y-1">
+              <dl className={layoutStyles.dl}>
                 {product.scalars.map((scalar) => (
-                  <div key={scalar.key} className="flex min-w-0 gap-1">
-                    <dt className="text-label text-muted-foreground">{scalar.key}</dt>
-                    <dd className="font-mono text-label text-foreground">{scalar.value}</dd>
+                  <div key={scalar.key} className={layoutStyles.taskProductListRow}>
+                    <dt className={layoutStyles.dt}>{scalar.key}</dt>
+                    <dd className={layoutStyles.identifier}>{scalar.value}</dd>
                   </div>
                 ))}
               </dl>
             ) : null}
             {product.structures.length > 0 ? (
-              <div className="flex flex-wrap gap-1">
+              <div className={layoutStyles.taskProductListRow2}>
                 {product.structures.map((structure) => {
                   const active = structure.path === activePath;
                   return (
-                    <button
+                    <Button
+                      appearance="transparent"
                       key={structure.key}
                       type="button"
                       onClick={() => onOpen(structure.path)}
-                      className={cn(
-                        "rounded-control border px-2 py-1 font-mono text-micro",
-                        active
-                          ? "border-accent bg-accent-muted text-accent-muted-foreground"
-                          : "border-border text-muted-foreground hover:text-foreground",
+                      className={mergeClasses(
+                        layoutStyles.taskProductListIdentifier,
+                        active ? layoutStyles.text : layoutStyles.taskProductListText,
                       )}
                     >
                       {structure.label}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

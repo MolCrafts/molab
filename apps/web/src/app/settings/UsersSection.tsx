@@ -1,3 +1,4 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Settings › Users (L11, admin only): each account is a setting — its name
  * (You for the signed-in one, Disabled when it is), "workspaces" as the
@@ -5,15 +6,21 @@
  */
 
 import {
+  Badge,
   Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
+  Field,
   Input,
-  Label,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
+  Tooltip,
+} from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type JSX, useState } from "react";
 import { useAuth } from "@/app/auth/AuthContext";
@@ -22,8 +29,8 @@ import { authKeys } from "@/app/auth/keys";
 import type { AuthRole, AuthUser } from "@/app/auth/types";
 import { usePermissions } from "@/app/auth/usePermissions";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { AppDialog } from "@/components/dialog/AppDialog";
-import { SettingActions, SettingItem, SettingTag } from "@/components/settings";
+import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
+import { SettingActions, SettingItem } from "@/components/settings";
 import type { SettingEntry } from "./settingsModel";
 
 const ROLES: AuthRole[] = ["admin", "operator", "viewer"];
@@ -56,82 +63,102 @@ const AddUser = ({ category }: { category?: string }): JSX.Element => {
       title="Add a user"
       description="A filesystem account for this serve process."
     >
-      <SettingActions>
-        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          Add user
-        </Button>
-      </SettingActions>
-      <AppDialog
+      <Dialog
         open={open}
-        onOpenChange={setOpen}
-        title="Add user"
-        size="wide"
-        primaryLabel="Add user"
-        busyLabel="Adding…"
-        busy={create.isPending}
-        primaryDisabled={!username.trim() || !password}
-        onPrimary={() => {
-          setError(null);
-          const keys = workspaces
-            .split(",")
-            .map((key) => key.trim())
-            .filter(Boolean);
-          void create.mutateAsync({
-            username: username.trim(),
-            password,
-            role,
-            workspaces: keys.length ? keys : ["*"],
-          });
+        onOpenChange={(_, data) => {
+          if (!create.isPending) setOpen(data.open);
         }}
-        error={error}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="new-username">Username</Label>
-          <Input
-            id="new-username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            autoComplete="off"
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="new-password">Password</Label>
-          <Input
-            id="new-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="new-password"
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label>Role</Label>
-          <Select value={role} onValueChange={(value) => setRole(value as AuthRole)}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="new-ws">Workspaces</Label>
-          <Input
-            id="new-ws"
-            value={workspaces}
-            onChange={(event) => setWorkspaces(event.target.value)}
-            placeholder="* or key1,key2"
-          />
-          <p className="text-micro text-muted-foreground">
-            Comma-separated served keys, or * for all.
-          </p>
-        </div>
-      </AppDialog>
+        <SettingActions>
+          <DialogTrigger disableButtonEnhancement>
+            <Button>Add user</Button>
+          </DialogTrigger>
+        </SettingActions>
+        <DialogSurface>
+          <form
+            onKeyDown={(event) => {
+              if (isSubmitShortcut(event.nativeEvent)) {
+                event.preventDefault();
+                event.currentTarget.requestSubmit();
+              }
+            }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (create.isPending || !username.trim() || !password) return;
+              setError(null);
+              const keys = workspaces
+                .split(",")
+                .map((key) => key.trim())
+                .filter(Boolean);
+              create.mutate({
+                username: username.trim(),
+                password,
+                role,
+                workspaces: keys.length ? keys : ["*"],
+              });
+            }}
+          >
+            <DialogBody>
+              <DialogTitle>Add user</DialogTitle>
+              <DialogContent>
+                <Field label="Username">
+                  <Input
+                    appearance="underline"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Password">
+                  <Input
+                    appearance="underline"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="new-password"
+                  />
+                </Field>
+                <Field label="Role">
+                  <Select
+                    appearance="underline"
+                    value={role}
+                    onChange={(_, data) => setRole(data.value as AuthRole)}
+                  >
+                    {ROLES.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Workspaces" hint="Comma-separated served keys, or * for all.">
+                  <Input
+                    appearance="underline"
+                    value={workspaces}
+                    onChange={(event) => setWorkspaces(event.target.value)}
+                    placeholder="* or key1,key2"
+                  />
+                </Field>
+                {error && (
+                  <FailureMessage title="Could not create the user">{error}</FailureMessage>
+                )}
+              </DialogContent>
+              <DialogActions>
+                <Button disabled={create.isPending} onClick={() => setOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  appearance="primary"
+                  type="submit"
+                  disabled={create.isPending || !username.trim() || !password}
+                >
+                  {create.isPending ? "Adding…" : "Add user"}
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </form>
+        </DialogSurface>
+      </Dialog>
     </SettingItem>
   );
 };
@@ -157,54 +184,44 @@ const UserSetting = ({
       id={`user-${account.username}`}
       category={category}
       title={account.username}
-      tag={
-        self ? (
-          <SettingTag>You</SettingTag>
-        ) : account.disabled ? (
-          <SettingTag>Disabled</SettingTag>
-        ) : null
-      }
+      tag={self ? <Badge>You</Badge> : account.disabled ? <Badge>Disabled</Badge> : null}
       description={
         <span>
-          Workspaces <span className="font-mono">{account.workspaces.join(", ")}</span>
+          Workspaces <span>{account.workspaces.join(", ")}</span>
         </span>
       }
     >
       <SettingActions>
-        <Select
-          value={account.role}
-          disabled={busy}
-          onValueChange={(role) => onRole(role as AuthRole)}
-        >
-          <SelectTrigger aria-label={`Role of ${account.username}`} className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
+        <Field label={`Role of ${account.username}`}>
+          <Select
+            appearance="underline"
+            value={account.role}
+            disabled={busy}
+            onChange={(_, data) => onRole(data.value as AuthRole)}
+          >
             {ROLES.map((role) => (
-              <SelectItem key={role} value={role}>
+              <option key={role} value={role}>
                 {role}
-              </SelectItem>
+              </option>
             ))}
-          </SelectContent>
-        </Select>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy || self}
-          title={self ? "You cannot remove yourself" : undefined}
-          onClick={() =>
-            void confirm({
-              title: `Delete user “${account.username}”?`,
-              description: "The account is removed. This cannot be undone.",
-              confirmLabel: "Delete user",
-              destructive: true,
-            }).then((confirmed) => {
-              if (confirmed) onRemove();
-            })
-          }
-        >
-          Remove
-        </Button>
+          </Select>
+        </Field>
+        <Tooltip content="Remove" relationship="label">
+          <Button
+            icon={<DeleteRegular />}
+            disabled={busy || self}
+            onClick={() =>
+              void confirm({
+                title: `Delete user “${account.username}”?`,
+                description: "The account is removed. This cannot be undone.",
+                confirmLabel: "Delete user",
+                destructive: true,
+              }).then((confirmed) => {
+                if (confirmed) onRemove();
+              })
+            }
+          />
+        </Tooltip>
       </SettingActions>
       {dialog}
     </SettingItem>
@@ -279,12 +296,7 @@ export const useUserEntries = (): SettingEntry[] => {
         title: "Users",
         render: (category) => (
           <SettingItem key="status" category={category} title="Users">
-            <p
-              role={users.isError ? "alert" : undefined}
-              className="text-label text-muted-foreground"
-            >
-              {text}
-            </p>
+            <p role={users.isError ? "alert" : undefined}>{text}</p>
           </SettingItem>
         ),
       },

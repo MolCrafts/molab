@@ -4,7 +4,7 @@
 // grammar in `common.ts`. Pure: no React, no DOM.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { VegaLiteSpec } from "@molcrafts/ui-vega-lite";
+import type { VegaLiteSpec } from "@/plugins/molplot";
 
 import {
   asSpec,
@@ -18,10 +18,10 @@ import {
 
 // ── Dial ─────────────────────────────────────────────────────────────────────
 
-export const DIAL = { width: 128, height: 100, cx: 64, cy: 58, outer: 50, inner: 40 } as const;
+export const DIAL = { width: 80, height: 80, cx: 40, cy: 40, outer: 34, inner: 27 } as const;
 
-const SWEEP = (4 * Math.PI) / 3;
-const START = -SWEEP / 2;
+const SWEEP = 2 * Math.PI;
+const START = 0;
 const GAP = 0.035;
 
 export interface DialShare {

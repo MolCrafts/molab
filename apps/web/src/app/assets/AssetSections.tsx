@@ -1,26 +1,224 @@
-/**
- * The asset page's details panel (L08): what one lineage node is. The page
- * itself shows only the lineage and the preview; a click on a node opens its
- * details here — this asset (file facts, citations), the producing run, a run
- * that uses it, an input asset, or the import source.
- */
-
-import { Skeleton } from "@molcrafts/ui";
-import { BookOpen, Copy, ExternalLink, Link2, X } from "lucide-react";
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  SkeletonItem,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  BookOpenRegular,
+  CopyRegular,
+  DismissRegular,
+  LinkRegular,
+  OpenRegular,
+} from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import type { EntityBacklinkRow } from "@/api/generated/models/EntityBacklinkRow";
-import { StatusIcon } from "@/app/components/entity";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { formatParameterValue } from "@/app/runs/runTitle";
 import type { WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import type { AssetSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import { formatDateTime } from "@/lib/datetime";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatRelative } from "@/lib/format-time";
-import { cn } from "@/lib/utils";
 import { CountBadge } from "./AssetLineage";
 import { ASSET_KIND_META, kindOfAsset } from "./assetKinds";
+
+const useLayoutStyles = makeStyles({
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+    "&:first-child": {
+      borderTopStyle: "solid",
+      borderTopWidth: "0",
+    },
+  },
+  h3: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    minHeight: "1.75rem",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  text: {
+    width: "80px",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  factRow: {
+    display: "flex",
+    minWidth: "0",
+    flex: "1",
+    alignItems: "center",
+  },
+  copyValueRow: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+  },
+  identifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  icon: workbenchLayout.compactIcon,
+  paramChipRow: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  paramChipText: {
+    color: tokens.colorNeutralForeground2,
+  },
+  paramChipIdentifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  paramsRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px",
+  },
+  caption: workbenchLayout.metadata,
+  aside: {
+    display: "flex",
+    minHeight: "0",
+    width: "320px",
+    flex: "none",
+    flexDirection: "column",
+    borderLeftStyle: "solid",
+    borderLeftWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  detailsPanelAside: {
+    "@media (width < 48rem)": {
+      position: "absolute",
+      insetInline: "0",
+      bottom: "0",
+      zIndex: "20",
+      maxHeight: "70%",
+      width: "100%",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderLeftStyle: "solid",
+      borderLeftWidth: "0",
+      boxShadow: tokens.shadow16,
+    },
+  },
+  detailsPanelRow: {
+    display: "flex",
+    height: "36px",
+    flex: "none",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingRight: "4px",
+    paddingLeft: tokens.spacingHorizontalM,
+  },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  scrollArea: workbenchLayout.panelScroll,
+  loadingCitations: {
+    height: "1.75rem",
+    width: "100%",
+  },
+  assetDetailsRow: {
+    display: "flex",
+    minHeight: "1.75rem",
+    width: "100%",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+  },
+  assetDetailsIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  assetDetailsLabel: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  assetDetailsCaption: {
+    flex: "none",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runDetailsRow: workbenchLayout.inlineDetails,
+  runDetailsIdentifier: workbenchLayout.identifier,
+  runDetailsLabel: workbenchLayout.truncatedLabel,
+  runDetailsRow2: {
+    display: "flex",
+    minHeight: "1.75rem",
+    alignItems: "center",
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  importDetailsRow: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+});
 
 export const latestExecution = (run: WorkspaceRunRow): WorkspaceExecutionRow | null =>
   [...run.executions].sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1) ??
@@ -43,22 +241,28 @@ const Group = ({
   title: string;
   count?: number;
   children: ReactNode;
-}): JSX.Element => (
-  <section className="flex flex-col gap-1 border-t border-border px-3 py-3 first:border-t-0">
-    <h3 className="flex items-center gap-2 text-label font-semibold text-muted-foreground">
-      {title}
-      {count !== undefined ? <CountBadge count={count} /> : null}
-    </h3>
-    {children}
-  </section>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <section className={layoutStyles.column}>
+      <h3 className={layoutStyles.h3}>
+        {title}
+        {count !== undefined ? <CountBadge count={count} /> : null}
+      </h3>
+      {children}
+    </section>
+  );
+};
 
-const Fact = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => (
-  <div className="flex min-h-list-row items-center gap-3 text-body">
-    <span className="w-20 flex-none text-muted-foreground">{label}</span>
-    <span className="flex min-w-0 flex-1 items-center">{children}</span>
-  </div>
-);
+const Fact = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.row}>
+      <span className={layoutStyles.text}>{label}</span>
+      <span className={layoutStyles.factRow}>{children}</span>
+    </div>
+  );
+};
 
 const CopyValue = ({
   value,
@@ -68,32 +272,46 @@ const CopyValue = ({
   value: string;
   shown?: string;
   what: string;
-}): JSX.Element => (
-  <span className="flex min-w-0 items-center gap-1" title={value}>
-    <span className="truncate font-mono text-label">{shown ?? value}</span>
-    <WorkbenchIconAction label={`Copy ${what}`} kind="ghost" onClick={() => copyText(value, what)}>
-      <Copy className="size-icon-sm" />
-    </WorkbenchIconAction>
-  </span>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span className={layoutStyles.copyValueRow} title={value}>
+      <span className={layoutStyles.identifier}>{shown ?? value}</span>
+      <Tooltip content={`Copy ${what}`} relationship="label">
+        <Button
+          onClick={() => copyText(value, what)}
+          appearance="subtle"
+          size="small"
+          aria-label={`Copy ${what}`}
+          icon={<CopyRegular className={layoutStyles.icon} />}
+        />
+      </Tooltip>
+    </span>
+  );
+};
 
-const ParamChip = ({ name, value }: { name: string; value: unknown }): JSX.Element => (
-  <span className="inline-flex h-6 items-center gap-1 rounded-sm bg-muted px-2 text-label">
-    <span className="text-muted-foreground">{name}</span>
-    <span className="font-mono">{formatParameterValue(name, value)}</span>
-  </span>
-);
+const ParamChip = ({ name, value }: { name: string; value: unknown }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span className={layoutStyles.paramChipRow}>
+      <span className={layoutStyles.paramChipText}>{name}</span>
+      <span className={layoutStyles.paramChipIdentifier}>{formatParameterValue(name, value)}</span>
+    </span>
+  );
+};
 
 const Params = ({ parameters }: { parameters: Record<string, unknown> }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const entries = Object.entries(parameters);
   return entries.length ? (
-    <span className="flex flex-wrap gap-1">
+    <span className={layoutStyles.paramsRow}>
       {entries.map(([name, value]) => (
         <ParamChip key={name} name={name} value={value} />
       ))}
     </span>
   ) : (
-    <span className="text-label text-muted-foreground">No parameters.</span>
+    <span className={layoutStyles.caption}>No parameters.</span>
   );
 };
 
@@ -118,31 +336,43 @@ export const DetailsPanel = ({
   openLabel?: string;
   onClose: () => void;
   children: ReactNode;
-}): JSX.Element => (
-  <aside
-    aria-label={`${title} details`}
-    className={cn(
-      "flex min-h-0 w-80 flex-none flex-col border-l border-border bg-background",
-      "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:max-h-[70%] max-md:w-full max-md:border-t max-md:border-l-0 max-md:shadow-overlay",
-    )}
-  >
-    <div className="flex h-9 flex-none items-center gap-2 border-b border-border pr-1 pl-3">
-      {icon}
-      <span className="min-w-0 flex-1 truncate text-body font-medium" title={title}>
-        {title}
-      </span>
-      {onOpen ? (
-        <WorkbenchIconAction label={openLabel ?? "Open"} kind="ghost" onClick={onOpen}>
-          <ExternalLink className="size-icon-sm" />
-        </WorkbenchIconAction>
-      ) : null}
-      <WorkbenchIconAction label="Close details" kind="ghost" onClick={onClose}>
-        <X className="size-icon-sm" />
-      </WorkbenchIconAction>
-    </div>
-    <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-  </aside>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <aside
+      aria-label={`${title} details`}
+      className={mergeClasses(layoutStyles.aside, layoutStyles.detailsPanelAside)}
+    >
+      <div className={layoutStyles.detailsPanelRow}>
+        {icon}
+        <span className={layoutStyles.label} title={title}>
+          {title}
+        </span>
+        {onOpen ? (
+          <Tooltip content={openLabel ?? "Open"} relationship="label">
+            <Button
+              onClick={onOpen}
+              appearance="subtle"
+              size="small"
+              aria-label={openLabel ?? "Open"}
+              icon={<OpenRegular className={layoutStyles.icon} />}
+            />
+          </Tooltip>
+        ) : null}
+        <Tooltip content="Close details" relationship="label">
+          <Button
+            onClick={onClose}
+            appearance="subtle"
+            size="small"
+            aria-label="Close details"
+            icon={<DismissRegular className={layoutStyles.icon} />}
+          />
+        </Tooltip>
+      </div>
+      <div className={layoutStyles.scrollArea}>{children}</div>
+    </aside>
+  );
+};
 
 // ── bodies ───────────────────────────────────────────────────────────────
 
@@ -165,58 +395,66 @@ export const AssetDetails = ({
   citations: EntityBacklinkRow[];
   citationsLoading: boolean;
   onOpenCitation: (path: string) => void;
-}): JSX.Element => (
-  <>
-    <Group title="File">
-      <Fact label="Kind">{ASSET_KIND_META[kindOfAsset(asset)].label}</Fact>
-      {asset.sizeBytes != null ? <Fact label="Size">{formatBytes(asset.sizeBytes)}</Fact> : null}
-      {asset.mediaType ? (
-        <Fact label="Type">
-          <span className="truncate font-mono text-label">{asset.mediaType}</span>
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <>
+      <Group title="File">
+        <Fact label="Kind">{ASSET_KIND_META[kindOfAsset(asset)].label}</Fact>
+        {asset.sizeBytes != null ? <Fact label="Size">{formatBytes(asset.sizeBytes)}</Fact> : null}
+        {asset.mediaType ? (
+          <Fact label="Type">
+            <span className={layoutStyles.identifier}>{asset.mediaType}</span>
+          </Fact>
+        ) : null}
+        {reference ? (
+          <Fact label="Ref">
+            <CopyValue value={reference} what="ref" />
+          </Fact>
+        ) : null}
+        {digest ? (
+          <Fact label="Content">
+            <CopyValue value={digest} shown={shortDigest(digest)} what="content hash" />
+          </Fact>
+        ) : null}
+        {file ? (
+          <Fact label="File">
+            <CopyValue value={file} what="file name" />
+          </Fact>
+        ) : null}
+        <Fact label="Registered">
+          <span title={formatDateTime(registered)}>{formatRelative(registered)}</span>
         </Fact>
-      ) : null}
-      {reference ? (
-        <Fact label="Ref">
-          <CopyValue value={reference} what="ref" />
-        </Fact>
-      ) : null}
-      {digest ? (
-        <Fact label="Content">
-          <CopyValue value={digest} shown={shortDigest(digest)} what="content hash" />
-        </Fact>
-      ) : null}
-      {file ? (
-        <Fact label="File">
-          <CopyValue value={file} what="file name" />
-        </Fact>
-      ) : null}
-      <Fact label="Registered">
-        <span title={formatDateTime(registered)}>{formatRelative(registered)}</span>
-      </Fact>
-    </Group>
-    <Group title="Cited in" count={citations.length}>
-      {citationsLoading ? (
-        <Skeleton role="status" aria-label="Loading citations" className="h-list-row w-full" />
-      ) : citations.length === 0 ? (
-        <p className="text-label text-muted-foreground">No knowledge document cites it.</p>
-      ) : (
-        citations.map((row) => (
-          <button
-            key={row.path}
-            type="button"
-            onClick={() => onOpenCitation(row.path)}
-            title={`${row.role} · ${row.path}`}
-            className="flex min-h-list-row w-full min-w-0 items-center gap-2 rounded-sm text-left text-body hover:bg-interactive"
-          >
-            <BookOpen aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{row.title}</span>
-            <span className="flex-none text-micro text-muted-foreground">{row.cls}</span>
-          </button>
-        ))
-      )}
-    </Group>
-  </>
-);
+      </Group>
+      <Group title="Cited in" count={citations.length}>
+        {citationsLoading ? (
+          <SkeletonItem
+            role="status"
+            aria-label="Loading citations"
+            className={layoutStyles.loadingCitations}
+          />
+        ) : citations.length === 0 ? (
+          <p className={layoutStyles.caption}>No knowledge document cites it.</p>
+        ) : (
+          citations.map((row) => (
+            <Button
+              appearance="transparent"
+              key={row.path}
+              type="button"
+              onClick={() => onOpenCitation(row.path)}
+              title={`${row.role} · ${row.path}`}
+              className={layoutStyles.assetDetailsRow}
+            >
+              <BookOpenRegular aria-hidden className={layoutStyles.assetDetailsIcon} />
+              <span className={layoutStyles.assetDetailsLabel}>{row.title}</span>
+              <span className={layoutStyles.assetDetailsCaption}>{row.cls}</span>
+            </Button>
+          ))
+        )}
+      </Group>
+    </>
+  );
+};
 
 /** A run on the lineage: the producer (with its attempt and task) or a run that uses it. */
 export const RunDetails = ({
@@ -233,6 +471,8 @@ export const RunDetails = ({
   inputs?: AssetSummary[];
   onPickInput?: (asset: AssetSummary) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const attempt =
     (executionId ? run.executions.find((item) => item.executionId === executionId) : null) ??
     latestExecution(run);
@@ -241,19 +481,19 @@ export const RunDetails = ({
     <>
       <Group title="Attempt">
         <Fact label="Status">
-          <span className="flex items-center gap-2">
-            <StatusIcon status={attempt?.status ?? null} />
+          <span className={layoutStyles.runDetailsRow}>
+            <StatusBadge status={attempt?.status ?? null} />
             {attempt?.status ?? "not started"}
           </span>
         </Fact>
         {attempt ? (
           <Fact label="Attempt">
-            <span className="font-mono text-label">{attempt.executionId}</span>
+            <span className={layoutStyles.runDetailsIdentifier}>{attempt.executionId}</span>
           </Fact>
         ) : null}
         {task ? (
           <Fact label="Task">
-            <span className="font-mono text-label">{task}</span>
+            <span className={layoutStyles.runDetailsIdentifier}>{task}</span>
           </Fact>
         ) : null}
         <Fact label="When">
@@ -265,23 +505,26 @@ export const RunDetails = ({
       </Group>
       <Group title="Where">
         <Fact label="Experiment">
-          <span className="truncate">{run.experimentName || run.experimentId}</span>
+          <span className={layoutStyles.runDetailsLabel}>
+            {run.experimentName || run.experimentId}
+          </span>
         </Fact>
         <Fact label="Project">
-          <span className="truncate">{run.projectName || run.projectId}</span>
+          <span className={layoutStyles.runDetailsLabel}>{run.projectName || run.projectId}</span>
         </Fact>
       </Group>
       {inputs?.length ? (
         <Group title="Inputs" count={inputs.length}>
           {inputs.map((input) => (
-            <button
+            <Button
+              appearance="transparent"
               key={input.id}
               type="button"
               onClick={() => onPickInput?.(input)}
-              className="flex min-h-list-row items-center text-left text-body text-accent hover:underline"
+              className={layoutStyles.runDetailsRow2}
             >
               {input.name}
-            </button>
+            </Button>
           ))}
         </Group>
       ) : null}
@@ -290,32 +533,38 @@ export const RunDetails = ({
 };
 
 /** Another asset on the lineage (an input of the producer). */
-export const InputDetails = ({ asset }: { asset: AssetSummary }): JSX.Element => (
-  <Group title="Asset">
-    <Fact label="Kind">{ASSET_KIND_META[kindOfAsset(asset)].label}</Fact>
-    {asset.sizeBytes != null ? <Fact label="Size">{formatBytes(asset.sizeBytes)}</Fact> : null}
-    <Fact label="From">
-      <span className="truncate">
-        {asset.origin?.kind === "execution"
-          ? `run ${asset.origin.runId ?? "?"}`
-          : asset.origin?.uri || "imported"}
-      </span>
-    </Fact>
-    <Fact label="Registered">{formatRelative(asset.updatedAt)}</Fact>
-  </Group>
-);
+export const InputDetails = ({ asset }: { asset: AssetSummary }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Group title="Asset">
+      <Fact label="Kind">{ASSET_KIND_META[kindOfAsset(asset)].label}</Fact>
+      {asset.sizeBytes != null ? <Fact label="Size">{formatBytes(asset.sizeBytes)}</Fact> : null}
+      <Fact label="From">
+        <span className={layoutStyles.runDetailsLabel}>
+          {asset.origin?.kind === "execution"
+            ? `run ${asset.origin.runId ?? "?"}`
+            : asset.origin?.uri || "imported"}
+        </span>
+      </Fact>
+      <Fact label="Registered">{formatRelative(asset.updatedAt)}</Fact>
+    </Group>
+  );
+};
 
 /** The import source, in the producer's place. */
-export const ImportDetails = ({ asset }: { asset: AssetSummary }): JSX.Element => (
-  <Group title="Imported from">
-    <span className="flex min-w-0 items-center gap-2">
-      <Link2 aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
-      {asset.origin?.uri ? (
-        <CopyValue value={asset.origin.uri} what="source" />
-      ) : (
-        <span className="text-label text-muted-foreground">Not recorded</span>
-      )}
-    </span>
-    <Fact label="Imported">{formatRelative(asset.updatedAt)}</Fact>
-  </Group>
-);
+export const ImportDetails = ({ asset }: { asset: AssetSummary }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Group title="Imported from">
+      <span className={layoutStyles.importDetailsRow}>
+        <LinkRegular aria-hidden className={layoutStyles.assetDetailsIcon} />
+        {asset.origin?.uri ? (
+          <CopyValue value={asset.origin.uri} what="source" />
+        ) : (
+          <span className={layoutStyles.caption}>Not recorded</span>
+        )}
+      </span>
+      <Fact label="Imported">{formatRelative(asset.updatedAt)}</Fact>
+    </Group>
+  );
+};

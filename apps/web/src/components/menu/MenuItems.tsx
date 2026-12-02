@@ -4,10 +4,49 @@
  * act on; a destructive item is red and carries "…" when it asks first. One
  * renderer for tree, table and explorer context menus.
  */
-
-import { ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut } from "@molcrafts/ui";
+import {
+  MenuDivider,
+  MenuItem,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+} from "@fluentui/react-components";
 import { Fragment, type JSX } from "react";
-import { cn } from "@/lib/utils";
+import { ShortcutHint } from "@/app/shell/ShortcutHint";
+
+const useLayoutStyles = makeStyles({
+  menuItem: {
+    gap: tokens.spacingHorizontalS,
+  },
+  contextMenuItemsMenuItem: {
+    color: tokens.colorStatusDangerForeground1,
+    "&:focus": {
+      color: tokens.colorStatusDangerForeground1,
+    },
+    "&[data-highlighted]": {
+      color: tokens.colorStatusDangerForeground1,
+    },
+  },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  overlay: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: "0",
+    margin: "-1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    ...shorthands.borderWidth("0"),
+  },
+});
 
 export interface MenuAction {
   id: string;
@@ -23,32 +62,31 @@ export interface MenuAction {
 }
 
 export const ContextMenuItems = ({ actions }: { actions: readonly MenuAction[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   return (
     <>
       {actions.map((action) => {
         return (
           <Fragment key={action.id}>
-            {action.separatorBefore ? <ContextMenuSeparator /> : null}
-            <ContextMenuItem
+            {action.separatorBefore ? <MenuDivider /> : null}
+            <MenuItem
               disabled={action.disabled}
               title={action.title}
-              className={cn(
-                "gap-2",
-                action.destructive &&
-                  "text-destructive focus:text-destructive data-[highlighted]:text-destructive",
+              className={mergeClasses(
+                layoutStyles.menuItem,
+                action.destructive && layoutStyles.contextMenuItemsMenuItem,
               )}
-              onSelect={() => {
+              onClick={() => {
                 if (!action.disabled) action.onSelect();
               }}
             >
-              <span className="min-w-0 flex-1 truncate">{action.label}</span>
-              {action.shortcut ? (
-                <ContextMenuShortcut>{action.shortcut}</ContextMenuShortcut>
-              ) : null}
+              <span className={layoutStyles.label}>{action.label}</span>
+              {action.shortcut ? <ShortcutHint shortcut={action.shortcut} /> : null}
               {action.disabled && action.title ? (
-                <span className="sr-only">{action.title}</span>
+                <span className={layoutStyles.overlay}>{action.title}</span>
               ) : null}
-            </ContextMenuItem>
+            </MenuItem>
           </Fragment>
         );
       })}

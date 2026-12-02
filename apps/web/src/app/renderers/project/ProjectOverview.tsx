@@ -6,22 +6,109 @@
  * (a bar previews its experiment) and the duration by experiment. A project
  * with nothing run says what to do first.
  */
-
-import { type JSX, useMemo } from "react";
 import {
+  Button,
+  Link as FluentLink,
+  makeStyles,
+  Subtitle2,
+  tokens,
+} from "@fluentui/react-components";
+import { CircleFilled, CircleRegular } from "@fluentui/react-icons";
+import { Fragment, type JSX, type ReactNode, useMemo } from "react";
+import { Link } from "react-router-dom";
+import {
+  EmptyState,
+  formatSpan,
   GaugeSection,
   MixChart,
   OverviewCanvas,
-  StatusGlyphLegend,
-  StatusIcon,
+  quantile,
+  spanScale,
 } from "@/app/components/entity";
-import { DurationsBy } from "@/app/dashboard/dashboardWidgets";
-import { Gauges, Verdict } from "@/app/renderers/experiment/ExperimentOverview";
+import { durationSeriesBy } from "@/app/dashboard/dashboardWidgets";
+import { runPath } from "@/app/entities/paths";
+import { Gauges } from "@/app/renderers/experiment/ExperimentOverview";
 import { outcomeByGroup, type ScopeRun, scopeVerdict } from "@/app/renderers/scopeStory";
+import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import type { ExperimentSummary } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
 import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+
+const useLayoutStyles = makeStyles({
+  project: {
+    display: "grid",
+    gap: tokens.spacingHorizontalXXL,
+    alignItems: "start",
+    maxWidth: "70rem",
+    "@media (min-width: 120rem)": {
+      maxWidth: "136rem",
+      columnGap: `calc(2 * ${tokens.spacingHorizontalXXXL})`,
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
+  },
+  ranges: {
+    display: "grid",
+    gridTemplateColumns: "fit-content(45%) minmax(3rem, 1fr) max-content",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalS,
+    alignItems: "center",
+    fontVariantNumeric: "tabular-nums",
+  },
+  experiment: { justifySelf: "start", textAlign: "start" },
+  track: {
+    position: "relative",
+    height: tokens.spacingVerticalXS,
+    backgroundColor: tokens.colorNeutralStroke2,
+  },
+  interval: {
+    position: "absolute",
+    insetBlock: 0,
+    backgroundColor: tokens.colorNeutralForeground3,
+  },
+  median: {
+    position: "absolute",
+    top: "50%",
+    transform: "translate(-50%, -50%)",
+    width: tokens.strokeWidthThick,
+    height: tokens.spacingVerticalM,
+    backgroundColor: tokens.colorNeutralForeground1,
+  },
+  summary: { display: "grid", gap: tokens.spacingVerticalXXL },
+  headline: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+  },
+  active: { marginInlineStart: "auto", color: tokens.colorNeutralForeground2 },
+  link: {
+    color: tokens.colorBrandForegroundLink,
+    flexBasis: "100%",
+    paddingInlineStart: tokens.spacingHorizontalXXL,
+  },
+  charts: {
+    display: "grid",
+    gap: tokens.spacingHorizontalXXL,
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
+    "@media (min-width: 120rem)": { gridTemplateColumns: "1fr" },
+  },
+  steps: { display: "grid", maxWidth: "32rem" },
+  step: {
+    minHeight: "36px",
+    borderBlockEndWidth: "1px",
+    borderBlockEndColor: tokens.colorNeutralStroke2,
+    borderBlockEndStyle: "solid",
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+    '&[aria-current="step"]': {
+      color: tokens.colorNeutralForeground1,
+      fontWeight: tokens.fontWeightSemibold,
+    },
+  },
+});
 
 const RUN_WORDING = { unit: ["run", "runs"] } as const;
 
@@ -37,55 +124,8 @@ export interface ProjectOverviewProps {
   onOpenRuns: (filter?: string) => void;
   onPreviewExperiment: (experimentId: string) => void;
   onOpenExperiment: (experimentId: string) => void;
-  onNewExperiment: () => void;
+  newExperiment: ReactNode;
 }
-
-/** Nothing has run: what is there, in order, with the one action each needs. */
-const FirstSteps = ({
-  experiments,
-  onOpenExperiment,
-  onNewExperiment,
-}: Pick<
-  ProjectOverviewProps,
-  "experiments" | "onOpenExperiment" | "onNewExperiment"
->): JSX.Element => (
-  <ol
-    aria-label="What this project needs"
-    className="max-w-[40rem] divide-y divide-border border-b border-border"
-  >
-    <li className="flex min-h-11 items-center gap-3 py-1">
-      <StatusIcon
-        status={experiments.length > 0 ? "succeeded" : "pending"}
-        className="size-icon shrink-0"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body text-foreground">Experiments</span>
-        <span className="block truncate text-label text-muted-foreground">
-          {experiments.length > 0
-            ? experiments.map((experiment) => experiment.name).join(" · ")
-            : "None yet · an experiment holds one workflow and its runs"}
-        </span>
-      </span>
-      <DialogButton kind="secondary" onClick={onNewExperiment}>
-        New experiment…
-      </DialogButton>
-    </li>
-    {experiments.length > 0 ? (
-      <li className="flex min-h-11 items-center gap-3 py-1">
-        <StatusIcon status="pending" className="size-icon shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-body text-foreground">Runs</span>
-          <span className="block truncate text-label text-muted-foreground">
-            None yet · an experiment starts them
-          </span>
-        </span>
-        <DialogButton kind="secondary" onClick={() => onOpenExperiment(experiments[0]?.id ?? "")}>
-          Open {experiments.length === 1 ? (experiments[0]?.name ?? "experiment") : "experiment"}
-        </DialogButton>
-      </li>
-    ) : null}
-  </ol>
-);
 
 export const ProjectOverview = ({
   experiments,
@@ -96,8 +136,10 @@ export const ProjectOverview = ({
   onOpenRuns,
   onPreviewExperiment,
   onOpenExperiment,
-  onNewExperiment,
+  newExperiment,
 }: ProjectOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const named = useMemo(
     () => experiments.map((experiment) => ({ id: experiment.id, name: experiment.name })),
     [experiments],
@@ -105,6 +147,22 @@ export const ProjectOverview = ({
   const verdict = useMemo(() => scopeVerdict(runs, named), [runs, named]);
   const groups = useMemo(() => outcomeByGroup(runs, named), [runs, named]);
 
+  const durations = useMemo(
+    () =>
+      durationSeriesBy(rows, "experiment").map((series) => {
+        const seconds = series.points.map((point) => point.seconds).sort((a, b) => a - b);
+        return {
+          id: series.id,
+          label: series.label,
+          min: seconds[0],
+          max: seconds[seconds.length - 1],
+          median: quantile(seconds, 0.5),
+        };
+      }),
+    [rows],
+  );
+  const axis = spanScale(durations.flatMap(({ min, max }) => [min, max]));
+  const failed = rows.find((row) => row.id === verdict.attention[0]);
   return (
     <OverviewCanvas>
       {loading ? (
@@ -114,39 +172,116 @@ export const ProjectOverview = ({
           title="Loading runs…"
           skeletonRows={3}
         />
-      ) : (
-        <Verdict verdict={verdict} onOpenRuns={onOpenRuns} />
-      )}
-      {loading ? null : runs.length === 0 ? (
-        <FirstSteps
-          experiments={experiments}
-          onOpenExperiment={onOpenExperiment}
-          onNewExperiment={onNewExperiment}
-        />
-      ) : (
-        <>
-          <Gauges
-            runs={runs}
-            rows={rows}
-            partial={partial}
-            onOpenRuns={onOpenRuns}
-            label="Project gauges"
+      ) : runs.length === 0 ? (
+        <div className={layoutStyles.summary}>
+          <EmptyState
+            title={experiments.length ? "No runs" : "No experiments"}
+            action={
+              experiments[0] ? (
+                <Button appearance="primary" onClick={() => onOpenExperiment(experiments[0].id)}>
+                  Open {experiments[0].name}
+                </Button>
+              ) : (
+                newExperiment
+              )
+            }
           />
-          <div className="grid min-w-0 gap-x-12 gap-y-8 lg:grid-cols-2">
-            <GaugeSection title="Outcome by experiment" readout="latest attempt of each run">
+          {!experiments.length && (
+            <ol className={layoutStyles.steps} aria-label="First steps">
+              {["Create an experiment", "Add a workflow", "Start a run"].map((step, index) => (
+                <li
+                  key={step}
+                  className={layoutStyles.step}
+                  aria-current={index === 0 ? "step" : undefined}
+                >
+                  {index === 0 ? (
+                    <CircleFilled color={tokens.colorBrandForeground1} aria-hidden />
+                  ) : (
+                    <CircleRegular aria-hidden />
+                  )}
+                  {step}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : (
+        <div className={layoutStyles.project}>
+          <div className={layoutStyles.summary}>
+            <div className={layoutStyles.headline}>
+              <StatusIcon status={verdict.status} />
+              <Subtitle2 as="h2">{verdict.subject}</Subtitle2>
+              {verdict.aside && <span className={layoutStyles.active}>{verdict.aside}</span>}
+              {failed && (
+                <Link
+                  className={layoutStyles.link}
+                  to={runPath(failed.projectId, failed.experimentId, failed.id)}
+                >
+                  {failed.experimentName} · {runLabel(failed)}
+                </Link>
+              )}
+            </div>
+            <Gauges
+              runs={runs}
+              rows={rows}
+              partial={partial}
+              onOpenRuns={onOpenRuns}
+              label="Project gauges"
+            />
+          </div>
+          <div className={layoutStyles.charts}>
+            <GaugeSection title="Outcome by experiment">
               <MixChart
                 groups={groups}
                 label="Outcome by experiment"
                 onPick={onPreviewExperiment}
                 wording={RUN_WORDING}
               />
-              <StatusGlyphLegend className="pt-4" />
             </GaugeSection>
-            <GaugeSection title="Duration by experiment" readout="each finished run">
-              <DurationsBy rows={rows} groupBy="experiment" />
+            <GaugeSection title="Duration by experiment">
+              {durations.length ? (
+                <div className={layoutStyles.ranges}>
+                  {durations.map(({ id, label, min, max, median }) => {
+                    const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
+                    return (
+                      <Fragment key={id}>
+                        <FluentLink
+                          appearance="subtle"
+                          as="button"
+                          className={layoutStyles.experiment}
+                          onClick={() => onPreviewExperiment(id)}
+                        >
+                          {label}
+                        </FluentLink>
+                        <span
+                          role="img"
+                          aria-label={description}
+                          title={description}
+                          className={layoutStyles.track}
+                        >
+                          <span
+                            className={layoutStyles.interval}
+                            style={{
+                              left: `${100 * axis.at(min)}%`,
+                              width: `${100 * (axis.at(max) - axis.at(min))}%`,
+                            }}
+                          />
+                          <span
+                            className={layoutStyles.median}
+                            style={{ left: `${100 * axis.at(median)}%` }}
+                          />
+                        </span>
+                        <span>{formatSpan(median)}</span>
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              ) : (
+                <EmptyState density="compact" title="No finished runs" />
+              )}
             </GaugeSection>
           </div>
-        </>
+        </div>
       )}
     </OverviewCanvas>
   );

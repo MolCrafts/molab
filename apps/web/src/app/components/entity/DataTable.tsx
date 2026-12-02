@@ -1,25 +1,119 @@
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
+  Menu,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  shorthands,
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
+  TableHeaderCell,
   TableRow,
-} from "@molcrafts/ui";
-import type { JSX, ReactNode } from "react";
-import { Fragment } from "react";
+  tokens,
+} from "@fluentui/react-components";
+
+import { Fragment, type JSX, type ReactNode } from "react";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { ContextMenuItems } from "@/components/menu/MenuItems";
-import { LIST_CELL, LIST_HEADER_CELL, TABLE_HEADER } from "./density";
+
+const useLayoutStyles = makeStyles({
+  tableRow: {
+    transitionTimingFunction: tokens.curveEasyEase,
+    transitionDuration: tokens.durationNormal,
+    "&:hover": {
+      backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground1Hover) 50%, transparent)",
+    },
+    "&:focus-visible": {
+      backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground1Hover) 50%, transparent)",
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  dataTableTableRow: {
+    cursor: "pointer",
+  },
+  dataTableTableRow2: {
+    backgroundColor: tokens.colorBrandBackground2,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackground2,
+    },
+  },
+  numericHeading: resultTableLayout.numericHeading,
+  description: resultTableLayout.description,
+  compact: resultTableLayout.compact,
+  tableCell: {
+    height: "1.75rem",
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: "0",
+  },
+  dataTableTableCell: {
+    ...resultTableLayout.numeric,
+  },
+  menuPopover: {
+    width: "208px",
+  },
+  scrollArea: {
+    flex: "1",
+    overflow: "auto",
+  },
+  table: {
+    ...resultTableLayout.table,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "& td": {
+      maxWidth: "288px",
+      overflow: "hidden",
+    },
+  },
+  tableHeader: {
+    position: "sticky",
+    top: "0",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground2,
+  },
+  dataTableTableHeader: {
+    zIndex: "10",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  dataTableTableRow3: {
+    "&:hover": {
+      backgroundColor: "transparent",
+    },
+  },
+  tableHeaderCell: {
+    height: "1.75rem",
+    paddingInline: tokens.spacingHorizontalS,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  tableBody: {
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+    },
+  },
+  dataTableTableCell2: {
+    paddingBlock: tokens.spacingVerticalXXXL,
+  },
+});
 
 export interface DataTableColumn<T> {
   key: string;
   header: ReactNode;
-  width?: string;
+  flexible?: boolean;
   align?: "left" | "right";
   cell: (row: T) => ReactNode;
 }
@@ -60,6 +154,8 @@ export const DataTable = <T,>({
   rowClassName,
   rowActions,
 }: DataTableProps<T>): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const previewApi = usePreview();
   const renderRow = (row: T): JSX.Element => {
     const actions = rowActions?.(row) ?? [];
@@ -87,7 +183,12 @@ export const DataTable = <T,>({
         tabIndex={interactive ? 0 : undefined}
         aria-label={interactive ? (getRowLabel?.(row) ?? `Open ${getRowKey(row)}`) : undefined}
         aria-selected={target ? selected : undefined}
-        className={`group transition-colors hover:bg-interactive/50 focus-visible:bg-interactive/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring ${interactive ? "cursor-pointer" : ""} ${selected ? "bg-accent-muted hover:bg-accent-muted" : ""} ${rowClassName?.(row) ?? ""}`}
+        className={mergeClasses(
+          layoutStyles.tableRow,
+          interactive ? layoutStyles.dataTableTableRow : "",
+          selected ? layoutStyles.dataTableTableRow2 : "",
+          rowClassName?.(row) ?? "",
+        )}
         onClick={interactive ? click : undefined}
         onDoubleClick={
           interactive && target
@@ -132,7 +233,11 @@ export const DataTable = <T,>({
         {columns.map((col) => (
           <TableCell
             key={col.key}
-            className={`${LIST_CELL} ${col.align === "right" ? "text-right" : ""}`}
+            className={mergeClasses(
+              layoutStyles.tableCell,
+              col.flexible ? layoutStyles.description : layoutStyles.compact,
+              col.align === "right" ? layoutStyles.dataTableTableCell : "",
+            )}
           >
             {col.cell(row)}
           </TableCell>
@@ -145,36 +250,50 @@ export const DataTable = <T,>({
     }
 
     return (
-      <ContextMenu key={getRowKey(row)}>
-        <ContextMenuTrigger asChild>{rowElement}</ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          <ContextMenuItems
-            actions={actions.map((action) => ({ ...action, onSelect: () => action.onSelect(row) }))}
-          />
-        </ContextMenuContent>
-      </ContextMenu>
+      <Menu key={getRowKey(row)} openOnContext>
+        <MenuTrigger disableButtonEnhancement>{rowElement}</MenuTrigger>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <ContextMenuItems
+              actions={actions.map((action) => ({
+                ...action,
+                onSelect: () => action.onSelect(row),
+              }))}
+            />
+          </MenuList>
+        </MenuPopover>
+      </Menu>
     );
   };
 
   return (
-    <div className="flex-1 overflow-auto">
-      <Table className="w-full text-left text-body [&_td]:max-w-72 [&_td]:overflow-hidden">
-        <TableHeader className={`${TABLE_HEADER} z-10 text-label font-medium`}>
-          <TableRow className="hover:bg-transparent">
+    <div className={layoutStyles.scrollArea}>
+      <Table className={layoutStyles.table}>
+        <TableHeader
+          className={mergeClasses(layoutStyles.tableHeader, layoutStyles.dataTableTableHeader)}
+        >
+          <TableRow className={layoutStyles.dataTableTableRow3}>
             {columns.map((col) => (
-              <TableHead
+              <TableHeaderCell
+                button={{
+                  className: col.align === "right" ? layoutStyles.numericHeading : undefined,
+                }}
                 key={col.key}
-                className={`${LIST_HEADER_CELL} ${col.width ?? "w-auto"} ${col.align === "right" ? "text-right" : ""}`}
+                className={mergeClasses(
+                  layoutStyles.tableHeaderCell,
+                  col.flexible ? layoutStyles.description : layoutStyles.compact,
+                  col.align === "right" ? layoutStyles.dataTableTableCell : "",
+                )}
               >
                 {col.header}
-              </TableHead>
+              </TableHeaderCell>
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody className="divide-y divide-border/50">
+        <TableBody className={layoutStyles.tableBody}>
           {data.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={columns.length} className="py-8">
+              <TableCell colSpan={columns.length} className={layoutStyles.dataTableTableCell2}>
                 {empty}
               </TableCell>
             </TableRow>

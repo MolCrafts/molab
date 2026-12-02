@@ -372,6 +372,7 @@ workflow = (wf).compile()
 """
 
 
+@pytest.mark.integration
 class TestRemoteWorkerOpensStagedAttempt:
     @pytest.mark.parametrize("entry_kind", ["package", "captured"])
     def test_worker_runs_from_a_staged_only_layout(self, tmp_path: Path, entry_kind: str) -> None:

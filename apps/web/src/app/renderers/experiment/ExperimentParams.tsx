@@ -4,14 +4,140 @@
  * glyphs; a declared value no run has used yet, dashed. Fixed values below.
  * When declared combinations are missing, “Sweep the n not run…” offers them.
  */
-
+import { Button, makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import type { JSX } from "react";
-import { OverviewCanvas, StatusIcon } from "@/app/components/entity";
+import { OverviewCanvas } from "@/app/components/entity";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import { missingCellCount } from "@/app/renderers/experiment/experimentStory";
 import { formatParameterValue, parameterUnit } from "@/app/runs/runTitle";
-import { statusWord } from "@/app/status/vocabulary";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("dashed"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  cellRow: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  cellIdentifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+  },
+  cellCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  cellRow2: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+  },
+  cellCaption2: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  text: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  header: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: tokens.spacingHorizontalM,
+    paddingBottom: "4px",
+  },
+  h2: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  experimentParamsCaption: {
+    marginLeft: "auto",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  dl: {
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    },
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "12rem 7rem minmax(0,1fr)",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalL,
+    paddingBlock: "4px",
+  },
+  dt: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  dd: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  experimentParamsH2: {
+    paddingBottom: "4px",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  experimentParamsGrid: {
+    display: "grid",
+    height: "1.75rem",
+    gridTemplateColumns: "12rem minmax(0,1fr)",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalL,
+  },
+  experimentParamsRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+  },
+});
 
 /** Glyphs drawn per value before the rest are counted. */
 const MAX_GLYPHS = 12;
@@ -75,15 +201,14 @@ const parameterCells = (
 };
 
 const Cell = ({ cell }: { cell: ValueCell }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const label = formatParameterValue(cell.key, cell.value);
   if (cell.runs.length === 0) {
     return (
-      <span
-        title={`${cell.key} = ${label}: declared, not run yet`}
-        className="inline-flex h-6 items-center gap-2 rounded-hairline border border-dashed border-border px-2 text-muted-foreground"
-      >
-        <span className="font-mono">{label}</span>
-        <span className="text-label">not run</span>
+      <span title={`${cell.key} = ${label}: declared, not run yet`} className={layoutStyles.row}>
+        <span className={layoutStyles.identifier}>{label}</span>
+        <span className={layoutStyles.caption}>not run</span>
       </span>
     );
   }
@@ -91,23 +216,16 @@ const Cell = ({ cell }: { cell: ValueCell }): JSX.Element => {
   return (
     <span
       title={`${cell.key} = ${label}: ${cell.runs.length} runs`}
-      className="inline-flex h-6 items-center gap-2 rounded-hairline bg-muted px-2"
+      className={layoutStyles.cellRow}
     >
-      <span className="font-mono text-foreground">{label}</span>
-      <span className="text-label tabular-nums text-muted-foreground">{cell.runs.length}</span>
-      <span className="inline-flex items-center gap-hairline">
+      <span className={layoutStyles.cellIdentifier}>{label}</span>
+      <span className={layoutStyles.cellCaption}>{cell.runs.length}</span>
+      <span className={layoutStyles.cellRow2}>
         {shown.map((run) => (
-          <StatusIcon
-            key={run.id}
-            status={run.status}
-            label={statusWord(run.status)}
-            className="size-3"
-          />
+          <StatusBadge key={run.id} status={run.status} />
         ))}
         {cell.runs.length > shown.length ? (
-          <span className="text-micro text-muted-foreground">
-            +{cell.runs.length - shown.length}
-          </span>
+          <span className={layoutStyles.cellCaption2}>+{cell.runs.length - shown.length}</span>
         ) : null}
       </span>
     </span>
@@ -118,11 +236,15 @@ export const ExperimentParams = ({
   experiment,
   runs,
   onSweep,
+  onNewRun,
 }: {
   experiment: ExperimentSummary;
   runs: readonly RunSummary[];
   onSweep: () => void;
+  onNewRun: () => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const space = experiment.parameterSpace ?? {};
   const keys = parameterCells(space, runs);
   const swept = keys.filter((entry) => entry.cells.length > 1);
@@ -139,10 +261,10 @@ export const ExperimentParams = ({
   if (keys.length === 0) {
     return (
       <OverviewCanvas>
-        <p className="text-body text-muted-foreground">
-          No parameters declared and no run has taken any. Declare them on the workflow, or run
-          once.
-        </p>
+        <EmptyState
+          title="No parameters yet"
+          action={<Button onClick={onNewRun}>New run</Button>}
+        />
       </OverviewCanvas>
     );
   }
@@ -151,9 +273,9 @@ export const ExperimentParams = ({
     <OverviewCanvas>
       {swept.length > 0 ? (
         <section aria-label="Swept parameters">
-          <header className="flex items-baseline gap-3 pb-1">
-            <h2 className="text-body text-foreground">Swept</h2>
-            <span className="ml-auto text-label text-muted-foreground">
+          <header className={layoutStyles.header}>
+            <h2 className={layoutStyles.h2}>Swept</h2>
+            <span className={layoutStyles.experimentParamsCaption}>
               {swept.length} {swept.length === 1 ? "parameter" : "parameters"} · {combinations}{" "}
               {combinations === 1 ? "combination" : "combinations"} run
               {notRunValues > 0
@@ -161,20 +283,17 @@ export const ExperimentParams = ({
                 : ""}
             </span>
           </header>
-          <dl className="divide-y divide-border border-y border-border">
+          <dl className={layoutStyles.dl}>
             {swept.map((entry) => (
-              <div
-                key={entry.key}
-                className="grid grid-cols-[12rem_7rem_minmax(0,1fr)] items-center gap-x-4 py-1"
-              >
-                <dt className="truncate font-mono text-label text-foreground">{entry.key}</dt>
-                <dd className="text-label text-muted-foreground">
+              <div key={entry.key} className={layoutStyles.grid}>
+                <dt className={layoutStyles.dt}>{entry.key}</dt>
+                <dd className={layoutStyles.cellCaption2}>
                   {kindOf(
                     entry.key,
                     entry.cells.map((cell) => cell.value),
                   )}
                 </dd>
-                <dd className="flex flex-wrap gap-2 text-label">
+                <dd className={layoutStyles.dd}>
                   {entry.cells.map((cell) => (
                     <Cell key={JSON.stringify(cell.value)} cell={cell} />
                   ))}
@@ -187,15 +306,12 @@ export const ExperimentParams = ({
 
       {fixed.length > 0 ? (
         <section aria-label="Fixed parameters">
-          <h2 className="pb-1 text-body text-foreground">Fixed for the experiment</h2>
-          <dl className="divide-y divide-border border-y border-border">
+          <h2 className={layoutStyles.experimentParamsH2}>Fixed for the experiment</h2>
+          <dl className={layoutStyles.dl}>
             {fixed.map((entry) => (
-              <div
-                key={entry.key}
-                className="grid h-list-row grid-cols-[12rem_minmax(0,1fr)] items-center gap-x-4"
-              >
-                <dt className="truncate font-mono text-label text-foreground">{entry.key}</dt>
-                <dd className="truncate font-mono text-label text-foreground">
+              <div key={entry.key} className={layoutStyles.experimentParamsGrid}>
+                <dt className={layoutStyles.dt}>{entry.key}</dt>
+                <dd className={layoutStyles.dt}>
                   {formatParameterValue(entry.key, entry.cells[0]?.value)}
                 </dd>
               </div>
@@ -205,13 +321,11 @@ export const ExperimentParams = ({
       ) : null}
 
       {missing > 0 ? (
-        <div className="flex items-center gap-3">
-          <DialogButton kind="secondary" onClick={onSweep}>
+        <div className={layoutStyles.experimentParamsRow}>
+          <Button onClick={onSweep} appearance="secondary">
             Sweep the {missing} not run…
-          </DialogButton>
-          <span className="text-label text-muted-foreground">
-            declared combinations with no run yet
-          </span>
+          </Button>
+          <span className={layoutStyles.cellCaption2}>declared combinations with no run yet</span>
         </div>
       ) : null}
     </OverviewCanvas>

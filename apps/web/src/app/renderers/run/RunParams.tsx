@@ -1,3 +1,5 @@
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 /**
  * Params view (Figma L04-6): the run's parameter values with their units,
  * whether each is swept or fixed for the experiment, and how it compares with
@@ -16,7 +18,139 @@ import {
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { runLabel } from "@/app/runs/runTitle";
 import type { AssetSummary, RunSummary } from "@/app/types";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  section: {
+    maxWidth: "45rem",
+  },
+  header: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: tokens.spacingHorizontalM,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingBottom: "4px",
+  },
+  h2: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    marginLeft: "auto",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  dl: {
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    },
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  grid: {
+    display: "grid",
+    height: "1.75rem",
+    gridTemplateColumns: "13rem 11rem minmax(0,1fr)",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalL,
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  dt: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  dd: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  copyButton: {
+    opacity: 0,
+    "[data-hover-group]:hover &": {
+      opacity: 1,
+    },
+    "&:focus-visible": {
+      opacity: 1,
+    },
+  },
+  rowDd: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  runParamsCaption: {
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runParamsRow: {
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorStatusWarningForeground1,
+  },
+  runParamsRow2: {
+    color: tokens.colorNeutralForeground1,
+  },
+  runParamsLabel: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  runParamsRow3: {
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const Table = ({
   title,
@@ -26,15 +160,18 @@ const Table = ({
   title: string;
   readout?: ReactNode;
   children: ReactNode;
-}): JSX.Element => (
-  <section aria-label={title} className="max-w-[45rem]">
-    <header className="flex items-baseline gap-3 border-b border-border pb-1">
-      <h2 className="text-body text-foreground">{title}</h2>
-      {readout ? <span className="ml-auto text-label text-muted-foreground">{readout}</span> : null}
-    </header>
-    <dl className="divide-y divide-border border-b border-border">{children}</dl>
-  </section>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <section aria-label={title} className={layoutStyles.section}>
+      <header className={layoutStyles.header}>
+        <h2 className={layoutStyles.h2}>{title}</h2>
+        {readout ? <span className={layoutStyles.caption}>{readout}</span> : null}
+      </header>
+      <dl className={layoutStyles.dl}>{children}</dl>
+    </section>
+  );
+};
 
 const Row = ({
   name,
@@ -48,24 +185,21 @@ const Row = ({
   note?: ReactNode;
   valueClassName?: string;
   copy?: string;
-}): JSX.Element => (
-  <div className="group grid h-list-row grid-cols-[13rem_11rem_minmax(0,1fr)] items-center gap-x-4 px-list-pad-x">
-    <dt className="truncate font-mono text-label text-foreground">{name}</dt>
-    <dd className={cn("flex min-w-0 items-center gap-1 font-mono text-label", valueClassName)}>
-      <span className="min-w-0 truncate" title={typeof value === "string" ? value : undefined}>
-        {value}
-      </span>
-      {copy ? (
-        <CopyButton
-          value={copy}
-          label={name}
-          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        />
-      ) : null}
-    </dd>
-    <dd className="truncate text-label text-muted-foreground">{note}</dd>
-  </div>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div data-hover-group="" className={layoutStyles.grid}>
+      <dt className={layoutStyles.dt}>{name}</dt>
+      <dd className={mergeClasses(layoutStyles.dd, valueClassName)}>
+        <span className={layoutStyles.label} title={typeof value === "string" ? value : undefined}>
+          {value}
+        </span>
+        {copy ? <CopyButton value={copy} label={name} className={layoutStyles.copyButton} /> : null}
+      </dd>
+      <dd className={layoutStyles.rowDd}>{note}</dd>
+    </div>
+  );
+};
 
 const roleNote = (row: ParameterRow): string =>
   row.role === "fixed"
@@ -97,6 +231,8 @@ export const RunParams = ({
   onPreviewRun?: (runId: string) => void;
   onPreviewAsset?: (assetId: string) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { siblings } = useRunSiblings(run);
   const { rows, baseline } = useMemo(() => {
     const self: ComparedRun = {
@@ -117,21 +253,22 @@ export const RunParams = ({
         title="Parameters"
         readout={
           baseline ? (
-            <span className="flex items-center gap-1">
+            <span className={layoutStyles.row}>
               baseline
-              <button
+              <Button
+                appearance="transparent"
                 type="button"
                 onClick={() => onPreviewRun?.(baseline.id)}
-                className="font-mono text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className={layoutStyles.identifier}
               >
                 {baseline.title}
-              </button>
+              </Button>
             </span>
           ) : null
         }
       >
         {rows.length === 0 ? (
-          <p className="px-2 py-1 text-label text-muted-foreground">No parameters</p>
+          <p className={layoutStyles.runParamsCaption}>No parameters</p>
         ) : (
           rows.map((row) => (
             <Row
@@ -139,9 +276,7 @@ export const RunParams = ({
               name={row.key}
               value={row.value}
               note={roleNote(row)}
-              valueClassName={
-                row.differs ? "font-medium text-diff-modified-foreground" : "text-foreground"
-              }
+              valueClassName={row.differs ? layoutStyles.runParamsRow : layoutStyles.runParamsRow2}
             />
           ))
         )}
@@ -156,13 +291,14 @@ export const RunParams = ({
                 key={assetId}
                 name={asset?.kind ?? "asset"}
                 value={
-                  <button
+                  <Button
+                    appearance="transparent"
                     type="button"
                     onClick={() => onPreviewAsset?.(assetId)}
-                    className="truncate text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className={layoutStyles.runParamsLabel}
                   >
                     {asset?.name ?? assetId}
-                  </button>
+                  </Button>
                 }
                 note={["asset", asset?.scopeKind].filter(Boolean).join(" · ")}
               />
@@ -172,13 +308,18 @@ export const RunParams = ({
       ) : null}
 
       <Table title="Identity">
-        <Row name="run id" value={run.id} copy={run.id} valueClassName="text-foreground" />
+        <Row
+          name="run id"
+          value={run.id}
+          copy={run.id}
+          valueClassName={layoutStyles.runParamsRow2}
+        />
         {run.definitionHash ? (
           <Row
             name="definition"
             value={shortHash(run.definitionHash)}
             copy={run.definitionHash}
-            valueClassName="text-foreground"
+            valueClassName={layoutStyles.runParamsRow2}
           />
         ) : null}
         {workflowLabel ? (
@@ -189,10 +330,15 @@ export const RunParams = ({
                 ? `${workflowLabel} · ${shortHash(run.experimentRevisionId)}`
                 : workflowLabel
             }
-            valueClassName="text-foreground"
+            valueClassName={layoutStyles.runParamsRow2}
           />
         ) : null}
-        <Row name="path" value={run.path} copy={run.path} valueClassName="text-muted-foreground" />
+        <Row
+          name="path"
+          value={run.path}
+          copy={run.path}
+          valueClassName={layoutStyles.runParamsRow3}
+        />
       </Table>
     </OverviewCanvas>
   );

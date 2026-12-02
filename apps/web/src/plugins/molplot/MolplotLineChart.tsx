@@ -1,22 +1,33 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import type { LineChartConfig, SeriesPoint } from "@molcrafts/molplot";
-import type { JSX, ReactNode } from "react";
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  type JSX,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
+import { useUiTheme } from "@/lib/ui-theme";
 
 import { bandBox, boxToRanges, type PlotPoint } from "./boxZoom";
 
+const useLayoutStyles = makeStyles({
+  frame: { position: "relative", touchAction: "none" },
+  canvas: { position: "absolute", inset: 0 },
+  overlay: {
+    display: "none",
+    pointerEvents: "none",
+    position: "absolute",
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorBrandBackground),
+    backgroundColor: "color-mix(in oklab, var(--colorBrandBackground) 15%, transparent)",
+  },
+});
+
 export interface MolplotLineChartHandle {
-  /** Push a single point onto an existing series (cheap extendTraces). */
-  appendPoint(seriesId: string, point: SeriesPoint): Promise<void>;
-  /** Batch-push points; preferred for streaming sources. */
-  appendPoints(seriesId: string, points: SeriesPoint[]): Promise<void>;
-  /** Replace an entire series in one restyle. */
-  setSeries(seriesId: string, points: SeriesPoint[]): Promise<void>;
-  /** Update the sliding window; null = unbounded. */
-  setWindow(maxPoints: number | null): Promise<void>;
-  /** Pin or auto-fit an axis range. */
-  setAxisRange(axis: "x" | "y", range: [number, number] | "auto"): Promise<void>;
-  /** Clear one series, or every series if no id is given. */
-  clear(seriesId?: string): Promise<void>;
   /** Drop a box zoom and let both axes fit the data again. */
   resetZoom(): Promise<void>;
 }
@@ -25,10 +36,8 @@ interface MolplotLineChartProps {
   config: LineChartConfig;
   /** Imperative handle for streaming / cross-pane interaction. */
   ref?: React.Ref<MolplotLineChartHandle>;
-  /** Tailwind utility classes for the container. */
+  /** Styles for the chart container. */
   className?: string;
-  /** Inline style overrides for the container. */
-  style?: React.CSSProperties;
   /**
    * Chrome drawn over the plot — a legend, a badge.
    *
@@ -197,12 +206,15 @@ const plotGeometryOf = (
  * axes to the data again.
  */
 export const MolplotLineChart = ({
-  config,
+  config: incoming,
   ref,
   className,
-  style,
   overlay,
 }: MolplotLineChartProps): JSX.Element => {
+  const mode = useUiTheme();
+  const config = useMemo(() => ({ ...incoming, theme: mode }), [incoming, mode]);
+  const layoutStyles = useLayoutStyles();
+
   const frameRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bandRef = useRef<HTMLDivElement | null>(null);
@@ -223,12 +235,6 @@ export const MolplotLineChart = ({
   useImperativeHandle(
     ref,
     () => ({
-      appendPoint: async (id, point) => chartRef.current?.appendPoint(id, point),
-      appendPoints: async (id, points) => chartRef.current?.appendPoints(id, points),
-      setSeries: async (id, points) => chartRef.current?.setSeries(id, points),
-      setWindow: async (n) => chartRef.current?.setWindow(n),
-      setAxisRange: async (axis, range) => chartRef.current?.setAxisRange(axis, range),
-      clear: async (id) => chartRef.current?.clear(id),
       resetZoom,
     }),
     [resetZoom],
@@ -411,20 +417,11 @@ export const MolplotLineChart = ({
   // its container on every theme change and resize, and anything living in
   // there goes with it.
   return (
-    <div
-      ref={frameRef}
-      className={className}
-      style={{ position: "relative", touchAction: "none", ...style }}
-    >
-      <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+    <div ref={frameRef} className={mergeClasses(layoutStyles.frame, className)}>
+      <div ref={containerRef} className={layoutStyles.canvas} />
       {overlay}
       {/* Last, so the rubber band draws over the overlay as well as the plot. */}
-      <div
-        ref={bandRef}
-        aria-hidden
-        style={{ display: "none" }}
-        className="pointer-events-none absolute border border-accent bg-accent/15"
-      />
+      <div ref={bandRef} aria-hidden className={layoutStyles.overlay} />
     </div>
   );
 };

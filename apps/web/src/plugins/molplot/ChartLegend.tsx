@@ -1,3 +1,4 @@
+import { makeStyles, mergeClasses, Tooltip, tokens } from "@fluentui/react-components";
 /**
  * The legend, drawn in HTML rather than inside the canvas.
  *
@@ -24,10 +25,67 @@
  * would say nothing.
  */
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@molcrafts/ui";
 import type { JSX } from "react";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  right: {
+    minHeight: 0,
+    width: "192px",
+    flexShrink: 0,
+    borderLeft: `1px solid ${tokens.colorNeutralStroke2}`,
+    padding: tokens.spacingHorizontalM,
+  },
+  overlay: {
+    position: "absolute",
+    top: "8px",
+    right: "8px",
+    zIndex: 10,
+    maxHeight: "calc(100% - 16px)",
+    maxWidth: "45%",
+    borderRadius: tokens.borderRadiusMedium,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalS,
+  },
+  series: {
+    display: "flex",
+    maxHeight: "100%",
+    flexDirection: "column",
+    gap: "4px",
+    overflowY: "auto",
+  },
+  li: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  detail: {
+    height: "2px",
+    width: "12px",
+    flex: "none",
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  identifier: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  chartLegendIdentifier: {
+    flex: "none",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: "color-mix(in oklab, var(--colorNeutralForeground2) 70%, transparent)",
+    fontVariantNumeric: "tabular-nums",
+  },
+});
 
 /** As much of a series as a legend needs; matches molplot's `LineSeriesConfig`. */
 export interface LegendSeries {
@@ -78,12 +136,6 @@ export const legendEntries = (
  */
 export type ChartLegendPlacement = "right" | "overlay";
 
-const PLACEMENT_CLASS: Record<ChartLegendPlacement, string> = {
-  right: "min-h-0 w-48 shrink-0 border-l border-border px-3 py-3",
-  overlay:
-    "absolute top-2 right-2 z-10 max-h-[calc(100%-1rem)] max-w-[45%] rounded-control border border-border bg-background/90 px-2 py-row-pad",
-};
-
 export interface ChartLegendProps {
   series: readonly LegendSeries[];
   placement?: ChartLegendPlacement;
@@ -101,40 +153,29 @@ export const ChartLegend = ({
   minEntries = 2,
   className,
 }: ChartLegendProps): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const entries = legendEntries(series);
   if (entries.length < minEntries) return null;
 
   return (
     <ul
       aria-label="Series"
-      className={cn(
-        "flex max-h-full flex-col gap-1 overflow-y-auto",
-        PLACEMENT_CLASS[placement],
-        className,
-      )}
+      className={mergeClasses(layoutStyles.series, layoutStyles[placement], className)}
     >
       {entries.map((entry) => (
-        <li key={entry.label} className="flex min-w-0 items-center gap-2">
+        <li key={entry.label} className={layoutStyles.li}>
           {/* A stroke, not a dot: the mark it stands for is a line. */}
           <span
             aria-hidden
-            className="h-0.5 w-3 flex-none rounded-full"
+            className={layoutStyles.detail}
             style={{ backgroundColor: entry.color }}
           />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="min-w-0 truncate font-mono text-micro text-muted-foreground">
-                {entry.label}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="left" className="max-w-md">
-              <span className="font-mono text-micro">{entry.label}</span>
-            </TooltipContent>
+          <Tooltip content={entry.label} relationship="description">
+            <span className={layoutStyles.identifier}>{entry.label}</span>
           </Tooltip>
           {entry.count > 1 && (
-            <span className="flex-none font-mono text-micro text-muted-foreground/70 tabular-nums">
-              ×{entry.count}
-            </span>
+            <span className={layoutStyles.chartLegendIdentifier}>×{entry.count}</span>
           )}
         </li>
       ))}

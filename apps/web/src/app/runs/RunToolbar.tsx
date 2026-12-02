@@ -1,18 +1,33 @@
 import {
+  Button,
   Checkbox,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
   Label,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
-import { Ban, Copy, Download, MoreHorizontal, Play, Plus } from "lucide-react";
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  AddRegular,
+  ArrowDownloadRegular,
+  CopyRegular,
+  MoreHorizontalRegular,
+  PlayRegular,
+  ProhibitedRegular,
+} from "@fluentui/react-icons";
+import { isValidElement, type JSX, useEffect, useMemo, useState } from "react";
 import { runsApi } from "@/api";
 import type { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
@@ -28,9 +43,77 @@ import {
   executionModeOptions,
 } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
-import { AppDialog } from "@/components/dialog/AppDialog";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "14px",
+    height: "14px",
+  },
+  runToolbarIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalL,
+  },
+  runToolbarGrid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runToolbarGrid2: {
+    display: "grid",
+    gap: "4px",
+  },
+  identifier: {
+    wordBreak: "break-all",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runToolbarCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  runToolbarIdentifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  runToolbarRow: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+  },
+  button: {
+    color: tokens.colorStatusDangerForeground1,
+    "&:hover": {
+      backgroundColor: "color-mix(in oklab, var(--colorStatusDangerForeground1) 10%, transparent)",
+      color: tokens.colorStatusDangerForeground1,
+    },
+  },
+  runToolbarIcon2: {
+    width: "16px",
+    height: "16px",
+  },
+  menuPopover: {
+    width: "176px",
+  },
+});
 
 export interface RunToolbarProps {
   run: RunSummary;
@@ -54,6 +137,8 @@ export function RunToolbar({
   resumeRequested = false,
   onResumeRequestHandled,
 }: RunToolbarProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const { writeDeniedReason } = usePermissions();
   const selectedExecution = run.executionHistory.find(
     (execution) => execution.executionId === selectedExecutionId,
@@ -99,27 +184,19 @@ export function RunToolbar({
     };
   }, [open]);
 
-  // A Resume request must open on Resume, not on whatever the default would
-  // be — chosen once per opening, so a refresh while open keeps the choice.
-  const resumeOnOpen = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the mode is chosen when the dialog opens, not on every refresh
-  useEffect(() => {
-    if (!open) return;
-    const options = executionModeOptions({ attempts, basedOnStatus, blockingExecutionId });
-    const resume = options.find((option) => option.value === "resume" && option.enabled);
-    setMode(resumeOnOpen.current && resume ? "resume" : defaultExecutionMode(options));
-    resumeOnOpen.current = false;
-  }, [open]);
-
   useEffect(() => {
     if (!resumeRequested) return;
     onResumeRequestHandled?.();
     // A viewer without write access gets no form that can only fail; an
     // already-open dialog keeps the mode its user chose.
     if (writeDeniedReason || open) return;
-    resumeOnOpen.current = true;
+    setMode(
+      modeOptions.some((option) => option.value === "resume" && option.enabled)
+        ? "resume"
+        : defaultExecutionMode(modeOptions),
+    );
     setOpen(true);
-  }, [resumeRequested, onResumeRequestHandled, writeDeniedReason, open]);
+  }, [resumeRequested, onResumeRequestHandled, writeDeniedReason, open, modeOptions]);
 
   const selectedMode = useMemo(
     () => modeOptions.find((item) => item.value === mode),
@@ -148,102 +225,140 @@ export function RunToolbar({
     }
   };
 
-  return (
-    <div className="flex items-center gap-1">
-      <AppDialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setError(null);
+  const changeOpen = (next: boolean) => {
+    if (next) setMode(defaultExecutionMode(modeOptions));
+    setOpen(next);
+    if (!next) setError(null);
+  };
+  const opener = (
+    <Button
+      appearance="subtle"
+      size="small"
+      aria-label="Create execution"
+      title={writeDeniedReason ?? "Create execution"}
+      disabled={Boolean(writeDeniedReason)}
+    >
+      {run.executionHistory.length === 0 ? (
+        <PlayRegular className={layoutStyles.icon} />
+      ) : (
+        <AddRegular className={layoutStyles.runToolbarIcon} />
+      )}
+    </Button>
+  );
+  const surface = (
+    <DialogSurface key="surface">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!(!selectedMode?.enabled || busy)) void createExecution();
         }}
-        title="New attempt"
-        message="Run parameters and scientific inputs are immutable. This creates one new physical attempt."
-        size="form"
-        primaryLabel="Create attempt"
-        busyLabel="Creating…"
-        busy={busy}
-        primaryDisabled={!selectedMode?.enabled}
-        onPrimary={createExecution}
-        error={error}
-        trigger={
-          <WorkbenchIconAction label="Create execution" deniedReason={writeDeniedReason}>
-            {run.executionHistory.length === 0 ? (
-              <Play className="size-3.5" />
-            ) : (
-              <Plus className="size-icon-sm" />
-            )}
-          </WorkbenchIconAction>
-        }
+        onKeyDown={(event) => handleDialogFormKey(event)}
       >
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="execution-mode">Mode</Label>
-            <Select value={mode} onValueChange={(value) => setMode(value as ExecutionModeValue)}>
-              <SelectTrigger id="execution-mode">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {modeOptions.map((item) => (
-                  <SelectItem key={item.value} value={item.value} disabled={!item.enabled}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-micro text-muted-foreground">
-              {selectedMode?.reason ?? selectedMode?.description}
+        <DialogBody>
+          <DialogTitle>New attempt</DialogTitle>
+          <DialogContent>
+            <p>
+              Run parameters and scientific inputs are immutable. This creates one new physical
+              attempt.
             </p>
-          </div>
-          <div className="grid gap-1">
-            <Label>Based on execution</Label>
-            <p className="break-all font-mono text-micro text-muted-foreground">
-              {selectedExecution
-                ? selectedExecution.executionId
-                : latestExecution
-                  ? `Latest execution (${latestExecution.executionId})`
-                  : "This run has no attempt yet."}
-            </p>
-            {blockingExecutionId ? (
-              <p className="text-label text-foreground">
-                <span className="font-mono">{blockingExecutionId}</span> is still running. Stop it
-                before starting another attempt.
-              </p>
-            ) : null}
-          </div>
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="bypass-cache"
-              checked={mode === "reproduce" || bypassCache}
-              disabled={mode === "reproduce"}
-              onCheckedChange={(value) => setBypassCache(value === true)}
-            />
-            <div className="grid gap-1">
-              <Label htmlFor="bypass-cache">Recompute everything (bypass cache)</Label>
-              {mode === "reproduce" && (
-                <p className="text-micro text-muted-foreground">
-                  Reproduce always bypasses the cache
+            <div className={layoutStyles.grid}>
+              <div className={layoutStyles.runToolbarGrid}>
+                <Label htmlFor="execution-mode">Mode</Label>
+                <Select
+                  appearance="underline"
+                  value={mode}
+                  id="execution-mode"
+                  onChange={(_, { value }) => setMode(value as ExecutionModeValue)}
+                >
+                  {modeOptions.map((item) => (
+                    <option key={item.value} value={item.value} disabled={!item.enabled}>
+                      {item.label}
+                    </option>
+                  ))}
+                </Select>
+                <p className={layoutStyles.caption}>
+                  {selectedMode?.reason ?? selectedMode?.description}
                 </p>
-              )}
+              </div>
+              <div className={layoutStyles.runToolbarGrid2}>
+                <Label>Based on execution</Label>
+                <p className={layoutStyles.identifier}>
+                  {selectedExecution
+                    ? selectedExecution.executionId
+                    : latestExecution
+                      ? `Latest execution (${latestExecution.executionId})`
+                      : "This run has no attempt yet."}
+                </p>
+                {blockingExecutionId ? (
+                  <p className={layoutStyles.runToolbarCaption}>
+                    <span className={layoutStyles.runToolbarIdentifier}>{blockingExecutionId}</span>{" "}
+                    is still running. Stop it before starting another attempt.
+                  </p>
+                ) : null}
+              </div>
+              <div className={layoutStyles.runToolbarRow}>
+                <Checkbox
+                  id="bypass-cache"
+                  checked={mode === "reproduce" || bypassCache}
+                  disabled={mode === "reproduce"}
+                  onChange={(_, { checked: value }) => setBypassCache(value === true)}
+                />
+                <div className={layoutStyles.runToolbarGrid2}>
+                  <Label htmlFor="bypass-cache">Recompute everything (bypass cache)</Label>
+                  {mode === "reproduce" && (
+                    <p className={layoutStyles.caption}>Reproduce always bypasses the cache</p>
+                  )}
+                </div>
+              </div>
+              <div className={layoutStyles.runToolbarGrid}>
+                <Label htmlFor="execution-target">Target</Label>
+                <Select
+                  appearance="underline"
+                  value={target}
+                  id="execution-target"
+                  onChange={(_, data) => setTarget(data.value)}
+                >
+                  {targets.length === 0 && <option value="local">local</option>}
+                  {targets.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="execution-target">Target</Label>
-            <Select value={target} onValueChange={setTarget}>
-              <SelectTrigger id="execution-target">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {targets.length === 0 && <SelectItem value="local">local</SelectItem>}
-                {targets.map((item) => (
-                  <SelectItem key={item.name} value={item.name}>
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </AppDialog>
+            {error && <FailureMessage title="Could not update the run">{error}</FailureMessage>}
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>
+              Cancel
+            </Button>
+            <Button appearance="primary" type="submit" disabled={!selectedMode?.enabled || busy}>
+              {busy ? "Creating…" : "Create attempt"}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </form>
+    </DialogSurface>
+  );
+  return (
+    <div className={layoutStyles.row}>
+      <Dialog
+        open={open}
+        onOpenChange={(_, data) => {
+          if (!busy) changeOpen(data.open);
+        }}
+      >
+        {isValidElement(opener)
+          ? [
+              <DialogTrigger key="open" disableButtonEnhancement>
+                {opener}
+              </DialogTrigger>,
+              surface,
+            ]
+          : surface}
+      </Dialog>
 
       {canHarvest(run.status) && onHarvested && (
         <HarvestDialog
@@ -255,33 +370,46 @@ export function RunToolbar({
       )}
 
       {selectedExecution && canCancelSelected && (
-        <WorkbenchIconAction
-          label={`Stop ${selectedExecution.executionId}`}
-          deniedReason={writeDeniedReason}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => void onCancel()}
+        <Tooltip
+          content={writeDeniedReason ?? `Stop ${selectedExecution.executionId}`}
+          relationship="label"
         >
-          <Ban className="size-icon-sm" />
-        </WorkbenchIconAction>
+          <Button
+            className={layoutStyles.button}
+            onClick={() => void onCancel()}
+            appearance="subtle"
+            size="small"
+            aria-label={`Stop ${selectedExecution.executionId}`}
+            icon={<ProhibitedRegular className={layoutStyles.runToolbarIcon} />}
+            disabled={Boolean(writeDeniedReason)}
+          />
+        </Tooltip>
       )}
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More">
-            <MoreHorizontal className="size-4" />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem asChild>
-            <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
-              <Download className="size-icon-sm" /> Export run
-            </a>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(run.id)}>
-            <Copy className="size-icon-sm" /> Copy run ID
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Menu>
+        <Tooltip content="More" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More"
+              icon={<MoreHorizontalRegular className={layoutStyles.runToolbarIcon2} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem>
+              <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
+                <ArrowDownloadRegular className={layoutStyles.runToolbarIcon} /> Export run
+              </a>
+            </MenuItem>
+            <MenuItem onClick={() => void navigator.clipboard.writeText(run.id)}>
+              <CopyRegular className={layoutStyles.runToolbarIcon} /> Copy run ID
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
     </div>
   );
 }

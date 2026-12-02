@@ -1,3 +1,6 @@
+import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
  * `<molab-links>` (L10, Figma v4_01): what the document links to ("Linked":
  * the entities the server resolved) and what links to it ("Linked from":
@@ -7,22 +10,21 @@
  */
 
 import {
-  Archive,
-  Blocks,
-  FileText,
-  FlaskConical,
-  Link2,
-  type LucideIcon,
-  PlayCircle,
-} from "lucide-react";
+  ArchiveRegular,
+  BeakerRegular,
+  CubeMultipleRegular,
+  DocumentTextRegular,
+  type FluentIcon,
+  LinkRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
-import { StatusIcon } from "@/app/components/entity";
+
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { useNavigationState } from "@/app/state/useNavigationState";
-import { cn } from "@/lib/utils";
 import { knowledgeClassOf } from "../../knowledgeClass";
 import { knowledgeClassIcon } from "../../knowledgeClassIcon";
 import { useKnowledgeBacklinksQuery } from "../../queries";
@@ -30,19 +32,97 @@ import { type DocComponentProps, type DocComponentSpec, useDoc } from "../contex
 import { ComponentLoading, ComponentNotice } from "../frame";
 import { resolveDocRef } from "../RefChip";
 
+const useLayoutStyles = makeStyles({
+  list: { listStyleType: "none", margin: 0, padding: 0 },
+  h2: {
+    marginTop: tokens.spacingVerticalXXXL,
+    marginBottom: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase600,
+    lineHeight: tokens.lineHeightBase600,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground1,
+  },
+  h3: {
+    marginBottom: "4px",
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  detail: {
+    height: "1px",
+    flex: "1",
+    backgroundColor: tokens.colorNeutralStroke2,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    flex: "none",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  rowTextDetail: {
+    flex: "1",
+  },
+  row: {
+    display: "flex",
+    height: "28px",
+    width: "100%",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: "4px",
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  button: {
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground2,
+    },
+  },
+  linkedRowButton: {
+    cursor: "default",
+    opacity: 0.6,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXXL,
+    },
+  },
+});
+
 const NAME = "molab-links";
 
-const KIND_ICON: Record<string, LucideIcon> = {
-  run: PlayCircle,
-  experiment: FlaskConical,
-  project: Blocks,
-  asset: Archive,
+const KIND_ICON: Record<string, FluentIcon> = {
+  run: PlayCircleRegular,
+  experiment: BeakerRegular,
+  project: CubeMultipleRegular,
+  asset: ArchiveRegular,
 };
 
-const rowClass =
-  "flex h-7 w-full min-w-0 items-center gap-2 rounded-control px-1 text-left text-body outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-type Heading = "page" | "block";
+type Heading = "page" | "embedded";
 
 /** `page`: the document's h2 (appended under every page); `block`: 13px title on a hairline. */
 const Section = ({
@@ -53,29 +133,37 @@ const Section = ({
   title: string;
   heading: Heading;
   children: ReactNode;
-}): JSX.Element => (
-  <section aria-label={title}>
-    {heading === "page" ? (
-      <h2 className="mt-8 mb-3 text-doc-h2 font-normal text-foreground">{title}</h2>
-    ) : (
-      <h3 className="mb-1 flex items-center gap-3 text-body font-semibold text-foreground">
-        {title}
-        <span aria-hidden className="h-px flex-1 bg-border" />
-      </h3>
-    )}
-    <ul>{children}</ul>
-  </section>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <section aria-label={title}>
+      {heading === "page" ? (
+        <h2 className={layoutStyles.h2}>{title}</h2>
+      ) : (
+        <h3 className={layoutStyles.h3}>
+          {title}
+          <span aria-hidden className={layoutStyles.detail} />
+        </h3>
+      )}
+      <ul className={layoutStyles.list}>{children}</ul>
+    </section>
+  );
+};
 
-const RowText = ({ name, kind }: { name: string; kind: string }): JSX.Element => (
-  <>
-    <span className="truncate text-foreground">{name}</span>
-    <span className="flex-none truncate text-label text-muted-foreground">{kind}</span>
-    <span className="flex-1" />
-  </>
-);
+const RowText = ({ name, kind }: { name: string; kind: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <>
+      <span className={layoutStyles.label}>{name}</span>
+      <span className={layoutStyles.caption}>{kind}</span>
+      <span className={layoutStyles.rowTextDetail} />
+    </>
+  );
+};
 
 const LinkedRow = ({ card }: { card: EntityCard }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const doc = useDoc();
   const preview = usePreview();
   const hit = card.ref ? resolveDocRef(card.ref, doc.refIndex, doc.snapshot) : null;
@@ -83,22 +171,26 @@ const LinkedRow = ({ card }: { card: EntityCard }): JSX.Element => {
     ? null
     : (hit?.target ??
       (card.relPath && !KIND_ICON[card.kind] ? { kind: "knowledge", path: card.relPath } : null));
-  const Icon = KIND_ICON[card.kind] ?? FileText;
+  const Icon = KIND_ICON[card.kind] ?? DocumentTextRegular;
   const status = card.status ?? hit?.status ?? null;
   return (
     <li>
-      <button
+      <Button
+        appearance="transparent"
         type="button"
         disabled={!target}
         title={card.ref ?? card.relPath ?? card.title}
         onClick={() => target && preview.preview(target)}
         onDoubleClick={() => target && preview.open(target)}
-        className={cn(rowClass, target ? "hover:bg-surface-subtle" : "cursor-default opacity-60")}
+        className={mergeClasses(
+          layoutStyles.row,
+          target ? layoutStyles.button : layoutStyles.linkedRowButton,
+        )}
       >
-        <Icon aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
+        <Icon aria-hidden className={layoutStyles.icon} />
         <RowText name={card.title} kind={card.kind} />
-        {status ? <StatusIcon status={status} /> : null}
-      </button>
+        {status ? <StatusBadge status={status} /> : null}
+      </Button>
     </li>
   );
 };
@@ -110,18 +202,21 @@ const BacklinkRow = ({
   note: NoteSummary;
   onOpen: (relPath: string) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const ClassIcon = knowledgeClassIcon(knowledgeClassOf(note));
   return (
     <li>
-      <button
+      <Button
+        appearance="transparent"
         type="button"
         title={note.hostPath ? `${note.hostPath} · ${note.relPath}` : note.relPath}
         onClick={() => onOpen(note.relPath)}
-        className={cn(rowClass, "hover:bg-surface-subtle")}
+        className={mergeClasses(layoutStyles.row, layoutStyles.button)}
       >
-        <ClassIcon aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
+        <ClassIcon aria-hidden className={layoutStyles.icon} />
         <RowText name={note.name} kind={note.cls.toLowerCase()} />
-      </button>
+      </Button>
     </li>
   );
 };
@@ -146,12 +241,14 @@ const Sections = ({
   backlinks: readonly NoteSummary[];
   heading: Heading;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const doc = useDoc();
   const nav = useNavigationState(doc.snapshot);
   const openDoc = (relPath: string): void =>
     nav.setSelection({ objectType: "knowledge", objectId: relPath });
   return (
-    <div className={cn("not-prose", heading === "block" && "space-y-6")}>
+    <div className={heading === "embedded" ? layoutStyles.content : undefined}>
       {cards.length > 0 ? (
         <Section title="Linked" heading={heading}>
           {cards.map((card) => (
@@ -185,7 +282,7 @@ export const Links = (_props: DocComponentProps): JSX.Element => {
       <ComponentNotice name={NAME}>Nothing links here, and this links to nothing.</ComponentNotice>
     );
   }
-  return <Sections cards={cards} backlinks={backlinks} heading="block" />;
+  return <Sections cards={cards} backlinks={backlinks} heading="embedded" />;
 };
 
 export const linksSpec: DocComponentSpec = {
@@ -193,7 +290,7 @@ export const linksSpec: DocComponentSpec = {
   label: "Links",
   description: "Linked and Linked from, computed from the document.",
   keywords: ["links", "backlinks", "linked", "references"],
-  icon: Link2,
+  icon: LinkRegular,
   template: {},
   Component: Links,
 };

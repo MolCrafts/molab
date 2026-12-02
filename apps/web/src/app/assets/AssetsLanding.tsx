@@ -4,29 +4,39 @@
  * from. A row previews on click and opens on double-click or Enter. Group by
  * is an icon menu; Import asset is the one button.
  */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  BeakerRegular,
+  BookOpenRegular,
+  CheckmarkRegular,
+  GroupRegular,
+  LinkRegular,
+} from "@fluentui/react-icons";
 import { useQueries } from "@tanstack/react-query";
-import { BookOpen, Check, FlaskConical, Group, Link2, Upload } from "lucide-react";
 import { type JSX, useMemo, useState } from "react";
 import { usePermissions } from "@/app/auth";
-import { StatusIcon } from "@/app/components/entity";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import type { NavigationLandingProps } from "@/app/navigation/sections";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { runLabel, withRunTitles } from "@/app/runs/runTitle";
 import { EditorActions } from "@/app/shell/editorActions";
 import type { AssetSummary } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction, WorkbenchOperationState } from "@/components/workbench";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatRelative } from "@/lib/format-time";
-import { cn } from "@/lib/utils";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
 import { CountBadge } from "./AssetLineage";
 import { latestExecution } from "./AssetSections";
@@ -41,6 +51,186 @@ import {
 import { kindOfAsset } from "./assetKinds";
 import { ImportAssetDialog } from "./ImportAssetDialog";
 
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuPopover: {
+    width: "176px",
+  },
+  detail: {
+    flex: "1",
+  },
+  groupMenuIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  grid: {
+    display: "grid",
+    height: "1.75rem",
+    width: "100%",
+    gridTemplateColumns: "minmax(0,16rem) 5rem minmax(0,10rem) minmax(0,10rem) 1fr",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingRight: tokens.spacingHorizontalM,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+    "@media (width < 48rem)": {
+      gridTemplateColumns: "minmax(0,1fr) 5rem",
+    },
+  },
+  button: {
+    paddingLeft: "48px",
+    "@media (width < 48rem)": {
+      paddingLeft: tokens.spacingHorizontalXXL,
+    },
+  },
+  assetRowButton: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+    "@media (width < 48rem)": {
+      paddingLeft: tokens.spacingHorizontalS,
+    },
+  },
+  assetRowButton2: {
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  caption: {
+    textAlign: "right",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  assetRowRow: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  assetRowIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  assetRowDetail: {
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  blockHeadRow: {
+    display: "flex",
+    height: "1.75rem",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "@media (width < 48rem)": {
+      paddingLeft: tokens.spacingHorizontalS,
+    },
+  },
+  identifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  blockHeadCaption: {
+    flex: "none",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  blockHeadIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  h2: {
+    marginTop: tokens.spacingVerticalM,
+    display: "flex",
+    height: "1.75rem",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    "&:first-child": {
+      marginTop: "0",
+    },
+  },
+  groupHeadIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  groupHeadDetail: {
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  groupHeadCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  assets: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  assetsLandingRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalM,
+    "@media (width < 48rem)": {
+      paddingInline: tokens.spacingHorizontalM,
+    },
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+  },
+});
+
 const GROUPINGS: { value: AssetGrouping; label: string }[] = [
   { value: "experiment", label: "Experiment" },
   { value: "project", label: "Project" },
@@ -54,23 +244,35 @@ const GroupMenu = ({
 }: {
   value: AssetGrouping;
   onChange: (value: AssetGrouping) => void;
-}): JSX.Element => (
-  <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <WorkbenchIconAction label={`Group by ${value}`}>
-        <Group className="size-icon" />
-      </WorkbenchIconAction>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-44">
-      {GROUPINGS.map((option) => (
-        <DropdownMenuItem key={option.value} onSelect={() => onChange(option.value)}>
-          <span className="flex-1">{option.label}</span>
-          {option.value === value ? <Check aria-hidden className="size-icon-sm" /> : null}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
-  </DropdownMenu>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Menu>
+      <Tooltip content={`Group by ${value}`} relationship="label">
+        <MenuTrigger disableButtonEnhancement>
+          <Button
+            appearance="subtle"
+            size="small"
+            aria-label={`Group by ${value}`}
+            icon={<GroupRegular className={layoutStyles.icon} />}
+          />
+        </MenuTrigger>
+      </Tooltip>
+      <MenuPopover className={layoutStyles.menuPopover}>
+        <MenuList>
+          {GROUPINGS.map((option) => (
+            <MenuItem key={option.value} onClick={() => onChange(option.value)}>
+              <span className={layoutStyles.detail}>{option.label}</span>
+              {option.value === value ? (
+                <CheckmarkRegular aria-hidden className={layoutStyles.groupMenuIcon} />
+              ) : null}
+            </MenuItem>
+          ))}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+};
 
 interface RowProps {
   asset: AssetSummary;
@@ -90,60 +292,66 @@ const AssetRow = ({
   previewed,
   onPreview,
   onOpen,
-}: RowProps): JSX.Element => (
-  <button
-    type="button"
-    onClick={() => onPreview(asset)}
-    onDoubleClick={() => onOpen(asset)}
-    onKeyDown={(event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        onOpen(asset);
-      }
-    }}
-    className={cn(
-      "grid h-list-row w-full grid-cols-[minmax(0,16rem)_5rem_minmax(0,10rem)_minmax(0,10rem)_1fr] items-center gap-3 pr-3 text-left text-body hover:bg-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:grid-cols-[minmax(0,1fr)_5rem]",
-      indent ? "pl-12 max-md:pl-6" : "pl-6 max-md:pl-2",
-      previewed && "bg-accent-muted",
-    )}
-  >
-    <span className="flex min-w-0 items-center gap-2">
-      <AssetKindIcon kind={kindOfAsset(asset)} />
-      <span className="truncate">{asset.name}</span>
-    </span>
-    <span className="text-right text-label tabular-nums text-muted-foreground">
-      {asset.sizeBytes != null ? formatBytes(asset.sizeBytes) : "—"}
-    </span>
-    <span className="flex min-w-0 items-center gap-1 text-label text-muted-foreground max-md:hidden">
-      {used ? (
-        <>
-          <FlaskConical aria-hidden className="size-icon-sm flex-none" />
-          used by {used} run{used === 1 ? "" : "s"}
-        </>
-      ) : (
-        "not used yet"
+}: RowProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Button
+      appearance="transparent"
+      type="button"
+      onClick={() => onPreview(asset)}
+      onDoubleClick={() => onOpen(asset)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onOpen(asset);
+        }
+      }}
+      className={mergeClasses(
+        layoutStyles.grid,
+        indent ? layoutStyles.button : layoutStyles.assetRowButton,
+        previewed && layoutStyles.assetRowButton2,
       )}
-    </span>
-    <span className="flex min-w-0 items-center gap-1 text-label text-muted-foreground max-md:hidden">
-      {cited ? (
-        <>
-          <BookOpen aria-hidden className="size-icon-sm flex-none" />
-          cited in {cited}
-        </>
-      ) : null}
-    </span>
-    <span className="max-md:hidden" />
-  </button>
-);
+    >
+      <span className={layoutStyles.row}>
+        <AssetKindIcon kind={kindOfAsset(asset)} />
+        <span className={layoutStyles.label}>{asset.name}</span>
+      </span>
+      <span className={layoutStyles.caption}>
+        {asset.sizeBytes != null ? formatBytes(asset.sizeBytes) : "—"}
+      </span>
+      <span className={layoutStyles.assetRowRow}>
+        {used ? (
+          <>
+            <BeakerRegular aria-hidden className={layoutStyles.assetRowIcon} />
+            used by {used} run{used === 1 ? "" : "s"}
+          </>
+        ) : (
+          "not used yet"
+        )}
+      </span>
+      <span className={layoutStyles.assetRowRow}>
+        {cited ? (
+          <>
+            <BookOpenRegular aria-hidden className={layoutStyles.assetRowIcon} />
+            cited in {cited}
+          </>
+        ) : null}
+      </span>
+      <span className={layoutStyles.assetRowDetail} />
+    </Button>
+  );
+};
 
 const BlockHead = ({ block }: { block: AssetBlock }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   if (block.run) {
     const attempt = latestExecution(block.run);
     return (
-      <div className="flex h-list-row min-w-0 items-center gap-2 pl-6 text-body max-md:pl-2">
-        <StatusIcon status={attempt?.status ?? null} />
-        <span className="truncate font-mono">{runLabel(block.run)}</span>
-        <span className="flex-none text-micro text-muted-foreground">
+      <div className={layoutStyles.blockHeadRow}>
+        <StatusBadge status={attempt?.status ?? null} />
+        <span className={layoutStyles.identifier}>{runLabel(block.run)}</span>
+        <span className={layoutStyles.blockHeadCaption}>
           {[attempt?.executionId, formatRelative(attempt?.createdAt ?? block.run.createdAt)]
             .filter(Boolean)
             .join(" · ")}
@@ -153,28 +361,32 @@ const BlockHead = ({ block }: { block: AssetBlock }): JSX.Element | null => {
   }
   if (!block.source) return null;
   return (
-    <div className="flex h-list-row min-w-0 items-center gap-2 pl-6 text-body max-md:pl-2">
-      <Link2 aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
-      <span className="truncate font-mono">{block.source}</span>
+    <div className={layoutStyles.blockHeadRow}>
+      <LinkRegular aria-hidden className={layoutStyles.blockHeadIcon} />
+      <span className={layoutStyles.identifier}>{block.source}</span>
     </div>
   );
 };
 
-const GroupHead = ({ group }: { group: AssetGroup }): JSX.Element | null =>
-  group.kind === "all" ? null : (
-    <h2 className="mt-3 flex h-list-row items-center gap-2 border-b border-border text-label font-medium first:mt-0">
+const GroupHead = ({ group }: { group: AssetGroup }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+  return group.kind === "all" ? null : (
+    <h2 className={layoutStyles.h2}>
       {group.kind === "imported" ? (
-        <Link2 aria-hidden className="size-icon-sm text-muted-foreground" />
+        <LinkRegular aria-hidden className={layoutStyles.groupHeadIcon} />
       ) : (
-        <FlaskConical aria-hidden className="size-icon-sm text-muted-foreground" />
+        <BeakerRegular aria-hidden className={layoutStyles.groupHeadIcon} />
       )}
-      <span className="font-semibold">{group.title}</span>
-      {group.where ? <span className="text-label text-muted-foreground">{group.where}</span> : null}
+      <span className={layoutStyles.groupHeadDetail}>{group.title}</span>
+      {group.where ? <span className={layoutStyles.groupHeadCaption}>{group.where}</span> : null}
       <CountBadge count={group.count} />
     </h2>
   );
+};
 
 export const AssetsLanding = ({ snapshot, onRefresh }: NavigationLandingProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [grouping, setGrouping] = useState<AssetGrouping>("experiment");
   const [importOpen, setImportOpen] = useState(false);
   const { writeDeniedReason } = usePermissions();
@@ -207,39 +419,38 @@ export const AssetsLanding = ({ snapshot, onRefresh }: NavigationLandingProps): 
   const onOpen = (asset: AssetSummary): void => preview.open({ kind: "asset", assetId: asset.id });
 
   return (
-    <section aria-label="Assets" className="flex h-full min-h-0 flex-col bg-background">
+    <section aria-label="Assets" className={layoutStyles.assets}>
       <EditorActions>
-        <div className="flex items-center gap-1">
+        <div className={layoutStyles.assetsLandingRow}>
           <GroupMenu value={grouping} onChange={setGrouping} />
-          <DialogButton
-            size="chrome"
-            kind="primary"
+          <Button
             disabled={Boolean(writeDeniedReason) || snapshot.projects.length === 0}
             title={writeDeniedReason ?? undefined}
             onClick={() => setImportOpen(true)}
+            appearance="primary"
+            size="small"
           >
             Import asset
-          </DialogButton>
+          </Button>
         </div>
       </EditorActions>
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-3 max-md:px-3">
+      <div className={layoutStyles.scrollArea}>
         {assets.length === 0 ? (
           <WorkbenchOperationState
             kind="empty"
             title="No assets yet"
-            detail="A run registers the files worth citing; import a file to bring one in."
             action={
-              <WorkbenchIconAction label="Import asset" onClick={() => setImportOpen(true)}>
-                <Upload className="size-icon" />
-              </WorkbenchIconAction>
+              <Button appearance="primary" onClick={() => setImportOpen(true)}>
+                Import asset
+              </Button>
             }
           />
         ) : (
           groups.map((group) => (
-            <div key={group.key} className="flex flex-col">
+            <div key={group.key} className={layoutStyles.column}>
               <GroupHead group={group} />
               {group.blocks.map((block) => (
-                <div key={block.key} className="flex flex-col">
+                <div key={block.key} className={layoutStyles.column}>
                   {group.kind === "all" ? null : <BlockHead block={block} />}
                   {block.assets.map((asset) => (
                     <AssetRow

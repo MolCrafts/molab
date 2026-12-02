@@ -10,6 +10,18 @@ import type { KnowledgeClass } from "./knowledgeClass";
  */
 export const DOC_SKELETON: Record<KnowledgeClass, string> = {
   Note: "",
+  Goal: [
+    "## Outcome",
+    "",
+    "## Acceptance criteria",
+    "",
+    "## Verification",
+    "",
+    "## Constraints",
+    "",
+    "## Evidence and blockers",
+    "",
+  ].join("\n"),
   Literature: [
     "::molab-citation",
     "",

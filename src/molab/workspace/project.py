@@ -20,6 +20,8 @@ from molab.path import Path
 from .naming import PROJECT_CONTAINER, entity_slug
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .fs import FileSystem
     from .workspace import Workspace
 
@@ -45,6 +47,22 @@ from .folder import (
 )
 from .fs import PathArg
 from .models import FolderMetadata, ProjectMetadata
+
+_scaffold_writer: Callable[[Project], bool] | None = None
+_scaffold_directories: frozenset[str] = frozenset()
+
+
+def _set_project_scaffold(
+    writer: Callable[[Project], bool], *, directories: frozenset[str]
+) -> None:
+    """Register the application files that accompany each project."""
+    global _scaffold_writer, _scaffold_directories
+    _scaffold_writer = writer
+    _scaffold_directories = directories
+
+
+def _project_scaffold_directories() -> frozenset[str]:
+    return _scaffold_directories
 
 
 @register_entity_class
@@ -218,6 +236,11 @@ class Project(Folder):
             path=self.project_dir,
             also=self._parent_index_paths(),
         )
+        self._sync_scaffold()
+
+    def _sync_scaffold(self) -> None:
+        if _scaffold_writer is not None:
+            _scaffold_writer(self)
 
     def _move_target_id(self, new_name: str | None) -> str:
         """A Project keeps its UUID id across a move; only the name changes."""

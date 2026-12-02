@@ -1,42 +1,40 @@
-/**
- * FlowgramCanvas — the single read-only workflow canvas, built on the
- * `@flowgram.ai/free-layout-editor` free-layout core.
- *
- * Every workflow surface (the run "what ran" preview, the workflow Graph tab,
- * the workspace `workflow.json` viewer) renders through this one component.
- * Nodes are drawn with molab's own shadcn/ui + Tailwind chrome (NO FlowGram
- * form-materials / Semi Design / Ant Design). The canvas is read-only by
- * default; pass `editable` to enable drag / connect / add / remove with
- * undo-redo history, and `onChange` to receive the edited document for
- * write-back (see WorkflowGraphViewer).
- */
+import "@/styles/flowgram.css";
 
 import {
   EditorRenderer,
   FreeLayoutEditorProvider,
   type FreeLayoutProps,
-  useAutoLayout,
   useClientContext,
   useNodeRender,
   usePlaygroundTools,
   type WorkflowNodeProps,
   WorkflowNodeRenderer,
 } from "@flowgram.ai/free-layout-editor";
-import "@flowgram.ai/free-layout-editor/index.css";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@molcrafts/ui";
-import { Layers, Maximize2, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import {
-  createContext,
-  type JSX,
-  type MutableRefObject,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+  Button,
+  Dialog,
+  DialogBody,
+  DialogSurface,
+  DialogTitle,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import "@flowgram.ai/free-layout-editor/index.css";
+
+import {
+  AddRegular,
+  ArrowRedoRegular,
+  ArrowUndoRegular,
+  FullScreenMaximizeRegular,
+  LayerRegular,
+  SubtractRegular,
+} from "@fluentui/react-icons";
+import { createContext, type JSX, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeStatus, type StatusTone, statusSpec } from "@/app/status/vocabulary";
-import { WorkbenchIconAction, WorkflowNode } from "@/components/workbench";
+import { WorkflowNode } from "@/components/workbench";
 import {
   buildFlowgramDocument,
   type FlowgramDocument,
@@ -44,6 +42,101 @@ import {
 } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    position: "relative",
+  },
+  button: {
+    position: "absolute",
+    right: "-8px",
+    bottom: "-8px",
+    ...shorthands.borderStyle("solid"),
+  },
+  icon: {
+    height: "12px",
+    width: "12px",
+  },
+  overlay: {
+    position: "absolute",
+    right: "12px",
+    bottom: "12px",
+    zIndex: "10",
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: "4px",
+  },
+  flowgramCanvasControlsIcon: {
+    width: "14px",
+    height: "14px",
+  },
+  detail: {
+    marginInline: "4px",
+    height: "16px",
+    width: "1px",
+    backgroundColor: tokens.colorNeutralStroke2,
+  },
+  caption: {
+    minWidth: "3.5ch",
+    textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  flowgramCanvasContent: {
+    position: "relative",
+    height: "100%",
+    width: "100%",
+  },
+  flowgramCanvasContent2: {
+    height: "100%",
+    width: "100%",
+  },
+  flowgramCanvasContent3: {
+    opacity: 0,
+  },
+  layingOutWorkflow: {
+    position: "absolute",
+    inset: "0",
+    zIndex: "20",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  dialogSurface: {
+    display: "flex",
+    height: "80vh",
+    maxWidth: "64rem",
+    flexDirection: "column",
+  },
+  dialogTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  flowgramCanvasIcon: {
+    width: "1rem",
+    height: "1rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  body: { display: "flex", flex: 1, minHeight: 0, flexDirection: "column" },
+  flowgramCanvasContent4: {
+    minHeight: "0",
+    flex: "1",
+  },
+});
 
 /**
  * Node display data keyed by task id. flowgram drops arbitrary node `data` for
@@ -105,6 +198,8 @@ const DefinitionContext = createContext(false);
  * `WorkflowNodeRenderer` (ports / drag stay with flowgram).
  */
 const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const render = useNodeRender();
   const definition = useContext(DefinitionContext);
   const nodeDataById = useContext(NodeDataContext);
@@ -122,7 +217,7 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
   const titleTip = `${taskId} · ${role}${parallel ? " · parallel ×N" : ""}${subworkflow ? " · subworkflow" : ""}${displayStatus ? ` · ${displayStatus}` : ""}${error ? `\n${error}` : ""}`;
 
   return (
-    <div className="relative" title={titleTip}>
+    <div className={layoutStyles.content} title={titleTip}>
       <WorkflowNode
         title={data.title ?? taskId}
         taskType={data.taskType ?? data.subtitle ?? null}
@@ -134,120 +229,22 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
         onActivate={onNodeClick ? () => onNodeClick(taskId) : undefined}
       />
       {subworkflow && expandSubworkflow && (
-        <WorkbenchIconAction
-          label={`Open inner workflow of ${taskId}`}
-          className="absolute -right-2 -bottom-2 size-4-lg rounded-full border border-border bg-card"
-          onClick={(event) => {
-            event.stopPropagation();
-            expandSubworkflow(taskId, subworkflow);
-          }}
-        >
-          <Layers className="h-3 w-3" />
-        </WorkbenchIconAction>
+        <Tooltip content={`Open inner workflow of ${taskId}`} relationship="label">
+          <Button
+            className={layoutStyles.button}
+            onClick={(event) => {
+              event.stopPropagation();
+              expandSubworkflow(taskId, subworkflow);
+            }}
+            appearance="subtle"
+            size="small"
+            aria-label={`Open inner workflow of ${taskId}`}
+            icon={<LayerRegular className={layoutStyles.icon} />}
+          />
+        </Tooltip>
       )}
     </div>
   );
-};
-
-/**
- * Triggers flowgram's dagre layered auto-layout once the canvas has mounted and
- * measured its node rects, replacing the IR's coarse fallback grid
- * (flowgram-document.ts). Must live INSIDE FreeLayoutEditorProvider so
- * `useAutoLayout` can resolve the layout service the free-layout preset
- * registers. Runs a frame after mount, then once more shortly after in case the
- * first pass beat the node-size ResizeObserver.
- *
- * Two independent gates:
- * - **visual** (`onVisualReady`) — lift the layout mask once nodes are placed
- * - **dirty** (`settledRef`) — open `onContentChange` only after layout is done,
- *   history is cleared, and a quiet window has passed. Auto-layout emits
- *   MOVE_NODE for every node; those must never set the host dirty flag
- *   (experiment dashboard was prompting "save changes" on leave with zero edits).
- */
-const AutoLayoutOnMount = ({
-  settledRef,
-  ignoreDirtyUntilRef,
-  onVisualReady,
-}: {
-  settledRef: MutableRefObject<boolean>;
-  ignoreDirtyUntilRef: MutableRefObject<number>;
-  onVisualReady: () => void;
-}): null => {
-  const autoLayout = useAutoLayout();
-  const ctx = useClientContext();
-  // `useAutoLayout()` / history clear need stable refs — fresh bound fns every
-  // render would re-fire layout on every drag re-render.
-  const autoLayoutRef = useRef(autoLayout);
-  autoLayoutRef.current = autoLayout;
-  const historyRef = useRef(ctx.history);
-  historyRef.current = ctx.history;
-  const onVisualReadyRef = useRef(onVisualReady);
-  onVisualReadyRef.current = onVisualReady;
-  const ranRef = useRef(false);
-  useEffect(() => {
-    if (ranRef.current) return;
-    ranRef.current = true;
-    let active = true;
-    let visualReady = false;
-    let dirtyGateOpen = false;
-
-    const run = async () => {
-      try {
-        await autoLayoutRef.current();
-      } catch (err) {
-        console.error("[flowgram auto-layout]", err);
-      }
-    };
-
-    const markVisualReady = (): void => {
-      if (!active || visualReady) return;
-      visualReady = true;
-      onVisualReadyRef.current();
-    };
-
-    const openDirtyGate = (): void => {
-      if (!active || dirtyGateOpen) return;
-      dirtyGateOpen = true;
-      // Drop layout-generated undo entries so canUndo() is false until a real
-      // user drag/connect. onContentChange keys dirty off canUndo().
-      try {
-        historyRef.current.clear();
-      } catch {
-        // Defensive: history should always be bound (see editorProps.history).
-      }
-      settledRef.current = true;
-      // Brief suppress for straggler MOVE_NODEs that land after history.clear().
-      ignoreDirtyUntilRef.current = Date.now() + 200;
-    };
-
-    const settleAfterLayout = async (): Promise<void> => {
-      await run();
-      // Residual ResizeObserver / fitView MOVE_NODEs often land a frame or two
-      // after the layout promise resolves — wait them out before opening dirty.
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 120);
-      });
-      if (!active) return;
-      openDirtyGate();
-      markVisualReady();
-    };
-
-    const raf = requestAnimationFrame(() => {
-      if (active) void run();
-    });
-    const retry = setTimeout(() => {
-      if (active) void settleAfterLayout();
-    }, 250);
-    // Visual only: never open the dirty gate early (that was the false-dirty bug).
-    const failSafe = setTimeout(markVisualReady, 800);
-    return () => {
-      active = false;
-      cancelAnimationFrame(raf);
-      clearTimeout(retry);
-      clearTimeout(failSafe);
-    };
-  }, [settledRef, ignoreDirtyUntilRef]);
-  return null;
 };
 
 /**
@@ -256,6 +253,8 @@ const AutoLayoutOnMount = ({
  * tools and history service. Motion respects `prefers-reduced-motion`.
  */
 const FlowgramCanvasControls = ({ editable }: { editable: boolean }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const tools = usePlaygroundTools();
   const ctx = useClientContext();
   const reducedMotion = useReducedMotion();
@@ -263,33 +262,60 @@ const FlowgramCanvasControls = ({ editable }: { editable: boolean }): JSX.Elemen
   const zoomPct = Math.round((tools.zoom ?? 1) * 100);
 
   return (
-    <div className="absolute right-3 bottom-3 z-10 flex items-center gap-1 rounded-control border border-border bg-surface p-1 mol-motion-fade">
+    <div className={layoutStyles.overlay}>
       {editable && (
         <>
-          <WorkbenchIconAction label="Undo" onClick={() => ctx.history.undo()}>
-            <Undo2 className="size-3.5" />
-          </WorkbenchIconAction>
-          <WorkbenchIconAction label="Redo" onClick={() => ctx.history.redo()}>
-            <Redo2 className="size-3.5" />
-          </WorkbenchIconAction>
-          <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+          <Tooltip content="Undo" relationship="label">
+            <Button
+              onClick={() => ctx.history.undo()}
+              appearance="subtle"
+              size="small"
+              aria-label="Undo"
+              icon={<ArrowUndoRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
+            />
+          </Tooltip>
+          <Tooltip content="Redo" relationship="label">
+            <Button
+              onClick={() => ctx.history.redo()}
+              appearance="subtle"
+              size="small"
+              aria-label="Redo"
+              icon={<ArrowRedoRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
+            />
+          </Tooltip>
+          <span aria-hidden="true" className={layoutStyles.detail} />
         </>
       )}
-      <WorkbenchIconAction label="Zoom out" onClick={() => tools.zoomout(easing)}>
-        <Minus className="size-3.5" />
-      </WorkbenchIconAction>
-      <span
-        aria-live="polite"
-        className="min-w-[3.5ch] text-center text-micro tabular-nums text-muted-foreground"
-      >
+      <Tooltip content="Zoom out" relationship="label">
+        <Button
+          onClick={() => tools.zoomout(easing)}
+          appearance="subtle"
+          size="small"
+          aria-label="Zoom out"
+          icon={<SubtractRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
+        />
+      </Tooltip>
+      <span aria-live="polite" className={layoutStyles.caption}>
         {zoomPct}%
       </span>
-      <WorkbenchIconAction label="Zoom in" onClick={() => tools.zoomin(easing)}>
-        <Plus className="size-3.5" />
-      </WorkbenchIconAction>
-      <WorkbenchIconAction label="Fit to view" onClick={() => tools.fitView(easing)}>
-        <Maximize2 className="size-3.5" />
-      </WorkbenchIconAction>
+      <Tooltip content="Zoom in" relationship="label">
+        <Button
+          onClick={() => tools.zoomin(easing)}
+          appearance="subtle"
+          size="small"
+          aria-label="Zoom in"
+          icon={<AddRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
+        />
+      </Tooltip>
+      <Tooltip content="Fit to view" relationship="label">
+        <Button
+          onClick={() => tools.fitView(easing)}
+          appearance="subtle"
+          size="small"
+          aria-label="Fit to view"
+          icon={<FullScreenMaximizeRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
+        />
+      </Tooltip>
     </div>
   );
 };
@@ -358,6 +384,8 @@ export const FlowgramCanvas = ({
   onTools,
   className,
 }: FlowgramCanvasProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   // Callbacks are reached through refs so they are NOT memo deps: a parent that
   // passes inline handlers (e.g. onNodeClick) would otherwise rebuild
   // `editorProps` on every render — and rebuilding it reloads `initialData` into
@@ -367,10 +395,8 @@ export const FlowgramCanvas = ({
   onNodeClickRef.current = onNodeClick;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  // False until the mount-time auto-layout passes finish (AutoLayoutOnMount).
+  // Layout also moves nodes. Start recording user edits after it completes.
   const layoutSettledRef = useRef(false);
-  // Epoch ms — ignore dirty signals until this time (residual layout after gate).
-  const ignoreDirtyUntilRef = useRef(0);
   // The document the canvas was built from, for `withOwnData`.
   const sourceRef = useRef(document);
   sourceRef.current = document;
@@ -416,12 +442,12 @@ export const FlowgramCanvas = ({
       // to recolour the gradient stops by the status's tone.
       lineColor: {
         hidden: "transparent",
-        default: "var(--molab-muted-foreground)",
-        drawing: "var(--molab-accent)",
-        hovered: "var(--molab-accent)",
-        selected: "var(--molab-accent)",
-        error: "var(--status-failed)",
-        flowing: "var(--status-running)",
+        default: "var(--colorNeutralForeground2)",
+        drawing: "var(--colorBrandStroke1)",
+        hovered: "var(--colorBrandStroke1)",
+        selected: "var(--colorBrandStroke1)",
+        error: "var(--colorStatusDangerForeground1)",
+        flowing: "var(--colorBrandForeground1)",
       },
       isFlowingLine: (_ctx, line) => lineStatus(line).flowing,
       setLineClassName: (_ctx, line) => `molab-edge-${lineStatus(line).tone}`,
@@ -437,7 +463,7 @@ export const FlowgramCanvas = ({
           </WorkflowNodeRenderer>
         ),
       },
-      // History must always be enabled: AutoLayoutOnMount and useClientContext()
+      // Auto-layout and useClientContext()
       // resolve HistoryService via inversify. With history off, readonly canvases
       // throw "No matching bindings found for serviceIdentifier: HistoryService".
       // Undo chrome stays gated on `editable`; we only need the binding + clear().
@@ -447,15 +473,7 @@ export const FlowgramCanvas = ({
         ? {
             nodeEngine: { enable: true },
             onContentChange(ctx) {
-              // Dirty tracking is history-backed, not "any document mutation":
-              // 1) Mount-time auto-layout MOVE_NODEs fire before the dirty gate
-              //    opens (AutoLayoutOnMount clears history, then opens the gate).
-              // 2) A short post-gate suppress ignores residual layout MOVE_NODEs.
-              // 3) After that, only undoable user edits count — if the user
-              //    undoes everything, canUndo() is false and we emit null so
-              //    the host drops its draft (no false leave-prompt).
               if (!layoutSettledRef.current) return;
-              if (Date.now() < ignoreDirtyUntilRef.current) return;
               // A drag is not an edit: positions are laid out on every load.
               const current = ctx.document.toJSON();
               if (!ctx.history.canUndo()) {
@@ -468,8 +486,14 @@ export const FlowgramCanvas = ({
             },
           }
         : {}),
-      onAllLayersRendered(ctx) {
-        ctx.document.fitView(false);
+      async onAllLayersRendered(ctx) {
+        await ctx.tools.autoLayout();
+        if (ctx.document.disposed) return;
+        await fitGraphToPane(ctx);
+        if (ctx.document.disposed) return;
+        ctx.history.clear();
+        layoutSettledRef.current = true;
+        setLayoutReady(true);
       },
     };
   }, [document, editable, definition]);
@@ -495,31 +519,29 @@ export const FlowgramCanvas = ({
       <DefinitionContext.Provider value={definition}>
         <NodeDataContext.Provider value={nodeDataById}>
           <div
-            className={`relative h-full w-full ${definition ? "molab-definition" : ""} ${className ?? ""}`}
+            data-workflow-canvas=""
+            className={mergeClasses(
+              layoutStyles.flowgramCanvasContent,
+              definition ? "molab-definition" : "",
+              className ?? "",
+            )}
           >
             <FreeLayoutEditorProvider {...editorProps}>
               {onTools ? <CanvasToolsBridge editable={editable} onTools={onTools} /> : null}
-              {/*
-                Keep the editor mounted and sized under the mask (opacity only) so
-                node ResizeObservers + auto-layout measure real rects. Hiding via
-                display:none / unmount would zero sizes and re-trigger the jump.
-              */}
               <div
-                className={`h-full w-full mol-motion-fade ${layoutReady ? "opacity-100" : "opacity-0"}`}
+                className={mergeClasses(
+                  layoutStyles.flowgramCanvasContent2,
+                  !layoutReady && layoutStyles.flowgramCanvasContent3,
+                )}
                 aria-hidden={!layoutReady}
               >
                 <EditorRenderer />
               </div>
-              <AutoLayoutOnMount
-                settledRef={layoutSettledRef}
-                ignoreDirtyUntilRef={ignoreDirtyUntilRef}
-                onVisualReady={() => setLayoutReady(true)}
-              />
               {onTools ? null : <FlowgramCanvasControls editable={editable} />}
               {!layoutReady && (
                 <div
                   role="status"
-                  className="absolute inset-0 z-20 bg-canvas"
+                  className={layoutStyles.layingOutWorkflow}
                   aria-busy="true"
                   aria-label="Laying out workflow"
                 />
@@ -529,22 +551,22 @@ export const FlowgramCanvas = ({
         </NodeDataContext.Provider>
       </DefinitionContext.Provider>
 
-      <Dialog open={expanded !== null} onOpenChange={(open) => !open && setExpanded(null)}>
-        <DialogContent className="flex h-dialog-scroll max-w-5xl flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 font-mono text-body-lg">
-              <Layers className="size-icon text-muted-foreground" />
+      <Dialog open={expanded !== null} onOpenChange={(_, { open }) => !open && setExpanded(null)}>
+        <DialogSurface className={layoutStyles.dialogSurface}>
+          <DialogBody className={layoutStyles.body}>
+            <DialogTitle className={layoutStyles.dialogTitle}>
+              <LayerRegular className={layoutStyles.flowgramCanvasIcon} />
               {expanded?.taskId}
-              <span className="text-muted-foreground">· inner workflow</span>
+              <span className={layoutStyles.text}>· inner workflow</span>
               {expanded?.inner.name && (
-                <span className="text-muted-foreground">({expanded.inner.name})</span>
+                <span className={layoutStyles.text}>({expanded.inner.name})</span>
               )}
             </DialogTitle>
-          </DialogHeader>
-          <div className="min-h-0 flex-1">
-            {innerDocument && <FlowgramCanvas document={innerDocument} definition={definition} />}
-          </div>
-        </DialogContent>
+            <div className={layoutStyles.flowgramCanvasContent4}>
+              {innerDocument && <FlowgramCanvas document={innerDocument} definition={definition} />}
+            </div>
+          </DialogBody>
+        </DialogSurface>
       </Dialog>
     </SubworkflowExpandContext.Provider>
   );

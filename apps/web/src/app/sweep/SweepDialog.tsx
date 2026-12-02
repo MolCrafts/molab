@@ -1,3 +1,14 @@
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+} from "@fluentui/react-components";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Seed one pending run per cell of a parameter grid.
  *
@@ -9,7 +20,7 @@ import { type JSX, useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/errors";
 import { sweepApi } from "@/api/sweep";
 import { missingCellCount } from "@/app/renderers/experiment/experimentStory";
-import { AppDialog } from "@/components/dialog/AppDialog";
+
 import { toast } from "@/components/ui/toast";
 import { type AxisDraft, compileSweep, draftsFromParameterSpace } from "./grid";
 import { SweepAxesEditor } from "./SweepAxesEditor";
@@ -77,28 +88,51 @@ export const SweepDialog = ({
   const fresh = "grid" in compiled ? missingCellCount(compiled.grid.axes, runs) : null;
 
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
-      title="Sweep"
-      // Axes are typed value by value: ↵ must not seed a grid half-written.
-      submitOnEnter={false}
-      message={
-        cells === null || fresh === null
-          ? "One run per combination of the values below."
-          : `${cells} ${cells === 1 ? "combination" : "combinations"} · ${cells - fresh} already run · ${fresh} new`
-      }
-      size="wide"
-      primaryLabel={
-        fresh === null ? "Create runs" : `Create ${fresh} ${fresh === 1 ? "run" : "runs"}`
-      }
-      busyLabel="Creating…"
-      busy={busy}
-      primaryDisabled={cells === null || fresh === 0}
-      onPrimary={submit}
-      error={error}
+      onOpenChange={(_, data) => {
+        if (!busy) onOpenChange(data.open);
+      }}
     >
-      <SweepAxesEditor drafts={drafts} disabled={busy} onChange={setDrafts} />
-    </AppDialog>
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!(cells === null || fresh === 0 || busy)) void submit();
+          }}
+          onKeyDown={(event) => handleDialogFormKey(event, false)}
+        >
+          <DialogBody>
+            <DialogTitle>Sweep</DialogTitle>
+            <DialogContent>
+              <p>
+                {cells === null || fresh === null
+                  ? "One run per combination of the values below."
+                  : `${cells} ${cells === 1 ? "combination" : "combinations"} · ${cells - fresh} already run · ${fresh} new`}
+              </p>
+              <SweepAxesEditor drafts={drafts} disabled={busy} onChange={setDrafts} />
+              {error && <FailureMessage title="Could not create the sweep">{error}</FailureMessage>}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button
+                appearance="primary"
+                type="submit"
+                disabled={cells === null || fresh === 0 || busy}
+              >
+                {busy
+                  ? "Creating…"
+                  : fresh === null
+                    ? "Create runs"
+                    : `Create ${fresh} ${fresh === 1 ? "run" : "runs"}`}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 };

@@ -219,6 +219,10 @@ def run_create(
     params: Annotated[
         str | None, typer.Option("--params", help="Parameters JSON string or file path")
     ] = None,
+    inputs: Annotated[
+        list[str] | None,
+        typer.Option("--input", help="Registered input asset ID or ref (repeatable)."),
+    ] = None,
     target_spec: TargetOption = ".",
 ) -> None:
     """Create a new run."""
@@ -249,7 +253,10 @@ def run_create(
         except _ExpNotFound:
             rprint(f"[red]Error:[/red] Experiment not found: {experiment_id}")
             raise typer.Exit(1) from None
-        r = experiment.add_run(params=parameters)
+        from molab.services.asset_delete import resolve_asset
+
+        input_ids = tuple(resolve_asset(ws, spec)[0].id for spec in inputs or ())
+        r = experiment.add_run(params=parameters, inputs=input_ids)
         rprint(f"[green]OK[/green] Created run: {r.id}")
         rprint(f"  Project: {project_id}")
         rprint(f"  Experiment: {experiment_id}")

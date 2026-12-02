@@ -4,9 +4,17 @@
  * through the L13 dialog. It also marks the editor tab ● (`dirtyEditors`).
  */
 
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+} from "@fluentui/react-components";
 import { type JSX, useEffect } from "react";
 import { type Location, useBlocker } from "react-router-dom";
-import { AppDialog } from "@/components/dialog/AppDialog";
 import { useMarkEditorDirty } from "./dirtyEditors";
 
 export interface UnsavedEditsOptions {
@@ -67,18 +75,27 @@ export const useUnsavedEdits = ({
   }, [blocker, dirty]);
 
   return (
-    <AppDialog
+    <Dialog
+      modalType="alert"
       open={blocker.state === "blocked"}
-      onOpenChange={(open) => {
-        if (!open) blocker.reset?.();
+      onOpenChange={(_, data) => {
+        if (!data.open) blocker.reset?.();
       }}
-      size="confirm"
-      danger
-      title="Leave with unsaved changes?"
-      message={`Your edits to ${subject} are not saved. Leaving discards them.`}
-      primaryLabel="Leave"
-      cancelLabel="Stay"
-      onPrimary={() => blocker.proceed?.()}
-    />
+    >
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>Leave with unsaved changes?</DialogTitle>
+          <DialogContent>
+            Your edits to {subject} are not saved. Leaving discards them.
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => blocker.reset?.()}>Stay</Button>
+            <Button appearance="primary" onClick={() => blocker.proceed?.()}>
+              Leave
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 };

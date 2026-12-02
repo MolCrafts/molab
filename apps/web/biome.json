@@ -17,6 +17,9 @@
     "includes": [
       "**/src/**/*.ts",
       "**/src/**/*.tsx",
+      "browser/**/*.ts",
+      "playwright.config.ts",
+      "rstest.config.ts",
       "mocks/db/**/*.ts",
       "mocks/handlers/**/*.ts",
       "!**/src/api/generated",

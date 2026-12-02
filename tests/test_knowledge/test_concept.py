@@ -298,7 +298,12 @@ class TestConceptWalk:
         legacy.mkdir(parents=True)
         (legacy / "note.json").write_text("{}\n")
 
-        assert {item.name for item in Knowledge(ws.root).walk()} == {"lab-note", "finding", "log"}
+        assert {item.name for item in Knowledge(ws.root).walk()} == {
+            "lab-note",
+            "finding",
+            "log",
+            "goal",
+        }
 
     def test_a_non_workspace_directory_is_the_container(self, tmp_path: Path) -> None:
         wiki = tmp_path / "wiki"

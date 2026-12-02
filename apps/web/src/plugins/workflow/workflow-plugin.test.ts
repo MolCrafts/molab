@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { MolabPluginModule } from "@molcrafts/molab-plugin";
 import { beforeEach, describe, expect, it } from "@rstest/core";
 import { registerRendererContribution, tryResolveRenderer } from "@/app/registry";
 import {
@@ -18,11 +19,10 @@ import {
   resetPluginPreferencesForTests,
   setPluginEnabled,
 } from "@/plugins/preferences";
-import type { UiPluginModule } from "@/plugins/types";
 
 // Import only the module metadata path — re-declare the register body with
 // stubs so rstest never loads flowgram CSS.
-const workflowMeta: Pick<UiPluginModule, "id" | "name" | "userToggleable"> = {
+const workflowMeta: Pick<MolabPluginModule, "id" | "name" | "userToggleable"> = {
   id: "workflow",
   name: "Workflow",
   userToggleable: true,

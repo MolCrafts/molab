@@ -47,14 +47,8 @@ class TestSourceManifest:
     @pytest.mark.parametrize(
         "statement", ["import lib.render", "from lib import render", "from lib.render import COLOR"]
     )
-    def test_namespace_submodules_are_captured_and_change_the_digest(
-        self, tmp_path: Path, statement: str
-    ) -> None:
-        from molab.workspace.source_snapshot import (
-            copy_sources,
-            local_import_digest,
-            source_manifest,
-        )
+    def test_namespace_submodules_are_captured(self, tmp_path: Path, statement: str) -> None:
+        from molab.workspace.source_snapshot import source_manifest
 
         (tmp_path / "lib").mkdir()
         _write(tmp_path / "entry.py", statement + "\n")
@@ -68,14 +62,6 @@ class TestSourceManifest:
             "lib/render.py",
             "lib/cells.py",
         }
-        copy_sources(manifest, tmp_path / "attempt")
-        assert (tmp_path / "attempt/source/lib/cells.py").read_text(
-            encoding="utf-8"
-        ) == helper.read_text(encoding="utf-8")
-        before = local_import_digest(tmp_path / "entry.py")
-        assert before is not None
-        _write(helper, "COLOR = 'blue'\n")
-        assert local_import_digest(tmp_path / "entry.py") != before
 
     def test_names_the_entrypoint_first_then_the_closure(self, tmp_path: Path) -> None:
         from molab.workspace.source_snapshot import source_manifest
@@ -145,17 +131,24 @@ class TestSourceManifest:
             "lib/deep.py",
         }
 
-    def test_a_submodule_edit_changes_the_import_digest(self, tmp_path: Path) -> None:
+    def test_same_size_submodule_edit_with_unchanged_mtime_changes_the_import_digest(
+        self, tmp_path: Path
+    ) -> None:
+        import os
+
         from molab.workspace.source_snapshot import local_import_digest
 
         src = tmp_path / "src"
         (src / "lib").mkdir(parents=True)
         _write(src / "lib" / "__init__.py", "")
-        _write(src / "lib" / "render.py", "COLOR = 'gray'\n")
+        helper = src / "lib" / "render.py"
+        _write(helper, "COLOR = 'gray'\n")
         _write(src / "entry.py", "from lib import render\n")
         before = local_import_digest(src / "entry.py")
 
-        _write(src / "lib" / "render.py", "COLOR = 'blue'\n")
+        original = helper.stat()
+        _write(helper, "COLOR = 'blue'\n")
+        os.utime(helper, ns=(original.st_atime_ns, original.st_mtime_ns))
 
         assert local_import_digest(src / "entry.py") != before
 

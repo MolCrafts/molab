@@ -101,16 +101,10 @@ class TestWorkspaceCacheRoutesRemoved:
     """arch-own-01-cleanup: the two routes that only read the never-written
     ``<root>/cache/`` are gone; the remote-mirror cache status route stays."""
 
-    def test_no_cache_stats_route(self) -> None:
-        paths = create_app(serve_static=False).openapi()["paths"]
+    def test_only_remote_cache_status_remains(self, openapi_schema) -> None:
+        paths = openapi_schema["paths"]
         assert "/api/workspace/cache/stats" not in paths
-
-    def test_no_cache_delete_route(self) -> None:
-        paths = create_app(serve_static=False).openapi()["paths"]
         assert "delete" not in paths.get("/api/workspace/cache", {})
-
-    def test_cache_status_route_kept(self) -> None:
-        paths = create_app(serve_static=False).openapi()["paths"]
         assert "/api/workspace/cache/status" in paths
 
 

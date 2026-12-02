@@ -88,7 +88,7 @@ export class KnowledgeService {
      */
     public static searchKnowledge(
         q: string,
-        cls?: ('Note' | 'Literature' | 'Report' | 'Finding' | 'Plan' | 'Roadmap' | 'Todo' | 'Milestone' | 'Observation' | 'Hypothesis' | 'Decision' | 'Manuscript' | null),
+        cls?: ('Note' | 'Goal' | 'Literature' | 'Report' | 'Finding' | 'Plan' | 'Roadmap' | 'Todo' | 'Milestone' | 'Observation' | 'Hypothesis' | 'Decision' | 'Manuscript' | null),
         tag?: (string | null),
         molabSession?: (string | null),
     ): CancelablePromise<KnowledgeSearchResponse> {

@@ -1,3 +1,5 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Execution instruments shared by the workspace Dashboard and a project's
 // Overview. Each takes the run rows of its scope and draws one shape; the page
@@ -39,6 +41,46 @@ import {
   type StatusCounts,
 } from "@/app/status/vocabulary";
 import { parseInstant } from "@/lib/format-time";
+
+const useLayoutStyles = makeStyles({
+  caption: {
+    overflowWrap: "break-word",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  activity: {
+    minWidth: "0",
+  },
+  header: {
+    display: "flex",
+    minWidth: "0",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: "4px",
+    paddingBottom: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  h2: {
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  detail: {
+    marginLeft: "auto",
+  },
+  row: {
+    display: "flex",
+    height: "144px",
+    alignItems: "center",
+    justifyContent: "center",
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    ...shorthands.borderStyle("dashed"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+});
 
 /** Every count on this page is an execution count — a run has N attempts. */
 export const rollupExecutions = (rows: readonly WorkspaceRunRow[]): StatusCounts =>
@@ -94,9 +136,10 @@ export const useOpenRun = (rows: readonly WorkspaceRunRow[]): ((key: string) => 
   );
 };
 
-export const EmptyLine = ({ children }: { children: string }): JSX.Element => (
-  <p className="break-words text-label text-muted-foreground">{children}</p>
-);
+export const EmptyLine = ({ children }: { children: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <p className={layoutStyles.caption}>{children}</p>;
+};
 
 // ── Attention ────────────────────────────────────────────────────────────────
 
@@ -176,6 +219,8 @@ export const ActivityPanel = ({
   selection: [number, number] | null;
   onSelect: (window: [number, number] | null) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [span, setSpan] = useState<ActivityWindow>("24h");
   const [now] = useState(() => Date.now());
   const spec = ACTIVITY_WINDOW[span];
@@ -191,33 +236,15 @@ export const ActivityPanel = ({
   }, [rows, spec, now]);
   const chartWindow = useMemo(() => ({ from: now - spec.ms, to: now }), [now, spec]);
 
-  const started = buckets.reduce((sum, bucket) => sum + bucket.starts, 0);
-  const finished = buckets.reduce(
-    (sum, bucket) =>
-      sum +
-      bucket.finishes.succeeded +
-      bucket.finishes.failed +
-      bucket.finishes.cancelled +
-      bucket.finishes.other,
-    0,
+  const hasActivity = buckets.some(
+    (bucket) => bucket.starts > 0 || Object.values(bucket.finishes).some((count) => count > 0),
   );
-  const failed = buckets.reduce((sum, bucket) => sum + bucket.finishes.failed, 0);
 
   return (
-    <section aria-label="Activity" className="min-w-0">
-      <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-3 text-label">
-        <h2 className="font-medium text-foreground">Activity</h2>
-        <span className="min-w-0 text-muted-foreground tabular-nums">
-          {started} started · {finished} finished
-          {failed > 0 ? (
-            <>
-              {" · "}
-              <span className="text-status-failed-foreground">{failed} failed</span>
-            </>
-          ) : null}{" "}
-          attempts · drag to narrow the page
-        </span>
-        <span className="ml-auto">
+    <section aria-label="Activity" className={layoutStyles.activity}>
+      <header className={layoutStyles.header}>
+        <h2 className={layoutStyles.h2}>Activity</h2>
+        <span className={layoutStyles.detail}>
           <ChoiceToggle
             label="Activity window"
             choices={WINDOW_CHOICES}
@@ -229,8 +256,8 @@ export const ActivityPanel = ({
           />
         </span>
       </header>
-      {started + finished === 0 ? (
-        <div className="flex h-36 items-center justify-center border-y border-dashed border-border">
+      {!hasActivity ? (
+        <div className={layoutStyles.row}>
           <EmptyLine>
             {widgetEmptyCopy(inventoryBlocked, `No execution activity in the last ${spec.words}.`)}
           </EmptyLine>

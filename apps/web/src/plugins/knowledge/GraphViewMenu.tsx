@@ -1,15 +1,54 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@molcrafts/ui";
-import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Button,
+  Checkbox,
+  Field,
+  mergeClasses,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  Radio,
+  Select,
+  Tooltip,
+} from "@fluentui/react-components";
+
+import { ArrowLeftRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { useState } from "react";
 import {
+  arrowKey,
   DEFAULT_GRAPH_VIEW,
+  displayArrow,
   type GraphViewState,
   type projectGraphView,
   RELATION_GROUPS,
   RELATION_ROLES,
+  roleStyles,
 } from "./graph-view";
+import { knowledgeClassOf } from "./knowledgeClass";
+import { knowledgeClassIcon, mapClassColor } from "./knowledgeClassIcon";
 import type { ResearchMap } from "./research-map";
 import { reasoningLabel } from "./research-ui";
+import { useResearchStyles } from "./researchStyles";
+
+function ArrowSwatch({ role }: { role: string }) {
+  const mapStyles = useResearchStyles();
+
+  const style = roleStyles.get(role);
+  return (
+    <svg
+      className={mapStyles.arrowSwatch}
+      width="28"
+      height="14"
+      viewBox="0 0 28 14"
+      aria-hidden="true"
+      fill="none"
+      stroke={style?.color}
+      strokeWidth="2"
+    >
+      <path d="M1 7h24" strokeDasharray={style?.dash} />
+      <path d="m20 2 5 5-5 5" />
+    </svg>
+  );
+}
 
 /** One compact popover, two levels. Each page edits only its own dimension. */
 export function GraphViewMenu({
@@ -25,9 +64,12 @@ export function GraphViewMenu({
   selected: string;
   onChange: (next: GraphViewState) => void;
 }) {
+  const mapStyles = useResearchStyles();
+
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<"root" | "nodes" | "relations" | "scope">("root");
   const classes = [...new Set(map.nodes.map((node) => node.cls))].sort();
+  const titles = new Map(map.nodes.map((node) => [node.id, node.title]));
   const selectedNode = map.nodes.find((node) => node.id === selected);
   const focus = view.focus;
   const anchor = map.nodes.find((node) => node.id === focus?.anchor);
@@ -53,6 +95,7 @@ export function GraphViewMenu({
     view.hiddenClasses.length > 0 ||
     Object.values(view.hiddenStates).some((states) => states.length > 0) ||
     view.hiddenNodes.length > 0 ||
+    view.hiddenArrows.length > 0 ||
     view.roles !== null ||
     view.focus !== null;
   const toggleRoles = (roles: readonly string[], checked: boolean) => {
@@ -63,33 +106,31 @@ export function GraphViewMenu({
     }
     onChange({ ...view, roles: RELATION_ROLES.every((role) => next.has(role)) ? null : [...next] });
   };
-  const label = { root: "View", nodes: "Nodes", relations: "Relations", scope: "Scope" }[page];
+  const label = { root: "Filters", nodes: "Nodes", relations: "Arrows", scope: "Scope" }[page];
   return (
     <Popover
       open={open}
-      onOpenChange={(value) => {
+      onOpenChange={(_, { open: value }) => {
         setOpen(value);
         if (value) setPage("root");
       }}
     >
-      <PopoverTrigger asChild>
-        <button
+      <PopoverTrigger disableButtonEnhancement>
+        <Button
           type="button"
-          className="tw-map-menu-trigger"
-          aria-label={changed ? "Map view · modified" : "Map view"}
+          className={mapStyles.mapMenuTrigger}
+          aria-label={changed ? "Map filters · modified" : "Map filters"}
         >
-          View {changed && <i className="tw-view-modified" aria-hidden="true" />}
-          <ChevronDown size={12} aria-hidden="true" />
-        </button>
+          Filters {changed && <i className={mapStyles.viewModified} aria-hidden="true" />}
+          <ChevronDownRegular fontSize={12} aria-hidden="true" />
+        </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        className="tw-map-menu tw-view-options"
+      <PopoverSurface
+        className={mergeClasses(mapStyles.mapMenu, mapStyles.viewOptions)}
         aria-label="Graph view"
         data-graph-controls="true"
-        onEscapeKeyDown={(event) => {
-          if (page !== "root") {
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && page !== "root") {
             event.preventDefault();
             setPage("root");
           }
@@ -103,14 +144,16 @@ export function GraphViewMenu({
                   ["nodes", "Nodes", hiddenByNode ? `${hiddenByNode} hidden` : "All visible"],
                   [
                     "relations",
-                    "Relations",
-                    {
-                      all: "All",
-                      lineage: "Lineage",
-                      evidence: "Evidence",
-                      citations: "Citations",
-                      custom: "Custom",
-                    }[preset],
+                    "Arrows",
+                    view.hiddenArrows.length
+                      ? `${view.hiddenArrows.length} individually hidden`
+                      : {
+                          all: "All",
+                          lineage: "Workflow",
+                          evidence: "Evidence",
+                          citations: "Citations",
+                          custom: "Custom",
+                        }[preset],
                   ],
                   [
                     "scope",
@@ -121,67 +164,80 @@ export function GraphViewMenu({
                   ],
                 ] as const
               ).map(([key, title, summary]) => (
-                <button
+                <Button
                   key={key}
                   type="button"
-                  className="tw-view-dimension"
+                  className={mapStyles.viewDimension}
                   onClick={() => setPage(key)}
                 >
                   <strong>{title}</strong>
                   <span>{summary}</span>
-                  <ChevronRight size={14} aria-hidden="true" />
-                </button>
+                  <ChevronRightRegular fontSize={14} aria-hidden="true" />
+                </Button>
               ))}
             </nav>
-            <div className="tw-view-footer">
-              <button
+            <div className={mapStyles.viewFooter}>
+              <Button
                 type="button"
-                className="tw-link"
+                appearance="transparent"
                 disabled={!changed}
                 onClick={() => onChange(DEFAULT_GRAPH_VIEW)}
               >
                 Restore default view
-              </button>
+              </Button>
             </div>
           </>
         ) : (
           <>
-            <div className="tw-view-page-head">
-              <button type="button" aria-label="Back to View" onClick={() => setPage("root")}>
-                <ArrowLeft size={16} aria-hidden="true" />
-              </button>
+            <div className={mapStyles.viewPageHead}>
+              <Tooltip content="Back to filters" relationship="label">
+                <Button type="button" aria-label="Back to filters" onClick={() => setPage("root")}>
+                  <ArrowLeftRegular fontSize={16} aria-hidden="true" />
+                </Button>
+              </Tooltip>
               <strong>{label}</strong>
             </div>
-            <div className="tw-view-page">
+            <div className={mapStyles.viewPage}>
               {page === "nodes" && (
                 <>
                   <fieldset>
                     <legend>Document types</legend>
-                    <button
+                    <Button
                       type="button"
-                      className="tw-link"
+                      appearance="transparent"
                       onClick={() => onChange({ ...view, hiddenClasses: [] })}
                     >
                       Show all types
-                    </button>
-                    {classes.map((cls) => (
-                      <label className="tw-view-check" key={cls}>
-                        <input
-                          type="checkbox"
-                          checked={!view.hiddenClasses.includes(cls)}
-                          onChange={(event) =>
-                            onChange({
-                              ...view,
-                              hiddenClasses: event.target.checked
-                                ? view.hiddenClasses.filter((value) => value !== cls)
-                                : [...view.hiddenClasses, cls],
-                            })
-                          }
-                        />
-                        <span>{cls}</span>
-                        <small>{map.nodes.filter((node) => node.cls === cls).length}</small>
-                      </label>
-                    ))}
+                    </Button>
+                    {classes.map((cls) => {
+                      const Icon = knowledgeClassIcon(knowledgeClassOf({ cls }));
+                      return (
+                        <div className={mapStyles.viewCheck} key={cls}>
+                          <Checkbox
+                            label={{
+                              children: (
+                                <>
+                                  <Icon fontSize={16} color={mapClassColor(cls)} aria-hidden />
+                                  <span>{cls}</span>
+                                  <small>
+                                    {map.nodes.filter((node) => node.cls === cls).length}
+                                  </small>
+                                </>
+                              ),
+                            }}
+                            checked={!view.hiddenClasses.includes(cls)}
+                            onChange={(event) =>
+                              onChange({
+                                ...view,
+                                hiddenClasses: event.target.checked
+                                  ? view.hiddenClasses.filter((value) => value !== cls)
+                                  : [...view.hiddenClasses, cls],
+                              })
+                            }
+                          />
+                        </div>
+                      );
+                    })}
                   </fieldset>
                   {stateful.length > 0 && (
                     <details>
@@ -194,9 +250,17 @@ export function GraphViewMenu({
                               (node) => node.cls === cls && node.state === state,
                             );
                             return (
-                              <label key={state} className="tw-view-check">
-                                <input
-                                  type="checkbox"
+                              <div key={state} className={mapStyles.viewCheck}>
+                                <Checkbox
+                                  label={{
+                                    children: (
+                                      <>
+                                        <span>
+                                          {node ? (reasoningLabel(node) ?? state) : state}
+                                        </span>
+                                      </>
+                                    ),
+                                  }}
                                   checked={!view.hiddenStates[cls]?.includes(state)}
                                   onChange={(event) =>
                                     onChange({
@@ -212,8 +276,7 @@ export function GraphViewMenu({
                                     })
                                   }
                                 />
-                                <span>{node ? (reasoningLabel(node) ?? state) : state}</span>
-                              </label>
+                              </div>
                             );
                           })}
                         </fieldset>
@@ -224,19 +287,19 @@ export function GraphViewMenu({
                     <summary>Hidden documents · {manual.length}</summary>
                     {manual.length ? (
                       <>
-                        <button
+                        <Button
                           type="button"
-                          className="tw-link"
+                          appearance="transparent"
                           onClick={() => onChange({ ...view, hiddenNodes: [] })}
                         >
                           Restore all hidden documents
-                        </button>
+                        </Button>
                         {manual.map((node) => (
-                          <div className="tw-view-hidden-row" key={node.id}>
+                          <div className={mapStyles.viewHiddenRow} key={node.id}>
                             <span title={node.id}>{node.title}</span>
-                            <button
+                            <Button
                               type="button"
-                              className="tw-link"
+                              appearance="transparent"
                               aria-label={`Restore ${node.title}`}
                               onClick={() =>
                                 onChange({
@@ -246,7 +309,7 @@ export function GraphViewMenu({
                               }
                             >
                               Restore
-                            </button>
+                            </Button>
                           </div>
                         ))}
                       </>
@@ -255,7 +318,7 @@ export function GraphViewMenu({
                     )}
                   </details>
                   {anchor && (
-                    <p className="tw-view-hint">
+                    <p className={mapStyles.viewHint}>
                       The focus anchor stays visible, including when its type or state is hidden.
                     </p>
                   )}
@@ -263,9 +326,9 @@ export function GraphViewMenu({
               )}
               {page === "relations" && (
                 <>
-                  <label className="tw-view-field">
-                    Show relations
-                    <select
+                  <Field label={<>Show relations</>} className={mapStyles.viewField}>
+                    <Select
+                      appearance="underline"
                       aria-label="Relation preset"
                       value={preset}
                       onChange={(event) => {
@@ -283,14 +346,14 @@ export function GraphViewMenu({
                       }}
                     >
                       <option value="all">All relations</option>
-                      <option value="lineage">Lineage only</option>
+                      <option value="lineage">Workflow only</option>
                       <option value="evidence">Evidence only</option>
                       <option value="citations">Citations only</option>
                       <option value="custom" disabled>
                         Custom
                       </option>
-                    </select>
-                  </label>
+                    </Select>
+                  </Field>
                   {RELATION_GROUPS.map((group) => {
                     const checked = group.roles.filter((role) =>
                       roleSet.includes(role.value),
@@ -298,9 +361,15 @@ export function GraphViewMenu({
                     return (
                       <fieldset key={group.label}>
                         <legend>
-                          <label className="tw-view-check">
-                            <input
-                              type="checkbox"
+                          <div className={mapStyles.viewCheck}>
+                            <Checkbox
+                              label={{
+                                children: (
+                                  <>
+                                    <strong>{group.label}</strong>
+                                  </>
+                                ),
+                              }}
                               aria-label={`All ${group.label} relations`}
                               checked={checked === group.roles.length}
                               ref={(element) => {
@@ -315,43 +384,92 @@ export function GraphViewMenu({
                                 )
                               }
                             />
-                            <strong>{group.label}</strong>
-                          </label>
+                          </div>
                         </legend>
                         {group.roles.map((role) => (
-                          <label key={role.value} className="tw-view-check">
-                            <input
-                              type="checkbox"
+                          <div key={role.value} className={mapStyles.viewCheck}>
+                            <Checkbox
+                              label={{
+                                children: (
+                                  <>
+                                    <ArrowSwatch role={role.value} />
+                                    <span>{role.label}</span>
+                                  </>
+                                ),
+                              }}
                               checked={roleSet.includes(role.value)}
                               onChange={(event) => toggleRoles([role.value], event.target.checked)}
                             />
-                            <span>{role.label}</span>
-                          </label>
+                          </div>
                         ))}
                       </fieldset>
                     );
                   })}
-                  <p className="tw-view-hint">
-                    Only lines change. Documents without visible lines remain on the map.
-                  </p>
+                  <details>
+                    <summary>Individual arrows · {map.edges.length}</summary>
+                    {map.edges.map((edge) => {
+                      const key = arrowKey(edge);
+                      const { from, to } = displayArrow(edge);
+                      return (
+                        <div
+                          className={mergeClasses(mapStyles.viewCheck, mapStyles.individualArrow)}
+                          key={key}
+                        >
+                          <Checkbox
+                            label={{
+                              children: (
+                                <>
+                                  <ArrowSwatch role={edge.role} />
+                                  <span>
+                                    {titles.get(from)} → {titles.get(to)}
+                                    <small>{roleStyles.get(edge.role)?.label ?? edge.role}</small>
+                                  </span>
+                                </>
+                              ),
+                            }}
+                            checked={!view.hiddenArrows.includes(key)}
+                            onChange={(event) =>
+                              onChange({
+                                ...view,
+                                hiddenArrows: event.target.checked
+                                  ? view.hiddenArrows.filter((id) => id !== key)
+                                  : [...view.hiddenArrows, key],
+                              })
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                  </details>
                 </>
               )}
               {page === "scope" && (
                 <>
                   <fieldset>
                     <legend>Visible area</legend>
-                    <label className="tw-view-check">
-                      <input
-                        type="radio"
+                    <div className={mapStyles.viewCheck}>
+                      <Radio
+                        label={{
+                          children: (
+                            <>
+                              <span>Project graph</span>
+                            </>
+                          ),
+                        }}
                         name="graph-scope"
                         checked={!anchor}
                         onChange={() => onChange({ ...view, focus: null })}
                       />
-                      <span>Project graph</span>
-                    </label>
-                    <label className="tw-view-check">
-                      <input
-                        type="radio"
+                    </div>
+                    <div className={mapStyles.viewCheck}>
+                      <Radio
+                        label={{
+                          children: (
+                            <>
+                              <span>Focus on a document</span>
+                            </>
+                          ),
+                        }}
                         name="graph-scope"
                         checked={Boolean(anchor)}
                         disabled={!anchor && !selectedNode}
@@ -363,19 +481,18 @@ export function GraphViewMenu({
                             });
                         }}
                       />
-                      <span>Focus on a document</span>
-                    </label>
+                    </div>
                   </fieldset>
                   {anchor && focus ? (
                     <>
-                      <div className="tw-view-anchor">
+                      <div className={mapStyles.viewAnchor}>
                         <span>Anchor</span>
                         <strong>{anchor.title}</strong>
                       </div>
                       {selectedNode && selectedNode.id !== anchor.id && (
-                        <button
+                        <Button
                           type="button"
-                          className="tw-link"
+                          appearance="transparent"
                           onClick={() =>
                             onChange({
                               ...view,
@@ -384,11 +501,11 @@ export function GraphViewMenu({
                           }
                         >
                           Use selected document as anchor
-                        </button>
+                        </Button>
                       )}
-                      <label className="tw-view-field">
-                        Direction
-                        <select
+                      <Field label={<>Direction</>} className={mapStyles.viewField}>
+                        <Select
+                          appearance="underline"
                           aria-label="Focus direction"
                           value={view.focus?.direction}
                           onChange={(event) =>
@@ -406,11 +523,11 @@ export function GraphViewMenu({
                           <option value="both">Both directions</option>
                           <option value="incoming">Incoming arrows</option>
                           <option value="outgoing">Outgoing arrows</option>
-                        </select>
-                      </label>
-                      <label className="tw-view-field">
-                        Depth
-                        <select
+                        </Select>
+                      </Field>
+                      <Field label={<>Depth</>} className={mapStyles.viewField}>
+                        <Select
+                          appearance="underline"
                           aria-label="Focus depth"
                           value={view.focus?.depth}
                           onChange={(event) =>
@@ -429,15 +546,15 @@ export function GraphViewMenu({
                           <option value="1">1 hop</option>
                           <option value="2">2 hops</option>
                           <option value="all">All hops</option>
-                        </select>
-                      </label>
-                      <p className="tw-view-hint">
+                        </Select>
+                      </Field>
+                      <p className={mapStyles.viewHint}>
                         Follows the enabled relations. Previewing another document keeps this anchor
                         fixed.
                       </p>
                     </>
                   ) : (
-                    <p className="tw-view-hint">
+                    <p className={mapStyles.viewHint}>
                       Select a document, then focus here. You can also right-click a node and choose
                       “Focus here”.
                     </p>
@@ -447,7 +564,7 @@ export function GraphViewMenu({
             </div>
           </>
         )}
-      </PopoverContent>
+      </PopoverSurface>
     </Popover>
   );
 }

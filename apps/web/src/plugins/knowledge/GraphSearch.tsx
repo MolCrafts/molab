@@ -1,8 +1,11 @@
+import { Button, Input, mergeClasses } from "@fluentui/react-components";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import { searchResearchNodes } from "./graph-search";
 import type { HiddenReason } from "./graph-view";
 import type { MapNode } from "./research-map";
 import { reasoningLabel } from "./research-ui";
+import { useResearchStyles } from "./researchStyles";
 
 /** A map-local navigator: the full graph stays visible while results locate its documents. */
 export const GraphSearch = ({
@@ -14,9 +17,11 @@ export const GraphSearch = ({
   hidden: ReadonlyMap<string, readonly HiddenReason[]>;
   onSelect: (id: string) => void;
 }) => {
+  const mapStyles = useResearchStyles();
+
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const options = useRef(new Map<string, HTMLButtonElement>());
+  const options = useRef(new Map<string, HTMLElement>());
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -33,7 +38,7 @@ export const GraphSearch = ({
   return (
     <search
       aria-label="Search project knowledge"
-      className="tw-map-search"
+      className={mapStyles.mapSearch}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -56,8 +61,9 @@ export const GraphSearch = ({
         }
       }}
     >
-      <div className="tw-pill tw-map-search-controls">
-        <input
+      <div className={mergeClasses(mapStyles.pill, mapStyles.mapSearchControls)}>
+        <Input
+          appearance="underline"
           ref={input}
           role="combobox"
           aria-label="Search graph"
@@ -75,7 +81,7 @@ export const GraphSearch = ({
           }}
         />
         {query && (
-          <button
+          <Button
             type="button"
             aria-label="Clear graph search"
             onClick={() => {
@@ -85,17 +91,17 @@ export const GraphSearch = ({
             }}
           >
             ×
-          </button>
+          </Button>
         )}
       </div>
       {open && (
-        <div className="tw-card tw-map-search-results">
-          <div className="tw-hint" role="status">
+        <div className={mergeClasses(mapStyles.card, mapStyles.mapSearchResults)}>
+          <div className={mapStyles.hint} role="status">
             {results.length} of {nodes.length} documents
           </div>
           <div id={`${id}-results`} role="listbox" aria-label="Matching knowledge documents">
             {results.map((node, resultIndex) => (
-              <button
+              <Button
                 key={node.id}
                 id={`${id}-result-${resultIndex}`}
                 ref={(element) => {
@@ -106,16 +112,16 @@ export const GraphSearch = ({
                 role="option"
                 aria-selected={node === current}
                 aria-label={hidden.has(node.id) ? `Show and locate ${node.title}` : node.title}
-                className="tw-map-search-result"
+                className={mapStyles.mapSearchResult}
                 onClick={() => choose(node)}
                 onMouseMove={() => setIndex(resultIndex)}
               >
-                <span className="tw-row">
-                  <strong className="tw-grow">{node.title}</strong>
-                  <span className="tw-eyebrow">{node.cls}</span>
+                <span className={mapStyles.row}>
+                  <strong className={mapStyles.grow}>{node.title}</strong>
+                  <span className={mapStyles.eyebrow}>{node.cls}</span>
                 </span>
                 {hidden.has(node.id) && (
-                  <span className="tw-view-hidden-reason">
+                  <span className={mapStyles.viewHiddenReason}>
                     Hidden by{" "}
                     {hidden
                       .get(node.id)
@@ -132,12 +138,22 @@ export const GraphSearch = ({
                     · Show & locate
                   </span>
                 )}
-                <span className="tw-hint">{reasoningLabel(node) ?? node.host ?? node.id}</span>
-              </button>
+                <span className={mapStyles.hint}>
+                  {reasoningLabel(node) ?? node.host ?? node.id}
+                </span>
+              </Button>
             ))}
           </div>
           {!results.length && (
-            <p className="tw-muted">No matching documents. Try another title or path.</p>
+            <EmptyState
+              density="compact"
+              title={`No document matches “${query}”.`}
+              action={
+                <Button size="small" onClick={() => setQuery("")}>
+                  Clear filter
+                </Button>
+              }
+            />
           )}
         </div>
       )}

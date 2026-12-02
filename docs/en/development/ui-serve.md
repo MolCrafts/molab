@@ -47,27 +47,14 @@ uv pip install . -C build-web=true
 ```
 
 That runs `npm run build:web` before setuptools packages `src/molab/dist/`.
-The old flag `-C build-ui=true` is rejected. `src/molab/dist/` is
+`src/molab/dist/` is
 gitignored (except `.gitkeep`).
 
 ```
 apps/web/src/  →  npm run build:web  →  src/molab/dist/  →  setuptools  →  wheel
 ```
 
-From GitHub, a published wheel already contains the UI — no Node required:
-
-```bash
-uv pip install git+https://github.com/MolCrafts/molab
-molab serve ./lab --port 8000
-```
-
-## Spellings
-
-| Use | Never |
-|---|---|
-| `npm run build:web` | `npm run build:ui` |
-| `-C build-web=true` | `-C build-ui=true` |
-| `molab serve --dev` / `npm run dev:api` | `npm run dev:web` against a real API |
+A wheel built with the web bundle serves the UI directly after installation.
 
 ## Related
 

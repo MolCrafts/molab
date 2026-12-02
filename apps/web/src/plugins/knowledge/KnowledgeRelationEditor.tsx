@@ -1,8 +1,12 @@
+import { Button, Field, Input, mergeClasses, Select, Tooltip } from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError } from "@/api/generated/core/ApiError";
 import { type DocRelationUpdate, type EmbedRole, knowledgeApi } from "@/api/knowledge";
+import { FailureMessage } from "@/components/FailureMessage";
 import { knowledgeKeys, knowledgeListQueryOptions } from "./queries";
+import { useResearchStyles } from "./researchStyles";
 
 const roles: { value: EmbedRole; label: string }[] = [
   { value: "derived_from", label: "Derived from" },
@@ -20,6 +24,8 @@ export function KnowledgeRelationEditor({
   path: string;
   readOnly?: boolean;
 }) {
+  const mapStyles = useResearchStyles();
+
   const [expanded, setExpanded] = useState(false);
   const [target, setTarget] = useState("");
   const [role, setRole] = useState<EmbedRole>("references");
@@ -62,36 +68,42 @@ export function KnowledgeRelationEditor({
     : roles;
 
   return (
-    <section className="tw-section tw-relation-editor" aria-label="Edit document relations">
-      <button
-        className="tw-link"
+    <section
+      className={mergeClasses(mapStyles.section, mapStyles.relationEditor)}
+      aria-label="Edit document relations"
+    >
+      <Button
+        appearance="transparent"
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
         {expanded ? "Close relation editor" : "Edit relations"}
-      </button>
+      </Button>
       {expanded && (
         <>
-          <p className="tw-hint">
+          <p className={mapStyles.hint}>
             Relations are links in this document. Inline text stays when a link is removed.
           </p>
-          {readOnly && <p className="tw-hint">This workspace is read-only.</p>}
-          {relations.isLoading && <p className="tw-muted">Loading relations…</p>}
+          {readOnly && <p className={mapStyles.hint}>This workspace is read-only.</p>}
+          {relations.isLoading && <p className={mapStyles.muted}>Loading relations…</p>}
           {relations.error && (
-            <p role="alert" className="tw-red">
-              Could not load relations.
-            </p>
+            <FailureMessage title="Could not load relations">
+              {relations.error instanceof Error
+                ? relations.error.message
+                : "The document relations are unavailable."}
+            </FailureMessage>
           )}
           {relations.data?.relations.map((link) => (
-            <div className="tw-relation-row" key={link.id}>
+            <div className={mapStyles.relationRow} key={link.id}>
               <div>
                 <strong>{link.label || link.target}</strong>
-                <p className="tw-path">{link.target}</p>
+                <p className={mapStyles.path}>{link.target}</p>
               </div>
-              <div className="tw-row tw-wrap">
-                <select
-                  className="tw-relation-input"
+              <div className={mergeClasses(mapStyles.row, mapStyles.wrap)}>
+                <Select
+                  appearance="underline"
+                  className={mapStyles.relationInput}
                   value={link.role}
                   disabled={disabled}
                   aria-label={`Relation type for ${link.label || link.target}`}
@@ -115,31 +127,36 @@ export function KnowledgeRelationEditor({
                         {option.label}
                       </option>
                     ))}
-                </select>
-                <button
-                  type="button"
-                  className="tw-link tw-red"
-                  disabled={disabled}
-                  aria-label={`Remove relation to ${link.label || link.target}`}
-                  onClick={() =>
-                    mutation.mutate({
-                      action: "remove",
-                      id: link.id,
-                      ifMatch: relations.data.digest,
-                    })
-                  }
+                </Select>
+                <Tooltip
+                  content={`Remove relation to ${link.label || link.target}`}
+                  relationship="label"
                 >
-                  Remove
-                </button>
+                  <Button
+                    icon={<DeleteRegular />}
+                    type="button"
+                    appearance="transparent"
+                    className={mapStyles.red}
+                    disabled={disabled}
+                    aria-label={`Remove relation to ${link.label || link.target}`}
+                    onClick={() =>
+                      mutation.mutate({
+                        action: "remove",
+                        id: link.id,
+                        ifMatch: relations.data.digest,
+                      })
+                    }
+                  />
+                </Tooltip>
               </div>
             </div>
           ))}
           {relations.data?.relations.length === 0 && (
-            <p className="tw-muted">No outgoing relations.</p>
+            <p className={mapStyles.muted}>No outgoing relations.</p>
           )}
           {!readOnly && (
             <form
-              className="tw-relation-fields"
+              className={mapStyles.relationFields}
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!relations.data || !target.trim() || disabled) return;
@@ -152,10 +169,10 @@ export function KnowledgeRelationEditor({
                 });
               }}
             >
-              <label>
-                Target
-                <input
-                  className="tw-relation-input"
+              <Field label={<>Target</>}>
+                <Input
+                  appearance="underline"
+                  className={mapStyles.relationInput}
                   list={listId}
                   value={target}
                   disabled={disabled}
@@ -171,7 +188,7 @@ export function KnowledgeRelationEditor({
                     }
                   }}
                 />
-              </label>
+              </Field>
               <datalist id={listId}>
                 {documents.data?.notes
                   .filter((note) => note.relPath !== path)
@@ -181,10 +198,10 @@ export function KnowledgeRelationEditor({
                     </option>
                   ))}
               </datalist>
-              <label>
-                Relation
-                <select
-                  className="tw-relation-input"
+              <Field label={<>Relation</>}>
+                <Select
+                  appearance="underline"
+                  className={mapStyles.relationInput}
                   value={role}
                   disabled={disabled}
                   onChange={(event) => setRole(event.target.value as EmbedRole)}
@@ -194,48 +211,51 @@ export function KnowledgeRelationEditor({
                       {option.label}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label>
-                Label <span className="tw-muted">(optional)</span>
-                <input
-                  className="tw-relation-input"
+                </Select>
+              </Field>
+              <Field
+                label={
+                  <>
+                    Label <span className={mapStyles.muted}>(optional)</span>
+                  </>
+                }
+              >
+                <Input
+                  appearance="underline"
+                  className={mapStyles.relationInput}
                   value={text}
                   disabled={disabled}
                   onChange={(event) => setText(event.target.value)}
                 />
-              </label>
-              <button className="tw-button" type="submit" disabled={disabled || !target.trim()}>
+              </Field>
+              <Button type="submit" disabled={disabled || !target.trim()}>
                 Add relation
-              </button>
+              </Button>
             </form>
           )}
           {mutation.isPending && (
-            <p className="tw-hint" role="status">
+            <p className={mapStyles.hint} role="status">
               Saving relation…
             </p>
           )}
           {notice && (
-            <p className="tw-hint" role="status">
+            <p className={mapStyles.hint} role="status">
               {notice}
             </p>
           )}
           {failure && (
-            <p className="tw-red" role="alert">
-              {failure}
-            </p>
+            <FailureMessage title="Could not save the relation">{failure}</FailureMessage>
           )}
           {conflict && (
-            <button
+            <Button
               type="button"
-              className="tw-button"
               onClick={async () => {
                 const result = await relations.refetch();
                 if (!result.error) mutation.reset();
               }}
             >
               Reload relations
-            </button>
+            </Button>
           )}
         </>
       )}

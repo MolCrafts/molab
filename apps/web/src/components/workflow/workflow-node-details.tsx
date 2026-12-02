@@ -6,17 +6,29 @@
  * selection store), this component is pure: it takes a plain {@link TaskNodeJson}
  * (or `null`) and renders its id / type / status / static config.
  */
-
-import { ScrollArea } from "@molcrafts/ui";
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import type { JSX } from "react";
-import {
-  NodeInspector,
-  NodeInspectorRow,
-  NodeInspectorSection,
-  RunStatusBadge,
-} from "@/components/workbench";
+import { NodeInspector, NodeInspectorRow, NodeInspectorSection } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import type { TaskNodeJson } from "@/components/workflow/task-graph-ir";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    maxHeight: "240px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  pre: {
+    padding: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+});
 
 export interface WorkflowNodeDetailsProps {
   /** The selected task node, or `null` when nothing is selected. */
@@ -25,6 +37,8 @@ export interface WorkflowNodeDetailsProps {
 }
 
 export const WorkflowNodeDetails = ({ node, className }: WorkflowNodeDetailsProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const hasConfig = node?.config && Object.keys(node.config).length > 0;
 
   if (!node) {
@@ -40,12 +54,12 @@ export const WorkflowNodeDetails = ({ node, className }: WorkflowNodeDetailsProp
 
   return (
     <NodeInspector
-      className={cn(className)}
+      className={className}
       title={node.label ?? node.id}
       subtitle={node.type}
       identity={node.id}
       status={node.status ?? "pending"}
-      footer={node.status ? <RunStatusBadge status={node.status} /> : undefined}
+      footer={node.status ? <StatusBadge status={node.status} /> : undefined}
     >
       <NodeInspectorSection title="Identity">
         <NodeInspectorRow label="Node" value={node.label ?? node.id} />
@@ -54,11 +68,9 @@ export const WorkflowNodeDetails = ({ node, className }: WorkflowNodeDetailsProp
       </NodeInspectorSection>
       {hasConfig && (
         <NodeInspectorSection title="Config">
-          <ScrollArea className="max-h-60 rounded-control border border-border bg-background">
-            <pre className="p-2 font-mono text-micro leading-relaxed text-foreground">
-              {JSON.stringify(node.config, null, 2)}
-            </pre>
-          </ScrollArea>
+          <div className={layoutStyles.content}>
+            <pre className={layoutStyles.pre}>{JSON.stringify(node.config, null, 2)}</pre>
+          </div>
         </NodeInspectorSection>
       )}
     </NodeInspector>

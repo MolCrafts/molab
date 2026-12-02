@@ -1,14 +1,20 @@
-/**
- * The panels of MolPlot's figure: a series panel (one Vega-Lite chart of a
- * panel's lines) and a run's own figure (`*.mlp.vl.json`), each in the SDK's
- * `RunView.Panel` (name, unit, last value, enlarge), drawn through the app's
- * one Vega wrapper (`OverviewChart`) in the app's type and palette.
- */
-
-import { RunView, useAttemptText } from "@molcrafts/molab-plugin/ui";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@molcrafts/ui";
+/** Run figure panels show named series, units, the latest value and an enlarged plot. */
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  makeStyles,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { FullScreenMaximizeRegular } from "@fluentui/react-icons";
+import { useAttemptText } from "@molcrafts/molab-plugin";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
+import { FailureMessage } from "@/components/FailureMessage";
 import { molplotDisplayName } from "./display-name";
 import type { LegendEntry, PanelModel } from "./figure-model";
 import {
@@ -29,6 +35,63 @@ import {
   seriesSpec,
 } from "./panel-spec";
 
+const useLayoutStyles = makeStyles({
+  dialogSurface: {
+    display: "flex",
+    width: "min(90vw, 64rem)",
+    maxWidth: "none",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalM,
+    padding: tokens.spacingHorizontalL,
+    "@media (width >= 40rem)": {
+      maxWidth: "none",
+    },
+  },
+  dialogTitle: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  caption: {
+    paddingBlock: tokens.spacingVerticalXXL,
+    textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  legend: {
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    minWidth: "0",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: "4px",
+  },
+  li: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  detail: {
+    width: "8px",
+    height: "8px",
+    flex: "none",
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+});
+
 const NO_DATA = {};
 
 /** A panel's chart again, larger, in a dialog. */
@@ -42,16 +105,19 @@ const Enlarged = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
-}): JSX.Element => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="flex w-[min(90vw,64rem)] max-w-none flex-col gap-3 p-4 sm:max-w-none">
-      <DialogHeader className="pr-8">
-        <DialogTitle className="truncate text-body-lg">{title}</DialogTitle>
-      </DialogHeader>
-      {open ? children : null}
-    </DialogContent>
-  </Dialog>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Dialog open={open} onOpenChange={(_, data) => onOpenChange(data.open)}>
+      <DialogSurface className={layoutStyles.dialogSurface}>
+        <DialogBody>
+          <DialogTitle className={layoutStyles.dialogTitle}>{title}</DialogTitle>
+          <DialogContent>{open ? children : null}</DialogContent>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+};
 
 const SeriesChart = ({
   panel,
@@ -94,7 +160,7 @@ export const SeriesPanel = ({
 }): JSX.Element => {
   const [enlarged, setEnlarged] = useState(false);
   return (
-    <RunView.Panel
+    <FigurePanelFrame
       title={panel.title}
       unit={panel.unit ?? undefined}
       note={panelNote(style, panel)}
@@ -105,7 +171,7 @@ export const SeriesPanel = ({
       <Enlarged title={panel.title} open={enlarged} onOpenChange={setEnlarged}>
         <SeriesChart panel={panel} style={style} height={PANEL_HEIGHT_WIDE + PANEL_HEIGHT} />
       </Enlarged>
-    </RunView.Panel>
+    </FigurePanelFrame>
   );
 };
 
@@ -123,7 +189,7 @@ const FigureChart = ({
   <OverviewChart
     label={label}
     spec={(palette) => figureSpec(palette, authored, color, height)}
-    specKey={`${label}:${color}:${height}`}
+    specKey={JSON.stringify([authored, color, height])}
     data={NO_DATA}
     height={height}
   />
@@ -150,6 +216,8 @@ export const FigurePanel = ({
   color: string;
   wide: boolean;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [enlarged, setEnlarged] = useState(false);
   const read = useAttemptText(path);
   const { authored, error } = useMemo(() => readFigure(read.data), [read.data]);
@@ -157,13 +225,13 @@ export const FigurePanel = ({
   const height = wide ? PANEL_HEIGHT_WIDE : PANEL_HEIGHT;
   const failure = read.error ?? error;
   return (
-    <RunView.Panel title={title} note="figure" onEnlarge={() => setEnlarged(true)}>
+    <FigurePanelFrame title={title} note="figure" onEnlarge={() => setEnlarged(true)}>
       {authored ? (
         <FigureChart label={title} authored={authored} color={color} height={height} />
+      ) : failure ? (
+        <FailureMessage title="Could not read the figure">{failure}</FailureMessage>
       ) : (
-        <p className="py-6 text-center text-label text-muted-foreground">
-          {failure ?? "Reading the figure…"}
-        </p>
+        <p className={layoutStyles.caption}>Reading the figure…</p>
       )}
       {authored ? (
         <Enlarged title={title} open={enlarged} onOpenChange={setEnlarged}>
@@ -175,22 +243,56 @@ export const FigurePanel = ({
           />
         </Enlarged>
       ) : null}
-    </RunView.Panel>
+    </FigurePanelFrame>
   );
 };
 
 /** The figure's legend (RunView `header`): a dot in each colour and its name. */
-export const Legend = ({ entries }: { entries: readonly LegendEntry[] }): JSX.Element => (
-  <ul aria-label="Legend" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-    {entries.map((entry) => (
-      <li key={entry.id} className="flex min-w-0 items-center gap-1 text-label">
-        <span
-          aria-hidden
-          className="size-2 flex-none rounded-full"
-          style={{ background: entry.color }}
-        />
-        <span className="truncate">{entry.label}</span>
-      </li>
-    ))}
-  </ul>
-);
+export const Legend = ({ entries }: { entries: readonly LegendEntry[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ul aria-label="Legend" className={layoutStyles.legend}>
+      {entries.map((entry) => (
+        <li key={entry.id} className={layoutStyles.li}>
+          <span aria-hidden className={layoutStyles.detail} style={{ background: entry.color }} />
+          <span className={layoutStyles.label}>{entry.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+function FigurePanelFrame({
+  title,
+  unit,
+  value,
+  note,
+  onEnlarge,
+  children,
+}: {
+  title: string;
+  unit?: string;
+  value?: string;
+  note?: string;
+  onEnlarge?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-label={title}>
+      <header>
+        <strong>{title}</strong> {unit} {value} {note}{" "}
+        {onEnlarge && (
+          <Tooltip content={`Enlarge ${title}`} relationship="label">
+            <Button
+              appearance="subtle"
+              aria-label={`Enlarge ${title}`}
+              icon={<FullScreenMaximizeRegular />}
+              onClick={onEnlarge}
+            />
+          </Tooltip>
+        )}
+      </header>
+      {children}
+    </section>
+  );
+}

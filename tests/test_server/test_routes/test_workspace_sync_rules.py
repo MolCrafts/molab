@@ -13,6 +13,8 @@ from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_remote import RemoteFS
 from molab.workspace.sync_rules import exclusive_transfer
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def remote_client(tmp_path, monkeypatch):

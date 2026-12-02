@@ -1,8 +1,8 @@
 /**
  * RED tests for the internal `editor` UI plugin (`@/plugins/editor`).
  *
- * The plugin default-exports a `UiPluginModule` (`{ id: "editor", register }`).
- * Its `register()` wires a Monaco-based `TextEditor` as the renderer for the
+ * The plugin default-exports a `MolabPluginModule` (`{ id: "editor", activate }`).
+ * Its `activate(api)` wires a Monaco-based `TextEditor` as the renderer for the
  * `panelKind:"editor"` slot, at `objectType:"workspace-file"`,
  * `contentType:"text"`, for six fileKinds — yaml, json, python, markdown,
  * text, unknown — each registered with an explicit low `priority` (0) under a
@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe("editor plugin renderer registration", () => {
   it.each(EDITOR_FILE_KINDS)(
-    "resolves a non-null editor renderer for fileKind=%s after register()",
+    "resolves a non-null editor renderer for fileKind=%s after activate(api)",
     (fileKind) => {
       activateEditor();
 

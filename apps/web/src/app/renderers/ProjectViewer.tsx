@@ -1,35 +1,39 @@
-/**
- * The project page (Figma L02): views Overview · Experiments (n) · Assets (n).
- * New experiment and ⋯ sit at the right of the editor tab row. The Overview's counts open the workspace Runs
- * filtered to this project; Attention, Timeline and Settings left the page.
- */
-
-import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
-  Blocks,
-  Copy,
-  ExternalLink,
-  FileText,
-  FlaskConical,
-  Package,
-} from "lucide-react";
-import { type JSX, useCallback, useMemo, useState } from "react";
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  AddRegular,
+  BeakerRegular,
+  BoxRegular,
+  CopyRegular,
+  CubeMultipleRegular,
+  DocumentTextRegular,
+  MapRegular,
+  OpenRegular,
+  PulseRegular,
+} from "@fluentui/react-icons";
+import { useQuery } from "@tanstack/react-query";
+import { type JSX, useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { experimentsApi, projectsApi } from "@/api";
 import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
+import { usePermissions } from "@/app/auth";
 import { useCompareSet } from "@/app/compare";
 import { activeWorkspace, itemFromWorkspaceRunRow } from "@/app/compare/entries";
 import { CreateExperimentDialog } from "@/app/components/CreateExperimentDialog";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
-import type { DataTableColumn, DataTableRowAction } from "@/app/components/entity";
 import {
   DataTable,
+  type DataTableColumn,
+  type DataTableRowAction,
   EMPTY_COPY,
   EmptyState,
   EntityPage,
-  StatusIcon,
-  ViewLabel,
 } from "@/app/components/entity";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { runPath } from "@/app/entities/paths";
@@ -43,7 +47,6 @@ import { runLabel } from "@/app/runs/runTitle";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { projectAssetsQueryOptions } from "@/app/state/entityQueries";
 import { useNavigationState } from "@/app/state/useNavigationState";
-import { isActiveStatus, normalizeStatus } from "@/app/status/vocabulary";
 import type {
   ApiAssetResponse,
   ExperimentSummary,
@@ -51,14 +54,85 @@ import type {
   ScopedRendererProps,
 } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
-import {
-  WorkbenchAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatRelative } from "@/lib/format-time";
+
+const useLayoutStyles = makeStyles({
+  caption: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  overlay: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: "0",
+    margin: "-1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    ...shorthands.borderWidth("0"),
+  },
+  label: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  projectViewerCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  projectViewerIdentifier: {
+    display: "block",
+    maxWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  projectViewerCaption2: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground1,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
 
 type ProjectRendererProps = ScopedRendererProps<
   "projects" | "experiments" | "runs" | "workflows" | "assets" | "workspaces"
@@ -66,14 +140,17 @@ type ProjectRendererProps = ScopedRendererProps<
 
 const VIEWS: readonly ProjectView[] = ["overview", "experiments", "assets"];
 
-const Muted = ({ children, mono }: { children: string; mono?: boolean }): JSX.Element => (
-  <span
-    className={`block truncate text-label text-muted-foreground ${mono ? "font-mono" : ""}`}
-    title={children}
-  >
-    {children}
-  </span>
-);
+const Muted = ({ children, mono }: { children: string; mono?: boolean }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span
+      className={mergeClasses(layoutStyles.caption, mono ? layoutStyles.identifier : "")}
+      title={children}
+    >
+      {children}
+    </span>
+  );
+};
 
 const assetExtra = (asset: ApiAssetResponse): Record<string, unknown> =>
   (asset.extra as Record<string, unknown> | undefined) ?? {};
@@ -83,6 +160,35 @@ export const ProjectViewer = ({
   snapshot,
   onRefresh,
 }: ProjectRendererProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
+  const { writeDeniedReason } = usePermissions();
+  const experimentButton = useRef<HTMLButtonElement>(null);
+  const experimentOpener = useRef<HTMLElement>(null);
+  const created = useRef(false);
+  const closed = useRef(false);
+  const restoreExperimentFocus = useCallback(() => {
+    if (!closed.current) return;
+    const target = created.current ? experimentButton.current : experimentOpener.current;
+    if (target?.isConnected) {
+      target.focus();
+      closed.current = false;
+    }
+  }, []);
+  const registerExperimentButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      experimentButton.current = button;
+      restoreExperimentFocus();
+    },
+    [restoreExperimentFocus],
+  );
+  const openExperimentDialog = () => {
+    created.current = false;
+    closed.current = false;
+    experimentOpener.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setNewExperimentOpen(true);
+  };
   const [newExperimentOpen, setNewExperimentOpen] = useState(false);
   const [createRunExperimentId, setCreateRunExperimentId] = useState<string | null>(null);
   const { setSelection } = useNavigationState(snapshot);
@@ -118,7 +224,7 @@ export const ProjectViewer = ({
     () => snapshot.experiments.filter((e) => e.projectId === projectId),
     [snapshot.experiments, projectId],
   );
-  const runs = useMemo(() => scopeRunsOf(rows, snapshot.runs, "experiment"), [rows, snapshot.runs]);
+  const runs = useMemo(() => scopeRunsOf(rows, "experiment"), [rows]);
   const runsOf = useCallback(
     (experimentId: string): ScopeRun[] => runs.filter((run) => run.groupId === experimentId),
     [runs],
@@ -172,7 +278,10 @@ export const ProjectViewer = ({
       await experimentsApi.deleteExperiment(experiment.projectId, experiment.id);
       onRefresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete the experiment");
+      toast.error(
+        "Could not delete the experiment",
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
 
@@ -183,10 +292,9 @@ export const ProjectViewer = ({
 
   if (!project) {
     return (
-      <WorkbenchOperationState
-        kind="empty"
+      <FailureMessage
         title="Project not found"
-        detail="The current workspace snapshot no longer contains this project."
+        explanation={`The workspace has no project with the identifier ${projectId}.`}
       />
     );
   }
@@ -238,18 +346,18 @@ export const ProjectViewer = ({
   const experimentColumns: DataTableColumn<ExperimentSummary>[] = [
     {
       key: "status",
-      header: <span className="sr-only">Status</span>,
-      width: "w-8",
+      header: <span className={layoutStyles.overlay}>Status</span>,
       cell: (experiment) => {
         const verdict = verdicts.get(experiment.id);
-        return verdict ? <StatusIcon status={verdict.status} className="size-icon-sm" /> : null;
+        return verdict ? <StatusBadge status={verdict.status} /> : null;
       },
     },
     {
       key: "name",
+      flexible: true,
       header: "experiment",
       cell: (experiment) => (
-        <span className="block truncate text-body text-foreground" title={experiment.name}>
+        <span className={layoutStyles.label} title={experiment.name}>
           {experiment.name}
         </span>
       ),
@@ -262,19 +370,14 @@ export const ProjectViewer = ({
     {
       key: "workflow",
       header: "workflow",
-      width: "w-56",
       cell: (experiment) => <Muted mono>{experimentWorkflowLabel(experiment) || "—"}</Muted>,
     },
     {
       key: "updated",
       header: "updated",
-      width: "w-24",
       align: "right",
       cell: (experiment) => (
-        <span
-          className="text-label tabular-nums text-muted-foreground"
-          title={experiment.updatedAt}
-        >
+        <span className={layoutStyles.projectViewerCaption} title={experiment.updatedAt}>
           {formatRelative(experiment.updatedAt)}
         </span>
       ),
@@ -288,9 +391,10 @@ export const ProjectViewer = ({
     const run = runId ? rows.find((item) => item.id === runId) : undefined;
     const label = run ? runLabel(run) : (runId ?? "execution");
     return run ? (
-      <button
+      <Button
+        appearance="transparent"
         type="button"
-        className="block max-w-full truncate font-mono text-label text-primary hover:underline"
+        className={layoutStyles.projectViewerIdentifier}
         title={`Open ${label}`}
         onClick={(event) => {
           event.stopPropagation();
@@ -298,7 +402,7 @@ export const ProjectViewer = ({
         }}
       >
         {label}
-      </button>
+      </Button>
     ) : (
       <Muted mono>{label}</Muted>
     );
@@ -307,15 +411,15 @@ export const ProjectViewer = ({
   const assetColumns: DataTableColumn<ApiAssetResponse>[] = [
     {
       key: "icon",
-      header: <span className="sr-only">Kind</span>,
-      width: "w-8",
-      cell: () => <FileText aria-hidden className="size-icon-sm text-muted-foreground" />,
+      header: <span className={layoutStyles.overlay}>Kind</span>,
+      cell: () => <DocumentTextRegular aria-hidden className={layoutStyles.icon} />,
     },
     {
       key: "name",
+      flexible: true,
       header: "asset",
       cell: (asset) => (
-        <span className="block truncate text-body text-foreground" title={asset.name}>
+        <span className={layoutStyles.label} title={asset.name}>
           {asset.name}
         </span>
       ),
@@ -323,31 +427,28 @@ export const ProjectViewer = ({
     {
       key: "type",
       header: "type",
-      width: "w-44",
       cell: (asset) => <Muted mono>{asset.kind}</Muted>,
     },
     {
       key: "size",
       header: "size",
-      width: "w-20",
       align: "right",
       cell: (asset) => {
         const size = assetExtra(asset).size;
         return (
-          <span className="text-label tabular-nums text-foreground">
+          <span className={layoutStyles.projectViewerCaption2}>
             {typeof size === "number" ? formatBytes(size) : "—"}
           </span>
         );
       },
     },
-    { key: "from", header: "from", width: "w-64", cell: assetFrom },
+    { key: "from", header: "from", cell: assetFrom },
     {
       key: "added",
       header: "added",
-      width: "w-24",
       align: "right",
       cell: (asset) => (
-        <span className="text-label tabular-nums text-muted-foreground" title={asset.createdAt}>
+        <span className={layoutStyles.projectViewerCaption} title={asset.createdAt}>
           {formatRelative(asset.createdAt)}
         </span>
       ),
@@ -364,49 +465,61 @@ export const ProjectViewer = ({
       : "Failed to load project assets"
     : null;
 
-  const experimentsView = project.experimentsError ? (
-    <WorkbenchOperationState
-      kind="error"
-      title="Could not load experiments"
-      detail={project.experimentsError}
-      action={<WorkbenchRetryAction onClick={onRefresh} />}
-    />
-  ) : !completeness.experimentsComplete &&
+  const newExperiment = (
+    <Button
+      appearance="primary"
+      icon={<AddRegular />}
+      disabled={Boolean(writeDeniedReason)}
+      title={writeDeniedReason ?? undefined}
+      onClick={openExperimentDialog}
+    >
+      New experiment
+    </Button>
+  );
+  const emptyExperimentAction =
+    !experiments.length &&
+    !project.experimentsError &&
+    (activeTab === "experiments" || activeTab === "overview");
+  const projectFailure = project.experimentsError ? (
+    <FailureMessage
+      title={`Could not load ${project.name}.`}
+      explanation="The server could not return this project’s experiments."
+    >
+      {project.experimentsError}
+    </FailureMessage>
+  ) : null;
+  const experimentsView =
+    !completeness.experimentsComplete &&
     experiments.length === 0 &&
     (completeness.experimentCount ?? 0) > 0 ? (
-    <WorkbenchOperationState kind="loading" title="Loading experiments…" skeletonRows={3} />
-  ) : (
-    <DataTable
-      columns={experimentColumns}
-      data={experiments}
-      getRowKey={(experiment) => experiment.id}
-      getRowLabel={(experiment) => `Experiment ${experiment.name}`}
-      onRowActivate={(experiment) => openExperiment(experiment.id)}
-      getRowPreview={(experiment) => ({
-        kind: "experiment",
-        projectId: experiment.projectId,
-        experimentId: experiment.id,
-      })}
-      rowActions={experimentRowActions}
-      empty={
-        <EmptyState
-          title={EMPTY_COPY.experiments.title}
-          description={EMPTY_COPY.experiments.description}
-        />
-      }
-    />
-  );
+      <WorkbenchOperationState kind="loading" title="Loading experiments…" skeletonRows={3} />
+    ) : (
+      <DataTable
+        columns={experimentColumns}
+        data={experiments}
+        getRowKey={(experiment) => experiment.id}
+        getRowLabel={(experiment) => `Experiment ${experiment.name}`}
+        onRowActivate={(experiment) => openExperiment(experiment.id)}
+        getRowPreview={(experiment) => ({
+          kind: "experiment",
+          projectId: experiment.projectId,
+          experimentId: experiment.id,
+        })}
+        rowActions={experimentRowActions}
+        empty={
+          <EmptyState
+            title={EMPTY_COPY.experiments.title}
+            action={activeTab === "experiments" ? newExperiment : null}
+          />
+        }
+      />
+    );
 
   const assetsView =
     assetsQuery.isPending || (needsAuth && assetsQuery.data === undefined) ? (
       <WorkbenchOperationState kind="loading" title="Loading project assets…" skeletonRows={5} />
     ) : assetsError ? (
-      <WorkbenchOperationState
-        kind="error"
-        title="Could not load project assets"
-        detail={assetsError}
-        action={<WorkbenchRetryAction onClick={() => void assetsQuery.refetch()} />}
-      />
+      <FailureMessage title="Could not load project assets">{assetsError}</FailureMessage>
     ) : (
       <DataTable
         columns={assetColumns}
@@ -419,13 +532,13 @@ export const ProjectViewer = ({
           {
             id: "open",
             label: "Open asset",
-            icon: ExternalLink,
+            icon: OpenRegular,
             onSelect: () => setSelection({ objectType: "asset", objectId: asset.id }),
           },
           {
             id: "copy-id",
             label: "Copy asset id",
-            icon: Copy,
+            icon: CopyRegular,
             onSelect: () => copy(asset.id, "asset id"),
           },
         ]}
@@ -436,7 +549,8 @@ export const ProjectViewer = ({
   const tabs = [
     {
       value: "overview",
-      label: <ViewLabel icon={Activity}>Overview</ViewLabel>,
+      label: "Overview",
+      icon: PulseRegular,
       content: (
         <ProjectOverview
           experiments={experiments}
@@ -447,27 +561,25 @@ export const ProjectViewer = ({
           onOpenRuns={openRuns}
           onPreviewExperiment={previewExperiment}
           onOpenExperiment={openExperiment}
-          onNewExperiment={() => setNewExperimentOpen(true)}
+          newExperiment={activeTab === "overview" ? newExperiment : null}
         />
       ),
     },
     {
       value: "experiments",
-      label: (
-        <ViewLabel icon={FlaskConical} count={completeness.experimentCount ?? experiments.length}>
-          Experiments
-        </ViewLabel>
-      ),
-      content: <div className="flex h-full min-h-0 flex-col bg-background">{experimentsView}</div>,
+      label: "Experiments",
+      icon: BeakerRegular,
+      count: project.experimentsError
+        ? undefined
+        : (completeness.experimentCount ?? experiments.length),
+      content: <div className={layoutStyles.column}>{experimentsView}</div>,
     },
     {
       value: "assets",
-      label: (
-        <ViewLabel icon={Package} count={assets.length}>
-          Assets
-        </ViewLabel>
-      ),
-      content: <div className="flex h-full min-h-0 flex-col bg-background">{assetsView}</div>,
+      label: "Assets",
+      icon: BoxRegular,
+      count: project.experimentsError ? undefined : assets.length,
+      content: <div className={layoutStyles.column}>{assetsView}</div>,
     },
   ];
 
@@ -478,30 +590,44 @@ export const ProjectViewer = ({
   return (
     <>
       <EntityPage
-        icon={Blocks}
+        icon={CubeMultipleRegular}
         title={project.name}
         actions={
           <>
-            <WorkbenchAction
-              size="compact"
-              onClick={() =>
-                setSelection({
-                  objectType: "project",
-                  objectId: project.id,
-                  pluginView: "relations",
-                  pluginExplorer: "projects",
-                })
-              }
-            >
-              Relations
-            </WorkbenchAction>
+            <Tooltip content="Knowledge map" relationship="label">
+              <Button
+                icon={<MapRegular />}
+                onClick={() =>
+                  setSelection({
+                    objectType: "project",
+                    objectId: project.id,
+                    pluginView: "relations",
+                    pluginExplorer: "projects",
+                  })
+                }
+                appearance="subtle"
+                size="small"
+              />
+            </Tooltip>
             <ProjectEditorActions
+              newExperiment={
+                emptyExperimentAction || projectFailure ? null : (
+                  <Tooltip content="New experiment" relationship="label">
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      icon={<AddRegular />}
+                      disabled={Boolean(writeDeniedReason)}
+                      onClick={openExperimentDialog}
+                      ref={registerExperimentButton}
+                    />
+                  </Tooltip>
+                )
+              }
               projectId={project.id}
               projectName={project.name}
               experimentCount={completeness.experimentCount ?? experiments.length}
               runCount={completeness.runCount ?? runs.length}
-              active={runs.some((run) => isActiveStatus(normalizeStatus(run.status)))}
-              onNewExperiment={() => setNewExperimentOpen(true)}
               onOpenRuns={() => openRuns()}
               onCompareAll={compareAll}
               onDelete={deleteProject}
@@ -510,14 +636,21 @@ export const ProjectViewer = ({
         }
         activeTab={activeTab}
         onActiveTabChange={setProjectTab}
-        tabs={tabs}
+        tabs={projectFailure ? tabs.map((tab) => ({ ...tab, content: projectFailure })) : tabs}
       />
       <CreateExperimentDialog
         projectId={projectId}
         open={newExperimentOpen}
         onOpenChange={setNewExperimentOpen}
+        onDialogClosed={() => {
+          closed.current = true;
+          restoreExperimentFocus();
+        }}
         trigger={null}
-        onExperimentCreated={onRefresh}
+        onExperimentCreated={() => {
+          created.current = true;
+          onRefresh();
+        }}
       />
       {createRunExperiment && (
         <CreateRunDialog

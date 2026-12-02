@@ -2,7 +2,7 @@
  * OOP base for Molab workbench plugins.
  *
  * Domain registration stays in `activate(api)`. Subclass only owns identity
- * plus activate/deactivate wiring.
+ * and its activation method.
  *
  * ```ts
  * import { MolabPlugin, type PluginAPI } from "@molcrafts/molab-plugin";
@@ -24,8 +24,4 @@ export abstract class MolabPlugin implements MolabPluginModule {
   abstract readonly version: string;
 
   abstract activate(api: PluginAPI): void | Promise<void>;
-
-  deactivate(_api: PluginAPI): void | Promise<void> {
-    /* default: no-op */
-  }
 }

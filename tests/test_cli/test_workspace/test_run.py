@@ -786,6 +786,7 @@ class TestMakeLocalInprocessHandler:
 # ── run (command) ─────────────────────────────────────────────────────────────
 
 
+@pytest.mark.integration
 class TestRun:
     def test_local_run_records_the_attempt_not_the_run(self, tmp_path: Path) -> None:
         script = _write_script(tmp_path)
@@ -1356,6 +1357,7 @@ def scheduler_fixture(
         default_binding_registry.unbind(exp)
 
 
+@pytest.mark.integration
 class TestSubmitToScheduler:
     def test_rerun_fresh_submits_queued_record_with_bypass_cache(
         self, scheduler_fixture: SchedulerFixture

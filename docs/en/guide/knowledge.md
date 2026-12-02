@@ -82,6 +82,7 @@ author. Every class lands one file; the `class:` frontmatter names which one:
 
 | Class | The one question it answers | Fields (`FIELDS`) | Never contains |
 |---|---|---|---|
+| `Goal` | What outcome should an agent deliver, and how will we verify it? | none | client session state |
 | `Plan` | What are we asking, in what scope, under what constraints? | none | stages, work items, criteria (Roadmap, Todo, Milestone); the claims to test (Hypotheses) |
 | `Roadmap` | In what order is the work done? | `stages`: each `id`, `title`, optional `experiment`, `depends_on` (ids unique, every dependency a stage, no cycle) | work items, criteria |
 | `Todo` | What work remains? | `items`: each `id`, `title`, `status` `open` \| `done` \| `blocked` (default `open`), optional `stage` (ids unique) | the stage order |
@@ -100,6 +101,18 @@ result written up at length is still a `Finding`.
 
 A file whose `class:` is absent or names no class is not a document: it is not
 listed, searched or opened, and `molab validate` reports it (`knowledge.class`).
+
+### A Goal is a portable completion contract
+
+Each new project has a Markdown Goal. Fill in its outcome, acceptance criteria,
+verification and constraints before starting a persistent goal session. Summarize each criterion and its blockers. Link directly to retrievable evidence,
+such as a versioned file in the project's `work/`, a run, an asset or an existing Finding.
+Codex's session lifecycle and token budget stay in Codex. [OpenAI's Codex Goals guide](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex)
+
+You can edit the Markdown body directly or write a Goal with
+`molab knowledge write NAME TEXT --class Goal --on projects/PROJECT` from the
+workspace root. In the SDK, use `write_knowledge(project, name=..., of=Goal, ...)`.
+A Goal can start without source documents. Its format is Markdown.
 
 ### A Manuscript is LaTeX
 

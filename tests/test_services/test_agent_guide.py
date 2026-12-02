@@ -139,25 +139,129 @@ class TestSync:
         claude = (root / "CLAUDE.md").read_text()
         second = sync_agent_files(ws)
 
-        assert first.agents_written and first.claude_written and first.baseline_written
+        assert first.agents_written and first.baseline_written
         assert "**/experiments/*/scratch/" in first.ignore_rules_added
         assert agents.startswith("# Lab rules\n\nAsk before deleting.\n")
         assert agents.count(BEGIN_MARKER) == 1
-        assert claude == "Use SI units.\n@AGENTS.md\n"
-        assert not (second.agents_written or second.claude_written or second.baseline_written)
+        assert claude == "Use SI units."
+        assert not (second.agents_written or second.baseline_written)
         assert second.ignore_rules_added == ()
         assert (root / "AGENTS.md").read_text() == agents
         assert (root / "CLAUDE.md").read_text() == claude
         assert baseline_path(ws).exists()
-
-    def test_an_existing_import_line_is_not_doubled(self, ws: Workspace) -> None:
-        root = Path(str(ws.resolve()))
-        (root / "CLAUDE.md").write_text("@AGENTS.md\n")
-        assert not sync_agent_files(ws).claude_written
-        assert (root / "CLAUDE.md").read_text() == "@AGENTS.md\n"
 
     def test_a_synced_workspace_validates_clean(self, ws: Workspace) -> None:
         from molab.services.workspace_check import check_workspace
 
         sync_agent_files(ws)
         assert check_workspace(ws).ok, check_workspace(ws).violations
+
+    def test_project_scaffold_is_the_same_for_cli_and_sdk(self, ws: Workspace) -> None:
+        from typer.testing import CliRunner
+
+        from molab.cli import app
+        from molab.knowledge import Goal
+        from molab.services.workspace_check import check_workspace
+
+        sdk = ws.add_project("sdk")
+        runner = CliRunner()
+        result = runner.invoke(app, ["project", "create", "cli", "-ws", str(ws.root)])
+        assert result.exit_code == 0, result.output
+        cli = ws.project("cli")
+        for project in (sdk, cli):
+            root = project.resolve()
+            guide = (root / "AGENTS.md").read_text(encoding="utf-8")
+            assert "(knowledges/goal.md)" in guide
+            assert not (root / "CLAUDE.md").exists()
+            assert (root / "work").is_dir()
+            goal = Goal(project, "goal")
+            assert "## Acceptance criteria" in goal.read()
+            assert goal.frontmatter()["class"] == "Goal"
+        assert Goal(sdk, "goal").read() == Goal(cli, "goal").read()
+        result = runner.invoke(
+            app, ["knowledge", "read", "projects/cli/knowledges/goal.md", "--path", str(ws.root)]
+        )
+        assert result.exit_code == 0 and "Acceptance criteria" in result.output, result.output
+        result = runner.invoke(
+            app,
+            [
+                "knowledge",
+                "write",
+                "milestone-audit",
+                "Verify the stored benchmark.",
+                "--on",
+                "projects/cli",
+                "--class",
+                "Goal",
+                "--path",
+                str(ws.root),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert Goal(cli, "milestone-audit").read().strip() == "Verify the stored benchmark."
+        assert check_workspace(ws).ok, check_workspace(ws).violations
+
+    def test_project_sync_repairs_missing_files_and_keeps_existing_content(
+        self, ws: Workspace
+    ) -> None:
+        from molab.knowledge import Goal
+
+        project = ws.add_project("p")
+        root = Path(str(project.resolve()))
+        goal = Goal(project, "goal")
+        goal.write("Verify the result.\n")
+        contents = Path(goal.path).read_bytes()
+        agents = root / "AGENTS.md"
+        agents.write_bytes(b"Custom rules\r\n" + agents.read_bytes())
+        (root / "CLAUDE.md").write_text("Custom memory.", encoding="utf-8")
+        (root / "work").rmdir()
+
+        assert ws.project("p").id == project.id
+        assert not (root / "work").exists()
+        assert sync_agent_files(ws).projects_updated == 1
+        assert (root / "work").is_dir()
+        assert agents.read_bytes().startswith(b"Custom rules\r\n")
+        assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "Custom memory."
+        assert Path(goal.path).read_bytes() == contents
+        assert sync_agent_files(ws).projects_updated == 0
+
+        agents.unlink()
+        assert ws.add_project("p").id == project.id
+        assert agents.is_file()
+        assert Path(goal.path).read_bytes() == contents
+
+    def test_older_project_goal_name_collision_preserves_its_note(self, ws: Workspace) -> None:
+        from molab.knowledge import Goal, Note
+
+        project = ws.add_project("p")
+        path = Path(Goal(project, "goal").path)
+        path.unlink()
+        note = Note(project, "goal")
+        note.write("# My note\n")
+
+        assert sync_agent_files(ws).projects_updated == 1
+        assert note.read() == "# My note\n"
+        assert Goal(project, "project-goal").exists()
+        assert "(knowledges/project-goal.md)" in (project.resolve() / "AGENTS.md").read_text(
+            encoding="utf-8"
+        )
+        assert sync_agent_files(ws).projects_updated == 0
+
+    def test_portable_work_and_goal_edits_pass_workspace_checks(self, ws: Workspace) -> None:
+        from molab.knowledge import Goal
+        from molab.knowledge.validate import validate_knowledge
+        from molab.services.workspace_check import check_path
+
+        project = ws.add_project("p")
+        root = project.resolve()
+        artifact = root / "work" / "analysis" / "meta.json"
+        assert check_path(artifact, content='{"count": 3}').allowed
+        artifact.parent.mkdir()
+        artifact.write_text('{"count": 3}', encoding="utf-8")
+        goal = Path(Goal(project, "goal").path)
+        updated = (
+            goal.read_text(encoding="utf-8") + "\n[Verification](../work/analysis/meta.json)\n"
+        )
+        assert check_path(goal, op="edit", content=updated).allowed
+        goal.write_text(updated, encoding="utf-8")
+        assert validate_knowledge(ws) == []
