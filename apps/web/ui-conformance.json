@@ -1,0 +1,46 @@
+{
+  "host": "react",
+  "roots": [
+    "src"
+  ],
+  "brand": "src/lib/brand.ts",
+  "ignore": [
+    "src/api/generated/**",
+    "src/api/sharing-generated/**"
+  ],
+  "libraries": {
+    "react-resizable-panels": "Resizable workbench and explorer splits",
+    "@flowgram.ai/free-layout-editor": "Workflow graph editing",
+    "@monaco-editor/react": "React host for the source editor",
+    "monaco-editor": "Source code editing",
+    "katex": "Equation typesetting",
+    "react-markdown": "Markdown rendering",
+    "vega": "Scientific chart rendering",
+    "vega-lite": "Scientific chart compilation",
+    "@molcrafts/molplot": "Interactive scientific plots",
+    "@molcrafts/molvis-core": "Molecular structures",
+    "@molcrafts/molvis-stage": "Molecular visualization",
+    "@molcrafts/molvis-sketch": "Structure editing",
+    "@milkdown/crepe": "Rich text and mathematical document editing",
+    "@milkdown/kit": "Rich text and mathematical document editing",
+    "@milkdown/plugin-math": "Rich text and mathematical document editing",
+    "@milkdown/react": "Rich text and mathematical document editing",
+    "@molcrafts/ui-vega-lite": "Render scientific Vega-Lite specifications, named datasets and interaction signals",
+    "@molcrafts/ui-vega": "Manage scientific Vega views and map the active Fluent theme to chart chrome",
+    "texlyre-busytex": "Compile scientific manuscripts for the PDF preview"
+  },
+  "plainCss": {
+    "src/styles/document.css": "Document typography, theme colors and viewport sizing",
+    "src/styles/document-reset.css": "Zero-specificity defaults for document elements, also scoped to the DSH panel",
+    "src/styles/flowgram.css": "FlowGram owns the injected canvas, port and SVG edge elements",
+    "src/styles/milkdown.css": "Crepe color and font interface, ProseMirror content and display math overflow"
+  },
+  "foreignProperties": {
+    "--crepe-": "Crepe public theme variables",
+    "--g-": "FlowGram public editor and playground theme variables"
+  },
+  "scientificColor": {
+    "src/lib/chart-tokens.ts": "Stable scientific series and cluster palettes",
+    "src/plugins/knowledge/graph-colors.ts": "Research relation and document class color encodings"
+  }
+}

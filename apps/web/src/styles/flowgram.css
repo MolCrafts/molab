@@ -1,0 +1,97 @@
+/* FlowGram consumes these variables on its own rendering layers. */
+[data-workflow-canvas], [data-research-map] {
+  --g-editor-background: var(--colorNeutralBackground2);
+  --g-playground-line: var(--colorNeutralStroke2);
+  --g-playground-select: var(--colorBrandStroke1);
+  --g-playground-hover: var(--colorBrandStroke2);
+  --g-playground-selectBox-background: var(--colorBrandBackground2);
+  --g-playground-selectBox-outline: var(--colorBrandStroke1);
+  --g-selection-background: var(--colorBrandBackground2);
+}
+.molab-edge-completed stop {
+  stop-color: var(--colorStatusSuccessForeground1);
+}
+.molab-edge-failed stop {
+  stop-color: var(--colorStatusDangerForeground1);
+}
+.molab-edge-warning stop {
+  stop-color: var(--colorStatusWarningForeground1);
+}
+.molab-edge-running stop {
+  stop-color: var(--colorBrandForeground1);
+}
+.molab-edge-queued stop {
+  stop-color: var(--colorNeutralForeground2);
+}
+.molab-edge-ready stop {
+  stop-color: var(--colorNeutralForeground3);
+}
+.molab-edge-cancelled stop {
+  stop-color: var(--colorNeutralForeground3);
+}
+.molab-edge-cached stop {
+  stop-color: var(--colorBrandForeground2);
+}
+.molab-edge-draft stop {
+  stop-color: var(--colorNeutralForeground3);
+}
+
+.molab-edge-running .flowing-line {
+  stroke-dasharray: 5 26;
+  stroke-linecap: round;
+}
+
+/*
+ * Flowgram injects port styles at runtime with 200ms linear `transition: all`.
+ * Keep the interaction, but constrain it to the properties that explain the
+ * hover/link state and bring it onto the MolCrafts motion ramp.
+ */
+.workflow-port-render .bg-circle,
+.workflow-port-render .bg {
+  transition-property: transform, background-color, opacity;
+  transition-duration: var(--durationNormal);
+  transition-timing-function: var(--curveEasyEase);
+  transition-delay: 0s;
+}
+
+.workflow-port-render .symbol,
+.workflow-port-render .focus-circle {
+  transition-property: opacity;
+  transition-duration: var(--durationNormal);
+  transition-timing-function: var(--curveEasyEase);
+  transition-delay: 0s;
+}
+
+/*
+ * A workflow definition (L06) carries no status: ports are outlines, not the
+ * engine's filled accent dots.
+ */
+.molab-definition .workflow-port-render .bg {
+  background-color: var(--colorNeutralBackground1);
+  box-shadow: inset 0 0 0 1px var(--colorNeutralForeground2);
+}
+.molab-definition .workflow-port-render .bg-circle {
+  background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .molab-edge-running .flowing-line {
+    animation: none;
+    stroke-dasharray: none;
+    filter: none;
+  }
+
+  .workflow-port-render .bg-circle,
+  .workflow-port-render .bg,
+  .workflow-port-render .symbol,
+  .workflow-port-render .focus-circle {
+    transition: none;
+  }
+}
+
+
+[data-research-map] .gedit-flow-background {background: transparent;}
+[data-research-map] .gedit-flow-node-render {box-shadow: none;}
+.molab-map-edge { display: none; }
+.molab-map-edge svg g > path {stroke: var(--molab-arrow-color, var(--colorNeutralForeground2));}
+.molab-map-edge svg g > path:first-child {stroke-dasharray: var(--molab-arrow-dash);}
