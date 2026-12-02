@@ -74,6 +74,8 @@ def _probe_user(uid, own_root, other_root, pipe):
                 "/api/projects", headers={**trusted, "X-Molab-Subject": "other-user"}
             )
             own_projects = client.get("/api/projects", headers=trusted)
+            # A service on local files opens the scheduler registry on first use.
+            connection.get_client()
         pipe.send(
             {
                 "uid": os.getuid(),
