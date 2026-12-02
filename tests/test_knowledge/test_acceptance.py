@@ -403,7 +403,15 @@ class TestWhoseBytes:
 
         assert _errors(lab) == {"knowledge.milestone_evidence"}
 
-    def test_a_store_that_cannot_be_searched_is_reported_not_raised(
+    def test_a_record_that_cannot_be_read_is_reported_not_raised(self, lab: Any, run: Any) -> None:
+        asset = _register(run, {"ffv": 0.288})
+        evaluate_milestone(_milestone(lab), {"ffv": asset.ref})
+        record = Path(lab.assets_at(asset.scope).payload_path(asset.id)).parent
+        (record / "versions").mkdir()
+
+        assert _errors(lab) == {"knowledge.milestone_evidence"}
+
+    def test_an_unmigrated_record_beside_the_evidence_changes_nothing(
         self, lab: Any, run: Any
     ) -> None:
         asset = _register(run, {"ffv": 0.288})
@@ -412,7 +420,7 @@ class TestWhoseBytes:
         (legacy / "versions").mkdir(parents=True)
         (legacy / "asset.json").write_text("{}", encoding="utf-8")
 
-        assert _errors(lab) == {"knowledge.milestone_evidence"}
+        assert _errors(lab) == set()
 
 
 class TestEvaluateWrites:
