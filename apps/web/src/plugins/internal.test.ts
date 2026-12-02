@@ -38,9 +38,9 @@ describe("internal plugin descriptors", () => {
   });
 
   it("deduplicates concurrent loads and registers the matching module once", async () => {
-    const register = rs.fn();
+    const activate = rs.fn();
     const load = rs.fn().mockResolvedValue({
-      default: { id: "alpha", register },
+      default: { id: "alpha", activate },
     });
     const state = createLoaderState();
     const item = descriptor("alpha", load as never);
@@ -48,7 +48,7 @@ describe("internal plugin descriptors", () => {
     await Promise.all([loadInternalPlugin(state, item), loadInternalPlugin(state, item)]);
 
     expect(load).toHaveBeenCalledTimes(1);
-    expect(register).toHaveBeenCalledTimes(1);
+    expect(activate).toHaveBeenCalledTimes(1);
     expect(state.installed.has("alpha")).toBe(true);
   });
 
@@ -58,7 +58,7 @@ describe("internal plugin descriptors", () => {
     const item = descriptor(
       "alpha",
       rs.fn().mockResolvedValue({
-        default: { id: "different", register: rs.fn() },
+        default: { id: "different", activate: rs.fn() },
       }) as never,
     );
 

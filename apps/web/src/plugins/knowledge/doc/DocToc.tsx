@@ -1,13 +1,101 @@
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 /**
  * "On this page" (L10): the page's h2 / h3, h3 indented; the section in view
  * is drawn in the class accent with an accent rule. On a narrow page it folds
  * into a disclosure under the title.
  */
 
-import { ChevronDown, ChevronRight, ListTree } from "lucide-react";
+import {
+  ChevronDownRegular,
+  ChevronRightRegular,
+  OrganizationRegular,
+} from "@fluentui/react-icons";
 import { type JSX, type RefObject, useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
 import type { DocHeading } from "./blocks";
+
+const useLayoutStyles = makeStyles({
+  ul: {
+    display: "flex",
+    flexDirection: "column",
+  },
+  a: {
+    display: "block",
+    borderLeftStyle: "solid",
+    borderLeftWidth: "2px",
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    textDecorationLine: "none",
+  },
+  tocLinksA: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+  },
+  tocLinksA2: {
+    paddingLeft: tokens.spacingHorizontalM,
+  },
+  tocLinksA3: {
+    ...shorthands.borderColor(tokens.colorBrandForegroundLink),
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorBrandForegroundLink,
+  },
+  tocLinksA4: {
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  onThisPage: {
+    position: "sticky",
+    top: "24px",
+    width: "13rem",
+    flex: "none",
+    paddingTop: tokens.spacingVerticalS,
+  },
+  caption: {
+    paddingBottom: tokens.spacingVerticalS,
+    paddingLeft: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    marginBottom: tokens.spacingVerticalL,
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    height: "32px",
+    width: "100%",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    flex: "1",
+    textAlign: "left",
+  },
+  docTocDisclosureContent: {
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingBlock: tokens.spacingVerticalS,
+    paddingRight: tokens.spacingHorizontalM,
+  },
+});
 
 /** The id of the last heading scrolled past the top of *root*. */
 const useActiveHeading = (
@@ -40,26 +128,27 @@ const TocLinks = ({
 }: {
   headings: readonly DocHeading[];
   active: string | null;
-}): JSX.Element => (
-  <ul className="flex flex-col">
-    {headings.map((heading) => (
-      <li key={heading.id}>
-        <a
-          href={`#${heading.id}`}
-          className={cn(
-            "block border-l-2 py-1 text-body no-underline",
-            heading.level === 3 ? "pl-6" : "pl-3",
-            heading.id === active
-              ? "border-doc-accent font-medium text-doc-accent"
-              : "border-border text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {heading.text}
-        </a>
-      </li>
-    ))}
-  </ul>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ul className={layoutStyles.ul}>
+      {headings.map((heading) => (
+        <li key={heading.id}>
+          <a
+            href={`#${heading.id}`}
+            className={mergeClasses(
+              layoutStyles.a,
+              heading.level === 3 ? layoutStyles.tocLinksA : layoutStyles.tocLinksA2,
+              heading.id === active ? layoutStyles.tocLinksA3 : layoutStyles.tocLinksA4,
+            )}
+          >
+            {heading.text}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 export const DocToc = ({
   headings,
@@ -68,11 +157,13 @@ export const DocToc = ({
   headings: readonly DocHeading[];
   scrollRoot: RefObject<HTMLElement | null>;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const active = useActiveHeading(headings, scrollRoot);
   if (headings.length === 0) return null;
   return (
-    <nav aria-label="On this page" className="sticky top-6 w-doc-toc flex-none pt-2">
-      <p className="pb-2 pl-3 text-label font-semibold text-muted-foreground">On this page</p>
+    <nav aria-label="On this page" className={layoutStyles.onThisPage}>
+      <p className={layoutStyles.caption}>On this page</p>
       <TocLinks headings={headings} active={active} />
     </nav>
   );
@@ -84,23 +175,26 @@ export const DocTocDisclosure = ({
 }: {
   headings: readonly DocHeading[];
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(false);
   if (headings.length < 2) return null;
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const Chevron = open ? ChevronDownRegular : ChevronRightRegular;
   return (
-    <div className="mb-4 rounded-control border border-border bg-surface">
-      <button
+    <div className={layoutStyles.content}>
+      <Button
+        appearance="transparent"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 w-full items-center gap-2 px-3 text-body"
+        className={layoutStyles.row}
       >
-        <ListTree aria-hidden className="size-icon-sm text-muted-foreground" />
-        <span className="flex-1 text-left">On this page</span>
-        <Chevron aria-hidden className="size-icon-sm text-muted-foreground" />
-      </button>
+        <OrganizationRegular aria-hidden className={layoutStyles.icon} />
+        <span className={layoutStyles.detail}>On this page</span>
+        <Chevron aria-hidden className={layoutStyles.icon} />
+      </Button>
       {open ? (
-        <div className="border-t border-border py-2 pr-3">
+        <div className={layoutStyles.docTocDisclosureContent}>
           <TocLinks headings={headings} active={null} />
         </div>
       ) : null}

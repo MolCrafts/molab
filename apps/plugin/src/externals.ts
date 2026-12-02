@@ -10,13 +10,13 @@
  */
 
 export const PLUGIN_HOST_MODULE_IDS = [
+  "@fluentui/react-components",
   "react",
   "react-dom",
   "react-dom/client",
   "react/jsx-runtime",
   "react/jsx-dev-runtime",
   "@molcrafts/molab-plugin",
-  "@molcrafts/molab-plugin/ui",
 ] as const;
 
 export type PluginHostModuleId = (typeof PLUGIN_HOST_MODULE_IDS)[number];

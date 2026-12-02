@@ -73,7 +73,7 @@ describe("Projects explorer", () => {
     expect(buildProjectExpandPath(snapshot, "project-1", "")).toEqual(["project-1"]);
   });
 
-  it("shows a failed experiment load instead of an indefinite loading row", () => {
+  it("leaves the failed experiments message to the project content frame", () => {
     const snapshot = buildEmptySnapshot();
     snapshot.projects = [
       {
@@ -92,7 +92,7 @@ describe("Projects explorer", () => {
       projectActions(() => undefined),
       "",
     );
-    expect(node?.emptyChildLabel).toBe("Could not load experiments");
+    expect(node?.emptyChildLabel).toBeUndefined();
   });
 
   it("does not scan remote runs when the pointer passes over an experiment", () => {

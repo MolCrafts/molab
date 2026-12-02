@@ -1,4 +1,3 @@
-/** The research map of a project, hosted in a Molab project editor tab. */
 import {
   EditorRenderer,
   FreeLayoutEditorProvider,
@@ -9,20 +8,36 @@ import {
   type WorkflowNodeProps,
   WorkflowNodeRenderer,
 } from "@flowgram.ai/free-layout-editor";
+import {
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  mergeClasses,
+  Tooltip,
+} from "@fluentui/react-components";
+import { apiErrorMessage } from "@/api/errors";
+import { EmptyState } from "@/app/components/entity/EmptyState";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
+import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
+import { useResearchStyles } from "./researchStyles";
 import "@flowgram.ai/free-layout-editor/index.css";
+
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
+  ArrowSyncRegular,
+  CheckmarkRegular,
+  CircleHintRegular,
+  DataPieRegular,
+  DismissCircleRegular,
+  MoreHorizontalRegular,
+  PauseCircleRegular,
+} from "@fluentui/react-icons";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Ellipsis } from "lucide-react";
 import {
+  type CSSProperties,
   createContext,
   type ReactNode,
   useCallback,
@@ -38,7 +53,7 @@ import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererProps, RendererSnapshot } from "@/app/types";
 import { GraphSearch } from "./GraphSearch";
 import { GraphViewMenu } from "./GraphViewMenu";
-import { DEFAULT_GRAPH_VIEW, projectGraphView, revealGraphNode } from "./graph-view";
+import { DEFAULT_GRAPH_VIEW, projectGraphView, revealGraphNode, roleStyles } from "./graph-view";
 import { KnowledgeAudit } from "./KnowledgeAudit";
 import { auditKnowledge, type KnowledgeAuditContext } from "./knowledge-audit";
 import {
@@ -47,22 +62,26 @@ import {
   projectResearchMap,
   toResearchGraph,
 } from "./knowledge-map";
+import { knowledgeClassOf } from "./knowledgeClass";
+import { knowledgeClassIcon, mapClassColor } from "./knowledgeClassIcon";
 import { MAP_SHAPE_SIZE } from "./map-layout";
 import { knowledgeGraphQueryOptions, knowledgeNoteQueryOptions } from "./queries";
 import { type MapNode, type ResearchMap, STATEFUL } from "./research-map";
-import {
-  Button,
-  DocumentPanel,
-  Dot,
-  Empty,
-  reasoningLabel,
-  reasoningTone,
-  Tag,
-} from "./research-ui";
-import "./research-fonts.css";
-import "./knowledge-relations.css";
+import { DocumentPanel, reasoningLabel, reasoningTone } from "./research-ui";
+import "@/styles/flowgram.css";
+import { type NodeProgress, nodeProgress } from "./node-progress";
+
+const progressIcons = {
+  waiting: CircleHintRegular,
+  partial: DataPieRegular,
+  running: ArrowSyncRegular,
+  complete: CheckmarkRegular,
+  failed: DismissCircleRegular,
+  blocked: PauseCircleRegular,
+};
 
 const CanvasContext = createContext({
+  progress: new Map<string, NodeProgress>(),
   selected: "",
   select: (_id: string) => {},
   open: (_id: string) => {},
@@ -71,87 +90,114 @@ const CanvasContext = createContext({
   focus: (_id: string) => {},
   anchor: "",
 });
-const PORTS = [
-  { type: "output" as const, location: "left" as const },
-  { type: "input" as const, location: "right" as const },
-];
 const registries = Object.entries(MAP_SHAPE_SIZE).map(([type, size]) => ({
   type,
-  meta: { size, defaultPorts: PORTS },
+  meta: { size },
 }));
-const pillTones: Record<string, string> = {
-  Finding: "green",
-  Observation: "blue",
-  Literature: "muted",
-};
+const roleRules = [...roleStyles]
+  .map(
+    ([role, style]) =>
+      `.molab-map-edge.molab-role-${role}{--molab-arrow-color:${style.color};--molab-arrow-dash:${style.dash}}`,
+  )
+  .join("");
 const LINE_COLORS = {
-  default: "var(--tw-faint)",
-  selected: "var(--tw-blue)",
-  hovered: "var(--tw-blue)",
-  drawing: "var(--tw-blue)",
-  flowing: "var(--tw-blue)",
-  error: "var(--tw-red)",
+  default: "var(--colorNeutralForeground3)",
+  selected: "var(--colorBrandStroke1)",
+  hovered: "var(--colorBrandStroke1)",
+  drawing: "var(--colorBrandStroke1)",
+  flowing: "var(--colorBrandStroke1)",
+  error: "var(--colorStatusDangerForeground1)",
   hidden: "transparent",
 };
 
 const Body = ({ shape, data }: { shape: string; data: MapNode }) => {
+  const mapStyles = useResearchStyles();
+
+  const TypeIcon = knowledgeClassIcon(knowledgeClassOf(data));
+  const badge = (
+    <span className={mapStyles.mapType}>
+      <TypeIcon fontSize={14} aria-hidden />
+      {data.cls}
+    </span>
+  );
   if (shape === "question")
     return (
       <>
-        <span className="tw-eyebrow tw-blue">{data.cls}</span>
-        <strong className="tw-serif">{data.title}</strong>
+        {badge}
+        <strong className={mapStyles.serif}>{data.title}</strong>
         <small>{data.excerpt}</small>
       </>
     );
   if (shape === "card" && data.state)
     return (
       <>
-        <div className="tw-row">
-          <Tag tone={reasoningTone(data)}>{data.cls}</Tag>
-        </div>
+        <div className={mapStyles.row}>{badge}</div>
         <strong>{data.title}</strong>
-        <small className={`tw-${reasoningTone(data)}`}>{reasoningLabel(data)}</small>
+        <small className={mapStyles[reasoningTone(data)]}>{reasoningLabel(data)}</small>
       </>
     );
   if (shape === "card")
     return (
       <>
-        <div className="tw-row">
-          <Tag tone="muted">{data.cls}</Tag>
-        </div>
+        <div className={mapStyles.row}>{badge}</div>
         <strong>{data.title}</strong>
         <small>{data.note}</small>
       </>
     );
   return (
-    <div className="tw-row">
-      <Dot tone={pillTones[data.cls] ?? "muted"} shape="diamond" />
+    <div className={mapStyles.row}>
+      <TypeIcon className={mapStyles.typeIcon} fontSize={16} aria-hidden />
       <span>{data.title}</span>
     </div>
   );
 };
 
 const RelationNode = ({ node }: WorkflowNodeProps) => {
-  const { selected, select, open, visible, hide, focus, anchor } = useContext(CanvasContext);
+  const mapStyles = useResearchStyles();
+
+  const { selected, select, open, visible, hide, focus, anchor, progress } =
+    useContext(CanvasContext);
   useListenEvents(node.onExtInfoChange);
   const data = node.getExtInfo() as MapNode;
   const shape = String(node.flowNodeType);
+  const status = progress.get(node.id);
+  const Icon = status && progressIcons[status.phase];
   return (
-    <ContextMenu>
-      <WorkflowNodeRenderer
-        node={node}
-        className={`tw-map-node tw-map-${shape} ${data.state ? `is-${data.cls.toLowerCase()}-${data.state}` : ""} ${selected === node.id ? "is-selected" : ""} ${visible(node.id) ? "" : "is-hidden"}`}
-        portClassName="tw-map-port"
-      >
-        <ContextMenuTrigger asChild>
-          <button
+    <WorkflowNodeRenderer
+      node={node}
+      className={mergeClasses(
+        mapStyles.mapNode,
+        shape === "question"
+          ? mapStyles.mapQuestion
+          : shape === "card"
+            ? mapStyles.mapCard
+            : mapStyles.mapPill,
+        selected === node.id && mapStyles.mapSelected,
+        !visible(node.id) && mapStyles.mapHidden,
+        !!data.state && data.cls === "Hypothesis" && mapStyles[reasoningTone(data)],
+      )}
+      portClassName={mapStyles.mapPort}
+    >
+      <Menu openOnContext>
+        <MenuTrigger disableButtonEnhancement>
+          <Button
+            appearance="subtle"
             type="button"
             tabIndex={visible(node.id) ? 0 : -1}
-            style={{ textAlign: "left" }}
-            aria-label={`${data.cls}: ${data.title}`}
+            data-progress={status?.phase}
+            style={
+              {
+                textAlign: "left",
+                "--molab-node-type-color": mapClassColor(data.cls),
+                "--molab-node-fill": status && `${100 * status.fraction}%`,
+              } as CSSProperties
+            }
+            aria-label={[`${data.cls}: ${data.title}`, status?.label].filter(Boolean).join(" · ")}
             aria-pressed={selected === node.id}
-            className="tw-map-content"
-            title="Click to preview · double-click to open the page"
+            className={mapStyles.mapContent}
+            title={[status?.label, "Click to preview · double-click to open the page"]
+              .filter(Boolean)
+              .join(" · ")}
             onClick={(event) => {
               event.stopPropagation();
               select(node.id);
@@ -168,33 +214,38 @@ const RelationNode = ({ node }: WorkflowNodeProps) => {
             }}
           >
             <Body shape={shape} data={data} />
-          </button>
-        </ContextMenuTrigger>
-      </WorkflowNodeRenderer>
-      <ContextMenuContent className="tw-map-menu" data-graph-controls="true">
-        <ContextMenuItem onSelect={() => focus(node.id)}>Focus here</ContextMenuItem>
-        <ContextMenuItem disabled={anchor === node.id} onSelect={() => hide(node.id)}>
-          Hide node
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+            {Icon && <Icon aria-hidden className={mapStyles.progressIcon} fontSize={14} />}
+          </Button>
+        </MenuTrigger>
+        <MenuPopover className={mapStyles.mapMenu} data-graph-controls="true">
+          <MenuList>
+            <MenuItem onClick={() => focus(node.id)}>Focus here</MenuItem>
+            <MenuItem disabled={anchor === node.id} onClick={() => hide(node.id)}>
+              Hide node
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+    </WorkflowNodeRenderer>
   );
 };
 
 const ZoomPill = ({ children }: { children: ReactNode }) => {
+  const mapStyles = useResearchStyles();
+
   const tools = usePlaygroundTools();
   return (
-    <div className="tw-pill tw-zoom">
-      <button type="button" aria-label="Zoom out" onClick={() => tools.zoomout()}>
+    <div className={mergeClasses(mapStyles.pill, mapStyles.zoom)}>
+      <Button type="button" aria-label="Zoom out" onClick={() => tools.zoomout()}>
         −
-      </button>
+      </Button>
       <span>{Math.round(tools.zoom * 100)}%</span>
-      <button type="button" aria-label="Zoom in" onClick={() => tools.zoomin()}>
+      <Button type="button" aria-label="Zoom in" onClick={() => tools.zoomin()}>
         +
-      </button>
-      <button type="button" onClick={() => tools.fitView()}>
+      </Button>
+      <Button type="button" onClick={() => tools.fitView()}>
         Fit
-      </button>
+      </Button>
       {children}
     </div>
   );
@@ -202,6 +253,7 @@ const ZoomPill = ({ children }: { children: ReactNode }) => {
 
 const MapView = ({
   map,
+  progress,
   graph,
   auditGraph,
   auditContext,
@@ -210,6 +262,7 @@ const MapView = ({
   onOpenPage,
 }: {
   map: ResearchMap;
+  progress: Map<string, NodeProgress>;
   graph: KnowledgeGraphResponse;
   auditGraph: KnowledgeGraphResponse;
   auditContext: KnowledgeAuditContext;
@@ -217,6 +270,8 @@ const MapView = ({
   focus?: string;
   onOpenPage: (id: string) => void;
 }) => {
+  const mapStyles = useResearchStyles();
+
   const instance = useId();
   const scope = `[data-research-map=${JSON.stringify(instance)}]`;
   const [selection, setSelection] = useState({ id: focus ?? "", locate: Boolean(focus) });
@@ -315,16 +370,15 @@ const MapView = ({
   const editor = useRef<FreeLayoutPluginContext | null>(null);
   const built = useMemo(() => toResearchGraph(map), [map]);
   const shape = JSON.stringify([
-    built.graph.nodes.map((node) => [node.id, node.type, node.meta.position, node.data.state]),
-    built.graph.edges,
-    [...built.roles],
+    built.nodes.map((node) => [node.id, node.type, node.meta.position, node.data.state]),
+    built.edges,
   ]);
   useEffect(() => {
     const document = editor.current?.document;
     if (!document || document.disposed) return;
-    for (const node of built.graph.nodes) document.getNode(node.id)?.updateExtInfo(node.data);
+    for (const node of built.nodes) document.getNode(node.id)?.updateExtInfo(node.data);
   }, [built]);
-  const active = built.links.has(selected) ? selected : "";
+  const active = projection.visible.has(selected) ? selected : "";
   useEffect(() => {
     const ctx = editor.current;
     if (
@@ -352,28 +406,16 @@ const MapView = ({
   const node = map.nodes.find((entry) => entry.id === active);
   // The canvas keeps the complete layout and viewport. Visibility only changes
   // nodes and original edges; the engine never manufactures paths across hidden nodes.
-  const arrows = [
-    `${scope} .tw-map-line{display:none}${scope} .tw-map-line svg path{stroke:var(--tw-faint)!important;stroke-dasharray:3 5!important}`,
-    ...projection.edges.map(
-      (edge) =>
-        `${scope} .tw-edge-a${built.index.get(edge.from)}.tw-edge-b${built.index.get(edge.to)}{display:block;opacity:1}`,
-    ),
-    ...(
-      [
-        ["derived_from", "ink", "none"],
-        ["supports", "green", "none"],
-        ["contradicts", "red", "none"],
-      ] as const
+  const visibleEdges = new Set(projection.edges);
+  const arrows = map.edges
+    .flatMap((edge, index) =>
+      visibleEdges.has(edge) ? [`${scope} .molab-arrow-${index}{display:block}`] : [],
     )
-      .filter(([role]) => view.roles === null || view.roles.includes(role))
-      .map(
-        ([role, color, dash]) =>
-          `${scope} .tw-role-${role} svg path{stroke:var(--tw-${color})!important;stroke-dasharray:${dash}!important}`,
-      ),
-  ].join("");
+    .join("");
   return (
     <CanvasContext.Provider
       value={{
+        progress,
         selected: active,
         select,
         open: onOpenPage,
@@ -383,11 +425,11 @@ const MapView = ({
         anchor: view.focus?.anchor ?? "",
       }}
     >
-      <div className="tw-view" data-research-map={instance}>
-        <style>{arrows}</style>
+      <div className={mapStyles.view} data-research-map={instance}>
+        <style>{roleRules + arrows}</style>
         <GraphCanvas key={shape} built={built} editor={editor} onReady={onCanvasReady}>
           <ZoomPill>
-            <span className="tw-rule" aria-hidden="true" />
+            <span className={mapStyles.rule} aria-hidden="true" />
             <GraphViewMenu
               map={map}
               view={view}
@@ -395,46 +437,49 @@ const MapView = ({
               selected={active}
               onChange={setView}
             />
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="tw-map-menu-trigger" aria-label="Project actions">
-                  <Ellipsis size={16} aria-hidden="true" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                sideOffset={8}
-                className="tw-map-menu"
-                data-graph-controls="true"
-              >
-                <DropdownMenuItem onSelect={() => setAuditOpen(true)}>
-                  Check evidence
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Menu>
+              <Tooltip content="Project actions" relationship="label">
+                <MenuTrigger disableButtonEnhancement>
+                  <Button
+                    type="button"
+                    className={mapStyles.mapMenuTrigger}
+                    aria-label="Project actions"
+                  >
+                    <MoreHorizontalRegular fontSize={16} aria-hidden="true" />
+                  </Button>
+                </MenuTrigger>
+              </Tooltip>
+              <MenuPopover className={mapStyles.mapMenu} data-graph-controls="true">
+                <MenuList>
+                  <MenuItem onClick={() => setAuditOpen(true)}>Check evidence</MenuItem>
+                </MenuList>
+              </MenuPopover>
+            </Menu>
           </ZoomPill>
         </GraphCanvas>
         <GraphSearch nodes={map.nodes} hidden={projection.hidden} onSelect={locate} />
         {projection.visible.size === 0 && (
-          <div className="tw-card tw-now" role="status">
-            <h2>No visible documents</h2>
-            <p>Restore the view or locate a hidden document using search.</p>
-            <Button onClick={() => setView(DEFAULT_GRAPH_VIEW)}>Restore default view</Button>
+          <div className={mergeClasses(mapStyles.card, mapStyles.now)} role="status">
+            <EmptyState
+              density="compact"
+              title="No visible documents"
+              action={<Button onClick={() => setView(DEFAULT_GRAPH_VIEW)}>Clear filter</Button>}
+            />
           </div>
         )}
         {view.focus && (
-          <div className="tw-focus-notice">
+          <div className={mapStyles.focusNotice}>
             <span>
               Focused on{" "}
               {map.nodes.find((item) => item.id === view.focus?.anchor)?.title ?? "document"}
             </span>
-            <button
+            <Button
               type="button"
               aria-label="Exit focus"
               onClick={() => setView((current) => ({ ...current, focus: null }))}
             >
               Show project graph
-            </button>
+            </Button>
           </div>
         )}
         {auditOpen && (
@@ -483,8 +528,10 @@ const GraphCanvas = ({
   onReady: () => void;
   children: ReactNode;
 }) => {
+  const mapStyles = useResearchStyles();
+
   const [props] = useState<FreeLayoutProps>(() => ({
-    initialData: structuredClone(built.graph),
+    initialData: structuredClone(built),
     nodeRegistries: registries,
     readonly: true,
     background: false,
@@ -494,7 +541,7 @@ const GraphCanvas = ({
     lineColor: LINE_COLORS,
     isHideArrowLine: () => false,
     setLineClassName: (_ctx, line) =>
-      `tw-map-line ${built.roles.get(JSON.stringify([line.from?.id, line.to?.id])) ?? "tw-role-references"}`,
+      `molab-map-edge molab-role-${line.lineData?.role} molab-arrow-${line.lineData?.index}`,
     onInit: (ctx) => {
       editor.current = ctx;
     },
@@ -504,7 +551,7 @@ const GraphCanvas = ({
       ctx.document.getAllEdges().forEach((line) => {
         line.updateUIState({ shrink: 0, strokeWidth: 1.75 });
       });
-      ctx.tools.fitView(false).then(() => {
+      fitGraphToPane(ctx).then(() => {
         if (editor.current === ctx && !ctx.document.disposed) onReady();
       });
     },
@@ -514,24 +561,54 @@ const GraphCanvas = ({
   }));
   return (
     <FreeLayoutEditorProvider {...props}>
-      <EditorRenderer className="tw-editor" />
+      <EditorRenderer className={mapStyles.editor} />
       {children}
     </FreeLayoutEditorProvider>
   );
 };
 
 export const KnowledgeRelations = ({ selection: target, snapshot }: RendererProps) => {
+  const mapStyles = useResearchStyles();
+
   const graph = useQuery(knowledgeGraphQueryOptions());
   const nav = useNavigationState(snapshot);
   const project = snapshot.projects.find(
     (project) => target.objectType === "project" && project.id === target.objectId,
   );
   const scoped = useMemo(
-    () => projectKnowledgeMap(graph.data ?? { nodes: [], edges: [] }, project?.path ?? ""),
+    () => projectKnowledgeMap(graph.data ?? { nodes: [], edges: [] }, project?.path),
     [graph.data, project?.path],
   );
-  const heads = useMemo(() => scoped.nodes.filter((node) => node.cls in STATEFUL), [scoped]);
-  const details = useQueries({ queries: heads.map((node) => knowledgeNoteQueryOptions(node.id)) });
+  const runSources = useMemo(
+    () =>
+      new Set(
+        graph.data?.edges
+          .filter((edge) => edge.kind === "ref" && edge.target.includes("/run/"))
+          .map((edge) => edge.source),
+      ),
+    [graph.data],
+  );
+  const heads = useMemo(
+    () =>
+      scoped.nodes.filter(
+        (node) =>
+          node.cls in STATEFUL ||
+          ["Goal", "Todo", "Milestone"].includes(node.cls) ||
+          runSources.has(node.id),
+      ),
+    [scoped, runSources],
+  );
+  const details = useQueries({
+    queries: heads.map((node) => ({
+      ...knowledgeNoteQueryOptions(node.id),
+      refetchInterval: runSources.has(node.id) ? 30_000 : (false as const),
+    })),
+  });
+  const progress = new Map<string, NodeProgress>();
+  for (const detail of details) {
+    const value = detail.data && nodeProgress(detail.data);
+    if (value && detail.data) progress.set(detail.data.relPath, value);
+  }
   const fields = Object.fromEntries(
     heads.flatMap((node, index) =>
       details[index]?.data?.fields ? [[node.id, details[index].data?.fields]] : [],
@@ -551,33 +628,32 @@ export const KnowledgeRelations = ({ selection: target, snapshot }: RendererProp
       ),
     };
   }, [scoped, graph.data]);
-  const map = projectResearchMap(
-    graph.data ?? { nodes: [], edges: [] },
-    project?.path ?? "",
-    fields,
-  );
-  const pending = graph.isPending || details.some((detail) => detail.isPending);
+  const map = projectResearchMap(graph.data ?? { nodes: [], edges: [] }, project?.path, fields);
+  const pending = graph.isPending;
   return (
-    <section className="tw-workspace" aria-label="Knowledge relations">
-      <div className="tw-stage">
-        <div className="tw-view">
+    <section className={mapStyles.workspace} aria-label="Knowledge Map">
+      <div className={mapStyles.stage}>
+        <div className={mapStyles.view}>
           {pending ? (
-            <Empty title="Loading the research map">
-              Reading the knowledge documents and the links between them from Molab.
-            </Empty>
+            <WorkbenchOperationState kind="loading" title="Loading the knowledge map" />
           ) : graph.isError ? (
-            <Empty title="The research map could not be read">
-              {graph.error.message}
-              <Button onClick={() => void graph.refetch()}>Retry</Button>
-            </Empty>
+            <FailureMessage title="Could not load the knowledge map">
+              {apiErrorMessage(graph.error, "Graph request failed")}
+            </FailureMessage>
           ) : map.nodes.length === 0 ? (
-            <Empty title="No research map yet">
-              This project has no Plan, Finding or other research document.
-            </Empty>
+            <EmptyState
+              title="No documents in the knowledge map"
+              action={
+                <Button onClick={() => nav.setSelection({ objectType: "knowledge", objectId: "" })}>
+                  Open knowledge
+                </Button>
+              }
+            />
           ) : (
             <MapView
               key={project?.id}
               map={map}
+              progress={progress}
               snapshot={snapshot}
               graph={graph.data ?? { nodes: [], edges: [] }}
               auditGraph={auditGraph}

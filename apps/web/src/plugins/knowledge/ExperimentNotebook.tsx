@@ -1,14 +1,105 @@
-import { Download, NotebookPen, Pencil, Plus } from "lucide-react";
+import { Button, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
+import {
+  AddRegular,
+  ArrowClockwiseRegular,
+  ArrowDownloadRegular,
+  EditRegular,
+} from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { EmptyState } from "@/app/components/entity";
 import type { RunSummary, Selection } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { usePrompt } from "@/components/PromptDialog";
-import { WorkbenchAction, WorkbenchIconAction } from "@/components/workbench";
+
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { isTexDocument } from "./texDocument";
 import { useKnowledgeDocs } from "./useKnowledgeDocs";
+
+const useLayoutStyles = makeStyles({
+  column: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalM,
+    padding: tokens.spacingHorizontalL,
+  },
+  row: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorStatusDangerForeground1,
+  },
+  experimentNotebookCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    height: "24px",
+    width: "24px",
+  },
+  ul: {
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    },
+    borderBlockStyle: "solid",
+    borderBlockWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  li: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  button: {
+    minWidth: "0",
+    flex: "1",
+    textAlign: "left",
+  },
+  label: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  experimentNotebookCaption2: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+  },
+  experimentNotebookCaption3: {
+    marginTop: "4px",
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 export const ExperimentNotebook = ({
   hostPath,
@@ -19,7 +110,9 @@ export const ExperimentNotebook = ({
   runs: RunSummary[];
   onOpen: (selection: Selection) => void;
 }): JSX.Element => {
-  const { notes, loading, error, createDoc, renameDoc } = useKnowledgeDocs();
+  const layoutStyles = useLayoutStyles();
+
+  const { notes, loading, error, reload, createDoc, renameDoc } = useKnowledgeDocs();
   const { prompt, dialog } = usePrompt();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,63 +147,72 @@ export const ExperimentNotebook = ({
     await renameDoc(path, name);
   };
 
+  const newDocument = (
+    <Button
+      icon={<AddRegular aria-hidden />}
+      type="button"
+      onClick={() => setOpen(true)}
+      appearance="primary"
+      size="small"
+    >
+      New document
+    </Button>
+  );
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <WorkbenchAction
-          icon={<Plus aria-hidden />}
-          kind="primary"
-          size="compact"
-          type="button"
-          onClick={() => setOpen(true)}
-        >
-          New document
-        </WorkbenchAction>
-        <WorkbenchIconAction label="Download notebook" asChild>
-          <a href={knowledgeApi.notebookExportUrl(hostPath)}>
-            <Download aria-hidden />
-          </a>
-        </WorkbenchIconAction>
+    <div className={layoutStyles.column}>
+      <div className={layoutStyles.row}>
+        {docs.length > 0 && newDocument}
+        <Tooltip content="Refresh notebook" relationship="label">
+          <Button
+            aria-label="Refresh notebook"
+            appearance="subtle"
+            size="small"
+            icon={<ArrowClockwiseRegular />}
+            onClick={reload}
+          />
+        </Tooltip>
+        <Tooltip content="Download notebook" relationship="label">
+          <Button
+            appearance="subtle"
+            size="small"
+            as="a"
+            href={knowledgeApi.notebookExportUrl(hostPath)}
+            aria-label="Download notebook"
+            icon={<ArrowDownloadRegular aria-hidden />}
+          />
+        </Tooltip>
       </div>
-      {error && <p className="text-label text-destructive">{error}</p>}
-      {loading && docs.length === 0 ? (
-        <p className="text-label text-muted-foreground">Loading documents…</p>
+      {error ? (
+        <FailureMessage title="Could not load notebook documents">{error}</FailureMessage>
+      ) : loading && docs.length === 0 ? (
+        <p className={layoutStyles.experimentNotebookCaption}>Loading documents…</p>
       ) : docs.length === 0 ? (
-        <EmptyState
-          icon={<NotebookPen className="h-6 w-6" />}
-          title="No documents on this experiment"
-          description="Write a plan, a finding, or a note beside the runs."
-        />
+        <EmptyState action={newDocument} title="No documents on this experiment" />
       ) : (
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className={layoutStyles.ul}>
           {docs.map((doc) => (
-            <li key={doc.relPath} className="flex items-start gap-3 py-3">
-              <button
+            <li key={doc.relPath} className={layoutStyles.li}>
+              <Button
+                appearance="transparent"
                 type="button"
-                className="min-w-0 flex-1 text-left"
+                className={layoutStyles.button}
                 onClick={() => onOpen({ objectType: "knowledge", objectId: doc.relPath })}
               >
-                <span className="block truncate text-body-lg font-medium text-foreground">
-                  {doc.name}
-                </span>
-                <span className="block truncate text-label font-medium text-muted-foreground">
-                  {doc.cls}
-                </span>
+                <span className={layoutStyles.label}>{doc.name}</span>
+                <span className={layoutStyles.experimentNotebookCaption2}>{doc.cls}</span>
                 {doc.excerpt && (
-                  <span className="mt-1 block truncate text-label text-muted-foreground">
-                    {doc.excerpt}
-                  </span>
+                  <span className={layoutStyles.experimentNotebookCaption3}>{doc.excerpt}</span>
                 )}
-              </button>
-              <WorkbenchAction
-                icon={<Pencil aria-hidden />}
-                kind="ghost"
-                size="compact"
+              </Button>
+              <Button
+                icon={<EditRegular aria-hidden />}
                 type="button"
                 onClick={() => void rename(doc.relPath, doc.name)}
+                appearance="subtle"
+                size="small"
               >
                 Rename
-              </WorkbenchAction>
+              </Button>
             </li>
           ))}
         </ul>

@@ -1,3 +1,7 @@
+import { ArrowClockwiseRegular } from "@fluentui/react-icons";
+import { useNavigate } from "react-router-dom";
+import { EmptyState } from "@/app/components/entity/EmptyState";
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Compare (Figma L05-4 … L05-7): an editor tab with views Table · Chart | MolPlot.
  * Table: runs as columns — the first is the baseline until another header is
@@ -9,20 +13,40 @@
  */
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
-import { ChartLine, GitCompare, MoreHorizontal, Pin, RefreshCw, Table2 } from "lucide-react";
+  Button,
+  Link,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowSyncRegular,
+  BranchCompareRegular,
+  MoreHorizontalRegular,
+  PinRegular,
+} from "@fluentui/react-icons";
 import { type JSX, useEffect, useMemo, useState } from "react";
-import { CompareBarsChart, EntityPage, StatusIcon } from "@/app/components/entity";
+import { CompareBarsChart, EntityPage } from "@/app/components/entity";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import type { NavigationLandingProps } from "@/app/navigation/sections";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { chartGroupOf, statusWord } from "@/app/status/vocabulary";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { CompareTable } from "./CompareTable";
 import { type CompareRow, parameterRows, resultRows } from "./compareModel";
 import { ExpandIncompleteError, expandToRuns } from "./expandToRuns";
@@ -32,61 +56,250 @@ import { type ComparedRun, useComparedRuns } from "./useComparedRuns";
 import { useCompareMetrics } from "./useCompareMetrics";
 import { useCompareSet } from "./useCompareSet";
 
-const COLUMN = "w-52 min-w-52 max-w-52";
-
-const ViewLabel = ({ icon: Icon, children }: { icon: typeof Table2; children: string }) => (
-  <>
-    <Icon aria-hidden className="size-icon-sm" />
-    {children}
-  </>
-);
+const useLayoutStyles = makeStyles({
+  icon: workbenchLayout.compactIcon,
+  th: {
+    position: "sticky",
+    left: "0",
+    height: "32px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingTop: tokens.spacingVerticalM,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground2,
+  },
+  tr: {
+    height: "1.75rem",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  rowsTh: {
+    position: "sticky",
+    left: "0",
+    zIndex: "1",
+    minWidth: "16ch",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingRight: tokens.spacingHorizontalL,
+    textAlign: "left",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground2,
+  },
+  td: {
+    whiteSpace: "nowrap",
+    minWidth: "12rem",
+  },
+  rowsTd: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+  },
+  rowsTd2: {
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  rowsTd3: {
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  rowsTd4: {
+    color: tokens.colorNeutralForeground1,
+  },
+  scrollArea: {
+    height: "100%",
+    minHeight: "0",
+    overflow: "auto",
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+  },
+  comparedRuns: {
+    ...resultTableLayout.table,
+    width: "auto",
+    borderCollapse: "collapse",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  tableViewTr: {
+    height: "2.5rem",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  tableViewTh: {
+    position: "sticky",
+    left: "0",
+    zIndex: "1",
+    minWidth: "16ch",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  tableViewTh2: {
+    paddingInline: tokens.spacingHorizontalS,
+    textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  runHeading: {
+    display: "grid",
+    gridTemplateColumns: "1fr auto",
+    alignItems: "center",
+    gap: tokens.spacingVerticalXS,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  identifier: { fontFamily: tokens.fontFamilyMonospace },
+  runName: {
+    gridColumn: "1 / -1",
+    justifySelf: "start",
+    maxWidth: "28ch",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    textAlign: "left",
+  },
+  badgeLine: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
+  menuPopover: {
+    width: "208px",
+  },
+  tableViewIcon: {
+    width: "12px",
+    height: "12px",
+  },
+  tableViewTd: {
+    position: "sticky",
+    left: "0",
+    height: "24px",
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  text: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  header: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingBottom: tokens.spacingVerticalM,
+  },
+  h2: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  result: {
+    marginLeft: "auto",
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: tokens.spacingHorizontalXXS,
+  },
+  chartViewIdentifier: {
+    height: "24px",
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  chartViewText: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+  },
+  content: {
+    maxWidth: "56rem",
+  },
+  comparePaneIcon2: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuItem: {
+    color: tokens.colorStatusDangerForeground1,
+    "&:focus": {
+      color: tokens.colorStatusDangerForeground1,
+    },
+  },
+  comparePaneColumn: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
 
 const Rows = ({
+  runs,
   title,
   rows,
   baseline,
 }: {
   title: string;
+  runs: readonly ComparedRun[];
   rows: readonly CompareRow[];
   baseline: number;
-}): JSX.Element => (
-  <>
-    <tr>
-      <th
-        colSpan={1 + (rows[0]?.values.length ?? 0)}
-        scope="colgroup"
-        className="sticky left-0 h-8 bg-background pt-3 text-left text-label font-normal text-muted-foreground"
-      >
-        {title}
-      </th>
-    </tr>
-    {rows.map((row) => (
-      <tr key={row.key} className="h-list-row border-b border-border">
-        <th
-          scope="row"
-          className="sticky left-0 z-[1] w-44 min-w-44 truncate bg-background pr-4 text-left font-mono text-label font-normal text-muted-foreground"
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <>
+      <TableRow>
+        <TableHeaderCell
+          colSpan={1 + (rows[0]?.values.length ?? 0)}
+          scope="colgroup"
+          className={layoutStyles.th}
         >
-          {row.key}
-        </th>
-        {row.values.map((value, index) => (
-          <td
-            // biome-ignore lint/suspicious/noArrayIndexKey: one cell per column, columns are stable
-            key={index}
-            className={cn(
-              COLUMN,
-              "truncate px-list-pad-x font-mono text-label tabular-nums",
-              index === baseline && "bg-accent-muted",
-              row.differs[index] ? "font-medium text-diff-modified-foreground" : "text-foreground",
-            )}
-            title={value}
-          >
-            {value}
-          </td>
-        ))}
-      </tr>
-    ))}
-  </>
-);
+          {title}
+        </TableHeaderCell>
+      </TableRow>
+      {rows.map((row) => (
+        <TableRow key={row.key} className={layoutStyles.tr}>
+          <TableHeaderCell scope="row" className={layoutStyles.rowsTh}>
+            {row.key}
+          </TableHeaderCell>
+          {row.values.map((value, index) => (
+            <TableCell
+              key={runs[index]?.key}
+              className={mergeClasses(
+                layoutStyles.td,
+                layoutStyles.rowsTd,
+                index === baseline && layoutStyles.rowsTd2,
+                row.differs[index] ? layoutStyles.rowsTd3 : layoutStyles.rowsTd4,
+              )}
+              title={value}
+            >
+              {value}
+            </TableCell>
+          ))}
+        </TableRow>
+      ))}
+    </>
+  );
+};
 
 const TableView = ({
   runs,
@@ -103,6 +316,8 @@ const TableView = ({
   onRemove: (run: ComparedRun) => void;
   canRemove: (run: ComparedRun) => boolean;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [showIdentical, setShowIdentical] = useState(false);
   const params = parameterRows(runs, baseline);
   const results = resultRows(runs, baseline);
@@ -110,98 +325,93 @@ const TableView = ({
   const differ = params.length - identical;
   const shown = showIdentical ? params : params.filter((row) => !row.identical);
   return (
-    <div className="h-full min-h-0 overflow-auto bg-background px-6 py-4">
-      <table aria-label="Compared runs" className="border-collapse text-body">
-        <thead>
-          <tr className="h-toolbar-compact border-b border-border">
-            <th scope="col" className="sticky left-0 z-[1] w-44 min-w-44 bg-background" />
+    <div className={layoutStyles.scrollArea}>
+      <Table aria-label="Compared runs" className={layoutStyles.comparedRuns}>
+        <TableHeader>
+          <TableRow className={layoutStyles.tableViewTr}>
+            <TableHeaderCell scope="col" className={layoutStyles.tableViewTh} />
             {runs.map((run, index) => (
-              <th
+              <TableHeaderCell
                 key={run.key}
                 scope="col"
-                className={cn(
-                  COLUMN,
-                  "px-2 text-left font-normal",
-                  index === baseline && "bg-accent-muted",
+                className={mergeClasses(
+                  layoutStyles.td,
+                  layoutStyles.tableViewTh2,
+                  index === baseline && layoutStyles.rowsTd2,
                 )}
               >
-                <span className="flex min-w-0 items-center gap-1">
-                  <StatusIcon
-                    status={run.status}
-                    label={statusWord(run.status)}
-                    className="size-icon-sm shrink-0"
-                  />
-                  <button
-                    type="button"
+                <div className={layoutStyles.runHeading}>
+                  <Link
+                    appearance="subtle"
+                    as="button"
                     onClick={() => onOpen(run)}
                     title={run.title}
-                    className="min-w-0 truncate text-left font-mono text-label text-foreground hover:underline"
+                    className={layoutStyles.runName}
                   >
                     {run.title}
-                  </button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <WorkbenchIconAction
-                        label={`${run.title} actions`}
-                        className="ml-auto shrink-0"
-                      >
-                        <MoreHorizontal aria-hidden className="size-icon-sm" />
-                      </WorkbenchIconAction>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                      <DropdownMenuItem
-                        disabled={index === baseline}
-                        onSelect={() => onBaseline(index)}
-                      >
-                        Set as baseline
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onOpen(run)}>Open run</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={!canRemove(run)} onSelect={() => onRemove(run)}>
-                        {canRemove(run) ? "Remove from compare" : "Added with its experiment"}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </span>
-                <span className="flex items-center gap-1 font-mono text-micro text-muted-foreground">
-                  {run.entry.ref.runId}
-                  {index === baseline ? (
-                    <>
-                      <Pin aria-hidden className="size-3" />
-                      baseline
-                    </>
-                  ) : null}
-                </span>
-              </th>
+                  </Link>
+                  <span className={layoutStyles.badgeLine}>
+                    <StatusIcon status={run.status} />
+                    <span className={layoutStyles.identifier}>{run.entry.ref.runId}</span>
+                    {index === baseline && (
+                      <>
+                        <PinRegular aria-hidden className={layoutStyles.tableViewIcon} /> baseline
+                      </>
+                    )}
+                  </span>
+                  <Menu>
+                    <Tooltip content={`${run.title} actions`} relationship="label">
+                      <MenuTrigger disableButtonEnhancement>
+                        <Button
+                          appearance="subtle"
+                          size="small"
+                          aria-label={`${run.title} actions`}
+                          icon={<MoreHorizontalRegular aria-hidden className={layoutStyles.icon} />}
+                        />
+                      </MenuTrigger>
+                    </Tooltip>
+                    <MenuPopover className={layoutStyles.menuPopover}>
+                      <MenuList>
+                        <MenuItem disabled={index === baseline} onClick={() => onBaseline(index)}>
+                          Set as baseline
+                        </MenuItem>
+                        <MenuItem onClick={() => onOpen(run)}>Open run</MenuItem>
+                        <MenuDivider />
+                        <MenuItem disabled={!canRemove(run)} onClick={() => onRemove(run)}>
+                          {canRemove(run) ? "Remove from compare" : "Added with its experiment"}
+                        </MenuItem>
+                      </MenuList>
+                    </MenuPopover>
+                  </Menu>
+                </div>
+              </TableHeaderCell>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <Rows
+            runs={runs}
             title={`Parameters · ${differ} differ${identical && !showIdentical ? ` · ${identical} identical hidden` : ""}`}
             rows={shown}
             baseline={baseline}
           />
           {identical > 0 ? (
-            <tr>
-              <td colSpan={1 + runs.length} className="sticky left-0 h-6">
-                <button
+            <TableRow>
+              <TableCell colSpan={1 + runs.length} className={layoutStyles.tableViewTd}>
+                <Button
+                  appearance="transparent"
                   type="button"
                   onClick={() => setShowIdentical((value) => !value)}
-                  className="text-label text-accent hover:underline"
+                  className={layoutStyles.caption}
                 >
                   {showIdentical ? "Hide identical" : `Show ${identical} identical`}
-                </button>
-              </td>
-            </tr>
+                </Button>
+              </TableCell>
+            </TableRow>
           ) : null}
-          <Rows
-            title="Results · from each run's result attempt"
-            rows={results}
-            baseline={baseline}
-          />
-        </tbody>
-      </table>
+          <Rows runs={runs} title="Results" rows={results} baseline={baseline} />
+        </TableBody>
+      </Table>
     </div>
   );
 };
@@ -215,42 +425,40 @@ const ChartView = ({
   baseline: number;
   onPreview: (run: ComparedRun) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const rows = resultRows(runs, baseline).filter((row) =>
     row.raw.some((value) => typeof value === "number"),
   );
   const [picked, setPicked] = useState<string | null>(null);
   const row = rows.find((candidate) => candidate.key === picked) ?? rows[0];
   if (!row) {
-    return (
-      <p className="px-6 py-4 text-body text-muted-foreground">No numeric result to chart yet.</p>
-    );
+    return <p className={layoutStyles.text}>No numeric result to chart yet.</p>;
   }
   const base = row.raw[baseline];
   return (
-    <div className="h-full min-h-0 overflow-auto bg-background px-6 py-4">
-      <header className="flex flex-wrap items-center gap-3 pb-3">
-        <h2 className="text-body text-foreground">{row.key}</h2>
-        <fieldset
-          aria-label="Result"
-          className="ml-auto flex items-center gap-hairline rounded-hairline bg-muted p-hairline"
-        >
+    <div className={layoutStyles.scrollArea}>
+      <header className={layoutStyles.header}>
+        <h2 className={layoutStyles.h2}>{row.key}</h2>
+        <fieldset aria-label="Result" className={layoutStyles.result}>
           {rows.map((candidate) => (
-            <button
+            <Button
+              appearance="transparent"
               key={candidate.key}
               type="button"
               aria-pressed={candidate.key === row.key}
               onClick={() => setPicked(candidate.key)}
-              className={cn(
-                "h-6 rounded-hairline px-2 font-mono text-label text-muted-foreground hover:text-foreground",
-                candidate.key === row.key && "bg-background text-foreground",
+              className={mergeClasses(
+                layoutStyles.chartViewIdentifier,
+                candidate.key === row.key && layoutStyles.chartViewText,
               )}
             >
               {candidate.key}
-            </button>
+            </Button>
           ))}
         </fieldset>
       </header>
-      <div className="max-w-[56rem]">
+      <div className={layoutStyles.content}>
         <CompareBarsChart
           label={`${row.key} of each compared run`}
           baseline={typeof base === "number" ? base : null}
@@ -278,7 +486,10 @@ const ChartView = ({
   );
 };
 
-export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element => {
+export const ComparePane = ({ snapshot, onRefresh }: NavigationLandingProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
+  const navigate = useNavigate();
   const set = useCompareSet();
   const preview = usePreview();
   const [view, setView] = useState("table");
@@ -324,16 +535,30 @@ export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element =
 
   if (set.count === 0 || runs.length === 0) {
     return (
-      <EntityPage icon={GitCompare} title="Compare">
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-background px-6 text-center">
-          <GitCompare aria-hidden className="size-10 text-muted-foreground/50" />
-          <p className="text-body text-muted-foreground">
-            {expanded.error ?? "Nothing to compare"}
-          </p>
-          <p className="text-label text-muted-foreground">
-            Select runs in a Runs table (⌘-click or the checkboxes) and press Compare.
-          </p>
-        </div>
+      <EntityPage
+        icon={BranchCompareRegular}
+        title="Compare"
+        actions={
+          expanded.error && (
+            <Tooltip content="Refresh runs" relationship="label">
+              <Button
+                aria-label="Refresh runs"
+                appearance="subtle"
+                icon={<ArrowClockwiseRegular />}
+                onClick={onRefresh}
+              />
+            </Tooltip>
+          )
+        }
+      >
+        {expanded.error ? (
+          <FailureMessage title="Could not open the selected runs">{expanded.error}</FailureMessage>
+        ) : (
+          <EmptyState
+            title="Nothing to compare"
+            action={<Button onClick={() => navigate("/runs")}>Select runs</Button>}
+          />
+        )}
       </EntityPage>
     );
   }
@@ -341,38 +566,44 @@ export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element =
   return (
     <>
       <EntityPage
-        icon={GitCompare}
+        icon={BranchCompareRegular}
         title={`Compare · ${runs.length} runs`}
         actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <WorkbenchIconAction label="More actions">
-                <MoreHorizontal aria-hidden className="size-icon" />
-              </WorkbenchIconAction>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem
-                disabled={view !== "molplot" || metrics.loading}
-                onSelect={() => scan(expanded.selected, (entry) => refKey(entry.ref))}
-              >
-                <RefreshCw aria-hidden className="size-icon-sm" /> Read metrics again
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={set.clear}
-                className="text-destructive focus:text-destructive"
-              >
-                Clear the compare set
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Menu>
+            <Tooltip content="More actions" relationship="label">
+              <MenuTrigger disableButtonEnhancement>
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  aria-label="More actions"
+                  icon={
+                    <MoreHorizontalRegular aria-hidden className={layoutStyles.comparePaneIcon2} />
+                  }
+                />
+              </MenuTrigger>
+            </Tooltip>
+            <MenuPopover className={layoutStyles.menuPopover}>
+              <MenuList>
+                <MenuItem
+                  disabled={view !== "molplot" || metrics.loading}
+                  onClick={() => scan(expanded.selected, (entry) => refKey(entry.ref))}
+                >
+                  <ArrowSyncRegular aria-hidden className={layoutStyles.icon} /> Read metrics again
+                </MenuItem>
+                <MenuDivider />
+                <MenuItem className={layoutStyles.menuItem} onClick={set.clear}>
+                  Clear the compare set
+                </MenuItem>
+              </MenuList>
+            </MenuPopover>
+          </Menu>
         }
         activeTab={view}
         onActiveTabChange={setView}
         tabs={[
           {
             value: "table",
-            label: <ViewLabel icon={Table2}>Table</ViewLabel>,
+            label: "Table",
             content: (
               <TableView
                 runs={runs}
@@ -386,7 +617,7 @@ export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element =
           },
           {
             value: "chart",
-            label: <ViewLabel icon={ChartLine}>Chart</ViewLabel>,
+            label: "Chart",
             content: (
               <ChartView
                 runs={runs}
@@ -398,9 +629,9 @@ export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element =
           {
             value: "molplot",
             dividerBefore: true,
-            label: <ViewLabel icon={ChartLine}>MolPlot</ViewLabel>,
+            label: "MolPlot",
             content: (
-              <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+              <div className={layoutStyles.comparePaneColumn}>
                 <CompareTable
                   entries={expanded.selected}
                   perRunAll={metrics.perRunAll}
@@ -408,9 +639,9 @@ export const ComparePane = ({ snapshot }: NavigationLandingProps): JSX.Element =
                   onOpenMetric={setOpenMetric}
                 />
                 {metrics.error || metrics.failures.length > 0 ? (
-                  <p className="shrink-0 border-t border-border px-6 py-1 text-label text-status-failed-foreground">
+                  <FailureMessage title="Could not read the run metrics">
                     {[metrics.error, ...metrics.failures].filter(Boolean).join(" · ")}
-                  </p>
+                  </FailureMessage>
                 ) : null}
               </div>
             ),

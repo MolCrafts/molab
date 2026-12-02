@@ -1,3 +1,5 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Unit meter — one mark per item, so "3 running, 1 queued" is seen as four
 // marks before it is read as a number, and each mark names the item it is.
@@ -10,11 +12,57 @@
 import { type JSX, type ReactNode, useMemo } from "react";
 
 import type { ChartGroupId } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
 
 import { useStatusColors } from "../InstrumentChart";
 import { UNIT_HEIGHT, UNIT_STEP, unitSpec } from "./vega/instrumentSpecs";
 import { OverviewChart } from "./vega/OverviewChart";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  detail: {
+    height: "32px",
+    minWidth: "32px",
+    flex: "1",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("dashed"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  caption: {
+    flexShrink: "0",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    minWidth: "0",
+  },
+  unitMeterRow: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "flex-end",
+    gap: tokens.spacingHorizontalS,
+  },
+  identifier: {
+    paddingBottom: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  unitMeterCaption: {
+    marginTop: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 export interface UnitMark {
   key: string;
@@ -55,6 +103,8 @@ export const UnitMeter = ({
   emptyLabel,
   className,
 }: UnitMeterProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const colors = useStatusColors();
   const shown = useMemo(() => marks.slice(0, capacity), [marks, capacity]);
   const folded = marks.length - shown.length;
@@ -67,7 +117,7 @@ export const UnitMeter = ({
         level: mark.level === undefined ? 1 : Math.max(0.08, clamp01(mark.level)),
         levelled: mark.level !== undefined,
         outline: Boolean(mark.outline),
-        color: colors?.[mark.status] ?? "transparent",
+        color: colors[mark.status],
         tip: mark.title,
       })),
     }),
@@ -76,19 +126,16 @@ export const UnitMeter = ({
 
   if (marks.length === 0) {
     return (
-      <div className={cn("flex min-w-0 items-center gap-2", className)}>
-        <span
-          aria-hidden
-          className="h-8 min-w-8 flex-1 rounded-hairline border border-dashed border-border"
-        />
-        <span className="shrink-0 text-micro text-muted-foreground">{emptyLabel}</span>
+      <div className={mergeClasses(layoutStyles.row, className)}>
+        <span aria-hidden className={layoutStyles.detail} />
+        <span className={layoutStyles.caption}>{emptyLabel}</span>
       </div>
     );
   }
 
   return (
-    <div className={cn("min-w-0", className)}>
-      <div className="flex min-w-0 items-end gap-2">
+    <div className={mergeClasses(layoutStyles.content, className)}>
+      <div className={layoutStyles.unitMeterRow}>
         <OverviewChart
           label={label}
           spec={(palette) => unitSpec(palette, ref)}
@@ -98,13 +145,9 @@ export const UnitMeter = ({
           height={UNIT_HEIGHT}
           onPick={onPick}
         />
-        {folded > 0 ? (
-          <span className="pb-1 font-mono text-micro tabular-nums text-muted-foreground">
-            +{folded}
-          </span>
-        ) : null}
+        {folded > 0 ? <span className={layoutStyles.identifier}>+{folded}</span> : null}
       </div>
-      {note ? <div className="mt-1 text-micro text-muted-foreground">{note}</div> : null}
+      {note ? <div className={layoutStyles.unitMeterCaption}>{note}</div> : null}
     </div>
   );
 };

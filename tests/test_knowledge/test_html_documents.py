@@ -121,7 +121,10 @@ class TestRead:
     def test_walk_and_open_find_it(self, lab: Any) -> None:
         doc = _html(lab)
 
-        assert [item.path for item in Knowledge(lab.root, fs=lab.fs).walk()] == [doc.path]
+        assert {item.path.name for item in Knowledge(lab.root, fs=lab.fs).walk()} == {
+            doc.path.name,
+            "goal.md",
+        }
         suffixless = str(doc.path)[: -len(".html")]
         assert _open_document(suffixless).path == doc.path
         opened = _open_document(doc.path)

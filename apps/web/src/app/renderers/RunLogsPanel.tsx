@@ -5,8 +5,22 @@
  * N") it scrolls there and marks it. The attempt is the page's; this view
  * never chooses one. Lines render in a window, so a 2 MB log stays fast.
  */
-
-import { ChevronDown, ChevronUp, Download, Search } from "lucide-react";
+import {
+  Button,
+  Field,
+  Input,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowDownloadRegular,
+  ChevronDownRegular,
+  ChevronUpRegular,
+  SearchRegular,
+} from "@fluentui/react-icons";
 import {
   type JSX,
   type KeyboardEvent,
@@ -17,6 +31,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { apiErrorMessage } from "@/api/errors";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import {
   classifyLines,
   findLines,
@@ -31,8 +47,198 @@ import {
   logFileOf,
   useExecutionLog,
 } from "@/app/state/executionLog";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { FailureMessage } from "@/components/FailureMessage";
+
+const useLayoutStyles = makeStyles({
+  error: { color: tokens.colorStatusDangerForeground1 },
+  warning: { color: tokens.colorStatusWarningForeground1 },
+  logStream: {
+    display: "flex",
+    height: "24px",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: tokens.spacingHorizontalXXS,
+  },
+  identifier: {
+    height: "100%",
+    borderRadius: tokens.borderRadiusMedium,
+    paddingInline: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  text: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+  },
+  mark: {
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorBrandBackground2,
+    color: "inherit",
+  },
+  logLinesIdentifier: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+    backgroundColor: tokens.colorNeutralBackground1,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  content: {
+    position: "relative",
+    minWidth: "max-content",
+  },
+  overlay: {
+    position: "absolute",
+    insetInline: "0",
+    display: "flex",
+    whiteSpace: "pre",
+    paddingRight: tokens.spacingHorizontalL,
+  },
+  logLinesContent: {
+    backgroundColor: tokens.colorStatusDangerBackground1,
+  },
+  logLinesContent2: {
+    backgroundColor: tokens.colorNeutralBackground1Hover,
+  },
+  logLinesText: {
+    position: "sticky",
+    left: "0",
+    flexShrink: "0",
+    WebkitUserSelect: "none",
+    userSelect: "none",
+    backgroundColor: "inherit",
+    paddingRight: tokens.spacingHorizontalL,
+    paddingLeft: tokens.spacingHorizontalL,
+    textAlign: "right",
+    color: tokens.colorNeutralForeground2,
+  },
+  logLinesText2: {
+    color: tokens.colorNeutralForeground1,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+  },
+  row: {
+    display: "flex",
+    height: "32px",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalXXL,
+  },
+  label: {
+    display: "flex",
+    height: "24px",
+    width: "224px",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalS,
+    "&:focus-within": {
+      ...shorthands.borderColor(tokens.colorBrandBackground),
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  findInLog: {
+    minWidth: "0",
+    flex: "1",
+    backgroundColor: "transparent",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+    "&::placeholder": {
+      color: tokens.colorNeutralForeground2,
+    },
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  runLogsPanelCaption: {
+    marginLeft: "auto",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runLogsPanelIcon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  runLogsPanelCaption2: {
+    flexShrink: "0",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  runLogsPanelText: {
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  runLogsPanelText2: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  runLogsPanelText3: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorStatusDangerForeground1,
+  },
+  runLogsPanelText4: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontStyle: "italic",
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const ROW = 20;
 const OVERSCAN = 30;
@@ -44,6 +250,7 @@ const STREAM_LABEL: Record<LogStream, string> = {
 };
 
 interface RunLogsPanelProps {
+  onStart: () => void;
   /** The attempt to follow; null when the run has none. */
   execution: ExecutionLogCoords | null;
   /** The attempt is active: follow its logs as they grow. */
@@ -62,32 +269,28 @@ const StreamSwitch = ({
 }: {
   stream: LogStream;
   onChange: (next: LogStream) => void;
-}): JSX.Element => (
-  <fieldset
-    aria-label="Log stream"
-    className="flex h-6 items-center gap-hairline rounded-hairline bg-muted p-hairline"
-  >
-    {LOG_STREAMS.map((item) => (
-      <button
-        key={item}
-        type="button"
-        aria-pressed={item === stream}
-        onClick={() => onChange(item)}
-        className={cn(
-          "h-full rounded-hairline px-2 font-mono text-label text-muted-foreground",
-          "hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-          item === stream && "bg-background text-foreground",
-        )}
-      >
-        {STREAM_LABEL[item]}
-      </button>
-    ))}
-  </fieldset>
-);
-
-const KIND_CLASS: Record<Exclude<LineKind, null>, string> = {
-  error: "text-status-failed-foreground",
-  warning: "text-status-warning-foreground",
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <fieldset aria-label="Log stream" className={layoutStyles.logStream}>
+      {LOG_STREAMS.map((item) => (
+        <Button
+          appearance="transparent"
+          key={item}
+          type="button"
+          aria-pressed={item === stream}
+          onClick={() => onChange(item)}
+          className={mergeClasses(
+            layoutStyles.identifier,
+            layoutStyles.button,
+            item === stream && layoutStyles.text,
+          )}
+        >
+          {STREAM_LABEL[item]}
+        </Button>
+      ))}
+    </fieldset>
+  );
 };
 
 /** Lines in a fixed-height window: only what is on screen (plus a margin) is in the DOM. */
@@ -109,6 +312,8 @@ const LogLines = ({
   scrollRef: React.RefObject<HTMLDivElement | null>;
   onScroll: () => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [view, setView] = useState({ top: 0, height: 600 });
   const measure = useCallback(() => {
     const element = scrollRef.current;
@@ -133,9 +338,7 @@ const LogLines = ({
     return (
       <>
         {text.slice(0, at)}
-        <mark className="rounded-hairline bg-accent-muted text-inherit">
-          {text.slice(at, at + needle.length)}
-        </mark>
+        <mark className={layoutStyles.mark}>{text.slice(at, at + needle.length)}</mark>
         {text.slice(at + needle.length)}
       </>
     );
@@ -147,46 +350,57 @@ const LogLines = ({
         measure();
         onScroll();
       }}
-      className="min-h-0 flex-1 overflow-auto bg-background font-mono text-label"
+      className={layoutStyles.logLinesIdentifier}
     >
-      <div style={{ height: lines.length * ROW }} className="relative min-w-max">
+      <ol
+        aria-label="Log lines"
+        style={{ height: lines.length * ROW }}
+        className={layoutStyles.content}
+      >
         {lines.slice(first, last).map((text, offset) => {
           const index = first + offset;
           const kind = kinds[index] ?? null;
           return (
-            <div
+            <li
               key={index}
+              aria-label={`Line ${index + 1}${kind ? `, ${kind}` : ""}`}
+              aria-current={index === marked ? "location" : undefined}
               data-line={index + 1}
-              className={cn(
-                "absolute inset-x-0 flex whitespace-pre pr-4",
-                index === marked && "bg-status-failed-soft",
-                index !== marked && matches.has(index) && "bg-interactive",
+              className={mergeClasses(
+                layoutStyles.overlay,
+                index === marked && layoutStyles.logLinesContent,
+                index !== marked && matches.has(index) && layoutStyles.logLinesContent2,
               )}
               style={{ top: index * ROW, height: ROW, lineHeight: `${ROW}px` }}
             >
               <span
                 aria-hidden
-                className="sticky left-0 shrink-0 select-none bg-inherit pr-4 pl-4 text-right text-muted-foreground"
+                className={layoutStyles.logLinesText}
                 style={{ width: `calc(${gutter} + 2rem)` }}
               >
                 {index + 1}
               </span>
-              <span className={kind ? KIND_CLASS[kind] : "text-foreground"}>{paint(text)}</span>
-            </div>
+              <span className={kind ? layoutStyles[kind] : layoutStyles.logLinesText2}>
+                {paint(text)}
+              </span>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 };
 
 export const RunLogsPanel = ({
+  onStart,
   execution,
   live = false,
   defaultStream = "run",
   line = null,
   onOpenFile,
 }: RunLogsPanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [stream, setStream] = useState<LogStream>(defaultStream);
   const [query, setQuery] = useState("");
   const [marked, setMarked] = useState<number | null>(line ? line - 1 : null);
@@ -221,7 +435,7 @@ export const RunLogsPanel = ({
     setMarked(line - 1);
   }, [line, defaultStream]);
   // Once the lines are in, go to the marked one; while live and at the bottom, follow.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the text arrives or grows
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -230,7 +444,7 @@ export const RunLogsPanel = ({
       return;
     }
     if (live && pinned.current) element.scrollTop = element.scrollHeight;
-  }, [lines.length, live]);
+  }, [lines.length, live, marked, scrollTo]);
   useEffect(() => {
     if (marked !== null) scrollTo(marked);
   }, [marked, scrollTo]);
@@ -274,9 +488,20 @@ export const RunLogsPanel = ({
       : `${marked !== null && matchSet.has(marked) ? found.indexOf(marked) + 1 : "?"} of ${found.length}`
     : null;
 
+  if (!execution)
+    return (
+      <EmptyState
+        title="No attempts yet"
+        action={
+          <Button appearance="primary" onClick={onStart}>
+            Start run
+          </Button>
+        }
+      />
+    );
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
-      <div className="flex h-8 shrink-0 items-center gap-3 border-b border-border px-6">
+    <div className={layoutStyles.column}>
+      <div className={layoutStyles.row}>
         <StreamSwitch
           stream={stream}
           onChange={(next) => {
@@ -285,73 +510,78 @@ export const RunLogsPanel = ({
             pinned.current = true;
           }}
         />
-        <label className="flex h-6 w-56 items-center gap-1 rounded-hairline border border-border bg-background px-2 focus-within:border-ring">
-          <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-          <input
+        <Field className={layoutStyles.label}>
+          <Input
+            appearance="underline"
             type="search"
+            contentBefore={<SearchRegular aria-hidden className={layoutStyles.icon} />}
             aria-label="Find in log"
             placeholder="Find in log"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onFindKey}
-            className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
+            className={layoutStyles.findInLog}
           />
-        </label>
-        {findText ? (
-          <span className="text-label tabular-nums text-muted-foreground">{findText}</span>
-        ) : null}
-        <span className="ml-auto text-label text-muted-foreground">{stopsText}</span>
-        <WorkbenchIconAction
-          label="Previous error or warning"
-          disabled={stops.length === 0}
-          onClick={() => go(stops, -1)}
-        >
-          <ChevronUp aria-hidden className="size-icon" />
-        </WorkbenchIconAction>
-        <WorkbenchIconAction
-          label="Next error or warning"
-          disabled={stops.length === 0}
-          onClick={() => go(stops, 1)}
-        >
-          <ChevronDown aria-hidden className="size-icon" />
-        </WorkbenchIconAction>
-        <WorkbenchIconAction
-          label={`Download ${logFileOf(stream)}`}
-          disabled={!text}
-          onClick={download}
-        >
-          <Download aria-hidden className="size-icon" />
-        </WorkbenchIconAction>
+        </Field>
+        {findText ? <span className={layoutStyles.caption}>{findText}</span> : null}
+        <span className={layoutStyles.runLogsPanelCaption}>{stopsText}</span>
+        <Tooltip content="Previous error or warning" relationship="label">
+          <Button
+            disabled={stops.length === 0}
+            onClick={() => go(stops, -1)}
+            appearance="subtle"
+            size="small"
+            aria-label="Previous error or warning"
+            icon={<ChevronUpRegular aria-hidden className={layoutStyles.runLogsPanelIcon} />}
+          />
+        </Tooltip>
+        <Tooltip content="Next error or warning" relationship="label">
+          <Button
+            disabled={stops.length === 0}
+            onClick={() => go(stops, 1)}
+            appearance="subtle"
+            size="small"
+            aria-label="Next error or warning"
+            icon={<ChevronDownRegular aria-hidden className={layoutStyles.runLogsPanelIcon} />}
+          />
+        </Tooltip>
+        <Tooltip content={`Download ${logFileOf(stream)}`} relationship="label">
+          <Button
+            disabled={!text}
+            onClick={download}
+            appearance="subtle"
+            size="small"
+            aria-label={`Download ${logFileOf(stream)}`}
+            icon={<ArrowDownloadRegular aria-hidden className={layoutStyles.runLogsPanelIcon} />}
+          />
+        </Tooltip>
       </div>
       {log.data?.truncated ? (
-        <p className="shrink-0 border-b border-border px-6 py-1 text-label text-muted-foreground">
+        <p className={layoutStyles.runLogsPanelCaption2}>
           Showing the last 2 MB; line numbers count from there.
           {onOpenFile ? (
             <>
               {" "}
-              <button
+              <Button
+                appearance="transparent"
                 type="button"
-                className="text-accent hover:underline"
+                className={layoutStyles.runLogsPanelText}
                 onClick={() => onOpenFile(logFileOf(stream))}
               >
                 Open {logFileOf(stream)}
-              </button>
+              </Button>
             </>
           ) : null}
         </p>
       ) : null}
-      {!execution ? (
-        <p className="px-6 py-4 text-body text-muted-foreground">No attempt yet.</p>
-      ) : log.error ? (
-        <p role="alert" className="px-6 py-4 text-body text-status-failed-foreground">
-          {log.error instanceof Error ? log.error.message : "Failed to load logs"}
-        </p>
+      {log.error ? (
+        <FailureMessage title="Could not load the attempt log">
+          {apiErrorMessage(log.error, "Log request failed")}
+        </FailureMessage>
       ) : !log.data ? (
-        <p className="px-6 py-4 text-body italic text-muted-foreground">Loading logs…</p>
+        <p className={layoutStyles.runLogsPanelText4}>Loading logs…</p>
       ) : lines.length === 0 ? (
-        <p className="px-6 py-4 text-body italic text-muted-foreground">
-          Nothing in {STREAM_LABEL[stream]}.
-        </p>
+        <p className={layoutStyles.runLogsPanelText4}>Nothing in {STREAM_LABEL[stream]}.</p>
       ) : (
         <LogLines
           lines={lines}

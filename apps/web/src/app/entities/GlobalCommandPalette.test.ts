@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@rstest/core";
-import { prettyKeys } from "./GlobalCommandPalette";
+import { shortcut } from "@/app/shell/keys";
 
-describe("prettyKeys", () => {
+describe("shortcut", () => {
   it("reads registry keybindings as the keys on the keyboard", () => {
-    expect(prettyKeys("alt+b")).toBe("⌥B");
-    expect(prettyKeys("alt+bracketleft")).toBe("⌥[");
-    expect(prettyKeys("shift+f6")).toBe("⇧F6");
-    expect(prettyKeys("mod+shift+p")).toBe("⌘⇧P");
+    expect(shortcut("alt+b", "Linux")).toBe("Alt+B");
+    expect(shortcut("alt+bracketleft", "Linux")).toBe("Alt+[");
+    expect(shortcut("shift+f6", "Linux")).toBe("Shift+F6");
+    expect(shortcut("mod+shift+p", "MacIntel")).toBe("Command+Shift+P");
   });
 });

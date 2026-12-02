@@ -8,10 +8,10 @@
  */
 
 import type { AttemptFile, RunAttempt } from "@molcrafts/molab-plugin";
-import type { RunViewStateSpec } from "@molcrafts/molab-plugin/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { journalRefetchInterval, runKeys } from "@/app/state/entityQueries";
+import type { RunViewStateSpec } from "@/components/run/RunOutputView";
 import {
   type FigureSeries,
   figureSeries,

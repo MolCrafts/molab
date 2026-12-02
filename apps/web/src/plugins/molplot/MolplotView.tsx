@@ -1,3 +1,6 @@
+import { Field, makeStyles, Select, tokens } from "@fluentui/react-components";
+import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
+
 /**
  * MolPlot's run view (L14 v6): files | one figure | style.
  *
@@ -8,9 +11,9 @@
  * There are no tabs, toolbars or summary lines.
  */
 
+import { DataLineRegular, DocumentTextRegular } from "@fluentui/react-icons";
 import type { RunViewProps } from "@molcrafts/molab-plugin";
-import { RunView } from "@molcrafts/molab-plugin/ui";
-import { ChartLine, FileText, Group } from "lucide-react";
+
 import { type JSX, useCallback, useMemo, useState } from "react";
 import { formatBytes } from "@/lib/format-bytes";
 import { GROUP_BY_OPTIONS, type GroupBy } from "./figure-model";
@@ -19,6 +22,18 @@ import { MolplotStylePanel } from "./MolplotStyle";
 import { DEFAULT_STYLE, type MolplotStyle } from "./panel-data";
 import { type MolplotFigure, useMolplotFigure, type ViewFile } from "./use-molplot-figure";
 
+const useLayoutStyles = makeStyles({
+  panels: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 16rem),1fr))",
+    gap: tokens.spacingHorizontalM,
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+  },
+});
+
 const fileItem = (file: ViewFile, unchecked: ReadonlySet<string>) => ({
   id: file.path,
   label: file.label,
@@ -26,13 +41,15 @@ const fileItem = (file: ViewFile, unchecked: ReadonlySet<string>) => ({
   color: file.color,
   checked: !unchecked.has(file.path),
   icon: file.figure ? (
-    <ChartLine className="size-icon-sm" aria-hidden />
+    <DataLineRegular fontSize={14} aria-hidden />
   ) : (
-    <FileText className="size-icon-sm" aria-hidden />
+    <DocumentTextRegular fontSize={14} aria-hidden />
   ),
 });
 
 const Figure = ({ figure }: { figure: MolplotFigure }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const wide = figure.panels.length + figure.figures.length === 1;
   const panels = [
     ...figure.panels.map((panel) => (
@@ -43,9 +60,9 @@ const Figure = ({ figure }: { figure: MolplotFigure }): JSX.Element => {
     )),
   ];
   return wide ? (
-    <div className="flex flex-col">{panels}</div>
+    <div className={layoutStyles.column}>{panels}</div>
   ) : (
-    <RunView.Grid>{panels}</RunView.Grid>
+    <div className={layoutStyles.panels}>{panels}</div>
   );
 };
 
@@ -76,7 +93,7 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
     [figure.files, unchecked],
   );
 
-  const files = <RunView.Files items={items} mode="check" onToggle={toggleFile} />;
+  const files = <RunOutputFiles items={items} mode="check" onSelect={toggleFile} />;
   const stylePanel = (
     <MolplotStylePanel
       style={figure.drawn}
@@ -86,17 +103,26 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
     />
   );
   const groupMenu = (
-    <RunView.Menu
-      label="Group by"
-      icon={<Group className="size-4" aria-hidden />}
-      value={groupBy}
-      options={GROUP_BY_OPTIONS}
-      onChange={setGroupBy}
-    />
+    <Field label={"Group by"}>
+      <Select
+        appearance="underline"
+        value={groupBy}
+        onChange={(_, d) => {
+          const option = GROUP_BY_OPTIONS.find((item) => item.value === d.value);
+          if (option) setGroupBy(option.value);
+        }}
+      >
+        {GROUP_BY_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </Select>
+    </Field>
   );
 
   return (
-    <RunView
+    <RunOutputView
       files={files}
       header={figure.state ? null : <Legend entries={figure.legend} />}
       actions={groupMenu}
@@ -104,6 +130,6 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
       state={figure.state}
     >
       <Figure figure={figure} />
-    </RunView>
+    </RunOutputView>
   );
 };

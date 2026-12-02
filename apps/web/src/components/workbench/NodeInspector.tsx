@@ -1,13 +1,35 @@
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 /**
  * Right-rail inspector chrome for a selected workflow node or entity.
  * Sections + separators — never nested cards.
  */
 
+import { makeStyles, mergeClasses, Subtitle2, tokens } from "@fluentui/react-components";
 import { type JSX, type ReactNode, useId } from "react";
 
-import { cn } from "@/lib/utils";
-
-import { RunStatusBadge } from "./RunStatusBadge";
+const useStyles = makeStyles({
+  pane: {
+    display: "flex",
+    height: "100%",
+    minHeight: 0,
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground2,
+  },
+  header: { display: "grid", gap: tokens.spacingVerticalXS, padding: tokens.spacingHorizontalM },
+  row: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  body: { flexGrow: 1, minHeight: 0, overflow: "auto", padding: tokens.spacingHorizontalM },
+  footer: {
+    display: "flex",
+    gap: tokens.spacingHorizontalS,
+    flexWrap: "wrap",
+    padding: tokens.spacingHorizontalS,
+  },
+});
 
 export interface NodeInspectorProps {
   title: string;
@@ -35,47 +57,27 @@ export const NodeInspector = ({
 }: NodeInspectorProps): JSX.Element => {
   const titleId = useId();
 
-  if (empty) {
+  const styles = useStyles();
+  if (empty)
     return (
-      <aside
-        aria-label={title}
-        className={cn(
-          "flex h-full items-center justify-center px-4 text-center text-label text-muted-foreground",
-          className,
-        )}
-      >
+      <aside aria-label={title} className={mergeClasses(styles.header, className)}>
         {emptyHint}
       </aside>
     );
-  }
-
   return (
-    <aside
-      aria-labelledby={titleId}
-      className={cn("flex h-full min-h-0 flex-col bg-surface-subtle", className)}
-    >
-      <header className="flex flex-none flex-col gap-1 border-b border-border px-3 py-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 id={titleId} className="truncate text-title font-semibold text-foreground">
-              {title}
-            </h2>
-            {subtitle && <p className="truncate text-label text-muted-foreground">{subtitle}</p>}
-          </div>
-          {status != null && status !== "" && <RunStatusBadge status={status} />}
+    <aside aria-labelledby={titleId} className={mergeClasses(styles.pane, className)}>
+      <header className={styles.header}>
+        <div className={styles.row}>
+          <Subtitle2 as="h2" id={titleId}>
+            {title}
+          </Subtitle2>
+          {status && <StatusBadge status={status} />}
         </div>
-        {identity && (
-          <p className="truncate font-mono text-micro text-muted-foreground tabular-nums">
-            {identity}
-          </p>
-        )}
+        {subtitle && <p>{subtitle}</p>}
+        {identity && <code>{identity}</code>}
       </header>
-      <div className="min-h-0 flex-1 overflow-auto px-3 py-2">{children}</div>
-      {footer && (
-        <footer className="flex flex-none flex-wrap items-center gap-2 border-t border-border px-3 py-2">
-          {footer}
-        </footer>
-      )}
+      <div className={styles.body}>{children}</div>
+      {footer && <footer className={styles.footer}>{footer}</footer>}
     </aside>
   );
 };

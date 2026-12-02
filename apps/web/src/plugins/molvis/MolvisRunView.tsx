@@ -1,15 +1,17 @@
 /**
  * MolVis on the run page (L14): the attempt's structure files | the scene |
- * style. One view, no tabs, no toolbar row, no summary line. `<RunView>`
+ * style. One view, no tabs, no toolbar row, no summary line. `RunOutputView`
  * lays the files and style out for a phone itself.
  */
 
+import { MoleculeRegular } from "@fluentui/react-icons";
 import type { AttemptFile, RunAttempt, RunViewProps } from "@molcrafts/molab-plugin";
-import { RunView, type RunViewStateSpec, useAttemptText } from "@molcrafts/molab-plugin/ui";
+import { useAttemptText } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
-import { Atom } from "lucide-react";
 import { useMemo, useState } from "react";
 import { runFileBytesQueryOptions } from "@/app/state/entityQueries";
+import type { RunViewStateSpec } from "@/components/run/RunOutputView";
+import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
 import { formatBytes } from "@/lib/format-bytes";
 import { isBinaryTrajectoryName } from "@/lib/structure-files";
 import { MolvisErrorBoundary } from "./MolvisErrorBoundary";
@@ -18,7 +20,7 @@ import { StylePanel } from "./StylePanel";
 import { DEFAULT_STYLE, type MolvisStyle } from "./sceneStyle";
 import { type SceneInfo, type SceneSource, TrajectoryViewer } from "./TrajectoryViewer";
 
-const fileIcon = <Atom aria-hidden className="size-icon-sm" />;
+const fileIcon = <MoleculeRegular aria-hidden fontSize={14} />;
 
 const readError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -41,6 +43,23 @@ const useSceneSource = (
     ),
     enabled: binary,
   });
+  const source = useMemo<SceneSource | null>(() => {
+    if (!file) return null;
+    if (zarr)
+      return attempt.dir
+        ? {
+            kind: "mrec",
+            name: file.name,
+            storeRoot: zarrStoreRoot(file.relPath),
+            attemptDir: attempt.dir,
+          }
+        : null;
+    if (binary)
+      return bytes.data?.byteLength
+        ? { kind: "bytes", name: file.name, path: file.relPath, content: bytes.data }
+        : null;
+    return text.data ? { kind: "text", name: file.name, content: text.data } : null;
+  }, [file, zarr, binary, bytes.data, text.data, attempt.dir]);
   if (!file) return { source: null, state: { kind: "empty", title: "Nothing MolVis can open" } };
   if (zarr) {
     if (!attempt.dir) {
@@ -53,9 +72,8 @@ const useSceneSource = (
         },
       };
     }
-    const storeRoot = zarrStoreRoot(file.relPath);
     return {
-      source: { kind: "mrec", name: file.name, storeRoot, attemptDir: attempt.dir },
+      source,
       state: null,
     };
   }
@@ -76,7 +94,7 @@ const useSceneSource = (
       return { source: null, state: { kind: "empty", title: `${file.name} is empty` } };
     }
     return {
-      source: { kind: "bytes", name: file.name, path: file.relPath, content: bytes.data },
+      source,
       state: null,
     };
   }
@@ -95,7 +113,7 @@ const useSceneSource = (
   if (text.data.length === 0) {
     return { source: null, state: { kind: "empty", title: `${file.name} is empty` } };
   }
-  return { source: { kind: "text", name: file.name, content: text.data }, state: null };
+  return { source, state: null };
 };
 
 export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => {
@@ -134,8 +152,8 @@ export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => 
   }));
 
   return (
-    <RunView
-      files={<RunView.Files mode="pick" items={items} onPick={pick} />}
+    <RunOutputView
+      files={<RunOutputFiles mode="pick" items={items} onSelect={pick} />}
       style={<StylePanel style={style} info={info} onChange={setStyle} />}
       state={failedState ?? state}
     >
@@ -150,6 +168,6 @@ export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => 
           />
         </MolvisErrorBoundary>
       ) : null}
-    </RunView>
+    </RunOutputView>
   );
 };

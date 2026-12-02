@@ -3,19 +3,36 @@
  * secondary while runs are going — then ⋯ with New project…, Open runs, Open
  * projects and Sync now.
  */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
-import { MoreHorizontal } from "lucide-react";
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  Tooltip,
+} from "@fluentui/react-components";
+
+import { AddRegular, MoreHorizontalRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import { usePermissions } from "@/app/auth";
-import { DialogButton } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuPopover: {
+    width: "208px",
+  },
+});
 
 export interface DashboardEditorActionsProps {
   /** Runs are going: New project steps back to secondary. */
@@ -35,38 +52,47 @@ export function DashboardEditorActions({
   onOpenProjects,
   onSync,
 }: DashboardEditorActionsProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const { writeDeniedReason } = usePermissions();
   const canWrite = !writeDeniedReason;
   return (
-    <div className="flex items-center gap-1">
-      <DialogButton
-        size="chrome"
-        kind={active ? "secondary" : "primary"}
-        disabled={!canWrite}
-        title={writeDeniedReason ?? undefined}
-        onClick={onNewProject}
-      >
-        New project
-      </DialogButton>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal className="size-icon" />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem disabled={!canWrite} onSelect={onNewProject}>
-            New project…
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onOpenRuns}>Open runs</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onOpenProjects}>Open projects</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={syncing} onSelect={onSync}>
-            {syncing ? "Syncing…" : "Sync now"}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div className={layoutStyles.row}>
+      <Tooltip content="New project" relationship="label">
+        <Button
+          icon={<AddRegular />}
+          disabled={!canWrite}
+          onClick={onNewProject}
+          appearance={active ? "secondary" : "primary"}
+          size="small"
+        />
+      </Tooltip>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular className={layoutStyles.icon} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem disabled={!canWrite} onClick={onNewProject}>
+              New project…
+            </MenuItem>
+            <MenuDivider />
+            <MenuItem onClick={onOpenRuns}>Open runs</MenuItem>
+            <MenuItem onClick={onOpenProjects}>Open projects</MenuItem>
+            <MenuDivider />
+            <MenuItem disabled={syncing} onClick={onSync}>
+              {syncing ? "Syncing…" : "Sync now"}
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
     </div>
   );
 }

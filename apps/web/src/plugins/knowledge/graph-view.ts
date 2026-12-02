@@ -1,22 +1,49 @@
-import type { MapNode, ResearchMap } from "./research-map";
+import { RELATION_COLORS } from "./graph-colors";
+import type { MapEdge, MapNode, ResearchMap } from "./research-map";
 
 export const RELATION_GROUPS = [
   {
-    label: "Lineage",
-    roles: [{ value: "derived_from", label: "Derived from" }],
+    label: "Workflow",
+    roles: [
+      {
+        value: "derived_from",
+        label: "Leads to",
+        color: RELATION_COLORS.derived_from,
+        dash: "none",
+        offset: 0,
+      },
+    ],
   },
   {
     label: "Evidence",
     roles: [
-      { value: "supports", label: "Supports" },
-      { value: "contradicts", label: "Contradicts" },
+      {
+        value: "supports",
+        label: "Supports",
+        color: RELATION_COLORS.supports,
+        dash: "7 3",
+        offset: -6,
+      },
+      {
+        value: "contradicts",
+        label: "Contradicts",
+        color: RELATION_COLORS.contradicts,
+        dash: "7 3 2 3",
+        offset: 6,
+      },
     ],
   },
   {
     label: "Citations",
     roles: [
-      { value: "cites", label: "Cites" },
-      { value: "references", label: "References" },
+      { value: "cites", label: "Cites", color: RELATION_COLORS.cites, dash: "3 3", offset: -12 },
+      {
+        value: "references",
+        label: "References",
+        color: RELATION_COLORS.references,
+        dash: "2 5",
+        offset: 12,
+      },
     ],
   },
 ] as const;
@@ -24,10 +51,23 @@ export const RELATION_ROLES: readonly string[] = RELATION_GROUPS.flatMap((group)
   group.roles.map((role) => role.value),
 );
 
+export const roleStyles = new Map<
+  string,
+  { label: string; color: string; dash: string; offset: number }
+>(RELATION_GROUPS.flatMap((group) => group.roles.map((role) => [role.value, role] as const)));
+
+/** Recorded origins lead to their derived work on the canvas. */
+export function displayArrow(edge: MapEdge) {
+  return edge.role === "derived_from" ? { from: edge.to, to: edge.from } : edge;
+}
+
+export const arrowKey = (edge: MapEdge) => JSON.stringify([edge.from, edge.to, edge.role]);
+
 export interface GraphViewState {
   hiddenClasses: string[];
   hiddenStates: Record<string, string[]>;
   hiddenNodes: string[];
+  hiddenArrows: string[];
   /** null includes every role, including roles added by future plugins; [] hides all edges. */
   roles: string[] | null;
   focus: {
@@ -40,6 +80,7 @@ export const DEFAULT_GRAPH_VIEW: GraphViewState = {
   hiddenClasses: [],
   hiddenStates: {},
   hiddenNodes: [],
+  hiddenArrows: [],
   roles: null,
   focus: null,
 };
@@ -49,8 +90,10 @@ export type HiddenReason = "type" | "state" | "manual" | "scope";
  * never hides its descendants implicitly and never creates a replacement edge. */
 export function projectGraphView(map: Pick<ResearchMap, "nodes" | "edges">, view: GraphViewState) {
   const ids = new Set(map.nodes.map((node) => node.id));
+  const hiddenArrows = new Set(view.hiddenArrows);
   const edges = map.edges.filter(
     (edge) =>
+      !hiddenArrows.has(arrowKey(edge)) &&
       ids.has(edge.from) &&
       ids.has(edge.to) &&
       (view.roles === null || view.roles.includes(edge.role)),
@@ -59,7 +102,8 @@ export function projectGraphView(map: Pick<ResearchMap, "nodes" | "edges">, view
   const scope = focus ? new Set([focus.anchor]) : ids;
   if (focus) {
     const neighbours = new Map<string, Set<string>>();
-    for (const edge of edges) {
+    for (const relation of edges) {
+      const edge = displayArrow(relation);
       for (const [from, to] of [
         ...(focus.direction !== "incoming" ? [[edge.from, edge.to]] : []),
         ...(focus.direction !== "outgoing" ? [[edge.to, edge.from]] : []),

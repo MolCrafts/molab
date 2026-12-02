@@ -23,10 +23,13 @@ from molab.sharing.publisher import Publisher
 from molab.sharing.settings import WorkerSettings
 from molab.workspace import Workspace, connection
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux" or os.geteuid() != 0,
-    reason="requires a disposable Linux test host with permission to create two UIDs",
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        sys.platform != "linux" or os.geteuid() != 0,
+        reason="requires a disposable Linux test host with permission to create two UIDs",
+    ),
+]
 
 
 def _probe_user(uid, own_root, other_root, pipe):
@@ -71,6 +74,8 @@ def _probe_user(uid, own_root, other_root, pipe):
                 "/api/projects", headers={**trusted, "X-Molab-Subject": "other-user"}
             )
             own_projects = client.get("/api/projects", headers=trusted)
+            # A service on local files opens the scheduler registry on first use.
+            connection.get_client()
         pipe.send(
             {
                 "uid": os.getuid(),

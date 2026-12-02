@@ -4,6 +4,7 @@ import { getNavigationContribution } from "@/app/navigation/sections";
 import type { LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
 import { ExplorerDock } from "@/components/layout/ExplorerShell";
 import { useWorkbenchGeneration } from "@/plugins/contributions/workbench";
+import { useLayoutStyles } from "./leftPanelStyles";
 
 const DOCK = { id: "molab-pinned-dock", autoSaveId: "molab.shell.v3.pinned" } as const;
 
@@ -34,6 +35,8 @@ interface LeftPanelProps {
  * owns its explorer, queries, and dialogs.
  */
 export const LeftPanel = (props: LeftPanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { view, snapshot, pinnedExpanded, onTogglePinned, dataEpoch = 0 } = props;
   useWorkbenchGeneration();
   const contribution = getNavigationContribution(view);
@@ -71,11 +74,7 @@ export const LeftPanel = (props: LeftPanelProps): JSX.Element => {
   );
 
   return (
-    <aside
-      aria-label="Side bar"
-      className="flex h-full min-h-0 flex-col bg-surface-subtle"
-      data-shell-region="sidebar"
-    >
+    <aside aria-label="Side bar" className={layoutStyles.sideBar} data-shell-region="sidebar">
       {contribution.shellMode !== "explorer" ? (
         explorerHost
       ) : (

@@ -1,3 +1,13 @@
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Textarea,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+
 /**
  * A knowledge page's body (L10): its blocks in order, each editable in place.
  * Prose edits WYSIWYG (double-click, or the gutter pencil); an admonition,
@@ -5,13 +15,79 @@
  * a task box writes at once.
  */
 
-import { Pencil } from "lucide-react";
+import { EditRegular } from "@fluentui/react-icons";
 import { type JSX, type KeyboardEvent, useMemo, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
 import { type DocBlock, docHeadings, keepTrailing, parseDocBlocks, toggleTaskLine } from "./blocks";
 import { AdmonitionView, ComponentBlockView, TabsView } from "./DocBlocks";
 import { DocMarkdown } from "./DocMarkdown";
 import { INSERT_TOKEN, InlineEditor } from "./InlineEditor";
+
+const useLayoutStyles = makeStyles({
+  blockSource: {
+    marginBlock: tokens.spacingVerticalL,
+    display: "block",
+    width: "100%",
+    resize: "none",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorBrandBackground),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  text: {
+    width: "100%",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("dashed"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalXXL,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    position: "relative",
+    border: 0,
+    padding: 0,
+    margin: 0,
+    minWidth: 0,
+  },
+  docBodyContent: {
+    cursor: "text",
+  },
+  overlay: {
+    position: "absolute",
+    top: "4px",
+    left: "-32px",
+    display: "flex",
+    width: "24px",
+    height: "24px",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusMedium,
+    color: tokens.colorNeutralForeground2,
+    opacity: 0,
+    "fieldset:hover > &": {
+      opacity: 1,
+    },
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      opacity: 1,
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+});
 
 interface EditRange {
   mode: "prose" | "source";
@@ -48,6 +124,8 @@ const SourceEditor = ({
   source: string;
   onDone: (next: string) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [value, setValue] = useState(source);
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === "Escape") {
@@ -56,8 +134,8 @@ const SourceEditor = ({
     }
   };
   return (
-    <textarea
-      // biome-ignore lint/a11y/noAutofocus: the user asked to edit this block
+    <Textarea
+      appearance="filled-darker"
       autoFocus
       aria-label="Block source"
       value={value}
@@ -65,7 +143,7 @@ const SourceEditor = ({
       onChange={(event) => setValue(event.target.value)}
       onBlur={() => onDone(value)}
       onKeyDown={onKeyDown}
-      className="my-4 block w-full resize-none rounded-control border border-accent bg-surface p-3 font-mono text-body outline-none"
+      className={layoutStyles.blockSource}
     />
   );
 };
@@ -127,6 +205,8 @@ export const DocBody = ({
   writable,
   update,
 }: DocBodyProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [edit, setEditState] = useState<EditRange | null>(null);
   // The range moves as the user types; the ref keeps it exact between renders.
   const editRef = useRef<EditRange | null>(null);
@@ -162,19 +242,20 @@ export const DocBody = ({
 
   if (!body.trim() && !edit) {
     return (
-      <button
+      <Button
+        appearance="transparent"
         type="button"
         disabled={!writable}
         onClick={() => setEdit({ mode: "prose", start: 0, end: lines.length })}
-        className="w-full rounded-control border border-dashed border-border px-4 py-6 text-left text-doc text-muted-foreground"
+        className={layoutStyles.text}
       >
         Empty. Click to write; “/” inserts a block.
-      </button>
+      </Button>
     );
   }
 
   return (
-    <div className="doc-body">
+    <div>
       {blocks.map((block) => {
         if (edit && block.start > edit.start && block.start < edit.end) return null;
         if (edit && block.start === edit.start) {
@@ -215,28 +296,33 @@ export const DocBody = ({
         );
         return (
           // Double-click is the mouse shortcut; the gutter pencil is the keyboard way in.
-          // biome-ignore lint/a11y/noStaticElementInteractions: see above
-          <div
+          <fieldset
             key={`${block.kind}-${block.start}`}
-            className={cn(
-              "group/block relative",
-              writable && block.kind === "markdown" && "cursor-text",
+            className={mergeClasses(
+              layoutStyles.content,
+              writable && block.kind === "markdown" && layoutStyles.docBodyContent,
             )}
-            onDoubleClick={block.kind === "markdown" ? () => begin(block) : undefined}
+            aria-label={block.kind === "markdown" ? "Document paragraph" : "Document block"}
+            onDoubleClick={writable && block.kind === "markdown" ? () => begin(block) : undefined}
           >
             {writable ? (
-              <button
-                type="button"
-                aria-label={block.kind === "markdown" ? "Edit" : "Edit source"}
-                title={block.kind === "markdown" ? "Edit" : "Edit source"}
-                onClick={() => begin(block)}
-                className="absolute top-1 -left-8 flex size-6 items-center justify-center rounded-control text-muted-foreground opacity-0 group-hover/block:opacity-100 hover:bg-interactive focus-visible:opacity-100"
+              <Tooltip
+                content={block.kind === "markdown" ? "Edit" : "Edit source"}
+                relationship="label"
               >
-                <Pencil aria-hidden className="size-icon-sm" />
-              </button>
+                <Button
+                  appearance="transparent"
+                  type="button"
+                  aria-label={block.kind === "markdown" ? "Edit" : "Edit source"}
+                  onClick={() => begin(block)}
+                  className={layoutStyles.overlay}
+                >
+                  <EditRegular aria-hidden className={layoutStyles.icon} />
+                </Button>
+              </Tooltip>
             ) : null}
             {view}
-          </div>
+          </fieldset>
         );
       })}
     </div>

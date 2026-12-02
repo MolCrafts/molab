@@ -1,3 +1,5 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 /**
  * The Preview overlay (L12): anchored to the editor's content area, 400 wide
  * (360 at 768–1023), never reflowing the page under it. One component renders
@@ -9,13 +11,62 @@ import { type JSX, useEffect } from "react";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { resolveRenderersForSelection } from "@/app/registry";
 import type { InspectorTarget, Selection, WorkspaceSnapshot } from "@/app/types";
-import { cn } from "@/lib/utils";
 import { ContainerPreview } from "./ContainerPreview";
 import { ContentPreview } from "./ContentPreview";
 import { usePreview } from "./PreviewContext";
 import { RunPreview } from "./RunPreview";
 import { TaskPreview } from "./TaskPreview";
 import { type PreviewTarget, previewKey } from "./target";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    flex: "none",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  h3: {
+    paddingBottom: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+  },
+  previewBodyContent: {
+    minHeight: "0",
+    flex: "1",
+  },
+  preview: {
+    position: "absolute",
+    top: "8px",
+    right: "8px",
+    bottom: "8px",
+    zIndex: "20",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusLarge,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    boxShadow: tokens.shadow16,
+  },
+  previewOverlayPreview: {
+    width: "22.5rem",
+  },
+  previewOverlayPreview2: {
+    width: "25rem",
+  },
+});
 
 /** The selection a plugin's right-slot renderer understands. */
 export const selectionOfTarget = (target: PreviewTarget): Selection => {
@@ -61,14 +112,16 @@ const PluginSections = ({
   snapshot: WorkspaceSnapshot;
   onRefresh: () => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const selection = selectionOfTarget(target);
   const renderers = resolveRenderersForSelection(selection, snapshot, "right");
   if (renderers.length === 0) return null;
   return (
-    <div className="flex-none space-y-3 border-t border-border px-4 py-3">
+    <div className={layoutStyles.content}>
       {renderers.map((renderer) => (
         <section key={renderer.id} aria-label={renderer.title}>
-          <h3 className="pb-1 text-label text-muted-foreground">{renderer.title}</h3>
+          <h3 className={layoutStyles.h3}>{renderer.title}</h3>
           <LazySurface
             resetKey={`preview:${renderer.id}:${selection.objectId}`}
             loadingTitle={`Loading ${renderer.title}…`}
@@ -100,6 +153,8 @@ export const PreviewBody = ({
   snapshot: WorkspaceSnapshot;
   onRefresh: () => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const controls = usePreview();
   const common = {
     snapshot,
@@ -109,8 +164,8 @@ export const PreviewBody = ({
     onClose: controls.close,
   };
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1">
+    <div className={layoutStyles.column}>
+      <div className={layoutStyles.previewBodyContent}>
         {target.kind === "run" || target.kind === "attempt" ? (
           <RunPreview key={previewKey(target)} target={target} onRefresh={onRefresh} {...common} />
         ) : target.kind === "task" || target.kind === "node" ? (
@@ -141,6 +196,8 @@ export const PreviewOverlay = ({
   open,
   onRefresh,
 }: PreviewOverlayProps): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const { target, close } = usePreview();
 
   useEffect(() => {
@@ -158,9 +215,9 @@ export const PreviewOverlay = ({
     <aside
       aria-label="Preview"
       data-shell-region="preview"
-      className={cn(
-        "mol-motion-enter-from-right absolute top-2 right-2 bottom-2 z-20 overflow-hidden rounded-overlay border border-border bg-background shadow-overlay",
-        narrow ? "w-shell-preview-narrow" : "w-shell-preview",
+      className={mergeClasses(
+        layoutStyles.preview,
+        narrow ? layoutStyles.previewOverlayPreview : layoutStyles.previewOverlayPreview2,
       )}
     >
       <PreviewBody target={target} snapshot={snapshot} onRefresh={onRefresh} />

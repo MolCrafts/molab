@@ -215,13 +215,11 @@ def _asset_record(asset: Asset) -> dict[str, Any]:
     return versioned_payload(record)
 
 
-def asset_by_digest(workspace: Workspace, digest: str) -> Asset | None:
+def asset_by_digest(workspace: Workspace, digest: str, *, size: int | None = None) -> Asset | None:
     """The one asset in *workspace* whose content digest is *digest*."""
     found: list[Asset] = []
     for repository in scan_asset_repositories(workspace):
-        for asset in repository.list():
-            if asset.content.digest == digest:
-                found.append(asset)
+        found.extend(repository.matching_digest(digest, size))
     if not found:
         return None
     if len(found) > 1:
@@ -320,6 +318,28 @@ class AssetRepository:
             ValueError: *source* is a log, or another slot already owns the slug.
             UnmigratedAssetError: This scope still holds a versioned record.
         """
+        asset, _ = self._register(
+            source,
+            title=title,
+            created_by=created_by,
+            origin=origin,
+            media_type=media_type,
+            tags=tags,
+            replace_existing=True,
+        )
+        return asset
+
+    def _register(
+        self,
+        source: str | Path,
+        *,
+        title: str,
+        created_by: AgentRef,
+        origin: AssetOrigin,
+        media_type: str | None,
+        tags: dict[str, str] | None,
+        replace_existing: bool,
+    ) -> tuple[Asset, bool]:
         path = Path(source)
         if not path.exists():
             raise FileNotFoundError(f"Source path does not exist: {source}")
@@ -333,7 +353,11 @@ class AssetRepository:
         content = _digest_local(path)
         with self._lock():
             occupant = self._slot_occupant(title, origin)
-            existing = asset_by_digest(self.workspace, content.digest)
+            if occupant is not None and not replace_existing:
+                if occupant.content.digest != content.digest:
+                    raise ValueError(f"asset {title!r} already holds other bytes ({occupant.id}).")
+                return occupant, False
+            existing = asset_by_digest(self.workspace, content.digest, size=content.size)
             if existing is not None:
                 if occupant is not None and occupant.id != existing.id:
                     self.remove(occupant.id)
@@ -343,8 +367,8 @@ class AssetRepository:
                     and existing.origin != origin
                 ):
                     # Same bytes from a later attempt: the slot's producer is now that attempt.
-                    return self._restamp(existing, origin=origin, created_by=created_by)
-                return existing
+                    existing = self._restamp(existing, origin=origin, created_by=created_by)
+                return existing, False
             if occupant is None and self.fs.exists(self.fs.join(self.assets_dir, slug)):
                 raise ValueError(
                     f"asset slug {slug!r} in {self.scope.urn} belongs to another asset; "
@@ -352,7 +376,7 @@ class AssetRepository:
                 )
             if occupant is not None:
                 self.remove(occupant.id)
-            return self._write_new(
+            asset = self._write_new(
                 path,
                 slug=slug,
                 asset_id=occupant.id if occupant is not None else generate_uuid7(),
@@ -363,6 +387,7 @@ class AssetRepository:
                 media_type=media_type,
                 tags=tags or {},
             )
+            return asset, occupant is None
 
     def slot_slug(self, asset: Asset) -> str:
         """The directory *asset* belongs in: its run's slot for a product, its title otherwise."""
@@ -443,6 +468,36 @@ class AssetRepository:
             found.append(self._read_asset(self.fs.dirname(path)))
         return found
 
+    def matching_digest(self, digest: str, size: int | None) -> builtins.list[Asset]:
+        """Find matching current bytes without requiring migration of unrelated assets."""
+        if not self.fs.exists(self.assets_dir):
+            return []
+        found = []
+        for path in self.fs.glob(self.assets_dir, "*/asset.json"):
+            directory = self.fs.dirname(path)
+            try:
+                asset = self._read_asset(directory)
+            except UnmigratedAssetError:
+                versions = sorted(self.fs.glob(directory, "versions/v*.json"))
+                record = json.loads(self.fs.read_text(versions[-1] if versions else path))
+                content = record.get("content") or {}
+                recorded = content.get("digest")
+                if recorded is None:
+                    payloads = list(self.fs.glob(directory, "payload*"))
+                    if len(payloads) != 1:
+                        raise
+                    payload = payloads[0]
+                    stat = self.fs.stat(payload)
+                    if stat.is_file and size is not None and stat.size != size:
+                        continue
+                    recorded = content_ref(self.fs, payload).digest
+                if recorded == digest:
+                    raise
+                continue
+            if asset.content.digest == digest:
+                found.append(asset)
+        return found
+
     def migrate_legacy(self) -> builtins.list[Asset]:
         """Rewrite versioned asset records into the current schema.
 
@@ -498,6 +553,31 @@ class AssetRepository:
             tags=tags,
         )
 
+    def import_asset_once(
+        self,
+        title: str,
+        source: str | Path,
+        *,
+        media_type: str | None = None,
+        tags: dict[str, str] | None = None,
+    ) -> tuple[Asset, bool]:
+        """Import bytes and report whether an asset was created.
+
+        Reuse identical bytes already registered in the workspace. Raise
+        ValueError if this scope's import slot has the same title and different bytes.
+        """
+        from .history import SYSTEM_AGENT
+
+        return self._register(
+            source,
+            title=title,
+            created_by=SYSTEM_AGENT,
+            origin=ImportOrigin(uri=str(source)),
+            media_type=media_type,
+            tags=tags,
+            replace_existing=False,
+        )
+
     def replace_bytes(
         self,
         asset_id: str,
@@ -532,7 +612,7 @@ class AssetRepository:
             asset = self.get(asset_id)
             if content.digest == asset.content.digest:
                 return asset
-            other = asset_by_digest(self.workspace, content.digest)
+            other = asset_by_digest(self.workspace, content.digest, size=content.size)
             if other is not None and other.id != asset.id:
                 raise ValueError(
                     f"these bytes are already {other.ref} ({other.title}); "
@@ -627,7 +707,7 @@ class AssetRepository:
                     f"asset slug {slug!r} in {self.scope.urn} belongs to another asset; "
                     f"{asset.id} cannot take it"
                 )
-            other = asset_by_digest(self.workspace, asset.content.digest)
+            other = asset_by_digest(self.workspace, asset.content.digest, size=asset.content.size)
             if other is not None and other.id != asset.id:
                 raise ValueError(f"the bytes of {asset.id} are already {other.ref} ({other.title})")
             if current is not None:
@@ -805,13 +885,6 @@ class AssetRepository:
             path = self.fs.join(self.assets_dir, slug, "asset.json")
             if not self.fs.exists(path):
                 continue
-            directory = self.fs.join(self.assets_dir, slug)
-            if self.fs.exists(self.fs.join(directory, "versions")):
-                raise UnmigratedAssetError(
-                    path,
-                    "versioned asset record",
-                    workspace_root=self.root,
-                )
             raw = json.loads(self.fs.read_text(path))
             if raw.get("id") == asset_id:
                 return slug

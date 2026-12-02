@@ -1,9 +1,146 @@
-import { Code as InlineCode } from "@molcrafts/ui";
-import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
+import { Badge, Button, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
+import { ArrowDownRegular, ArrowRightRegular, ArrowUpRegular } from "@fluentui/react-icons";
 import { useMemo } from "react";
+import { PropertyList } from "@/app/components/entity";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { ScopedRendererProps, TaskSelection } from "@/app/types";
-import { WorkbenchIconAction, WorkbenchTag } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  h3: {
+    marginBottom: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  taskChipsContent: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    },
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingBlock: "4px",
+  },
+  identifier: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  taskViewerRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacingHorizontalS,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 20%, transparent)",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  h2: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+  },
+  scrollArea: {
+    flex: "1",
+    "& > :not(:last-child)": {
+      borderBottomStyle: "solid",
+      borderTopStyle: "solid",
+      borderTopWidth: "1px",
+      borderBottomWidth: "1px",
+      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+    },
+    overflow: "auto",
+  },
+  taskViewerIdentifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  taskViewerIdentifier2: {
+    marginTop: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  pre: {
+    maxHeight: "320px",
+    overflow: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 30%, transparent)",
+    padding: tokens.spacingHorizontalM,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  taskViewerCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontStyle: "italic",
+    color: tokens.colorNeutralForeground2,
+  },
+  taskViewerRow3: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  taskViewerIcon: {
+    height: "12px",
+    width: "12px",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 /**
  * TaskViewer — the right-inspector panel shown when a workflow-graph node is
@@ -25,12 +162,15 @@ const Section = ({
 }: {
   title: string;
   children: React.ReactNode;
-}): JSX.Element => (
-  <div className="px-3 py-3">
-    <h3 className="mb-2 text-label font-medium text-muted-foreground">{title}</h3>
-    {children}
-  </div>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.content}>
+      <h3 className={layoutStyles.h3}>{title}</h3>
+      {children}
+    </div>
+  );
+};
 
 const TaskChips = ({
   ids,
@@ -40,26 +180,36 @@ const TaskChips = ({
   ids: string[];
   runId: string;
   onInspect: (id: string, runId: string) => void;
-}): JSX.Element =>
-  ids.length === 0 ? (
-    <span className="text-label text-muted-foreground">none</span>
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return ids.length === 0 ? (
+    <span className={layoutStyles.caption}>none</span>
   ) : (
-    <div className="min-w-0 divide-y divide-border/60">
+    <div className={layoutStyles.taskChipsContent}>
       {ids.map((id) => (
-        <div key={id} className="flex min-w-0 items-center gap-2 py-1">
-          <span className="min-w-0 flex-1 truncate font-mono text-label text-foreground">{id}</span>
-          <WorkbenchIconAction label={`Preview task ${id}`} onClick={() => onInspect(id, runId)}>
-            <ArrowRight className="size-icon-sm" />
-          </WorkbenchIconAction>
+        <div key={id} className={layoutStyles.row}>
+          <span className={layoutStyles.identifier}>{id}</span>
+          <Tooltip content={`Preview task ${id}`} relationship="label">
+            <Button
+              onClick={() => onInspect(id, runId)}
+              appearance="subtle"
+              size="small"
+              aria-label={`Preview task ${id}`}
+              icon={<ArrowRightRegular className={layoutStyles.icon} />}
+            />
+          </Tooltip>
         </div>
       ))}
     </div>
   );
+};
 
 export const TaskViewer = ({
   selection,
   snapshot,
 }: ScopedRendererProps<"runs" | "workflows" | "experiments">): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const preview = usePreview();
 
   const task = selection.objectType === "task" ? (selection as TaskSelection) : null;
@@ -106,59 +256,56 @@ export const TaskViewer = ({
   if (!task) return null;
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/20 px-3 py-2">
-        <h2 className="truncate text-label font-medium text-muted-foreground">Task</h2>
-        {node?.type && <WorkbenchTag className="h-5 px-2 text-label">{node.type}</WorkbenchTag>}
+    <div className={layoutStyles.column}>
+      <div className={layoutStyles.taskViewerRow}>
+        <h2 className={layoutStyles.h2}>Task</h2>
+        {node?.type && (
+          <Badge appearance="tint" color="informative">
+            {node.type}
+          </Badge>
+        )}
       </div>
 
-      <div className="flex-1 divide-y divide-border/50 overflow-auto">
+      <div className={layoutStyles.scrollArea}>
         <Section title="Identity">
-          <p className="truncate font-mono text-body-lg font-semibold text-foreground">{taskId}</p>
-          <p className="mt-1 font-mono text-micro text-muted-foreground">
-            [{node?.label ?? node?.type ?? "—"}]
-          </p>
+          <p className={layoutStyles.taskViewerIdentifier}>{taskId}</p>
+          <p className={layoutStyles.taskViewerIdentifier2}>[{node?.label ?? node?.type ?? "—"}]</p>
         </Section>
 
         {node?.source ? (
           <Section title="Source">
-            <pre className="max-h-80 overflow-auto rounded-control border border-border/60 bg-muted/30 p-3 font-mono text-micro leading-relaxed text-foreground">
-              <InlineCode>{node.source}</InlineCode>
+            <pre className={layoutStyles.pre}>
+              <code>{node.source}</code>
             </pre>
           </Section>
         ) : (
           <Section title="Source">
-            <p className="text-label italic text-muted-foreground">
-              No source captured for this node.
-            </p>
+            <p className={layoutStyles.taskViewerCaption}>No source captured for this node.</p>
           </Section>
         )}
 
         {node?.config && Object.keys(node.config).length > 0 && (
           <Section title="Inputs">
-            <dl className="space-y-1">
-              {Object.entries(node.config).map(([key, value]) => (
-                <div key={key} className="flex gap-2 text-label">
-                  <dt className="flex-none font-medium text-muted-foreground">{key}</dt>
-                  <dd className="min-w-0 flex-1 break-all text-right font-mono text-foreground">
-                    {formatConfigValue(value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <PropertyList
+              monoLabels
+              entries={Object.entries(node.config).map(([label, value]) => ({
+                label,
+                value: formatConfigValue(value),
+              }))}
+            />
           </Section>
         )}
 
         <Section title="Upstream">
-          <div className="flex items-center gap-2">
-            <ArrowUp className="h-3 w-3 flex-none text-muted-foreground" />
+          <div className={layoutStyles.taskViewerRow3}>
+            <ArrowUpRegular className={layoutStyles.taskViewerIcon} />
             <TaskChips ids={upstream} runId={runId} onInspect={inspectTask} />
           </div>
         </Section>
 
         <Section title="Downstream">
-          <div className="flex items-center gap-2">
-            <ArrowDown className="h-3 w-3 flex-none text-muted-foreground" />
+          <div className={layoutStyles.taskViewerRow3}>
+            <ArrowDownRegular className={layoutStyles.taskViewerIcon} />
             <TaskChips ids={downstream} runId={runId} onInspect={inspectTask} />
           </div>
         </Section>

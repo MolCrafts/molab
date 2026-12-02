@@ -1,29 +1,43 @@
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 /** An asset kind's icon on its tinted tile (L08). */
 
 import type { JSX } from "react";
-import { cn } from "@/lib/utils";
 import { ASSET_KIND_META, type AssetKind } from "./assetKinds";
 
-const TILE_SIZE = {
-  sm: "size-6 rounded-sm [&>svg]:size-icon-sm",
-  md: "size-8 rounded-md [&>svg]:size-icon",
-  lg: "size-12 rounded-lg [&>svg]:size-6",
-} as const;
+const useLayoutStyles = makeStyles({
+  sm: { fontSize: "14px", width: "24px", height: "24px", borderRadius: "2px" },
+  md: { fontSize: "16px", width: "32px", height: "32px", borderRadius: "4px" },
+  lg: { fontSize: "24px", width: "48px", height: "48px", borderRadius: "8px" },
+  row: {
+    display: "flex",
+    flex: "none",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+});
 
 export const AssetTile = ({
   kind,
   size = "md",
 }: {
   kind: AssetKind;
-  size?: keyof typeof TILE_SIZE;
+  size?: "sm" | "md" | "lg";
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const meta = ASSET_KIND_META[kind];
   const Icon = meta.icon;
   return (
     <span
-      className={cn("flex flex-none items-center justify-center", meta.ground, TILE_SIZE[size])}
+      className={mergeClasses(layoutStyles.row, layoutStyles[size])}
+      style={{ backgroundColor: meta.ground, color: meta.ink }}
     >
-      <Icon aria-hidden className={meta.ink} />
+      <Icon aria-hidden />
     </span>
   );
 };
@@ -36,9 +50,15 @@ export const AssetKindIcon = ({
   kind: AssetKind;
   className?: string;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const meta = ASSET_KIND_META[kind];
   const Icon = meta.icon;
   return (
-    <Icon aria-label={meta.label} className={cn("size-icon-sm flex-none", meta.ink, className)} />
+    <Icon
+      aria-label={meta.label}
+      className={mergeClasses(layoutStyles.icon, className)}
+      color={meta.ink}
+    />
   );
 };

@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator
+from itertools import count
 
 import pytest
 
@@ -27,6 +28,17 @@ os.environ["FORCE_COLOR"] = "0"
 # Shared by CLI assertion helpers — strip SGR even if a Console was created
 # before this module ran (plugin import order).
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_operator_config_names = count()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Keep shared fixtures that exercise real adapters out of the unit selection."""
+    integration_fixtures = {"molq_destination", "client_at", "served"}
+    for item in items:
+        if isinstance(item, pytest.Function) and integration_fixtures.intersection(
+            item.fixturenames
+        ):
+            item.add_marker(pytest.mark.integration)
 
 
 def strip_ansi(text: str) -> str:
@@ -52,7 +64,7 @@ def _hermetic_operator_config(
     monkeypatch.setattr(
         operator_config,
         "OPERATOR_CONFIG_PATH",
-        tmp_path_factory.mktemp("operator-config") / "config.json",
+        tmp_path_factory.getbasetemp() / f"operator-config-{next(_operator_config_names)}.json",
     )
     before = dict(molab.config)
     yield

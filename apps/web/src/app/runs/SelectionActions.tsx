@@ -4,17 +4,40 @@
  * (“Resume 1”), then clear. Each verb sends one request per run; a new attempt
  * goes to the target its based-on attempt ran on.
  */
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 
-import { X } from "lucide-react";
+import { DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { runsApi } from "@/api";
 import { apiErrorMessage } from "@/api/errors";
 import type { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
 import type { RunSummary } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+
 import { type PlannedAttempt, planSelection, type SelectionMode } from "./selectionVerbs";
+
+const useLayoutStyles = makeStyles({
+  text: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  detail: {
+    flex: "1",
+  },
+  selectionActionsDetail: {
+    marginInline: "4px",
+    height: "16px",
+    width: "1px",
+    backgroundColor: tokens.colorNeutralStroke2,
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+});
 
 export interface SelectionActionsProps {
   runs: readonly RunSummary[];
@@ -51,7 +74,7 @@ export const applyPlanned = async (
     }
   }
   if (failures.length > 0) {
-    toast.error(`${failures.length} of ${items.length} failed — ${failures[0]}`);
+    toast.error(`${failures.length} of ${items.length} operations failed`, failures.join("\n"));
   } else {
     toast.success(done);
   }
@@ -76,6 +99,8 @@ export const SelectionActions = ({
   onClear,
   onChanged,
 }: SelectionActionsProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const plan = planSelection(runs);
   const [busy, setBusy] = useState<SelectionMode | null>(null);
   const run = async (key: (typeof VERBS)[number]): Promise<void> => {
@@ -86,30 +111,36 @@ export const SelectionActions = ({
   };
   return (
     <>
-      <span className="text-body font-medium text-foreground">{runs.length} selected</span>
-      <span className="flex-1" />
-      <DialogButton
-        kind="primary"
+      <span className={layoutStyles.text}>{runs.length} selected</span>
+      <span className={layoutStyles.detail} />
+      <Button
         disabled={runs.length < 1 || compareDisabledReason !== null}
         title={compareDisabledReason ?? undefined}
         onClick={onCompare}
+        appearance="primary"
       >
         Compare
-      </DialogButton>
+      </Button>
       {VERBS.filter((verb) => plan[verb.key].length > 0).map((verb) => (
-        <DialogButton
+        <Button
           key={verb.key}
-          kind="secondary"
           disabled={busy !== null}
           onClick={() => void run(verb)}
+          appearance="secondary"
         >
           {verb.label} {plan[verb.key].length}
-        </DialogButton>
+        </Button>
       ))}
-      <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-      <WorkbenchIconAction label="Clear selection" onClick={onClear}>
-        <X aria-hidden className="size-icon" />
-      </WorkbenchIconAction>
+      <span aria-hidden className={layoutStyles.selectionActionsDetail} />
+      <Tooltip content="Clear selection" relationship="label">
+        <Button
+          onClick={onClear}
+          appearance="subtle"
+          size="small"
+          aria-label="Clear selection"
+          icon={<DismissRegular aria-hidden className={layoutStyles.icon} />}
+        />
+      </Tooltip>
     </>
   );
 };

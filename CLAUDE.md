@@ -145,7 +145,6 @@ workspace_root/
 ├── index.md                      # workspace RECORD (frontmatter: type workspace.root, id, …;
 │                                 #   derived `index: {children}`) + OKF narrative body
 ├── AGENTS.md                     # agent guide; molab owns the `<!-- molab:begin/end -->` block (D91)
-├── CLAUDE.md                     # carries an `@AGENTS.md` line; otherwise the user's
 └── projects/<project-slug>/      # container "projects/", dir name = slug(project name)
     ├── index.md                  # project RECORD (holds the UUIDv7 `id`) + `index:` + narrative
     ├── assets/<slug>/            # one asset: asset.json + payload file (import or produced)
@@ -189,7 +188,7 @@ Readers refuse a `<kind>.json` / `meta.json` tree (`UnmigratedLayoutError`) and 
 
 ## Agents
 
-Coding agents write into a workspace directly, so molab gives them legal paths and one checker (D90, D91). The root `AGENTS.md` block is **generated** from code (`molab agents sync`, run last by `molab init`; `services/agent_guide.py`) and `CLAUDE.md` imports it; everything outside the markers is the user's. The hooks live in `MolCrafts/molcrafts-harness` and **only call `molab check`** (`check path` before a write, `check command` before a shell command, `check tree --snapshot` / `--since` at session start / stop); they hold no rule. **`molab check` is the rule's one home**: `services/workspace_check.py` composes the workspace validator (`validate.classify_entry` — a closed set of legal names per level, `knowledges/` declared through `extra`) and `knowledge/validate.py`, refuses a write molab owns (a record's frontmatter, an attempt's record and evidence, machine state) or a new stray, names the molab command to use instead, and holds a session only to errors it added (snapshot, else `.molab/validate-baseline.json`). The legal paths: an experiment's `scratch/` for quick tests, `molab runs adopt` for a job that ran outside molab, `molab index show|write` for a record's body, `molab knowledge write --created-by [--format md|html]` for documents (`knowledges/<slug>.md` or `.html`; figures under `knowledges/figs/`). There is no in-repo agent skill; its home is the harness.
+Coding agents write into a workspace directly, so molab gives them legal paths and one checker (D90, D91). The root `AGENTS.md` block is **generated** from code (`molab agents sync`, run last by `molab init`; `services/agent_guide.py`); everything outside the markers is the user's. The hooks live in `MolCrafts/molcrafts-harness` and are **one command, `molab check hook`**: the agent's event on stdin, the hook's answer on stdout. They hold no rule, no tool table and no state; `services/agent_hook.py` owns the event and answer shapes (deny before a write, hand back what a shell command left illegal, block a stop). **`molab check` is the rule's one home**: `services/workspace_check.py` composes the workspace validator (`validate.classify_entry` — a closed set of legal names per level, `knowledges/` declared through `extra`) and `knowledge/validate.py`, refuses a write molab owns (a record's frontmatter, an attempt's record and evidence, machine state) or a new stray, and names the molab command to use instead. **A session is held to the files it wrote, never to the tree** (`services/session_check.py`): `--session` adds each allowed write inside a workspace to the session's write set (`~/.molab/check/<session>.jsonl`, a cache), a shell command is bracketed (`mark` / `audit`) so a file a program wrote illegally joins it, and `check session` reports only errors about those files, so a rule change or another writer is never charged to it. `check tree` (`--snapshot` / `--since` / `--new-only` against `.molab/validate-baseline.json`) is a person's tool and no hook calls it. The legal paths: an experiment's `scratch/` for quick tests, `molab runs adopt` for a job that ran outside molab, `molab index show|write` for a record's body, `molab knowledge write --created-by [--format md|html]` for documents (`knowledges/<slug>.md` or `.html`; figures under `knowledges/figs/`). There is no in-repo agent skill; its home is the harness.
 
 ## Packaging
 
@@ -197,7 +196,7 @@ Python install and UI compile are **separate jobs**. Default `pip` / `uv pip` / 
 
 - **Daily (checkout):** `molab serve ./lab --dev` — open the printed **Dev UI** (`:5173`), not the API port. That starts `npm run dev:api` (real `/api` proxy). `npm run dev:web` is the MSW mock, not this path.
 - **Bundled preview:** `npm run build:web` then `molab serve ./lab` — open `:8000`. Editable installs read in-tree `src/molab/dist/`; **do not reinstall Python**.
-- **Wheel:** `uv pip install . -C build-web=true` (never `-C build-ui=true` / `npm run build:ui`). Empty `dist/` → API-only.
+- **Wheel:** `uv pip install . -C build-web=true`. Empty `dist/` → API-only.
 
 ```
 apps/web/src/  →  npm run build:web  →  src/molab/dist/  →  setuptools  →  wheel
@@ -205,7 +204,7 @@ apps/web/src/  →  npm run build:web  →  src/molab/dist/  →  setuptools  �
 
 `src/molab/dist/` is gitignored (except `.gitkeep`); `create_app()` locates it via `importlib.resources.files("molab") / "dist"`. Command table: `.claude/notes/ui-serve.md`. Public: `docs/en/development/ui-serve.md`.
 
-**UI component library:** prefer **shadcn/ui** when building UI features; if a shadcn component doesn't fit, document the reason in the PR description.
+**UI:** Compose Fluent UI v9 controls in the feature that owns them. Import controls, Griffel and tokens from `@fluentui/react-components` and icons from `@fluentui/react-icons`. Workbench plugins inherit the web root’s provider through host-resolved imports. DSH and the VS Code webview each provide the theme of their host. Run `npm run check:ui` at the root to check all four surfaces.
 
 **UI server state:** **TanStack Query v5 is the only server-state cache.** The client factory is `apps/web/src/lib/query-client.ts` (`createAppQueryClient`). Query keys live with their domain: `apps/web/src/app/state/entityQueries.ts` (`projectKeys` / `assetKeys` / `runKeys`), and `apps/web/src/plugins/knowledge/queries.ts`. A mutation calls `queryClient.invalidateQueries` for the keys it changed. A component does not fetch in a `useEffect` and does not keep server data in `useState`. Polling is a fallback for when the SSE change stream is down, gated on data (a terminal run stops its own interval) and never runs on a hidden tab. `zustand` is installed but unused — do not reach for it for server state.
 

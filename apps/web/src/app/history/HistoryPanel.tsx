@@ -3,21 +3,90 @@
  * Backup (push to a git remote), and Recorded facts (by day, newest first,
  * attempts named by their run title).
  */
-
-import { Button, Input } from "@molcrafts/ui";
+import { Button, Input, makeStyles, tokens } from "@fluentui/react-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { apiErrorMessage } from "@/api/errors";
 import { historyApi } from "@/api/history";
-import { StatusIcon } from "@/app/components/entity";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { withRunTitles } from "@/app/runs/runTitle";
 import type { SettingEntry } from "@/app/settings/settingsModel";
+import { FailureMessage } from "@/components/FailureMessage";
 import { SettingActions, SettingItem } from "@/components/settings";
 import { toast } from "@/components/ui/toast";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatDateTime } from "@/lib/datetime";
 import { groupFactsByDay } from "./historyFacts";
+
+const useLayoutStyles = makeStyles({
+  gitRemote: {
+    width: "320px",
+    fontFamily: tokens.fontFamilyMonospace,
+    "@media (width < 40rem)": {
+      width: "100%",
+    },
+  },
+  recordedFactsCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+  },
+  recordedFactsCaption2: {
+    paddingTop: tokens.spacingVerticalS,
+    paddingBottom: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  li: {
+    display: "flex",
+    height: "1.75rem",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  detail: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  identifier: {
+    flex: "none",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  time: {
+    width: "48px",
+    flex: "none",
+    textAlign: "right",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    marginTop: tokens.spacingVerticalS,
+  },
+});
 
 const historyKey = ["workspace-history"] as const;
 /** Facts shown before "Show N more". */
@@ -48,20 +117,20 @@ const Record = ({ category }: { category?: string }): JSX.Element => {
       description="Commit what changed since the last fact."
     >
       <SettingActions>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void commit()}>
+        <Button disabled={busy} onClick={() => void commit()} appearance="secondary" size="small">
           {busy ? "Committing…" : "Commit pending changes"}
         </Button>
       </SettingActions>
       {error ? (
-        <p role="alert" className="text-label text-status-failed-foreground">
-          {error}
-        </p>
+        <FailureMessage title="Could not record workspace changes">{error}</FailureMessage>
       ) : null}
     </SettingItem>
   );
 };
 
 const Backup = ({ category }: { category?: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [remote, setRemote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,31 +157,32 @@ const Backup = ({ category }: { category?: string }): JSX.Element => {
     >
       <SettingActions>
         <Input
+          appearance="underline"
           value={remote}
           aria-label="Git remote"
           placeholder="git@host:lab.git"
-          className="w-80 font-mono max-sm:w-full"
+          className={layoutStyles.gitRemote}
           onChange={(event) => setRemote(event.target.value)}
         />
         <Button
-          size="sm"
-          variant="secondary"
           disabled={busy || remote.trim() === ""}
           onClick={() => void push()}
+          appearance="secondary"
+          size="small"
         >
           {busy ? "Pushing…" : "Push"}
         </Button>
       </SettingActions>
       {error ? (
-        <p role="alert" className="text-label text-status-failed-foreground">
-          {error}
-        </p>
+        <FailureMessage title="Could not back up the workspace">{error}</FailureMessage>
       ) : null}
     </SettingItem>
   );
 };
 
 const RecordedFacts = ({ category }: { category?: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const history = useQuery({ queryKey: historyKey, queryFn: () => historyApi.list() });
   const inventory = useScopeRuns({}, true);
   const runs = useMemo(() => withRunTitles(inventory.rows), [inventory.rows]);
@@ -133,41 +203,32 @@ const RecordedFacts = ({ category }: { category?: string }): JSX.Element => {
       {history.isPending ? (
         <WorkbenchOperationState kind="loading" density="compact" title="Loading history…" />
       ) : history.isError ? (
-        <WorkbenchOperationState
-          kind="error"
-          density="compact"
-          title="Could not load history"
-          detail={apiErrorMessage(history.error, "History is unavailable.")}
-          action={<WorkbenchRetryAction onClick={() => void history.refetch()} />}
-        />
+        <FailureMessage title="Could not load history">
+          {apiErrorMessage(history.error, "History is unavailable.")}
+        </FailureMessage>
       ) : facts.length === 0 ? (
-        <p className="text-label text-muted-foreground">No recorded facts.</p>
+        <p className={layoutStyles.recordedFactsCaption}>No recorded facts.</p>
       ) : (
-        <div className="flex flex-col">
+        <div className={layoutStyles.column}>
           {days.map((day) => (
-            <div key={day.label} className="flex flex-col">
-              <p className="pt-2 pb-1 text-label text-muted-foreground">{day.label}</p>
-              <ul className="flex flex-col">
+            <div key={day.label} className={layoutStyles.column}>
+              <p className={layoutStyles.recordedFactsCaption2}>{day.label}</p>
+              <ul className={layoutStyles.column}>
                 {day.facts.map((item) => (
-                  <li
-                    key={item.key}
-                    className="flex h-list-row min-w-0 items-center gap-2 text-body"
-                  >
+                  <li key={item.key} className={layoutStyles.li}>
                     {item.status ? (
-                      <StatusIcon status={item.status} />
+                      <StatusBadge status={item.status} />
                     ) : (
-                      <span className="size-icon-sm flex-none" />
+                      <span className={layoutStyles.detail} />
                     )}
-                    <span className="min-w-0 flex-1 truncate" title={item.title}>
+                    <span className={layoutStyles.label} title={item.title}>
                       {item.title}
                     </span>
-                    <span className="flex-none font-mono text-micro text-muted-foreground max-sm:hidden">
-                      {item.event}
-                    </span>
+                    <span className={layoutStyles.identifier}>{item.event}</span>
                     <time
                       dateTime={item.occurredAt}
                       title={formatDateTime(item.occurredAt)}
-                      className="w-12 flex-none text-right text-label tabular-nums text-muted-foreground"
+                      className={layoutStyles.time}
                     >
                       {new Date(item.occurredAt).toLocaleTimeString(undefined, {
                         hour: "2-digit",
@@ -182,10 +243,10 @@ const RecordedFacts = ({ category }: { category?: string }): JSX.Element => {
           {hidden > 0 ? (
             <SettingActions>
               <Button
-                size="sm"
-                variant="secondary"
-                className="mt-2"
+                className={layoutStyles.button}
                 onClick={() => setShowAll(true)}
+                appearance="secondary"
+                size="small"
               >
                 Show {hidden} more
               </Button>

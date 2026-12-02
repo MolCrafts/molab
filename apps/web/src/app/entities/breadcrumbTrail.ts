@@ -54,7 +54,7 @@ const shownAttempt = (
 ): BreadcrumbItem[] => {
   const run = snapshot.runs.find((candidate) => candidate.id === runId);
   const history = run?.executionHistory ?? [];
-  const shown = history.find((execution) => execution.executionId === attemptId) ?? history.at(-1);
+  const shown = history.find((execution) => execution.executionId === attemptId);
   if (!run || !shown) return [];
   return [
     item(
@@ -83,6 +83,7 @@ export const buildTrail = (
 
   switch (selection.objectType) {
     case "project": {
+      if (selection.pluginView === "relations") return [];
       const project = snapshot.projects.find((p) => p.id === selection.objectId);
       return [item("project", project?.name ?? selection.objectId)];
     }

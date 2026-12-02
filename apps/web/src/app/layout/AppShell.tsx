@@ -1,20 +1,25 @@
 import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@molcrafts/ui";
+  Button,
+  createFocusOutlineStyle,
+  DrawerBody,
+  DrawerHeader,
+  DrawerHeaderTitle,
+  makeStyles,
+  OverlayDrawer,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { DismissRegular } from "@fluentui/react-icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 import { useLocation, useNavigate } from "react-router-dom";
-import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
+import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
 import { UserMenu } from "@/app/auth";
+import { useCompareSet } from "@/app/compare/useCompareSet";
 import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { GlobalCommandPalette } from "@/app/entities/GlobalCommandPalette";
+import { experimentPath, projectPath } from "@/app/entities/paths";
 import { RemoteConnectDialog } from "@/app/layout/RemoteConnectDialog";
 import {
   dismissRemoteAuth,
@@ -31,16 +36,14 @@ import { LeftPanel } from "@/app/panels/LeftPanel";
 import { PreviewBody, PreviewOverlay } from "@/app/preview/Preview";
 import { PreviewProvider } from "@/app/preview/PreviewContext";
 import { type PreviewTarget, previewOverlaysEditor } from "@/app/preview/target";
-import { describeEditorTab } from "@/app/shell/describeEditorTab";
 import { EditorTabStrip } from "@/app/shell/EditorTabStrip";
 import { EditorActionsSlotProvider } from "@/app/shell/editorActions";
 import { focusShellRegion } from "@/app/shell/focusRegions";
-import { ConnectionBanner, MobileAppBar } from "@/app/shell/MobileChrome";
+import { ConnectionBanner } from "@/app/shell/MobileChrome";
 import { useShellLayout } from "@/app/shell/shellLayout";
 import { TitleBar } from "@/app/shell/TitleBar";
 import { useEditorTabs } from "@/app/shell/useEditorTabs";
 import { ATTENTION_STATUSES, useShellSignals } from "@/app/shell/useShellSignals";
-import { useTabSnapshot } from "@/app/shell/useTabSnapshot";
 import { EntityExpansionProvider } from "@/app/state/entityExpansion";
 import type {
   InspectorTarget,
@@ -49,12 +52,9 @@ import type {
   ServedWorkspaceSummary,
   WorkspaceSnapshot,
 } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { NotificationHost } from "@/components/notifications/NotificationHost";
-import {
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-  WorkbenchStatusStrip,
-} from "@/components/workbench";
+import { WorkbenchStatusStrip } from "@/components/workbench";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
@@ -94,15 +94,50 @@ interface AppShellProps {
   onActiveRefresh: () => void;
 }
 
-/** L00: side bar 248 (200–480); panel 220 (120–60%). Sizes persist per key. */
-const SIDE_BAR_SIZE = { default: "248px", min: "200px", max: "480px" };
+const SIDE_BAR_SIZE = { min: "200px", max: "384px" };
 const PANEL_SIZE = { default: "220px", min: "120px", max: "60%" };
 /** Below this width (and above phones) the side bar opens as a drawer. */
 const DOCKED_SIDE_BAR_MIN = 1024;
 
-/** A row divider out of the vertical-by-default handle. */
-const HORIZONTAL_HANDLE =
-  "h-px w-full after:inset-x-0 after:left-0 after:top-1/2 after:bottom-auto after:h-1 after:w-full after:translate-x-0 after:-translate-y-1/2 hover:bg-accent/60";
+const useStyles = makeStyles({
+  skip: {
+    position: "absolute",
+    top: tokens.spacingVerticalXS,
+    left: tokens.spacingHorizontalS,
+    zIndex: 2,
+    padding: tokens.spacingHorizontalS,
+    backgroundColor: tokens.colorNeutralBackground1,
+    transform: "translateY(-200%)",
+    "&:focus": { transform: "none" },
+  },
+  shell: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100dvh",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  editor: { display: "flex", flexDirection: "column", height: "100%", minWidth: 0, minHeight: 0 },
+  content: { flexGrow: 1, minHeight: 0, overflow: "hidden" },
+  page: {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minHeight: 0,
+    overflow: "hidden",
+  },
+  row: { display: "flex", minHeight: 0, flexGrow: 1, overflow: "hidden" },
+  drawerBody: { display: "flex", minHeight: 0, padding: 0 },
+  group: { minHeight: 0, minWidth: 0, flexGrow: 1 },
+  sidebar: { height: "100%", overflow: "hidden" },
+  separator: {
+    position: "relative",
+    backgroundColor: tokens.colorNeutralStroke1,
+    flexBasis: tokens.strokeWidthThick,
+    ":focus-visible": { backgroundColor: tokens.colorBrandStroke1 },
+    ...createFocusOutlineStyle(),
+  },
+});
 
 export const AppShell = ({
   leftPanelView,
@@ -126,6 +161,7 @@ export const AppShell = ({
   onWorkspaceRefresh,
   onActiveRefresh,
 }: AppShellProps): JSX.Element => {
+  const styles = useStyles();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   /** The one Preview (L12): what a single click shows, over the editor. */
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
@@ -193,9 +229,9 @@ export const AppShell = ({
   }, [connectOpen, connectWorkspace, snapshot.workspaces]);
 
   const connectionTrouble = activeWorkspace?.needsAuth
-    ? "Verification code needed to reach the workspace"
+    ? "Enter a verification code to reconnect."
     : activeWorkspace?.unreachable
-      ? "Live updates paused — reconnecting"
+      ? "Live updates are paused while MolAb reconnects."
       : null;
 
   /** Heartbeat / palette: re-auth if remote needs it, else hard reload. */
@@ -316,7 +352,7 @@ export const AppShell = ({
     />
   );
 
-  const navContent = (
+  const navContent = loadError ? null : (
     <LeftPanel
       view={sideBarView}
       selection={selection}
@@ -338,17 +374,14 @@ export const AppShell = ({
   );
 
   const centerContent = (
-    <div className="min-h-0 flex-1 overflow-hidden bg-canvas">
+    <div className={styles.content}>
       {shouldShowFailure(loadError, {
         fetching: isRefreshing,
         needsAuth: activeNeedsAuth(snapshot.workspaces),
       }) && loadError ? (
-        <WorkbenchOperationState
-          kind="error"
-          title="Could not load workspace"
-          detail={loadError.message}
-          action={<WorkbenchRetryAction onClick={onWorkspaceRefresh} />}
-        />
+        <FailureMessage title="Could not load workspace">
+          {apiErrorMessage(loadError, "Workspace request failed")}
+        </FailureMessage>
       ) : (
         <CenterPanel
           selection={selection}
@@ -362,29 +395,62 @@ export const AppShell = ({
     </div>
   );
 
-  const trail = useMemo(
-    () => buildTrail(selection, leftPanelView, snapshot),
-    [selection, leftPanelView, snapshot],
-  );
+  const { entries } = useCompareSet();
+  const trail = useMemo(() => {
+    const path = buildTrail(selection, leftPanelView, snapshot);
+    const first = entries[0];
+    if (
+      leftPanelView !== "compare" ||
+      !first ||
+      !entries.every(
+        (item) =>
+          item.ref.workspaceKey === first.ref.workspaceKey &&
+          item.ref.projectId === first.ref.projectId,
+      )
+    )
+      return path;
+    const project = {
+      kind: "project" as const,
+      label: first.projectName,
+      to: projectPath(first.ref.projectId),
+    };
+    const experimentId = first.ref.kind === "project" ? null : first.ref.experimentId;
+    if (
+      !experimentId ||
+      !entries.every(
+        (item) => item.ref.kind !== "project" && item.ref.experimentId === experimentId,
+      )
+    )
+      return [project, ...path];
+    return [
+      project,
+      {
+        kind: "experiment" as const,
+        label: first.experimentName,
+        to: experimentPath(first.ref.projectId, experimentId),
+      },
+      ...path,
+    ];
+  }, [selection, leftPanelView, snapshot, entries]);
   const activeTab = editorTabs.state.tabs.find((tab) => tab.key === editorTabs.state.activeKey);
   const overlayOpen = previewOverlaysEditor(previewTarget, activeTab ?? null);
   // Pinning or leaving the italic tab retires a peek that belonged to it.
   useEffect(() => {
     if (previewTarget && !activeTab?.preview) setPreviewTarget(null);
   }, [activeTab, previewTarget]);
-  const tabSnapshot = useTabSnapshot(snapshot);
-  const activePresentation = activeTab ? describeEditorTab(activeTab, tabSnapshot) : null;
   const workspaceLabel = activeWorkspace ? shortWorkspaceLabel(activeWorkspace.label) : "molab";
 
   // Editor group: tab row (with the editor actions) · breadcrumb · the page.
   // The docked right slot stays beside the page until the Preview lands (L12).
   const editorMain = (
     <main
-      className="flex h-full min-h-0 min-w-0 flex-col bg-background"
+      id="editor-content"
+      tabIndex={-1}
+      className={styles.editor}
       aria-label="Editor"
       data-shell-region="editor"
     >
-      {!isMobile && editorTabs.state.tabs.length > 0 ? (
+      {editorTabs.state.tabs.length > 0 ? (
         <EditorTabStrip
           state={editorTabs.state}
           snapshot={snapshot}
@@ -394,21 +460,19 @@ export const AppShell = ({
           actionsRef={setActionsSlot}
         />
       ) : null}
-      <Breadcrumb items={trail} />
+      {trail.length > 0 && activeTab && (
+        <Breadcrumb
+          items={[{ kind: "section", label: workspaceLabel, to: "/projects" }, ...trail]}
+        />
+      )}
       {isMobile ? (
         <>
-          {connectionTrouble ? (
-            <ConnectionBanner
-              message={connectionTrouble}
-              actionLabel={activeWorkspace?.needsAuth ? "Enter verification code" : "Reconnect"}
-              onAction={handleReconnect}
-            />
-          ) : null}
-          <div className="flex min-h-0 flex-1 flex-col">{centerContent}</div>
+          {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}
+          <div className={styles.page}>{centerContent}</div>
         </>
       ) : (
         // The Preview overlays the page; it never reflows it (L12).
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className={styles.page}>
           {centerContent}
           <PreviewOverlay
             snapshot={snapshot}
@@ -422,27 +486,32 @@ export const AppShell = ({
   );
 
   const panelShown = hasPanels && layout.panelVisible && !isMobile;
+  const panelLayout = useDefaultLayout({
+    id: "molab.shell.v4.panel",
+    panelIds: ["editor-main", "panel"],
+    onlySaveAfterUserInteractions: true,
+  });
   const editorColumn = panelShown ? (
-    <ResizablePanelGroup
+    <Group
       id="molab-shell-panel"
-      direction="vertical"
-      autoSaveId="molab.shell.v3.panel"
-      autoSavePanelIds={["editor-main", "panel"]}
-      className="h-full"
+      orientation="vertical"
+      defaultLayout={panelLayout.defaultLayout}
+      onLayoutChanged={panelLayout.onLayoutChanged}
+      className={styles.sidebar}
     >
-      <ResizablePanel id="editor-main" minSize="120px">
+      <Panel id="editor-main" minSize="120px">
         {editorMain}
-      </ResizablePanel>
-      <ResizableHandle className={HORIZONTAL_HANDLE} />
-      <ResizablePanel
+      </Panel>
+      <Separator aria-label="Resize bottom panel" className={styles.separator} />
+      <Panel
         id="panel"
         defaultSize={PANEL_SIZE.default}
         minSize={PANEL_SIZE.min}
         maxSize={PANEL_SIZE.max}
       >
         <PluginBottomPanelHost onClose={() => layout.set("panelVisible", false)} />
-      </ResizablePanel>
-    </ResizablePanelGroup>
+      </Panel>
+    </Group>
   ) : (
     editorMain
   );
@@ -450,99 +519,125 @@ export const AppShell = ({
   // The Preview overlays the editor and never pushes the side bar out (L12).
   const sideBarShown = sideBarDocked && layout.sideBarVisible && !railOnlyNavigation;
 
+  const sidebarLayout = useDefaultLayout({
+    id: "molab.shell.v4",
+    panelIds: sideBarShown ? ["sidebar", "editor"] : ["editor"],
+    onlySaveAfterUserInteractions: true,
+  });
   const workbench = isMobile ? (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className={styles.page}>
       {editorMain}
-      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent
-          side="left"
-          className="w-drawer max-w-sm p-0"
-          // The scrim closes it; a corner ✕ would sit on the explorer's own actions.
-          showCloseButton={false}
-          // Land on the open item, not on the first rail cell (whose tooltip would pop).
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            const target = event.currentTarget as HTMLElement;
-            (
-              target.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? target
-            ).focus();
-          }}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Navigation</SheetTitle>
-            <SheetDescription>Workspace sections and explorer</SheetDescription>
-          </SheetHeader>
-          {/* Phones: rows and actions take the 44px touch floor (coarse pointer rule). */}
-          <div className="flex h-full overflow-hidden [&_[data-tree-row]>div]:min-h-touch-target">
-            {activityBar}
-            {railOnlyNavigation ? null : <div className="min-w-0 flex-1">{navContent}</div>}
-          </div>
-        </SheetContent>
-      </Sheet>
-      {/* Phones: the same Preview as a bottom sheet (v6 frame 14). */}
-      <Sheet open={overlayOpen} onOpenChange={(open) => !open && setPreviewTarget(null)}>
-        <SheetContent
-          side="bottom"
-          className="h-viewport-tall max-h-[70%] p-0"
-          showCloseButton={false}
-          // Focus the sheet, not its first action (whose tooltip would pop).
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            (event.currentTarget as HTMLElement).focus();
-          }}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Preview</SheetTitle>
-            <SheetDescription>The selected item</SheetDescription>
-          </SheetHeader>
-          {previewTarget ? (
+      <OverlayDrawer
+        position="start"
+        open={mobileNavOpen}
+        onOpenChange={(_, data) => setMobileNavOpen(data.open)}
+        aria-label="Navigation"
+      >
+        <DrawerHeader>
+          <DrawerHeaderTitle
+            action={
+              <Tooltip content="Close navigation" relationship="label">
+                <Button
+                  appearance="subtle"
+                  aria-label="Close navigation"
+                  icon={<DismissRegular />}
+                  onClick={() => setMobileNavOpen(false)}
+                />
+              </Tooltip>
+            }
+          >
+            Navigation
+          </DrawerHeaderTitle>
+        </DrawerHeader>
+        <DrawerBody className={styles.drawerBody}>
+          {activityBar}
+          {!railOnlyNavigation && <div className={styles.group}>{navContent}</div>}
+        </DrawerBody>
+      </OverlayDrawer>
+      <OverlayDrawer
+        position="bottom"
+        open={overlayOpen}
+        onOpenChange={(_, data) => !data.open && setPreviewTarget(null)}
+        aria-label="Preview"
+      >
+        <DrawerHeader>
+          <DrawerHeaderTitle
+            action={
+              <Tooltip content="Close preview" relationship="label">
+                <Button
+                  appearance="subtle"
+                  aria-label="Close preview"
+                  icon={<DismissRegular />}
+                  onClick={() => setPreviewTarget(null)}
+                />
+              </Tooltip>
+            }
+          >
+            Preview
+          </DrawerHeaderTitle>
+        </DrawerHeader>
+        <DrawerBody className={styles.drawerBody}>
+          {previewTarget && (
             <PreviewBody
               target={previewTarget}
               snapshot={snapshot}
               onRefresh={onWorkspaceRefresh}
             />
-          ) : null}
-        </SheetContent>
-      </Sheet>
+          )}
+        </DrawerBody>
+      </OverlayDrawer>
     </div>
   ) : (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+    <div className={styles.row}>
       {activityBar}
-      <ResizablePanelGroup
+      <Group
         id="molab-shell"
-        direction="horizontal"
-        autoSaveId="molab.shell.v3"
-        autoSavePanelIds={sideBarShown ? ["sidebar", "editor"] : ["editor"]}
-        className="min-h-0 min-w-0 flex-1"
+        orientation="horizontal"
+        defaultLayout={sidebarLayout.defaultLayout}
+        onLayoutChanged={sidebarLayout.onLayoutChanged}
+        className={styles.group}
       >
         {sideBarShown ? (
           <>
-            <ResizablePanel
+            <Panel
               id="sidebar"
-              defaultSize={SIDE_BAR_SIZE.default}
+              defaultSize={window.matchMedia("(min-width: 120rem)").matches ? "300px" : "264px"}
               minSize={SIDE_BAR_SIZE.min}
               maxSize={SIDE_BAR_SIZE.max}
             >
-              <div className="h-full overflow-hidden border-r border-border">{navContent}</div>
-            </ResizablePanel>
-            <ResizableHandle />
+              <div className={styles.sidebar}>{navContent}</div>
+            </Panel>
+            <Separator aria-label="Resize side bar" className={styles.separator} />
           </>
         ) : null}
-        <ResizablePanel id="editor">{editorColumn}</ResizablePanel>
-      </ResizablePanelGroup>
+        <Panel id="editor">{editorColumn}</Panel>
+      </Group>
       {/* 768–1023: the side bar opens over the editor and closes on choice / Esc. */}
       {!sideBarDocked && sideBarDrawerOpen && !railOnlyNavigation ? (
-        <>
-          <button
-            type="button"
-            aria-label="Close side bar"
-            className="absolute inset-0 left-12 z-20 bg-overlay-scrim/20"
-            onClick={() => setSideBarDrawerOpen(false)}
-          />
-          <div className="absolute inset-y-0 left-12 z-30 w-shell-sidebar border-r border-border shadow-overlay">
-            {navContent}
-          </div>
-        </>
+        <OverlayDrawer
+          position="start"
+          open={sideBarDrawerOpen}
+          onOpenChange={(_, data) => setSideBarDrawerOpen(data.open)}
+          aria-label="Side bar"
+        >
+          <DrawerHeader>
+            <DrawerHeaderTitle
+              action={
+                <Tooltip content="Close side bar" relationship="label">
+                  <Button
+                    appearance="subtle"
+                    aria-label="Close side bar"
+                    icon={<DismissRegular />}
+                    onClick={() => setSideBarDrawerOpen(false)}
+                  />
+                </Tooltip>
+              }
+            >
+              Side bar
+            </DrawerHeaderTitle>
+          </DrawerHeader>
+          <DrawerBody className={styles.drawerBody}>{navContent}</DrawerBody>
+        </OverlayDrawer>
       ) : null}
     </div>
   );
@@ -571,53 +666,66 @@ export const AppShell = ({
         <EditorActionsSlotProvider value={actionsSlot}>
           <EntityExpansionProvider value={expansion}>
             <CommandKeymap />
-            <GlobalCommandPalette snapshot={snapshot} />
-            <div className="flex h-screen flex-col bg-background text-foreground">
-              {isMobile ? (
-                <MobileAppBar
-                  title={
-                    activePresentation?.label ?? getNavigationContribution(leftPanelView).label
-                  }
-                  context={activePresentation?.context}
-                  onOpenNavigation={() => setMobileNavOpen(true)}
-                  actionsRef={setActionsSlot}
-                />
-              ) : (
-                <TitleBar
-                  workspaceLabel={workspaceLabel}
-                  sideBarVisible={sideBarDocked ? sideBarShown : sideBarDrawerOpen}
-                  onToggleSideBar={toggleSideBar}
-                  panelVisible={layout.panelVisible}
-                  onTogglePanel={hasPanels ? () => layout.toggle("panelVisible") : undefined}
-                />
-              )}
+            <div className={styles.shell}>
+              <Button
+                className={styles.skip}
+                onClick={() => {
+                  const editor = document.getElementById("editor-content");
+                  const firstRow = editor?.querySelector<HTMLElement>(
+                    'table[aria-label="Runs"] tbody tr[tabindex]',
+                  );
+                  (firstRow ?? editor)?.focus();
+                }}
+              >
+                Skip to content
+              </Button>
+              <TitleBar
+                search={
+                  <GlobalCommandPalette snapshot={snapshot} workspaceLabel={workspaceLabel} />
+                }
+                sideBarVisible={
+                  sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
+                }
+                navigationLabel={isMobile ? "Open navigation" : "Toggle side bar"}
+                onToggleSideBar={toggleSideBar}
+                panelVisible={layout.panelVisible}
+                onTogglePanel={
+                  hasPanels && !isMobile ? () => layout.toggle("panelVisible") : undefined
+                }
+              />
               {workbench}
-              {isMobile ? null : (
-                <WorkbenchStatusStrip
-                  isRefreshing={isRefreshing}
-                  onRemoteIndexReady={onWorkspaceRefresh}
-                  activeWorkspace={activeWorkspace}
-                  onReconnect={handleReconnect}
-                  lastSyncedAt={signals.lastSyncedAt}
-                  attention={{
-                    count: signals.attention,
-                    onOpen: () => navigate(`/runs?status=${ATTENTION_STATUSES.join(",")}`),
-                  }}
-                  extras={statusBarExtras.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.tooltip ?? item.text}
-                      className="max-w-40 truncate px-1 font-mono text-micro text-statusbar-foreground/90 hover:text-statusbar-foreground"
-                      onClick={() => {
-                        if (item.command) runCommand(item.command);
-                      }}
-                    >
-                      {item.text}
-                    </button>
-                  ))}
-                />
-              )}
+              <WorkbenchStatusStrip
+                isRefreshing={isRefreshing}
+                onRemoteIndexReady={onWorkspaceRefresh}
+                activeWorkspace={activeWorkspace}
+                onReconnect={handleReconnect}
+                loadFailed={Boolean(
+                  loadError ||
+                    signals.runsUnavailable ||
+                    (selection?.objectType === "project" &&
+                      snapshot.projects.find((project) => project.id === selection.objectId)
+                        ?.experimentsError),
+                )}
+                lastSyncedAt={signals.lastSyncedAt}
+                attention={{
+                  count: signals.attention,
+                  onOpen: () => navigate(`/runs?status=${ATTENTION_STATUSES.join(",")}`),
+                }}
+                extras={statusBarExtras.map((item) => (
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    key={item.id}
+                    type="button"
+                    title={item.tooltip ?? item.text}
+                    onClick={() => {
+                      if (item.command) runCommand(item.command);
+                    }}
+                  >
+                    {item.text}
+                  </Button>
+                ))}
+              />
               <NotificationHost />
               <RemoteConnectDialog
                 workspace={connectWorkspace ?? activeWorkspace}

@@ -1,3 +1,5 @@
+import { Checkbox, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+
 /**
  * One markdown block of a knowledge page (L10), in the MkDocs reading style:
  * h2 22px regular with ¶ on hover, h3 16px semibold, body 15px, accent list
@@ -10,19 +12,238 @@
  * styles headings for panels, and its descendant rules would win here.
  */
 
-import { Check } from "lucide-react";
 import type { JSX, ReactNode } from "react";
 import "katex/dist/katex.min.css";
-import { prepareMarkdownMath } from "@molcrafts/ui-markdown";
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { prepareMarkdownMath } from "@/lib/markdown-math";
 import { isMolabRef } from "@/lib/molab-ref";
-import { cn } from "@/lib/utils";
 import { proxyKnowledgeImageUrl } from "../knowledgeMedia";
 import { useOptionalDoc } from "./context";
 import { RefChip } from "./RefChip";
+
+const useLayoutStyles = makeStyles({
+  linkToThisSection: {
+    marginLeft: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+    textDecorationLine: "none",
+    opacity: 0,
+    transitionProperty: "background-color, color, opacity, transform",
+    transitionTimingFunction: tokens.curveEasyEase,
+    transitionDuration: tokens.durationNormal,
+    "[data-hover-group]:hover &": {
+      opacity: 1,
+    },
+    "&:focus-visible": {
+      opacity: 1,
+    },
+  },
+  h2: {
+    marginTop: tokens.spacingVerticalXXL,
+    marginBottom: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase600,
+    lineHeight: tokens.lineHeightBase600,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  docMarkdownH2: {
+    marginTop: tokens.spacingVerticalXXXL,
+    marginBottom: tokens.spacingVerticalM,
+    scrollMarginTop: "24px",
+    fontSize: tokens.fontSizeBase600,
+    lineHeight: tokens.lineHeightBase600,
+    fontWeight: tokens.fontWeightRegular,
+    "&:first-child": {
+      marginTop: "0",
+    },
+  },
+  h3: {
+    marginTop: tokens.spacingVerticalXXL,
+    marginBottom: tokens.spacingVerticalS,
+    scrollMarginTop: "24px",
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  h4: {
+    marginTop: tokens.spacingVerticalL,
+    marginBottom: "4px",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  p: {
+    marginBlock: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  ul: {
+    marginBlock: tokens.spacingVerticalM,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  docMarkdownUl: {
+    listStyleType: "none",
+    paddingLeft: "0",
+  },
+  docMarkdownUl2: {
+    listStyleType: "disc",
+    "& ::marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "&::marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "& ::-webkit-details-marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "&::-webkit-details-marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+  },
+  ol: {
+    marginBlock: tokens.spacingVerticalM,
+    listStyleType: "decimal",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    "& ::marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "&::marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "& ::-webkit-details-marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+    "&::-webkit-details-marker": {
+      color: tokens.colorBrandForegroundLink,
+    },
+  },
+  li: {
+    paddingLeft: "4px",
+  },
+  blockquote: {
+    marginBlock: tokens.spacingVerticalL,
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    color: tokens.colorNeutralForeground2,
+  },
+  hr: {
+    marginBlock: tokens.spacingVerticalXXL,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  code: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  docMarkdownCode: {
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground2,
+    paddingInline: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  pre: {
+    marginBlock: tokens.spacingVerticalL,
+    overflowX: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  scrollArea: {
+    marginBlock: tokens.spacingVerticalL,
+    overflowX: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  th: {
+    height: "1.75rem",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalS,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground2,
+  },
+  td: {
+    height: "1.75rem",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  a: {
+    color: tokens.colorBrandForegroundLink,
+    textUnderlineOffset: "2px",
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  figure: {
+    marginBlock: tokens.spacingVerticalL,
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  img: {
+    display: "block",
+    maxWidth: "100%",
+  },
+  figcaption: {
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    lineHeight: tokens.lineHeightBase300,
+    overflowWrap: "anywhere",
+  },
+});
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const TASK = /^\s*[-*+]\s+\[[ xX]\]\s/;
@@ -49,15 +270,14 @@ export const taskLines = (text: string): number[] => {
 /** `<molab-markdown>` / `</molab-markdown>` lines wrap prose in an HTML document; they draw nothing. */
 const stripWrapper = (text: string): string => text.replace(/^\s*<\/?molab-markdown\s*>\s*$/gm, "");
 
-const Anchor = ({ id }: { id: string }): JSX.Element => (
-  <a
-    href={`#${id}`}
-    aria-label="Link to this section"
-    className="ml-2 text-muted-foreground no-underline opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-  >
-    ¶
-  </a>
-);
+const Anchor = ({ id }: { id: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <a href={`#${id}`} aria-label="Link to this section" className={layoutStyles.linkToThisSection}>
+      ¶
+    </a>
+  );
+};
 
 const TaskBox = ({
   checked,
@@ -65,29 +285,16 @@ const TaskBox = ({
 }: {
   checked: boolean;
   onToggle: (() => void) | null;
-}): JSX.Element => (
-  <span className="relative mr-2 inline-flex size-4 translate-y-0.5 align-baseline">
-    <input
-      type="checkbox"
+}): JSX.Element => {
+  return (
+    <Checkbox
       checked={checked}
       aria-label={checked ? "Mark not done" : "Mark done"}
       disabled={!onToggle}
       onChange={onToggle ?? undefined}
-      className={cn(
-        "peer size-4 appearance-none rounded-sm border",
-        checked ? "border-status-completed bg-status-completed" : "border-input bg-surface",
-        onToggle ? "cursor-pointer" : "cursor-default",
-      )}
     />
-    {checked ? (
-      <Check
-        aria-hidden
-        className="pointer-events-none absolute inset-0 m-auto size-3 text-accent-foreground"
-        strokeWidth={3}
-      />
-    ) : null}
-  </span>
-);
+  );
+};
 
 export interface DocMarkdownProps {
   text: string;
@@ -105,6 +312,8 @@ export const DocMarkdown = ({
   headingIds,
   onToggleTask,
 }: DocMarkdownProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const doc = useOptionalDoc();
   const clean = stripWrapper(text);
   const tasks = taskLines(text);
@@ -113,11 +322,11 @@ export const DocMarkdown = ({
   const nextHeadingId = (): string | undefined => headingIds[heading++];
 
   const components: Components = {
-    h1: ({ children }) => <h2 className="mt-6 mb-2 text-doc-h2 font-normal">{children}</h2>,
+    h1: ({ children }) => <h2 className={layoutStyles.h2}>{children}</h2>,
     h2: ({ children }) => {
       const id = nextHeadingId();
       return (
-        <h2 id={id} className="group mt-8 mb-3 scroll-mt-6 text-doc-h2 font-normal first:mt-0">
+        <h2 id={id} data-hover-group="" className={layoutStyles.docMarkdownH2}>
           {children}
           {id ? <Anchor id={id} /> : null}
         </h2>
@@ -126,32 +335,30 @@ export const DocMarkdown = ({
     h3: ({ children }) => {
       const id = nextHeadingId();
       return (
-        <h3 id={id} className="group mt-6 mb-2 scroll-mt-6 text-doc-h3 font-semibold">
+        <h3 id={id} data-hover-group="" className={layoutStyles.h3}>
           {children}
           {id ? <Anchor id={id} /> : null}
         </h3>
       );
     },
-    h4: ({ children }) => <h4 className="mt-4 mb-1 text-doc font-semibold">{children}</h4>,
-    p: ({ children }) => <p className="my-3 text-doc">{children}</p>,
+    h4: ({ children }) => <h4 className={layoutStyles.h4}>{children}</h4>,
+    h5: ({ children }) => <h5 className={layoutStyles.h4}>{children}</h5>,
+    h6: ({ children }) => <h6 className={layoutStyles.h4}>{children}</h6>,
+    p: ({ children }) => <p className={layoutStyles.p}>{children}</p>,
     ul: ({ children, className }) => (
       <ul
-        className={cn(
-          "my-3 space-y-1 pl-6 text-doc",
+        className={mergeClasses(
+          layoutStyles.ul,
           className?.includes("contains-task-list")
-            ? "list-none pl-0"
-            : "list-disc marker:text-doc-accent",
+            ? layoutStyles.docMarkdownUl
+            : layoutStyles.docMarkdownUl2,
         )}
       >
         {children}
       </ul>
     ),
-    ol: ({ children }) => (
-      <ol className="my-3 list-decimal space-y-1 pl-6 text-doc marker:text-doc-accent">
-        {children}
-      </ol>
-    ),
-    li: ({ children }) => <li className="pl-1">{children}</li>,
+    ol: ({ children }) => <ol className={layoutStyles.ol}>{children}</ol>,
+    li: ({ children }) => <li className={layoutStyles.li}>{children}</li>,
     input: ({ checked, type }) => {
       if (type !== "checkbox") return null;
       const line = tasks[task++];
@@ -160,35 +367,23 @@ export const DocMarkdown = ({
       return <TaskBox checked={Boolean(checked)} onToggle={toggle} />;
     },
     blockquote: ({ children }) => (
-      <blockquote className="my-4 rounded-control border border-border px-4 py-2 text-doc text-muted-foreground">
-        {children}
-      </blockquote>
+      <blockquote className={layoutStyles.blockquote}>{children}</blockquote>
     ),
-    hr: () => <hr className="my-6 border-border" />,
+    hr: () => <hr className={layoutStyles.hr} />,
     code: ({ children, className }) =>
       className ? (
-        <code className={cn("font-mono text-body", className)}>{children}</code>
+        <code className={mergeClasses(layoutStyles.code, className)}>{children}</code>
       ) : (
-        <code className="rounded-sm bg-surface-subtle px-1 font-mono text-body">{children}</code>
+        <code className={layoutStyles.docMarkdownCode}>{children}</code>
       ),
-    pre: ({ children }) => (
-      <pre className="my-4 overflow-x-auto rounded-control border border-border bg-surface p-3 font-mono text-body">
-        {children}
-      </pre>
-    ),
+    pre: ({ children }) => <pre className={layoutStyles.pre}>{children}</pre>,
     table: ({ children }) => (
-      <div className="my-4 overflow-x-auto rounded-control border border-border bg-surface">
-        <table className="w-full border-collapse text-body">{children}</table>
+      <div className={layoutStyles.scrollArea}>
+        <table className={layoutStyles.table}>{children}</table>
       </div>
     ),
-    th: ({ children }) => (
-      <th className="h-list-row border-b border-border px-list-pad-x text-left text-label font-normal text-muted-foreground">
-        {children}
-      </th>
-    ),
-    td: ({ children }) => (
-      <td className="h-list-row border-t border-border px-list-pad-x text-body">{children}</td>
-    ),
+    th: ({ children }) => <th className={layoutStyles.th}>{children}</th>,
+    td: ({ children }) => <td className={layoutStyles.td}>{children}</td>,
     a: ({ href, children }) =>
       isMolabRef(href) ? (
         <RefChip refText={href}>{children as ReactNode}</RefChip>
@@ -197,7 +392,7 @@ export const DocMarkdown = ({
           href={href}
           target={href?.startsWith("/") || href?.startsWith("#") ? undefined : "_blank"}
           rel="noreferrer"
-          className="text-link underline-offset-2 hover:underline"
+          className={layoutStyles.a}
         >
           {children}
         </a>
@@ -205,17 +400,13 @@ export const DocMarkdown = ({
     img: ({ src, alt }) => {
       const url = typeof src === "string" && doc ? proxyKnowledgeImageUrl(doc.relPath, src) : src;
       return (
-        <figure className="my-4 overflow-hidden rounded-control border border-border bg-surface">
+        <figure className={layoutStyles.figure}>
           <img
             src={typeof url === "string" ? url : undefined}
             alt={alt ?? ""}
-            className="block max-w-full"
+            className={layoutStyles.img}
           />
-          {alt ? (
-            <figcaption className="border-t border-border px-3 py-1 text-label text-muted-foreground">
-              {alt}
-            </figcaption>
-          ) : null}
+          {alt ? <figcaption className={layoutStyles.figcaption}>{alt}</figcaption> : null}
         </figure>
       );
     },
@@ -223,7 +414,7 @@ export const DocMarkdown = ({
 
   // The page owns its type: the shared renderer styles headings for panels, not pages.
   return (
-    <div className="doc-markdown leading-relaxed [overflow-wrap:anywhere]">
+    <div className={layoutStyles.content}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { strict: "ignore" }]]}

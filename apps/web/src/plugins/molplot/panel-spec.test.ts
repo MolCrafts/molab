@@ -1,5 +1,5 @@
-import { compileVegaLite } from "@molcrafts/ui-vega-lite";
 import { describe, expect, it } from "@rstest/core";
+import { compileChart } from "@/__fixtures__/compileChart";
 import type { OverviewPalette } from "@/app/components/entity/gauges/vega/common";
 import { figureSpec, figureTitle, parseFigure, seriesSpec } from "./panel-spec";
 
@@ -27,7 +27,7 @@ const layers = (spec: object): { mark: { type: string; opacity?: number } }[] =>
 describe("seriesSpec", () => {
   it("compiles, drawing the raw trace at 25% under the smoothed line", async () => {
     const spec = seriesSpec(palette, options);
-    await expect(compileVegaLite(spec)).resolves.toBeDefined();
+    await expect(compileChart(spec)).resolves.toBeDefined();
     const [raw, smoothed] = layers(spec);
     expect(raw.mark.opacity).toBe(0.25);
     expect(smoothed.mark.type).toBe("line");
@@ -36,7 +36,7 @@ describe("seriesSpec", () => {
   it("omits the raw layer when raw is hidden, and compiles on a log time axis", async () => {
     const spec = seriesSpec(palette, { ...options, raw: false, log: true, time: true });
     expect(layers(spec)).toHaveLength(2);
-    await expect(compileVegaLite(spec)).resolves.toBeDefined();
+    await expect(compileChart(spec)).resolves.toBeDefined();
   });
 
   it("draws in the app's type, never Vega's serif default", () => {
@@ -68,7 +68,7 @@ describe("figures", () => {
     expect(spec.width).toBeUndefined();
     expect(spec.height).toBe(140);
     expect((spec.config as { line: { color: string } }).line.color).toBe("var(--file)");
-    await expect(compileVegaLite(spec as never)).resolves.toBeDefined();
+    await expect(compileChart(spec as never)).resolves.toBeDefined();
   });
 
   it("reads the title for the panel", () => {

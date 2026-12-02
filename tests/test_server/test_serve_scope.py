@@ -26,6 +26,7 @@ from molab.workspace.folder import (
 
 @pytest.mark.parametrize("entry", ["cli", "api"])
 @pytest.mark.parametrize("named", [False, True])
+@pytest.mark.integration
 def test_remote_display_uses_registry_name_without_changing_identity(
     monkeypatch, tmp_path, entry, named
 ):

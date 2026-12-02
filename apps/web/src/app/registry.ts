@@ -12,18 +12,18 @@ import {
   resolveRendererContribution,
   unregisterFileTypeContribution,
 } from "@/lib/contribution-runtime";
-import type {
-  EntityTabContribution,
-  ExecutionColumnContribution,
-  ExecutionDetailContribution,
-  ExecutionRowData,
-  FileTypeContribution,
-  RendererContribution,
-  RendererEntry,
-  RendererResolutionContext,
-  RenderTarget,
+import {
+  buildRendererRegistryKey,
+  type EntityTabContribution,
+  type ExecutionColumnContribution,
+  type ExecutionDetailContribution,
+  type ExecutionRowData,
+  type FileTypeContribution,
+  type RendererContribution,
+  type RendererEntry,
+  type RendererResolutionContext,
+  type RenderTarget,
 } from "@/lib/contribution-types";
-import { buildRendererRegistryKey } from "@/lib/contribution-types";
 
 export type {
   DiscoveredFile,

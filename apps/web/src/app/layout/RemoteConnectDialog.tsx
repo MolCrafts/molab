@@ -1,3 +1,18 @@
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Field,
+  Input,
+  Spinner,
+} from "@fluentui/react-components";
+import { apiErrorMessage } from "@/api/errors";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * VS Code quick-input style: top-centered, one line of chrome, enter to submit.
  */
@@ -5,7 +20,7 @@
 import { type JSX, useCallback, useEffect, useState } from "react";
 import { workspacesApi } from "@/api";
 import type { ServedWorkspaceSummary } from "@/app/types";
-import { QuickInput } from "@/components/dialog/QuickInput";
+
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
 export interface RemoteConnectDialogProps {
   workspace: ServedWorkspaceSummary | null;
@@ -16,15 +31,6 @@ export interface RemoteConnectDialogProps {
   onConnected: () => void;
 }
 
-const shortFailure = (raw: string): string => {
-  const t = raw.toLowerCase();
-  if (t === "auth") return "Authentication rejected";
-  if (t === "timeout") return "Timed out";
-  if (t === "unreachable") return "Host unavailable";
-  if (t.includes("empty")) return "Enter a code";
-  return raw || "Couldn't connect";
-};
-
 export const RemoteConnectDialog = ({
   workspace,
   open,
@@ -34,12 +40,12 @@ export const RemoteConnectDialog = ({
 }: RemoteConnectDialogProps): JSX.Element => {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setCode("");
-      setHint(null);
+      setError(null);
       setBusy(false);
     }
     // Clear the OTP field when the target workspace changes.
@@ -49,13 +55,13 @@ export const RemoteConnectDialog = ({
   const submit = useCallback(async () => {
     if (!workspace || !code.trim() || busy) return;
     setBusy(true);
-    setHint(null);
+    setError(null);
     try {
       await workspacesApi.connectWorkspace(workspace.key, code.trim());
       onOpenChange(false);
       onConnected();
     } catch (err) {
-      setHint(shortFailure(err instanceof Error ? err.message : String(err)));
+      setError(apiErrorMessage(err, String(err)));
     } finally {
       setBusy(false);
     }
@@ -64,28 +70,66 @@ export const RemoteConnectDialog = ({
   const host = workspace ? (parseHostQualifiedLabel(workspace.label)?.host ?? "remote") : "remote";
 
   // L13: a quick input that must be answered — no outside click; Esc dismisses.
+  const dismiss = () => {
+    onDismiss?.();
+    onOpenChange(false);
+  };
   return (
-    <QuickInput
+    <Dialog
       open={open}
-      onOpenChange={onOpenChange}
-      title={`Connect to ${host}`}
-      prompt={`Connect to ${host} · verification code · ↵ to connect, Esc to dismiss`}
-      value={code}
-      onValueChange={(next) => {
-        setCode(next);
-        if (hint) setHint(null);
+      onOpenChange={(_, data) => {
+        if (data.type === "backdropClick") return;
+        if (data.type === "escapeKeyDown") {
+          dismiss();
+          return;
+        }
+        onOpenChange(data.open);
       }}
-      onSubmit={() => void submit()}
-      placeholder="Verification code"
-      error={hint}
-      busy={busy}
-      mono
-      blocking
-      onEscape={() => {
-        onDismiss?.();
-        onOpenChange(false);
-      }}
-      inputProps={{ autoComplete: "one-time-code", inputMode: "numeric" }}
-    />
+    >
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!busy) void submit();
+          }}
+        >
+          <DialogBody>
+            <DialogTitle>{`Connect to ${host}`}</DialogTitle>
+            <DialogContent>
+              <Field
+                label={`Connect to ${host} · verification code · ↵ to connect, Esc to dismiss`}
+              >
+                <Input
+                  appearance="underline"
+                  value={code}
+                  disabled={busy}
+                  placeholder={"Verification code"}
+                  onFocus={(event) => event.currentTarget.select()}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  onChange={(_, { value: next }) => {
+                    setCode(next);
+                    if (error) setError(null);
+                  }}
+                />
+              </Field>
+              {error && (
+                <FailureMessage title={`Could not connect to ${host}`}>{error}</FailureMessage>
+              )}
+              {busy && <Spinner size="tiny" label="Working…" />}
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" onClick={() => dismiss()}>
+                Cancel
+              </Button>
+              <Button appearance="primary" type="submit" disabled={busy}>
+                Connect
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 };

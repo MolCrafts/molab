@@ -1,3 +1,4 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 /**
  * The MolVis scene of a run view: one structure or trajectory of the attempt,
  * drawn by molvis-stage on the page ground with none of the stage's own chrome,
@@ -19,6 +20,37 @@ import {
 } from "./sceneControls";
 import { useSceneGround } from "./sceneGround";
 import type { MolvisStyle } from "./sceneStyle";
+
+const useLayoutStyles = makeStyles({
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+  },
+  scrollArea: {
+    position: "relative",
+    isolation: "isolate",
+    minHeight: "0",
+    flex: "1",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  overlay: {
+    position: "absolute",
+    inset: "0",
+  },
+  trajectoryViewerOverlay: {
+    position: "absolute",
+    inset: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 /** What the scene draws: file text, binary trajectory bytes, or a `*.mrec` store. */
 export type SceneSource =
@@ -67,6 +99,8 @@ export const TrajectoryViewer = ({
   onLoaded,
   onFailed,
 }: TrajectoryViewerProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const ground = useSceneGround();
@@ -75,12 +109,6 @@ export const TrajectoryViewer = ({
   const callbacks = useRef({ onLoaded, onFailed });
   callbacks.current = { onLoaded, onFailed };
 
-  const content = source.kind === "mrec" ? undefined : source.content;
-  const path = source.kind === "bytes" ? source.path : undefined;
-  const attemptDir = source.kind === "mrec" ? source.attemptDir : undefined;
-  const storeRoot = source.kind === "mrec" ? source.storeRoot : undefined;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: depend on the source's fields; callers may recreate the descriptor on a style change.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -122,7 +150,7 @@ export const TrajectoryViewer = ({
         // The canvas goes away with the view.
       }
     };
-  }, [source.kind, source.name, content, path, attemptDir, storeRoot]);
+  }, [source]);
 
   useEffect(() => {
     if (stage) applyGround(stage.app, ground);
@@ -145,15 +173,12 @@ export const TrajectoryViewer = ({
   }, [stage, axes]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={layoutStyles.column}>
       {/* `isolate` keeps the stage's own layers (its context menu) under the molab chrome. */}
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-background">
-        <div ref={containerRef} className="absolute inset-0" />
+      <div className={layoutStyles.scrollArea}>
+        <div ref={containerRef} className={layoutStyles.overlay} />
         {stage ? null : (
-          <div
-            role="status"
-            className="absolute inset-0 flex items-center justify-center text-label text-muted-foreground"
-          >
+          <div role="status" className={layoutStyles.trajectoryViewerOverlay}>
             Loading {source.name}…
           </div>
         )}

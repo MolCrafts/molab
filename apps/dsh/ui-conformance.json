@@ -1,0 +1,6 @@
+{
+  "host": "react",
+  "roots": [
+    "client"
+  ]
+}

@@ -6,15 +6,20 @@
  *   otherwise                          → New run (secondary while runs are going)
  * ⋯ holds New run…, Sweep…, Compare all, Copy experiment id, Delete…
  */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
-import { MoreHorizontal } from "lucide-react";
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+
+import { AddRegular, MoreHorizontalRegular, PlayRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { usePermissions } from "@/app/auth";
 import { declaredCellCount, experimentVerdict } from "@/app/renderers/experiment/experimentStory";
@@ -23,9 +28,44 @@ import { applyPlanned } from "@/app/runs/SelectionActions";
 import { planSelection } from "@/app/runs/selectionVerbs";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { DialogButton } from "@/components/dialog/AppDialog";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  detail: {
+    display: "block",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+  },
+  experimentEditorActionsDetail: {
+    display: "block",
+  },
+  identifier: {
+    display: "block",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuPopover: {
+    width: "208px",
+  },
+  menuItem: {
+    color: tokens.colorStatusDangerForeground1,
+    "&:focus": {
+      color: tokens.colorStatusDangerForeground1,
+    },
+  },
+});
 
 export interface ExperimentEditorActionsProps {
   experiment: ExperimentSummary;
@@ -49,13 +89,13 @@ export function ExperimentEditorActions({
   onDelete,
   onChanged,
 }: ExperimentEditorActionsProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const { writeDeniedReason } = usePermissions();
   const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const canWrite = !writeDeniedReason;
-  const verdict = experimentVerdict(
-    runs.map((run) => ({ id: run.id, status: run.status, parameters: run.parameters })),
-  );
+  const verdict = experimentVerdict(runs);
   const cells = declaredCellCount(experiment.parameterSpace);
   const attentionRuns = runs.filter((run) => verdict.attention.includes(run.id));
   const resumable = planSelection(attentionRuns).resume;
@@ -66,11 +106,11 @@ export function ExperimentEditorActions({
     const ok = await confirm({
       title: `Resume ${resumable.length} ${resumable.length === 1 ? "run" : "runs"}?`,
       description: (
-        <span className="block space-y-1">
-          <span className="block">
+        <span className={layoutStyles.detail}>
+          <span className={layoutStyles.experimentEditorActionsDetail}>
             Each resumes from its latest attempt, on the target it ran on.
           </span>
-          <span className="block font-mono text-label">
+          <span className={layoutStyles.identifier}>
             {listed.join(" · ")}
             {more > 0 ? ` · +${more}` : ""}
           </span>
@@ -85,79 +125,81 @@ export function ExperimentEditorActions({
     onChanged();
   };
 
-  const primary =
-    resumable.length > 0 ? (
-      <DialogButton
-        size="chrome"
-        kind="primary"
-        disabled={!canWrite || busy}
-        title={writeDeniedReason ?? undefined}
-        onClick={() => void resumeAll()}
-      >
-        Resume {resumable.length}
-      </DialogButton>
-    ) : runs.length === 0 && cells > 0 ? (
-      <DialogButton
-        size="chrome"
-        kind="primary"
-        disabled={!canWrite}
-        title={writeDeniedReason ?? undefined}
-        onClick={onSweep}
-      >
-        Sweep {cells}
-      </DialogButton>
-    ) : (
-      <DialogButton
-        size="chrome"
-        kind={verdict.state === "active" ? "secondary" : "primary"}
-        disabled={!canWrite}
-        title={writeDeniedReason ?? undefined}
-        onClick={onNewRun}
-      >
-        New run
-      </DialogButton>
-    );
-
   return (
-    <div className="flex items-center gap-1">
-      {primary}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal className="size-icon" />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem disabled={!canWrite} onSelect={onNewRun}>
-            New run…
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!canWrite} onSelect={onSweep}>
-            Sweep…
-          </DropdownMenuItem>
-          {onCompareAll ? (
-            <DropdownMenuItem disabled={runs.length === 0} onSelect={onCompareAll}>
-              Compare all runs
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard.writeText(experiment.id);
-              toast("Copied experiment id");
-            }}
-          >
-            Copy experiment id
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={!canWrite}
-            className="text-destructive focus:text-destructive"
-            onSelect={onDelete}
-          >
-            Delete…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div className={layoutStyles.row}>
+      {resumable.length > 0 ? (
+        <Tooltip content={`Resume ${resumable.length}`} relationship="label">
+          <Button
+            size="small"
+            appearance="subtle"
+            disabled={!canWrite || busy}
+            icon={<PlayRegular />}
+            onClick={() => void resumeAll()}
+          />
+        </Tooltip>
+      ) : (
+        !runs.length &&
+        cells > 0 && (
+          <Tooltip content={`Sweep ${cells}`} relationship="label">
+            <Button
+              size="small"
+              appearance="subtle"
+              disabled={!canWrite}
+              icon={<PlayRegular />}
+              onClick={onSweep}
+            />
+          </Tooltip>
+        )
+      )}
+      <Tooltip content="New run" relationship="label">
+        <Button
+          size="small"
+          appearance="subtle"
+          disabled={!canWrite}
+          icon={<AddRegular />}
+          onClick={onNewRun}
+        />
+      </Tooltip>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular className={layoutStyles.icon} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem disabled={!canWrite} onClick={onNewRun}>
+              New run…
+            </MenuItem>
+            <MenuItem disabled={!canWrite} onClick={onSweep}>
+              Sweep…
+            </MenuItem>
+            {onCompareAll ? (
+              <MenuItem disabled={runs.length === 0} onClick={onCompareAll}>
+                Compare all runs
+              </MenuItem>
+            ) : null}
+            <MenuDivider />
+            <MenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(experiment.id);
+                toast("Copied experiment id");
+              }}
+            >
+              Copy experiment id
+            </MenuItem>
+            <MenuDivider />
+            <MenuItem disabled={!canWrite} className={layoutStyles.menuItem} onClick={onDelete}>
+              Delete…
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
       {dialog}
     </div>
   );

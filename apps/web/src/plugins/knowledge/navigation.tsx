@@ -1,5 +1,5 @@
+import { BookOpenRegular } from "@fluentui/react-icons";
 import type { PluginAPI } from "@molcrafts/molab-plugin";
-import { BookOpen } from "lucide-react";
 import type { NavigationContribution } from "@/app/navigation/sections";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
 
@@ -14,7 +14,7 @@ export const KNOWLEDGE_NAVIGATION: NavigationContribution = {
   label: "Knowledge",
   explorerTitle: "Knowledge",
   breadcrumbLabel: "Knowledge",
-  icon: BookOpen,
+  icon: BookOpenRegular,
   route: "/knowledge",
   placement: "primary",
   order: 50,

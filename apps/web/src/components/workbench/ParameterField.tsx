@@ -1,21 +1,5 @@
-/**
- * Schema-driven parameter control — one field from a workflow input schema.
- * Visual mapping lives here; call sites pass domain field descriptors only.
- */
-
-import {
-  Checkbox,
-  Input,
-  Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
-import { type JSX, useId } from "react";
-import { cn } from "@/lib/utils";
-
+import { Checkbox, Field, Input, Select } from "@fluentui/react-components";
+import type { JSX } from "react";
 export interface ParameterFieldDescriptor {
   name: string;
   label?: string;
@@ -44,107 +28,62 @@ export const ParameterField = ({
   disabled,
   className,
 }: ParameterFieldProps): JSX.Element => {
-  const generatedId = useId();
-  const id = `parameter-${generatedId}`;
-  const detailId = `${id}-detail`;
-  const hasDetail = Boolean(error || field.description);
-  const label = field.label ?? field.name;
-
+  const words = field.name.replace(/_/g, " ");
+  const name = field.label ?? words.charAt(0).toUpperCase() + words.slice(1);
+  const label = field.unit ? `${name} (${field.unit})` : name;
   return (
-    <div
-      className={cn("grid grid-cols-(--form-grid-columns) items-start gap-x-3 gap-y-1", className)}
+    <Field
+      className={className}
+      label={field.type === "boolean" ? undefined : label}
+      required={field.required}
+      validationMessage={error ?? undefined}
+      hint={field.description}
     >
-      <Label htmlFor={id} className="pt-2 text-label font-normal text-muted-foreground">
-        {label}
-        {field.required && <span aria-hidden="true">·</span>}
-      </Label>
-      <div className="min-w-0 space-y-1">
-        {field.type === "enum" ? (
-          <Select
-            value={String(value ?? "")}
-            onValueChange={(next) => {
-              const option = field.options?.find((candidate) => String(candidate) === next);
-              onChange(option ?? next);
-            }}
-            disabled={disabled}
-          >
-            <SelectTrigger
-              id={id}
-              className="w-full text-body"
-              aria-invalid={Boolean(error)}
-              aria-describedby={hasDetail ? detailId : undefined}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(field.options ?? []).map((opt) => (
-                <SelectItem key={String(opt)} value={String(opt)}>
-                  {String(opt)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : field.type === "boolean" ? (
-          <div className="flex h-control items-center gap-2 text-body">
-            <Checkbox
-              id={id}
-              checked={Boolean(value)}
-              disabled={disabled}
-              required={field.required}
-              aria-invalid={Boolean(error)}
-              aria-describedby={hasDetail ? detailId : undefined}
-              onCheckedChange={(checked) => onChange(Boolean(checked))}
-            />
-            <span className="font-mono text-label text-muted-foreground">
-              {value ? "true" : "false"}
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Input
-              id={id}
-              type={field.type === "number" || field.type === "integer" ? "number" : "text"}
-              step={field.type === "integer" ? 1 : "any"}
-              className={cn("font-mono tabular-nums", field.type === "text" && "font-sans")}
-              value={value === null || value === undefined ? "" : String(value)}
-              disabled={disabled}
-              required={field.required}
-              aria-invalid={Boolean(error)}
-              aria-describedby={hasDetail ? detailId : undefined}
-              onChange={(event) => {
-                const raw = event.target.value;
-                if (field.type === "number" || field.type === "integer") {
-                  if (raw === "" || raw === "-") {
-                    onChange(raw);
-                    return;
-                  }
-                  const n = field.type === "integer" ? Number.parseInt(raw, 10) : Number(raw);
-                  onChange(Number.isNaN(n) ? raw : n);
-                  return;
-                }
+      {field.type === "enum" ? (
+        <Select
+          appearance="underline"
+          value={String(value ?? "")}
+          disabled={disabled}
+          onChange={(_, data) =>
+            onChange(field.options?.find((option) => String(option) === data.value) ?? data.value)
+          }
+        >
+          {(value === null || value === undefined || value === "") && <option value="" />}
+          {field.options?.map((option) => (
+            <option key={String(option)} value={String(option)}>
+              {String(option)}
+            </option>
+          ))}
+        </Select>
+      ) : field.type === "boolean" ? (
+        <Checkbox
+          label={label}
+          disabled={disabled}
+          checked={Boolean(value)}
+          onChange={(_, data) => onChange(Boolean(data.checked))}
+        />
+      ) : (
+        <Input
+          appearance="underline"
+          type={field.type === "text" ? "text" : "number"}
+          step={field.type === "integer" ? 1 : "any"}
+          disabled={disabled}
+          value={String(value ?? "")}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (field.type === "number" || field.type === "integer") {
+              if (raw === "" || raw === "-") {
                 onChange(raw);
-              }}
-            />
-            {field.unit && (
-              <span className="flex-none font-mono text-label text-muted-foreground">
-                {field.unit}
-              </span>
-            )}
-          </div>
-        )}
-        {hasDetail && (
-          <p
-            id={detailId}
-            role={error ? "alert" : undefined}
-            className={cn(
-              "text-micro",
-              error ? "text-status-failed-foreground" : "text-muted-foreground",
-            )}
-          >
-            {error ?? field.description}
-          </p>
-        )}
-      </div>
-    </div>
+                return;
+              }
+              const n = field.type === "integer" ? Number.parseInt(raw, 10) : Number(raw);
+              onChange(Number.isNaN(n) ? raw : n);
+              return;
+            }
+            onChange(raw);
+          }}
+        />
+      )}
+    </Field>
   );
 };

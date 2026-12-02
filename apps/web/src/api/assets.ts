@@ -51,19 +51,10 @@ export const projectAssetView = (asset: ManagedAssetResponse): ApiAssetResponse 
 export const assetsApi = {
   getAsset: async (assetId: string): Promise<ApiAssetResponse> =>
     projectAssetView(await AssetsService.getAsset(assetId)),
-  listProjectAssets: async (projectId: string): Promise<ApiAssetResponse[]> =>
-    (await ProjectsService.listProjectAssets(projectId)).map(projectAssetView),
-  getProjectAsset: async (projectId: string, assetId: string): Promise<ApiAssetResponse> =>
-    projectAssetView(await ProjectsService.getProjectAsset(projectId, assetId)),
-  downloadUrl: (_projectId: string, assetId: string): string =>
-    `/api/assets/${encodeURIComponent(assetId)}/download`,
+  downloadUrl: (assetId: string): string => `/api/assets/${encodeURIComponent(assetId)}/download`,
   /** The asset's bytes as text, cut at `limit` characters (`partial` when cut). */
-  getText: async (
-    projectId: string,
-    assetId: string,
-    limit: number,
-  ): Promise<{ text: string; partial: boolean }> => {
-    const response = await fetch(assetsApi.downloadUrl(projectId, assetId), {
+  getText: async (assetId: string, limit: number): Promise<{ text: string; partial: boolean }> => {
+    const response = await fetch(assetsApi.downloadUrl(assetId), {
       credentials: "same-origin",
     });
     if (!response.ok) {

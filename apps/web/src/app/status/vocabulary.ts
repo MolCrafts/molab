@@ -1,3 +1,4 @@
+import { type BadgeProps, tokens } from "@fluentui/react-components";
 /**
  * The one status vocabulary (DS v1.4 §3). Every place that draws, colours,
  * words, groups or filters a status reads this table; nothing else maps
@@ -6,20 +7,18 @@
  */
 
 import {
-  Circle,
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  CircleDotDashed,
-  CircleHelp,
-  CircleSlash2,
-  CircleX,
-  LoaderCircle,
-  type LucideIcon,
-  PencilLine,
-  TriangleAlert,
-} from "lucide-react";
+  ArrowRepeatAll16Filled,
+  ArrowSync16Filled,
+  CheckmarkCircle16Filled,
+  CircleHint16Filled,
+  Clock16Filled,
+  DismissCircle16Filled,
+  Edit16Filled,
+  ErrorCircle16Filled,
+  type FluentIcon,
+  QuestionCircle16Filled,
+  Warning16Filled,
+} from "@fluentui/react-icons";
 
 export const EXECUTION_STATUSES = [
   "succeeded",
@@ -35,7 +34,7 @@ export const EXECUTION_STATUSES = [
 
 export type ExecutionStatus = (typeof EXECUTION_STATUSES)[number];
 /** Execution states + lifecycle words of other entities + unknown. */
-export type StatusKey = ExecutionStatus | "draft" | "attention" | "unknown";
+export type StatusKey = ExecutionStatus | "draft" | "attention" | "unavailable" | "unknown";
 
 /** Chart / filter groups — the colours a chart or a legend may use. */
 export type ChartGroupId =
@@ -46,7 +45,7 @@ export type ChartGroupId =
   | "interrupted"
   | "cancelled";
 
-/** A colour token of the constitution status ramp (`--status-<tone>`). */
+/** Semantic tone shared by badges, chart legends and workflow edges. */
 export type StatusTone =
   | "completed"
   | "failed"
@@ -61,76 +60,60 @@ export type StatusTone =
 export interface StatusSpec {
   key: StatusKey;
   word: string;
-  glyph: LucideIcon;
+  glyph: FluentIcon;
   tone: StatusTone;
   group: ChartGroupId | null;
-  /** The glyph turns (running). */
-  spin?: boolean;
+  badgeColor: NonNullable<BadgeProps["color"]>;
 }
+
+const badgeColors = {
+  completed: "success",
+  failed: "danger",
+  warning: "warning",
+  running: "brand",
+  queued: "informative",
+  ready: "informative",
+  cached: "informative",
+  cancelled: "informative",
+  draft: "informative",
+} satisfies Record<StatusTone, BadgeProps["color"]>;
 
 const spec = (
   key: StatusKey,
   word: string,
-  glyph: LucideIcon,
+  glyph: FluentIcon,
   tone: StatusTone,
   group: ChartGroupId | null,
-  spin = false,
-): StatusSpec => ({ key, word, glyph, tone, group, spin });
+): StatusSpec => ({ key, word, glyph, tone, group, badgeColor: badgeColors[tone] });
 
 export const STATUS: Record<StatusKey, StatusSpec> = {
-  succeeded: spec("succeeded", "Succeeded", CircleCheck, "completed", "succeeded"),
-  failed: spec("failed", "Failed", CircleX, "failed", "failed"),
-  interrupted: spec("interrupted", "Interrupted", CircleAlert, "warning", "interrupted"),
-  running: spec("running", "Running", LoaderCircle, "running", "running", true),
-  finalizing: spec("finalizing", "Finalizing", CircleDot, "running", "running"),
-  queued: spec("queued", "Queued", Circle, "queued", "queued"),
-  pending: spec("pending", "Not started", CircleDashed, "ready", "queued"),
-  cancelled: spec("cancelled", "Cancelled", CircleSlash2, "cancelled", "cancelled"),
-  cached: spec("cached", "Reused", CircleDotDashed, "cached", null),
-  draft: spec("draft", "Draft", PencilLine, "draft", null),
-  attention: spec("attention", "Needs review", TriangleAlert, "warning", null),
-  unknown: spec("unknown", "Unknown", CircleHelp, "draft", null),
+  succeeded: spec("succeeded", "Succeeded", CheckmarkCircle16Filled, "completed", "succeeded"),
+  failed: spec("failed", "Failed", ErrorCircle16Filled, "failed", "failed"),
+  interrupted: spec("interrupted", "Interrupted", Warning16Filled, "warning", "interrupted"),
+  running: spec("running", "Running", ArrowSync16Filled, "running", "running"),
+  finalizing: spec("finalizing", "Finalizing", ArrowSync16Filled, "running", "running"),
+  queued: spec("queued", "Queued", Clock16Filled, "queued", "queued"),
+  pending: spec("pending", "Pending", CircleHint16Filled, "ready", "queued"),
+  cancelled: spec("cancelled", "Cancelled", DismissCircle16Filled, "cancelled", "cancelled"),
+  cached: spec("cached", "Cached", ArrowRepeatAll16Filled, "cached", null),
+  draft: spec("draft", "Draft", Edit16Filled, "draft", null),
+  attention: spec("attention", "Needs review", Warning16Filled, "warning", null),
+  unavailable: spec("unavailable", "Unavailable", Warning16Filled, "warning", null),
+  unknown: spec("unknown", "Unknown", QuestionCircle16Filled, "draft", null),
 };
 
-/** Static class strings (Tailwind only sees literal names). */
-export const TONE_TEXT: Record<StatusTone, string> = {
-  completed: "text-status-completed",
-  failed: "text-status-failed",
-  warning: "text-status-warning",
-  running: "text-status-running",
-  queued: "text-status-queued",
-  ready: "text-status-ready",
-  cancelled: "text-status-cancelled",
-  cached: "text-status-cached",
-  draft: "text-status-draft",
+const toneColors: Record<StatusTone, string> = {
+  completed: tokens.colorStatusSuccessForeground1,
+  failed: tokens.colorStatusDangerForeground1,
+  warning: tokens.colorStatusWarningForeground1,
+  running: tokens.colorBrandForeground1,
+  queued: tokens.colorNeutralForeground2,
+  ready: tokens.colorNeutralForeground3,
+  cancelled: tokens.colorNeutralForeground3,
+  cached: tokens.colorBrandForeground2,
+  draft: tokens.colorNeutralForeground3,
 };
-
-export const TONE_FILL: Record<StatusTone, string> = {
-  completed: "bg-status-completed",
-  failed: "bg-status-failed",
-  warning: "bg-status-warning",
-  running: "bg-status-running",
-  queued: "bg-status-queued",
-  ready: "bg-status-ready",
-  cancelled: "bg-status-cancelled",
-  cached: "bg-status-cached",
-  draft: "bg-status-draft",
-};
-
-/** A word or numeral in its status colour, at reading contrast. Quiet states stay muted. */
-export const TONE_INK: Record<StatusTone, string> = {
-  completed: "text-status-completed-foreground",
-  failed: "text-status-failed-foreground",
-  warning: "text-status-warning-foreground",
-  running: "text-status-running-foreground",
-  queued: "text-muted-foreground",
-  ready: "text-muted-foreground",
-  cancelled: "text-muted-foreground",
-  cached: "text-muted-foreground",
-  draft: "text-muted-foreground",
-};
-
-export const toneColor = (tone: StatusTone): string => `var(--status-${tone})`;
+export const toneColor = (tone: StatusTone): string => toneColors[tone];
 
 const ALIASES: Record<string, StatusKey> = {
   succeeded: "succeeded",
@@ -171,6 +154,8 @@ const ALIASES: Record<string, StatusKey> = {
   cached: "cached",
   reused: "cached",
   draft: "draft",
+  attention: "attention",
+  unavailable: "unavailable",
   warning: "attention",
   awaiting_review: "attention",
   waiting_for_review: "attention",
@@ -196,7 +181,7 @@ export interface ChartGroupSpec {
   id: ChartGroupId;
   label: string;
   tone: StatusTone;
-  /** CSS colour (`var(--status-<tone>)`). */
+  /** Fluent foreground used by the chart and its legend. */
   color: string;
   /** Waiting work is drawn as an outline, not a fill. */
   outline: boolean;

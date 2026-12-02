@@ -1,6 +1,5 @@
 export { AuthProvider, useAuth } from "./AuthContext";
 export { AuthGate } from "./AuthGate";
-export { DeniedHint } from "./DeniedHint";
 export { LoginPage } from "./LoginPage";
 export {
   type Permissions,

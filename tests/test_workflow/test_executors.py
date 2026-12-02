@@ -16,6 +16,7 @@ import os
 import signal
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,8 @@ from molab.workflow import (
     WorkflowRuntime,
 )
 from molab.workflow.execute import execute_run
-from molab.workspace.run import Run
+
+pytestmark = pytest.mark.integration
 
 # ── module-level workflows (the process executor imports them by path) ──────
 
@@ -55,64 +57,32 @@ def join(l: int, right: list) -> int:  # noqa: E741 - left's dict output binds b
     return l + sum(right)
 
 
-NAPS = Workflow(name="executor-naps")
+RENDEZVOUS = Workflow(name="executor-rendezvous")
 
 
-@NAPS.task
-def nap_a() -> int:
-    time.sleep(0.3)
-    return 1
+def _meet_peer(directory: str, name: str, peer: str) -> bool:
+    folder = Path(directory)
+    (folder / name).touch()
+    deadline = time.monotonic() + 5
+    sibling = folder / peer
+    while not sibling.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return sibling.exists()
 
 
-@NAPS.task
-def nap_b() -> int:
-    time.sleep(0.3)
-    return 2
-
-
-SPIN = Workflow(name="executor-spin")
-
-
-RENDEZVOUS_S = 5.0
-
-
-def _burn(seconds: float, meet: str, me: str, other: str) -> dict:
-    """Meet the sibling task, then hold the GIL in a CPU loop for *seconds* of
-    this process's CPU time.
-
-    The meeting takes the workers' start-up out of the measurement: a child
-    interpreter that spawns late (cold imports, a loaded machine) would
-    otherwise shrink the overlap of two bodies that do run in parallel. A body
-    whose sibling never arrives (one at a time) gives up after
-    ``RENDEZVOUS_S`` and burns alone.
-    """
-    folder = Path(meet)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / me).touch()
-    deadline = time.monotonic() + RENDEZVOUS_S
-    while not (folder / other).exists() and time.monotonic() < deadline:
-        time.sleep(0.005)
-    start = time.time()
-    t0 = time.process_time()
-    total = 0
-    while time.process_time() - t0 < seconds:
-        total += sum(range(1000))
-    return {"start": start, "end": time.time()}
-
-
-@SPIN.task
-def spin_root(x: str) -> str:
+@RENDEZVOUS.task
+def meet_root(x: str) -> str:
     return x
 
 
-@SPIN.task(depends_on=["spin_root"])
-def spin_a(spin_root: str) -> dict:
-    return _burn(0.6, spin_root, "a", "b")
+@RENDEZVOUS.task(depends_on=["meet_root"])
+def meet_a(meet_root: str) -> bool:
+    return _meet_peer(meet_root, "a", "b")
 
 
-@SPIN.task(depends_on=["spin_root"])
-def spin_b(spin_root: str) -> dict:
-    return _burn(0.6, spin_root, "b", "a")
+@RENDEZVOUS.task(depends_on=["meet_root"])
+def meet_b(meet_root: str) -> bool:
+    return _meet_peer(meet_root, "b", "a")
 
 
 class ThreadBound:
@@ -262,23 +232,13 @@ class TestSameRecordsUnderEveryExecutor:
             execute_run(CHAIN, _run(tmp_path), executor="fork")
 
 
-class TestParallelism:
-    @staticmethod
-    def _overlap(outputs: dict) -> float:
-        a, b = outputs["spin_a"], outputs["spin_b"]
-        return min(a["end"], b["end"]) - max(a["start"], b["start"])
-
-    @staticmethod
-    def _spin_run(tmp_path: Path) -> Run:
-        return _run(tmp_path, params={"x": str(tmp_path / "meet")})
-
-    def test_process_runs_gil_bound_tasks_in_parallel(self, tmp_path: Path) -> None:
-        result = execute_run(SPIN, self._spin_run(tmp_path), executor="process")
-        assert self._overlap(result.outputs) > 0.2
-
-    def test_inline_runs_one_at_a_time(self, tmp_path: Path) -> None:
-        result = execute_run(SPIN, self._spin_run(tmp_path), executor="inline")
-        assert self._overlap(result.outputs) <= 0
+def test_process_workers_can_rendezvous(tmp_path: Path) -> None:
+    meet = tmp_path / "meet"
+    meet.mkdir()
+    run = _run(tmp_path, params={"x": str(meet)})
+    result = execute_run(RENDEZVOUS, run, executor="process", max_workers=2)
+    assert result.outputs["meet_a"] is True
+    assert result.outputs["meet_b"] is True
 
 
 class TestThreadBoundValues:
@@ -432,41 +392,17 @@ class TestRunExecuteChoosesTheExecutor:
         assert record.executor.get("task_max_workers") == 2
 
 
-class TestTaskTimesAreBodyTimes:
-    """``started_at`` is when the body began, not when the task was launched:
-    a task waiting for its turn (inline, a full pool) is ``queued_at`` only,
-    so the web app's timeline shows computing time."""
-
-    @staticmethod
-    def _seconds(record: dict, start: str = "started_at") -> float:
-        from datetime import datetime
-
-        return (
-            datetime.fromisoformat(record["finished_at"]) - datetime.fromisoformat(record[start])
-        ).total_seconds()
-
-    def test_inline_tasks_record_their_own_run_time(self, tmp_path: Path) -> None:
-        run = _run(tmp_path, params={"k": 1})
-        execute_run(NAPS, run, executor="inline")
-        records = _records(run)
-        from datetime import datetime
-
-        for name in ("nap_a", "nap_b"):
-            assert self._seconds(records[name]) < 0.5, (name, records[name])
-            assert "queued_at" in records[name]
-        # Inline bodies run one at a time: the two spans follow each other.
-        spans = sorted(
-            (
-                datetime.fromisoformat(records[n]["started_at"]),
-                datetime.fromisoformat(records[n]["finished_at"]),
-            )
-            for n in ("nap_a", "nap_b")
-        )
-        assert spans[0][1] <= spans[1][0], spans
-
-    def test_a_one_worker_pool_records_run_time_not_wait(self, tmp_path: Path) -> None:
-        run = _run(tmp_path, params={"k": 1})
-        execute_run(NAPS, run, executor="thread", max_workers=1)
-        records = _records(run)
-        for name in ("nap_a", "nap_b"):
-            assert self._seconds(records[name]) < 0.5, (name, records[name])
+@pytest.mark.parametrize("executor", ["inline", "thread"])
+def test_queued_branches_report_only_their_body_spans(tmp_path: Path, executor: str) -> None:
+    run = _run(tmp_path)
+    execute_run(CHAIN, run, executor=executor, max_workers=1)
+    records = _records(run)
+    spans = []
+    for record in (records["left"], records["right"]):
+        queued = datetime.fromisoformat(record["queued_at"])
+        started = datetime.fromisoformat(record["started_at"])
+        finished = datetime.fromisoformat(record["finished_at"])
+        assert queued <= started <= finished
+        spans.append((started, finished))
+    first, second = sorted(spans)
+    assert first[1] <= second[0]

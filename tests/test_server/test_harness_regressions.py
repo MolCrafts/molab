@@ -4,69 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from molab.knowledge import Hypothesis, Note, Plan, SourceRef
-from molab.knowledge.write import write_knowledge
 from molab.workflow import Workflow
 from molab.workspace.asset_repository import assets_produced_by
 
-
-def test_mixed_chinese_titles_keep_distinct_record_identities(fresh_run) -> None:
-    _ws, experiment, _run = fresh_run
-    title = "PBIX 冻结核算回放一致性"
-    delegation = write_knowledge(
-        experiment,
-        name=title,
-        of=Hypothesis,
-        sources=[SourceRef.of(experiment)],
-        created_by="test",
-        text="delegate",
-        fields={"verdict": "open"},
-    )
-    original = Path(delegation.path).read_bytes()
-    plan = write_knowledge(
-        experiment,
-        name=title + "计划",
-        of=Plan,
-        sources=[SourceRef.of(experiment)],
-        created_by="test",
-        text="plan",
-    )
-    assert plan.path != delegation.path
-    assert Path(delegation.path).read_bytes() == original
-    with pytest.raises(ValueError, match="already holds"):
-        Plan(delegation.path, sources=[SourceRef.of(experiment)]).write("wrong class")
-    assert Path(delegation.path).read_bytes() == original
-    assert delegation.frontmatter()["class"] == "Hypothesis"
-    with pytest.raises(ValueError, match="already holds"):
-        write_knowledge(
-            experiment,
-            name=title,
-            of=Plan,
-            sources=[SourceRef.of(experiment)],
-            created_by="test",
-            text="overwrite",
-        )
-    assert Path(delegation.path).read_bytes() == original
-
-
-def test_truncated_titles_do_not_overwrite_a_different_name(fresh_run) -> None:
-    _ws, experiment, _run = fresh_run
-    item = write_knowledge(experiment, name="a" * 201, of=Note, created_by="test", text="first")
-    original = Path(item.path).read_bytes()
-    with pytest.raises(ValueError, match="collides"):
-        write_knowledge(experiment, name="a" * 200 + "b", of=Note, created_by="test", text="second")
-    assert Path(item.path).read_bytes() == original
-
-
-def test_legacy_mixed_title_is_rewritten_at_its_existing_path(fresh_run) -> None:
-    _ws, experiment, _run = fresh_run
-    old = write_knowledge(experiment, name="pbix", of=Note, created_by="test", text="old")
-    old.write(None, {"name": "PBIX 研究"})
-    rewritten = write_knowledge(
-        experiment, name="PBIX 研究", of=Note, created_by="test", text="new"
-    )
-    assert rewritten.path == old.path
-    assert rewritten.read() == "new\n"
+pytestmark = pytest.mark.integration
 
 
 def test_outputs_and_downloads_are_bounded_by_run_identity(served, fresh_run) -> None:

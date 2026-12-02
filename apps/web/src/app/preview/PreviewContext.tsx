@@ -1,3 +1,4 @@
+import { toast } from "@/components/ui/toast";
 /**
  * Preview verbs. The side bar's single click (`reveal`) opens an italic tab;
  * a double click (`open`) pins it. `preview` peeks in the right overlay only
@@ -10,7 +11,6 @@ import { useNavigate } from "react-router-dom";
 import { workspaceApi } from "@/api";
 import { editorOpenState } from "@/app/shell/editorTabs";
 import type { ServedWorkspaceSummary } from "@/app/types";
-import { reportStatus } from "@/lib/status-report";
 import { type PreviewTarget, previewKey, previewOverlaysEditor, previewPath } from "./target";
 
 export interface PreviewControls {
@@ -47,7 +47,10 @@ const useOpenTarget = (
         navigate(path ?? previewPath(target), { state: editorOpenState(mode) });
       };
       void go().catch((error) =>
-        reportStatus(error instanceof Error ? error.message : "Could not open workspace", "error"),
+        toast.error(
+          "Could not open the workspace",
+          error instanceof Error ? error.message : String(error),
+        ),
       );
     },
     [navigate, workspaces],

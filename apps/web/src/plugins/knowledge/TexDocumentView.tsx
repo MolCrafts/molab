@@ -1,7 +1,27 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
+
+const useLayoutStyles = makeStyles({
+  pre: {
+    height: "100%",
+    overflow: "auto",
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalXXL,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+    "@media (width >= 48rem)": {
+      paddingInline: tokens.spacingHorizontalXXXL,
+    },
+  },
+  lazySurface: {
+    height: "100%",
+  },
+});
 
 /**
  * Open a TeX file with whichever preview plugin claimed `.tex`.
@@ -17,6 +37,8 @@ export const TexDocumentView = ({
   name: string;
   path: string;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const generation = useContributionGeneration();
   const plugin = useMemo(() => {
     void generation;
@@ -24,11 +46,7 @@ export const TexDocumentView = ({
   }, [generation, name, path]);
 
   if (!plugin) {
-    return (
-      <pre className="h-full overflow-auto px-4 py-6 font-mono text-label text-foreground md:px-8">
-        {content}
-      </pre>
-    );
+    return <pre className={layoutStyles.pre}>{content}</pre>;
   }
 
   const Preview = plugin.Component;
@@ -36,7 +54,7 @@ export const TexDocumentView = ({
     <LazySurface
       resetKey={`knowledge-tex:${plugin.id}:${path}`}
       loadingTitle={`Loading ${plugin.name}…`}
-      className="h-full"
+      className={layoutStyles.lazySurface}
     >
       <Preview content={content} name={name} path={path} folderId="knowledge" />
     </LazySurface>

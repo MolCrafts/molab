@@ -1,16 +1,14 @@
-import { Download, ExternalLink, FileText } from "lucide-react";
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { ArrowDownloadRegular, DocumentTextRegular, OpenRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useState } from "react";
 import { knowledgeApi } from "@/api";
-import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
+import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
 import type { ReferenceSummary } from "@/api/generated/models/ReferenceSummary";
 import { DashboardCanvas, EntityPage } from "@/app/components/entity";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererProps } from "@/app/types";
-import {
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { KNOWLEDGE_CLASS_ICON } from "@/plugins/knowledge/knowledgeClassIcon";
 import {
   useKnowledgeBibliographyQuery,
@@ -22,6 +20,76 @@ import { TexDocumentView } from "@/plugins/knowledge/TexDocumentView";
 import { bibliographyName, isTexDocument, withBibliography } from "@/plugins/knowledge/texDocument";
 import { DocPage } from "./doc/DocPage";
 import { VersionBanner, VersionDiff, VersionSwitcher } from "./doc/DocVersions";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "16px",
+    height: "16px",
+  },
+  column: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+  },
+  content: {
+    paddingInline: tokens.spacingHorizontalL,
+    paddingTop: tokens.spacingVerticalL,
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBottom: tokens.spacingVerticalL,
+  },
+  knowledgeViewerContent: {
+    minHeight: "0",
+    flex: "1",
+  },
+  knowledgeViewerText: {
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalXXL,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontStyle: "italic",
+    color: tokens.colorNeutralForeground2,
+  },
+  knowledgeViewerScrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  knowledgeViewerText2: {
+    color: tokens.colorNeutralForeground2,
+  },
+  a: {
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  knowledgeViewerA: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    color: tokens.colorBrandForeground1,
+    "&:hover": {
+      textDecorationLine: "underline",
+    },
+  },
+  knowledgeViewerIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const formatReference = (ref: ReferenceSummary): string => {
   const authors =
@@ -39,6 +107,8 @@ const formatReference = (ref: ReferenceSummary): string => {
  * a document opens its narrative as editable cells.
  */
 export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const nav = useNavigationState(snapshot);
   const listQuery = useKnowledgeListQuery();
   const data = listQuery.data;
@@ -76,9 +146,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
     fetching: noteQuery.isFetching,
     needsAuth,
   })
-    ? noteQuery.error instanceof Error
-      ? noteQuery.error.message
-      : "Failed to load note."
+    ? apiErrorMessage(noteQuery.error, "Failed to load note.")
     : null;
 
   const open = (path: string): void =>
@@ -109,17 +177,22 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
                 onSelect={showVersion}
               />
             ) : null}
-            <WorkbenchIconAction label="Download TeX" asChild>
-              <a href={knowledgeApi.docExportUrl(relPath)} download>
-                <Download className="size-4" />
-              </a>
-            </WorkbenchIconAction>
+            <Button
+              appearance="subtle"
+              size="small"
+              as="a"
+              href={knowledgeApi.docExportUrl(relPath)}
+              download
+              aria-label="Download TeX"
+              title="Download TeX"
+              icon={<ArrowDownloadRegular className={layoutStyles.icon} />}
+            />
           </>
         }
       >
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className={layoutStyles.column}>
           {version !== null ? (
-            <div className="px-4 pt-4">
+            <div className={layoutStyles.content}>
               <VersionBanner
                 history={history}
                 version={version}
@@ -130,15 +203,15 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
             </div>
           ) : null}
           {version !== null && comparing === versionKey ? (
-            <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+            <div className={layoutStyles.scrollArea}>
               <VersionDiff relPath={relPath} version={version} />
             </div>
           ) : (
-            <div className="min-h-0 flex-1">
+            <div className={layoutStyles.knowledgeViewerContent}>
               {noteError ? (
-                <p className="px-4 py-6 text-body-lg text-destructive">{noteError}</p>
+                <FailureMessage title="Could not refresh the document">{noteError}</FailureMessage>
               ) : noteQuery.isPending || !note ? (
-                <p className="px-4 py-6 text-body-lg italic text-muted-foreground">Loading…</p>
+                <p className={layoutStyles.knowledgeViewerText}>Loading…</p>
               ) : (
                 <TexDocumentView
                   content={
@@ -160,14 +233,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   // --- Note detail: one doc page (L10) ------------------------------------
   if (relPath && isNotePath) {
     if (noteError) {
-      return (
-        <WorkbenchOperationState
-          kind="error"
-          title="Could not load the document"
-          detail={noteError}
-          action={<WorkbenchRetryAction onClick={() => void noteQuery.refetch()} />}
-        />
-      );
+      return <FailureMessage title="Could not load the document">{noteError}</FailureMessage>;
     }
     if (noteQuery.isPending || !note) {
       return <WorkbenchOperationState kind="loading" title="Loading document…" skeletonRows={6} />;
@@ -190,15 +256,15 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   if (relPath && selectedReference) {
     const ref = selectedReference;
     return (
-      <EntityPage icon={FileText} title={ref.title ?? ref.name}>
-        <div className="min-h-0 flex-1 overflow-auto text-body-lg">
+      <EntityPage icon={DocumentTextRegular} title={ref.title ?? ref.name}>
+        <div className={layoutStyles.knowledgeViewerScrollArea}>
           <DashboardCanvas>
-            <p className="text-muted-foreground">{formatReference(ref)}</p>
+            <p className={layoutStyles.knowledgeViewerText2}>{formatReference(ref)}</p>
             {ref.doi && (
               <p>
                 DOI:{" "}
                 <a
-                  className="text-info hover:underline"
+                  className={layoutStyles.a}
                   href={`https://doi.org/${ref.doi}`}
                   target="_blank"
                   rel="noreferrer"
@@ -210,16 +276,16 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
             {ref.url && (
               <p>
                 <a
-                  className="inline-flex items-center gap-1 text-info hover:underline"
+                  className={layoutStyles.knowledgeViewerA}
                   href={ref.url}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <ExternalLink className="size-icon-sm" /> {ref.url}
+                  <OpenRegular className={layoutStyles.knowledgeViewerIcon} /> {ref.url}
                 </a>
               </p>
             )}
-            <p className="text-label text-muted-foreground">source: {ref.source}</p>
+            <p className={layoutStyles.caption}>source: {ref.source}</p>
           </DashboardCanvas>
         </div>
       </EntityPage>
@@ -231,19 +297,22 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   }
   if (knowledgeFailed) {
     return (
-      <WorkbenchOperationState
-        kind="error"
-        title="Could not load knowledge"
-        detail={listQuery.error instanceof Error ? listQuery.error.message : "Unknown query error"}
-        action={<WorkbenchRetryAction onClick={() => void listQuery.refetch()} />}
-      />
+      <FailureMessage title="Could not load knowledge">
+        {apiErrorMessage(listQuery.error, "Could not load documents")}
+      </FailureMessage>
     );
   }
   return (
     <WorkbenchOperationState
       kind="empty"
       title="No document selected"
-      detail="Choose a file from the explorer. Select a project to open its Relations tab."
+      action={
+        data?.notes[0] && (
+          <Button onClick={() => open(data.notes[0].relPath)}>
+            Open {data.notes[0].title || data.notes[0].relPath}
+          </Button>
+        )
+      }
     />
   );
 };

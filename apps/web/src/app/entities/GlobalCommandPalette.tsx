@@ -1,46 +1,76 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// GlobalCommandPalette
-//
-//   ⌘K / Ctrl+K        → Go to… (projects / experiments / runs / …)
-//   ⌘⇧P / Ctrl+Shift+P → Commands (reload, reconnect, …)  — same as molvis
-// ─────────────────────────────────────────────────────────────────────────────
-
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Kbd,
-} from "@molcrafts/ui";
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+  Button,
+  Listbox,
+  makeStyles,
+  Option,
+  OptionGroup,
+  Popover,
+  PopoverSurface,
+  SearchBox,
+  tokens,
+} from "@fluentui/react-components";
+import { type JSX, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
 import { buildCatalog, type CatalogEntry, searchCatalog } from "@/app/entities/catalog";
 import { type EntityRef, entityMeta } from "@/app/entities/kinds";
 import { entityPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
+import { shortcut } from "@/app/shell/keys";
+import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 import { listCommands, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
+import { hostLabel } from "@/plugins/knowledge/hostLabel";
 import { useKnowledgeListQuery } from "@/plugins/knowledge/queries";
+
+const useLayoutStyles = makeStyles({
+  hint: {
+    marginInlineStart: "auto",
+    paddingInlineStart: tokens.spacingHorizontalL,
+    fontFamily: tokens.fontFamilyBase,
+    color: tokens.colorNeutralForeground2,
+  },
+  location: {
+    marginInlineStart: "auto",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    color: tokens.colorNeutralForeground2,
+    fontSize: tokens.fontSizeBase200,
+  },
+  surface: { width: "min(600px, 92vw)", boxSizing: "border-box" },
+  opened: { width: "min(600px, 85vw)", justifySelf: "center", zIndex: 1 },
+  search: { minWidth: 0, maxWidth: "100%", width: "100%" },
+  results: { overflowY: "auto", maxHeight: "min(48vh, 26rem)", marginTop: tokens.spacingVerticalS },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  mark: {
+    backgroundColor: "transparent",
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorBrandForegroundLink,
+  },
+});
+
 export interface PaletteCommand {
   id: string;
   label: string;
   detail?: string;
-  /** Registry spelling ("alt+b"); shown as ⌥B. */
+  /** Registry spelling ("alt+b"); shown using the platform’s modifier names. */
   keybinding?: string;
   run: () => void;
 }
 
 interface GlobalCommandPaletteProps {
   snapshot: WorkspaceSnapshot;
+  workspaceLabel: string;
   /** Host actions for ⌘⇧P (Reload, Reconnect, …). */
   commands?: PaletteCommand[];
 }
@@ -101,7 +131,10 @@ const whereOf = (ref: EntityRef, snapshot: WorkspaceSnapshot): string => {
     const experiment = snapshot.experiments.find((item) => item.id === ref.id);
     return snapshot.projects.find((item) => item.id === experiment?.projectId)?.name ?? "";
   }
-  if (ref.kind === "knowledge") return ref.id.split("/knowledges/")[0] ?? "";
+  if (ref.kind === "knowledge") {
+    const at = ref.id.lastIndexOf("/knowledges/");
+    return hostLabel(snapshot, at < 0 ? "" : ref.id.slice(0, at));
+  }
   return "";
 };
 
@@ -132,52 +165,34 @@ const previewTargetOf = (ref: EntityRef, snapshot: WorkspaceSnapshot): PreviewTa
 };
 
 const EntryGlyph = ({ entry }: { entry: CatalogEntry }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   if (entry.ref.kind === "run" && entry.ref.status) {
-    return <StatusIcon status={entry.ref.status} className="size-icon" />;
+    return <StatusIcon status={entry.ref.status} />;
   }
   const Icon = entityMeta(entry.ref.kind).icon;
-  return <Icon className="size-icon flex-none text-muted-foreground" />;
+  return <Icon className={layoutStyles.icon} />;
 };
 
 /** The first match of the query, marked in the link colour. */
 const Marked = ({ text, query }: { text: string; query: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const needle = query.trim().toLowerCase();
   const at = needle ? text.toLowerCase().indexOf(needle) : -1;
   if (at < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, at)}
-      <mark className="bg-transparent font-semibold text-link">
-        {text.slice(at, at + needle.length)}
-      </mark>
+      <mark className={layoutStyles.mark}>{text.slice(at, at + needle.length)}</mark>
       {text.slice(at + needle.length)}
     </>
   );
 };
 
-const KEY_GLYPH: Record<string, string> = {
-  alt: "⌥",
-  option: "⌥",
-  shift: "⇧",
-  mod: "⌘",
-  meta: "⌘",
-  cmd: "⌘",
-  ctrl: "⌃",
-  bracketleft: "[",
-  bracketright: "]",
-  enter: "↵",
-};
-
-/** "alt+bracketleft" → "⌥[" — the registry's spelling, read as keys. */
-export const prettyKeys = (binding: string): string =>
-  binding
-    .split("+")
-    .map((part) => part.trim().toLowerCase())
-    .map((part) => KEY_GLYPH[part] ?? part.toUpperCase())
-    .join("");
-
 export const GlobalCommandPalette = ({
   snapshot,
+  workspaceLabel,
   commands = [],
 }: GlobalCommandPaletteProps): JSX.Element => {
   useWorkbenchGeneration();
@@ -185,7 +200,14 @@ export const GlobalCommandPalette = ({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<PaletteMode>("goto");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("");
+  const styles = useLayoutStyles();
+  const listId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) field.current?.focus();
+  }, [open]);
+  const [active, setActive] = useState<string>();
   const preview = usePreview();
 
   const modeRef = useRef(mode);
@@ -195,6 +217,8 @@ export const GlobalCommandPalette = ({
 
   useEffect(() => {
     const request = (next: PaletteMode): void => {
+      setQuery("");
+      setActive(undefined);
       setMode(next);
       setOpen(true);
     };
@@ -215,6 +239,8 @@ export const GlobalCommandPalette = ({
         if (openRef.current && modeRef.current === "goto") {
           setOpen(false);
         } else {
+          setQuery("");
+          setActive(undefined);
           setMode("goto");
           setOpen(true);
         }
@@ -223,6 +249,8 @@ export const GlobalCommandPalette = ({
         if (openRef.current && modeRef.current === "commands") {
           setOpen(false);
         } else {
+          setQuery("");
+          setActive(undefined);
           setMode("commands");
           setOpen(true);
         }
@@ -271,15 +299,6 @@ export const GlobalCommandPalette = ({
     .sort((a, b) => b.score - a.score || a.cmd.label.localeCompare(b.cmd.label))
     .map((x) => x.cmd);
 
-  // Each open starts clean: no query, and the top row highlighted (cmdk picks
-  // the first item when nothing is selected). A mode switch starts clean too.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` is the trigger, not a value read
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setSelected("");
-  }, [open, mode]);
-
   const close = (): void => setOpen(false);
   const openEntry = (entry: CatalogEntry, asPreview: boolean): void => {
     const target = asPreview ? previewTargetOf(entry.ref, snapshot) : null;
@@ -300,147 +319,143 @@ export const GlobalCommandPalette = ({
   };
 
   const groups = groupResults(gotoResults);
-  const findEntry = (value: string): CatalogEntry | undefined =>
-    gotoResults.find((entry) => entryValue(entry) === value);
-
+  const values = commandMode
+    ? commandResults.map((cmd) => cmd.id)
+    : groups.flatMap(([, entries]) => entries.map(entryValue));
+  const noResults = values.length === 0;
+  const choose = (value: string, previewOnly: boolean) => {
+    if (commandMode) {
+      const command = commandResults.find((cmd) => cmd.id === value);
+      if (command) runCommandEntry(command);
+    } else {
+      const entry = gotoResults.find((item) => entryValue(item) === value);
+      if (entry) openEntry(entry, previewOnly);
+    }
+  };
+  const optionId = (value: string) => `${listId}-${encodeURIComponent(value)}`;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        className="top-1 max-w-overlay-viewport -translate-y-0 gap-0 overflow-hidden rounded-panel p-2 sm:max-w-quick-input"
-      >
-        <DialogTitle className="sr-only">{commandMode ? "Commands" : "Go to"}</DialogTitle>
-        <Command
-          shouldFilter={false}
-          loop
-          value={selected}
-          onValueChange={setSelected}
-          className="bg-transparent"
-          onKeyDown={(event) => {
-            // ⇧↵ previews the highlighted entry (L12) instead of opening it.
-            if (event.key === "Enter" && event.shiftKey && !commandMode) {
-              const entry = findEntry(selected);
-              if (entry) {
-                event.preventDefault();
-                openEntry(entry, true);
-              }
+    <div ref={anchor} className={open ? styles.opened : undefined}>
+      <SearchBox
+        ref={field}
+        className={styles.search}
+        appearance="underline"
+        size="small"
+        aria-label={commandMode && open ? "Commands" : "Go to"}
+        aria-keyshortcuts="Meta+K Control+K"
+        placeholder={open ? (commandMode ? "Commands" : "Go to") : workspaceLabel}
+        onClick={() => {
+          if (!open) openCommandPalette("goto");
+        }}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={open && !noResults ? listId : undefined}
+        aria-autocomplete="list"
+        aria-activedescendant={active && values.includes(active) ? optionId(active) : undefined}
+        value={open ? query : ""}
+        onChange={(_, data) => {
+          if (!open) {
+            setMode("goto");
+            setOpen(true);
+          }
+          setQuery(data.value);
+          setActive(undefined);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" || event.key === "Tab") {
+            close();
+            return;
+          }
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (!open) openCommandPalette("goto");
+            const index = active ? values.indexOf(active) : -1;
+            const next =
+              event.key === "ArrowDown"
+                ? Math.min(index + 1, values.length - 1)
+                : index < 0
+                  ? values.length - 1
+                  : Math.max(0, index - 1);
+            const value = values[next];
+            if (value) {
+              setActive(value);
+              document.getElementById(optionId(value))?.scrollIntoView({ block: "nearest" });
             }
-          }}
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            const value = active && values.includes(active) ? active : values[0];
+            if (value) choose(value, event.shiftKey);
+          }
+        }}
+      />
+      <Popover
+        open={open}
+        onOpenChange={(_, data) => setOpen(data.open)}
+        positioning={{ target: anchor.current, position: "below", align: "center" }}
+        withArrow={false}
+        unstable_disableAutoFocus
+      >
+        <PopoverSurface
+          role="region"
+          aria-label={commandMode ? "Commands" : "Go to"}
+          className={styles.surface}
         >
-          {/* The field chrome is the palette's own (L13-5): the shared input's
-              wrapper loses its border, height and icon here. */}
-          <div
-            className={`flex h-control-compact items-center gap-2 rounded-hairline border border-accent px-2 ring-1 ring-accent [&_[data-slot=command-input-wrapper]]:h-full [&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:border-0 [&_[data-slot=command-input-wrapper]]:px-0 ${commandMode ? "[&_[data-slot=command-input-wrapper]_svg]:hidden" : ""}`}
-          >
-            {commandMode ? (
-              <span className="font-mono text-label text-muted-foreground" aria-hidden>
-                &gt;
-              </span>
-            ) : null}
-            <CommandInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder={
-                commandMode ? "Type a command" : "Go to a project, experiment, run, document…"
-              }
-              aria-label={commandMode ? "Run a command" : "Go to"}
-              className="h-full"
-            />
-            {commandMode ? null : (
-              <span className="hidden flex-none text-label text-muted-foreground sm:inline">
-                type <span className="font-mono">&gt;</span> for commands
-              </span>
-            )}
-          </div>
-          {!commandMode && knowledgeError ? (
-            <WorkbenchOperationState
-              kind="error"
-              density="compact"
-              title="Documents unavailable"
-              detail={`${knowledgeError} Projects, experiments, runs and assets are still searched.`}
-              action={<WorkbenchRetryAction onClick={() => void knowledgeQuery.refetch()} />}
-            />
-          ) : null}
-          <CommandList className="mt-1 max-h-scroll-compact">
-            <CommandEmpty>
-              <WorkbenchOperationState
-                kind={!commandMode && knowledgeLoading ? "loading" : "empty"}
-                density="compact"
-                title={
-                  commandMode
-                    ? commandQuery
-                      ? "No matching commands"
-                      : "No commands registered"
-                    : knowledgeLoading
-                      ? "Searching…"
-                      : "No matches"
-                }
-                detail={commandMode || knowledgeLoading ? undefined : "Try another name or id."}
-              />
-            </CommandEmpty>
-            {commandMode
-              ? commandResults.map((cmd) => (
-                  <CommandItem
-                    key={cmd.id}
-                    value={`command:${cmd.id}`}
-                    onSelect={() => runCommandEntry(cmd)}
-                    className="h-shell-button gap-2 rounded-hairline px-2 data-[selected=true]:bg-accent-muted data-[selected=true]:text-foreground"
-                  >
-                    {cmd.detail ? (
-                      <span className="flex-none text-label text-muted-foreground">
-                        {cmd.detail}:
-                      </span>
-                    ) : null}
-                    <span className="min-w-0 flex-1 truncate">{cmd.label}</span>
-                    {cmd.keybinding ? <Kbd>{prettyKeys(cmd.keybinding)}</Kbd> : null}
-                  </CommandItem>
-                ))
-              : groups.map(([heading, entries]) => (
-                  <CommandGroup
-                    key={heading}
-                    heading={heading}
-                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-micro [&_[cmdk-group-heading]]:text-muted-foreground"
-                  >
-                    {entries.map((entry) => (
-                      <CommandItem
-                        key={entryValue(entry)}
-                        value={entryValue(entry)}
-                        onSelect={() => openEntry(entry, false)}
-                        className="h-shell-button gap-2 rounded-hairline px-2 data-[selected=true]:bg-accent-muted data-[selected=true]:text-foreground"
-                      >
-                        <EntryGlyph entry={entry} />
-                        <span
-                          className={`flex-none truncate ${entry.ref.kind === "run" ? "font-mono text-label" : ""}`}
+          {!noResults && (
+            <Listbox
+              id={listId}
+              className={styles.results}
+              aria-label="Results"
+              tabIndex={-1}
+              selectedOptions={active ? [active] : []}
+              onOptionSelect={(_, data) => {
+                if (data.optionValue) choose(data.optionValue, false);
+              }}
+            >
+              {commandMode
+                ? commandResults.map((cmd) => (
+                    <Option id={optionId(cmd.id)} key={cmd.id} value={cmd.id} text={cmd.label}>
+                      {cmd.detail && `${cmd.detail}: `}
+                      {cmd.label}{" "}
+                      {cmd.keybinding && (
+                        <span className={styles.hint}>
+                          <ShortcutHint shortcut={shortcut(cmd.keybinding)} />
+                        </span>
+                      )}
+                    </Option>
+                  ))
+                : groups.map(([heading, entries]) => (
+                    <OptionGroup key={heading} label={heading}>
+                      {entries.map((entry) => (
+                        <Option
+                          id={optionId(entryValue(entry))}
+                          key={entryValue(entry)}
+                          value={entryValue(entry)}
+                          text={entry.ref.label ?? entry.ref.id}
                         >
-                          <Marked text={entry.ref.label ?? entry.ref.id} query={query} />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-label text-muted-foreground">
-                          {whereOf(entry.ref, snapshot)}
-                        </span>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ))}
-          </CommandList>
-          <div className="mt-1 flex h-7 items-center gap-3 border-t border-border px-2 text-label text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Kbd>↑↓</Kbd> move
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>↵</Kbd> {commandMode ? "run" : "open"}
-            </span>
-            {commandMode ? null : (
-              <span className="flex items-center gap-1">
-                <Kbd>⇧↵</Kbd> preview
-              </span>
-            )}
-            <span className="flex items-center gap-1">
-              <Kbd>Esc</Kbd> close
-            </span>
-          </div>
-        </Command>
-      </DialogContent>
-    </Dialog>
+                          <EntryGlyph entry={entry} />
+                          <span>
+                            <Marked text={entry.ref.label ?? entry.ref.id} query={query} />
+                          </span>
+                          <span className={styles.location}>{whereOf(entry.ref, snapshot)}</span>
+                        </Option>
+                      ))}
+                    </OptionGroup>
+                  ))}
+            </Listbox>
+          )}
+          {!commandMode && knowledgeError && (
+            <FailureMessage title="Documents unavailable">{knowledgeError}</FailureMessage>
+          )}
+          {noResults && (
+            <WorkbenchOperationState
+              kind={!commandMode && knowledgeLoading ? "loading" : "empty"}
+              title={
+                knowledgeLoading && !commandMode ? "Searching…" : `No results match “${query}”.`
+              }
+              action={<Button onClick={() => setQuery("")}>Clear filter</Button>}
+            />
+          )}
+        </PopoverSurface>
+      </Popover>
+    </div>
   );
 };

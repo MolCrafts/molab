@@ -23,6 +23,8 @@ from molab.workspace import ComputeTarget, Workspace
 from molab.workspace.domain import ExecutionStatus
 from molab.workspace.run import Run
 
+pytestmark = pytest.mark.integration
+
 _SCRIPT = """\
 import time
 from pathlib import Path

@@ -4,7 +4,7 @@
  * Registers a read-only custom editor for `*workflow.json` files. The editor
  * hosts a webview that mounts the molab UI's `<WorkflowPreview>` component
  * (bundled from `apps/web/src/components/workflow`), so the DAG renders with
- * the exact same flowgram canvas + shadcn chrome as `molab serve`.
+ * the same FlowGram canvas and Fluent controls as `molab serve`.
  *
  * Data flow: the extension owns the file text and pushes it to the webview on
  * open and on every edit; the webview is a pure renderer and never writes back.
@@ -67,12 +67,14 @@ class WorkflowPreviewProvider implements vscode.CustomTextEditorProvider {
     // race where we post before the listener is attached).
     panel.webview.onDidReceiveMessage((msg: { type?: string }) => {
       if (msg?.type === "ready") push();
+      if (msg?.type === "openSource") {
+        void vscode.commands.executeCommand("vscode.openWith", document.uri, "default");
+      }
     });
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(dist, "webview.js"));
-    const themeUri = webview.asWebviewUri(vscode.Uri.joinPath(dist, "theme.css"));
     const canvasCssUri = webview.asWebviewUri(vscode.Uri.joinPath(dist, "webview.css"));
     const nonce = makeNonce();
     const csp = [
@@ -88,7 +90,6 @@ class WorkflowPreviewProvider implements vscode.CustomTextEditorProvider {
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link href="${themeUri}" rel="stylesheet" />
     <link href="${canvasCssUri}" rel="stylesheet" />
     <title>Molab Workflow Preview</title>
   </head>

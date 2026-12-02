@@ -1,4 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { apiErrorMessage } from "@/api/errors";
 import { workspacesApi } from "@/api/workspaces";
 import { pulseSync } from "@/app/state/syncPulse";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
@@ -113,11 +115,19 @@ const fetchAllWorkspaces = async (): Promise<WorkspaceRunsResponse & { unreachab
           key: ws.key,
           response: await workspaceRunsApi.listRuns({ ws: ws.key, limit: FETCH_LIMIT }),
         };
-      } catch {
-        return { key: ws.key, response: null };
+      } catch (error) {
+        return {
+          key: ws.key,
+          response: null,
+          error: apiErrorMessage(error, "Run inventory unavailable"),
+        };
       }
     }),
   );
+  if (results.every(({ response }) => response === null)) {
+    const errors = results.flatMap((result) => (result.error ? [result.error] : []));
+    if (errors.length) throw new Error([...new Set(errors)].join("\n"));
+  }
   return mergeWorkspaceRuns(results);
 };
 
@@ -139,6 +149,13 @@ export interface UseWorkspaceRunsOptions {
 
 export const useWorkspaceRuns = (options: UseWorkspaceRunsOptions = {}): UseWorkspaceRunsResult => {
   const query = useQuery({ ...workspaceRunsQueryOptions(), enabled: options.enabled ?? true });
+  // A poll with no previous data enters pending again. Keep its last settled
+  // failure readable until this workspace returns a successful inventory.
+  const scope = getWorkspaceQueryScope();
+  const [last, setLast] = useState<{ scope: string; error: string | null }>({ scope, error: null });
+  const error =
+    query.isPending && last.scope === scope ? last.error : (query.error?.message ?? null);
+  if (last.scope !== scope || last.error !== error) setLast({ scope, error });
   const response = query.data;
   return {
     rows: response?.runs ?? EMPTY_ROWS,
@@ -147,7 +164,7 @@ export const useWorkspaceRuns = (options: UseWorkspaceRunsOptions = {}): UseWork
     total: response?.total ?? 0,
     truncated: response?.truncated ?? false,
     loading: query.isFetching,
-    error: query.error?.message ?? null,
+    error,
     lastSyncedAt: query.dataUpdatedAt ? new Date(query.dataUpdatedAt) : null,
     refresh: () => {
       void query.refetch();

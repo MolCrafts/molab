@@ -1,5 +1,5 @@
-import { compileVegaLite } from "@molcrafts/ui-vega-lite";
 import { describe, expect, it } from "@rstest/core";
+import { compileChart } from "@/__fixtures__/compileChart";
 import type { OverviewPalette } from "@/app/components/entity/gauges/vega/common";
 import { type MetricRun, metricChartData, metricSpec } from "./metricChartModel";
 
@@ -94,7 +94,7 @@ describe("metricSpec", () => {
     );
     const spec = metricSpec(palette, data.axis) as { layer: { mark: { shape?: string } }[] };
     expect(spec.layer.at(-1)?.mark.shape).toBe("cross");
-    const compiled = await compileVegaLite(metricSpec(palette, data.axis));
+    const compiled = await compileChart(metricSpec(palette, data.axis));
     expect(compiled.marks?.length).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,5 @@
+import { DataLineRegular } from "@fluentui/react-icons";
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
-import { ChartLine } from "lucide-react";
 import { MolplotView } from "./MolplotView";
 import { countPanels, MOLPLOT_FILES } from "./molplot-files";
 
@@ -14,7 +14,7 @@ const molplotPlugin: MolabPluginModule = {
     api.runViews.register({
       id: "molplot",
       label: "MolPlot",
-      icon: ChartLine,
+      icon: DataLineRegular,
       order: 10,
       files: MOLPLOT_FILES,
       count: countPanels,

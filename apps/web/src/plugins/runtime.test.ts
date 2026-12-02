@@ -10,7 +10,7 @@
  *     `UiBundleManifest`, and check `manifest.api_version` matches
  *     `UI_PLUGIN_API_VERSION`;
  *   - dynamic-import the resolved entry URL and call the default
- *     export's `register()`;
+ *     export's `activate(api)`;
  *   - isolate per-plugin failures (fetch, schema, version, import,
  *     malformed module) so other plugins keep loading.
  *
@@ -83,27 +83,11 @@ describe("plugin loader (manifest-based)", () => {
     expect(activateSpy.mock.calls[0]?.[0]).toMatchObject({ pluginId: "alpha" });
   });
 
-  it("still accepts the v1 register() shim", async () => {
-    const registerSpy = rs.fn();
-    fetchManifestSpy.mockResolvedValueOnce(makeManifest("legacy"));
-    dynamicImportSpy.mockResolvedValueOnce({
-      default: { id: "legacy", register: registerSpy },
-    });
-    rs.spyOn(PluginsService, "listPlugins").mockResolvedValueOnce({
-      plugins: [makeDescriptor("legacy")],
-      total: 1,
-    } as never);
-
-    await discoverAndLoad(state);
-
-    expect(registerSpy).toHaveBeenCalledTimes(1);
-  });
-
   it("respects manifest.entry when it overrides the default index.js", async () => {
-    const registerSpy = rs.fn();
+    const activateSpy = rs.fn();
     fetchManifestSpy.mockResolvedValueOnce(makeManifest("alpha", { entry: "main.js" }));
     dynamicImportSpy.mockResolvedValueOnce({
-      default: { id: "alpha", register: registerSpy },
+      default: { id: "alpha", activate: activateSpy },
     });
     rs.spyOn(PluginsService, "listPlugins").mockResolvedValueOnce({
       plugins: [makeDescriptor("alpha")],
@@ -117,7 +101,7 @@ describe("plugin loader (manifest-based)", () => {
     // It must use main.js, not index.js — exact resolution algorithm
     // is the loader's choice, but the URL must end in main.js.
     expect(calledWith.endsWith("main.js")).toBe(true);
-    expect(registerSpy).toHaveBeenCalledTimes(1);
+    expect(activateSpy).toHaveBeenCalledTimes(1);
   });
 
   it("skips with warning when manifest.api_version mismatches", async () => {
@@ -138,7 +122,7 @@ describe("plugin loader (manifest-based)", () => {
   });
 
   it("survives a failing manifest fetch and lets other plugins continue", async () => {
-    const registerSpy = rs.fn();
+    const activateSpy = rs.fn();
     fetchManifestSpy.mockImplementation(async (url: string) => {
       if (url.includes("broken")) {
         throw new Error("network gone");
@@ -146,7 +130,7 @@ describe("plugin loader (manifest-based)", () => {
       return makeManifest("good");
     });
     dynamicImportSpy.mockResolvedValueOnce({
-      default: { id: "good", register: registerSpy },
+      default: { id: "good", activate: activateSpy },
     });
     rs.spyOn(PluginsService, "listPlugins").mockResolvedValueOnce({
       plugins: [makeDescriptor("broken"), makeDescriptor("good")],
@@ -156,7 +140,7 @@ describe("plugin loader (manifest-based)", () => {
     await expect(discoverAndLoad(state)).resolves.not.toThrow();
     expect(dynamicImportSpy).toHaveBeenCalledTimes(1);
     expect(dynamicImportSpy).toHaveBeenCalledWith("/api/plugins/good/index.js");
-    expect(registerSpy).toHaveBeenCalledTimes(1);
+    expect(activateSpy).toHaveBeenCalledTimes(1);
     expect(consoleWarnSpy).toHaveBeenCalled();
   });
 

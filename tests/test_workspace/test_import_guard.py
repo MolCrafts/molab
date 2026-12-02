@@ -44,30 +44,25 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
 )
 
 
-def _files_importing(prefix: str, root: Path) -> list[tuple[Path, int, str]]:
-    """Return ``(path, lineno, module)`` triples for every match.
-
-    Matches both ``import molab.<prefix>`` and ``from molab.<prefix>
-    import …`` (and any subpackage). Returns the import line so failure
-    messages can quote the offender directly.
-    """
+def _forbidden_imports(root: Path) -> list[tuple[Path, int, str]]:
+    """Find upstream imports with one parse per workspace module."""
     hits: list[tuple[Path, int, str]] = []
+    subpackages = tuple(f"{prefix}." for prefix in FORBIDDEN_PREFIXES)
     for py in root.rglob("*.py"):
         if "__pycache__" in py.parts:
             continue
-        try:
-            tree = ast.parse(py.read_text(encoding="utf-8"))
-        except SyntaxError:
+        source = py.read_text(encoding="utf-8")
+        if not any(prefix in source for prefix in FORBIDDEN_PREFIXES):
             continue
-        for node in ast.walk(tree):
+        for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == prefix or alias.name.startswith(prefix + "."):
-                        hits.append((py, node.lineno, alias.name))
-                        break
-            elif isinstance(node, ast.ImportFrom):
-                module = node.module
-                if module and (module == prefix or module.startswith(prefix + ".")):
+                modules = tuple(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module is not None:
+                modules = (node.module,)
+            else:
+                continue
+            for module in modules:
+                if module in FORBIDDEN_PREFIXES or module.startswith(subpackages):
                     hits.append((py, node.lineno, module))
     return hits
 
@@ -80,16 +75,11 @@ def _format(hits: list[tuple[Path, int, str]]) -> list[str]:
 
 def test_workspace_forbids_all_upstream_layers() -> None:
     """No imports of any forbidden upstream prefix anywhere in workspace/."""
-    offenders: dict[str, list[str]] = {}
-    for prefix in FORBIDDEN_PREFIXES:
-        hits = _files_importing(prefix, WORKSPACE_ROOT)
-        if hits:
-            offenders[prefix] = _format(hits)
+    offenders = _format(_forbidden_imports(WORKSPACE_ROOT))
     assert not offenders, (
         "molab.workspace must not import any upstream layer. The "
         "dependency DAG flows downward: workspace ← workflow ← agent.\n"
-        "Offenders:\n  "
-        + "\n  ".join(f"[{prefix}] {hit}" for prefix, lines in offenders.items() for hit in lines)
+        "Offenders:\n  " + "\n  ".join(offenders)
     )
 
 
@@ -102,7 +92,7 @@ def test_guard_detects_violation_when_simulated(prefix: str, tmp_path: Path) -> 
     """
     fake = tmp_path / "tainted.py"
     fake.write_text(f"from {prefix}.spec import Planted\n")
-    hits = _files_importing(prefix, tmp_path)
+    hits = _forbidden_imports(tmp_path)
     assert any(p == fake for p, _, _ in hits), f"guard failed to detect a planted {prefix} import"
 
 
@@ -127,6 +117,7 @@ def test_workspace_init_does_not_load_workflow_or_agent() -> None:
     assert result.returncode == 0, result.stderr or result.stdout
 
 
+@pytest.mark.integration
 def test_get_result_in_fresh_process_loads_workflow_lazily(tmp_path: Path) -> None:
     """A process that only imported molab reads node outputs via the lazy seam."""
     import subprocess

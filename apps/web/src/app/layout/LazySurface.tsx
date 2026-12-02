@@ -1,6 +1,6 @@
+import { Spinner } from "@fluentui/react-components";
 import { type ReactNode, Suspense } from "react";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { FailureMessage } from "@/components/FailureMessage";
 import { SurfaceErrorBoundary } from "./SurfaceErrorBoundary";
 
 interface LazySurfaceProps {
@@ -25,31 +25,13 @@ export const LazySurface = ({
   <SurfaceErrorBoundary
     resetKey={resetKey}
     fallback={(error) => (
-      <div className={cn("flex h-full items-center justify-center p-6", className)}>
-        <WorkbenchOperationState
-          kind="error"
-          title={errorTitle}
-          detail={error.message}
-          action={
-            <WorkbenchRetryAction
-              label="Reload application"
-              onClick={() => window.location.reload()}
-            />
-          }
-        />
+      <div className={className}>
+        <FailureMessage title={errorTitle}>{error.message}</FailureMessage>
       </div>
     )}
   >
     {suspense ? (
-      <Suspense
-        fallback={
-          <span className="sr-only" role="status">
-            {loadingTitle}
-          </span>
-        }
-      >
-        {children}
-      </Suspense>
+      <Suspense fallback={<Spinner label={loadingTitle} />}>{children}</Suspense>
     ) : (
       children
     )}

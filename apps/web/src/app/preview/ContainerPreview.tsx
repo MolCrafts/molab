@@ -5,10 +5,10 @@
  * Runs come from the run inventory, not the snapshot: the snapshot loads an
  * experiment's runs only once it is opened, so it would call a busy experiment empty.
  */
-
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
 import { useMemo } from "react";
 import { StatusBar } from "@/app/components/entity/gauges/vega/charts";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { entityMeta } from "@/app/entities/kinds";
 import { experimentPath } from "@/app/entities/paths";
@@ -22,11 +22,39 @@ import {
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { WorkbenchAction } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import { KindIcon, PreviewFrame, PreviewLink, PreviewSubhead } from "./PreviewFrame";
 import { PreviewGone } from "./PreviewStates";
 import { PreviewRow, PreviewVerdict, StatusWords } from "./previewParts";
 import type { PreviewTarget } from "./target";
+
+const useLayoutStyles = makeStyles({
+  button: {
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForegroundOnBrand,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackgroundHover,
+    },
+  },
+  content: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+  },
+  ul: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 type ContainerTarget = Extract<PreviewTarget, { kind: "experiment" | "project" }>;
 
@@ -73,6 +101,8 @@ export const ContainerPreview = ({
   onOpenInBackground,
   onClose,
 }: ContainerPreviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const project = snapshot.projects.find((item) => item.id === target.projectId) ?? null;
   const experiment =
     target.kind === "experiment"
@@ -141,19 +171,20 @@ export const ContainerPreview = ({
       ]}
       actions={
         target.kind === "experiment" ? (
-          <WorkbenchAction
-            kind="primary"
-            size="content"
-            className="h-shell-button rounded-hairline bg-accent px-3 font-normal text-accent-foreground hover:bg-accent-hover"
-            onClick={() =>
-              onOpen(
-                target,
-                `${experimentPath(target.projectId, target.experimentId, "runs")}?run=new`,
-              )
-            }
-          >
-            New run
-          </WorkbenchAction>
+          <Tooltip content="New run" relationship="label">
+            <Button
+              icon={<AddRegular />}
+              className={layoutStyles.button}
+              onClick={() =>
+                onOpen(
+                  target,
+                  `${experimentPath(target.projectId, target.experimentId, "runs")}?run=new`,
+                )
+              }
+              appearance="primary"
+              size="small"
+            />
+          </Tooltip>
         ) : undefined
       }
     >
@@ -164,7 +195,7 @@ export const ContainerPreview = ({
       />
       {loaded ? (
         <>
-          <div className="pl-6">
+          <div className={layoutStyles.content}>
             <StatusBar
               group={{ id: target.kind, label: title, counts }}
               label={`Runs of ${title} by state`}
@@ -172,7 +203,7 @@ export const ContainerPreview = ({
           </div>
           <StatusWords counts={counts} />
           <PreviewSubhead>Latest</PreviewSubhead>
-          <ul className="pl-6 text-body">
+          <ul className={layoutStyles.ul}>
             {latest.map((run) => (
               <PreviewRow key={run.id} status={run.status}>
                 <PreviewLink
@@ -193,7 +224,7 @@ export const ContainerPreview = ({
         </>
       ) : null}
       {target.kind === "project" ? (
-        <ul className="pl-6 text-body">
+        <ul className={layoutStyles.ul}>
           {experiments.map((item) => (
             <PreviewRow
               key={item.id}
@@ -220,8 +251,8 @@ export const ContainerPreview = ({
         </ul>
       ) : null}
       {!loaded && target.kind === "experiment" ? (
-        <p className="flex items-center gap-2 pl-6 text-label text-muted-foreground">
-          <StatusIcon status="pending" className="size-icon-sm" />
+        <p className={layoutStyles.row}>
+          <StatusBadge status="pending" />
           Nothing has run in this experiment.
         </p>
       ) : null}

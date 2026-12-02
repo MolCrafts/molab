@@ -1,7 +1,7 @@
 /**
  * Deterministic placement of a research map. A document sits one column right
  * of the deepest document it rests on (`derived_from`), so those
- * arrows point left, back to their footing; rows in a column follow where
+ * workflow arrows point right to the derived work; rows in a column follow where
  * their references sit. A mention (`cites`, `references`) is drawn
  * wherever its two documents already are. The Knowledge relations view
  * hands these positions to its graph canvas.

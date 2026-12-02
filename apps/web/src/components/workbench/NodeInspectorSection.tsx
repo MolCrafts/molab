@@ -1,6 +1,9 @@
+import { makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { type JSX, type ReactNode, useId } from "react";
 
-import { cn } from "@/lib/utils";
+const useStyles = makeStyles({
+  section: { display: "grid", gap: tokens.spacingVerticalS, marginBottom: tokens.spacingVerticalM },
+});
 
 export interface NodeInspectorSectionProps {
   title: string;
@@ -15,12 +18,13 @@ export const NodeInspectorSection = ({
 }: NodeInspectorSectionProps): JSX.Element => {
   const titleId = useId();
 
+  const styles = useStyles();
   return (
-    <section aria-labelledby={titleId} className={cn("mb-3 space-y-2", className)}>
-      <h3 id={titleId} className="text-label font-medium text-muted-foreground">
+    <section aria-labelledby={titleId} className={mergeClasses(styles.section, className)}>
+      <Text as="h3" weight="semibold" id={titleId}>
         {title}
-      </h3>
-      <div className="space-y-1 border-t border-border/80 pt-2">{children}</div>
+      </Text>
+      {children}
     </section>
   );
 };

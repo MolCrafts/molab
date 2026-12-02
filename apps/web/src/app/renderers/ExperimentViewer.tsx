@@ -5,17 +5,16 @@
  * (`…/runs?filter=status:failed,interrupted`), so the Overview's verdict can
  * open exactly the runs it counts.
  */
-
+import { makeStyles, tokens } from "@fluentui/react-components";
 import {
-  Activity,
-  FileQuestion,
-  FileText,
-  FlaskConical,
-  Library,
-  SlidersHorizontal,
-  Table2,
-  Workflow,
-} from "lucide-react";
+  BeakerRegular,
+  DocumentTextRegular,
+  FlowRegular,
+  LibraryRegular,
+  OptionsRegular,
+  PulseRegular,
+  TableRegular,
+} from "@fluentui/react-icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { experimentsApi } from "@/api";
@@ -23,9 +22,10 @@ import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
 import { useCompareSet } from "@/app/compare";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
-import { EmptyState, EntityPage, ViewLabel } from "@/app/components/entity";
+import { EmptyState, EntityPage } from "@/app/components/entity";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { experimentPath } from "@/app/entities/paths";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { ExperimentStructures } from "@/app/renderers/ExperimentStructures";
 import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
@@ -41,12 +41,31 @@ import { useNavigationState } from "@/app/state/useNavigationState";
 import { SweepDialog } from "@/app/sweep/SweepDialog";
 import type { ExperimentView, RunSummary, ScopedRendererProps } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
-import { parseWorkflowIr } from "@/components/workflow/workflow-graph";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { ExperimentNotebook } from "@/plugins/knowledge/ExperimentNotebook";
 import { isPluginEnabled, usePluginPreferencesGeneration } from "@/plugins/preferences";
+
+const useLayoutStyles = makeStyles({
+  emptyFrame: workbenchLayout.panelInset,
+  scrollArea: {
+    height: "100%",
+    minHeight: "0",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
 
 const WorkflowGraphViewer = lazy(() =>
   import("@/plugins/workflow/WorkflowGraphViewer").then((module) => ({
@@ -72,6 +91,8 @@ export const ExperimentViewer = ({
 }: ScopedRendererProps<
   "projects" | "experiments" | "runs" | "workflows" | "workspaces"
 >): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [sweepOpen, setSweepOpen] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
@@ -173,31 +194,28 @@ export const ExperimentViewer = ({
       await experimentsApi.deleteExperiment(projectId, experimentId);
       onRefresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete the experiment");
+      toast.error(
+        "Could not delete the experiment",
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
 
   if (!experiment || !projectId) {
     return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <EmptyState icon={<FileQuestion className="h-6 w-6" />} title="Not found" />
-      </div>
-    );
-  }
-
-  if (experiment.runsError) {
-    return (
-      <WorkbenchOperationState
-        kind="error"
-        title="Could not load runs"
-        detail={experiment.runsError}
-        action={<WorkbenchRetryAction onClick={onRefresh} />}
+      <FailureMessage
+        title="Experiment not found"
+        explanation={`The workspace has no experiment with the identifier ${experimentId}.`}
       />
     );
   }
 
+  if (experiment.runsError) {
+    return <FailureMessage title="Could not load runs">{experiment.runsError}</FailureMessage>;
+  }
+
   const workflow = snapshot.workflows.find((item) => item.experimentId === experiment.id);
-  const workflowGraph = workflow?.graph ?? parseWorkflowIr(experiment.workflowSource);
+  const workflowGraph = workflow?.graph ?? parseTaskGraphIr(experiment.workflowSource);
   // Every experiment has a workflow entry in the catalog; it is bound only if it has a graph or a locator.
   const hasWorkflow = Boolean(
     workflowGraph || experiment.workflowFile || experiment.workflowEntrypoint,
@@ -232,13 +250,7 @@ export const ExperimentViewer = ({
   };
 
   const overview = overviewError ? (
-    <WorkbenchOperationState
-      kind="error"
-      density="compact"
-      title="Could not load experiment activity"
-      detail={overviewError}
-      action={<WorkbenchRetryAction onClick={() => void scopeRuns.refetch()} />}
-    />
+    <FailureMessage title="Could not load experiment activity">{overviewError}</FailureMessage>
   ) : !runsComplete && runs.length === 0 ? (
     <WorkbenchOperationState
       kind="loading"
@@ -257,29 +269,28 @@ export const ExperimentViewer = ({
       onPreviewRun={previewRun}
       onOpenWorkflow={() => setEntityTab("workflow")}
       onNewRun={() => setCreateRunOpen(true)}
-      onSweep={() => setSweepOpen(true)}
     />
   );
 
   const tabs = [
     {
       value: "overview",
-      label: <ViewLabel icon={Activity}>Overview</ViewLabel>,
+      label: "Overview",
+      icon: PulseRegular,
       content: overview,
     },
     {
       value: "runs",
-      label: (
-        <ViewLabel icon={Table2} count={runs.length}>
-          Runs
-        </ViewLabel>
-      ),
+      label: "Runs",
+      icon: TableRegular,
+      count: runs.length,
       content: (
         <ExperimentRunsTable
           runs={runs}
           experimentId={experimentId}
           filter={filter}
           onFilterChange={setFilter}
+          onNewRun={() => setCreateRunOpen(true)}
           onPreview={previewRun}
           onOpen={(run, background) =>
             preview.open({ kind: "run", runId: run.id, projectId, experimentId }, { background })
@@ -294,18 +305,22 @@ export const ExperimentViewer = ({
     },
     {
       value: "parameters",
-      label: <ViewLabel icon={SlidersHorizontal}>Params</ViewLabel>,
+      label: "Params",
+      icon: OptionsRegular,
       content: (
-        <ExperimentParams experiment={experiment} runs={runs} onSweep={() => setSweepOpen(true)} />
+        <ExperimentParams
+          onNewRun={() => setCreateRunOpen(true)}
+          experiment={experiment}
+          runs={runs}
+          onSweep={() => setSweepOpen(true)}
+        />
       ),
     },
     {
       value: "workflow",
-      label: (
-        <ViewLabel icon={Workflow} dirty={workflowDirty}>
-          Workflow
-        </ViewLabel>
-      ),
+      label: "Workflow",
+      icon: FlowRegular,
+      dirty: workflowDirty,
       content: workflowSelection ? (
         <Suspense
           fallback={
@@ -317,7 +332,7 @@ export const ExperimentViewer = ({
             />
           }
         >
-          <div className="h-full min-h-0 overflow-hidden bg-canvas">
+          <div className={layoutStyles.scrollArea}>
             <WorkflowGraphViewer
               selection={workflowSelection}
               snapshot={snapshot}
@@ -333,19 +348,17 @@ export const ExperimentViewer = ({
           experimentName={experiment.name}
         />
       ) : (
-        <div className="flex h-full items-center justify-center bg-background px-6">
-          <EmptyState
-            title="Workflow viewer disabled"
-            description="Enable the Workflow plugin in Settings to see the graph."
-          />
+        <div className={layoutStyles.emptyFrame}>
+          <EmptyState title="Workflow viewer disabled" />
         </div>
       ),
     },
     {
       value: "notebook",
-      label: <ViewLabel icon={FileText}>Notebook</ViewLabel>,
+      label: "Notebook",
+      icon: DocumentTextRegular,
       content: (
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+        <div className={layoutStyles.column}>
           <ExperimentNotebook
             hostPath={experiment.path}
             runs={snapshot.runs}
@@ -359,7 +372,8 @@ export const ExperimentViewer = ({
           {
             value: "products",
             dividerBefore: true,
-            label: <ViewLabel icon={Library}>Assets</ViewLabel>,
+            label: "Assets",
+            icon: LibraryRegular,
             content: <ExperimentStructures runs={runs} />,
           },
         ]
@@ -369,7 +383,7 @@ export const ExperimentViewer = ({
   return (
     <>
       <EntityPage
-        icon={FlaskConical}
+        icon={BeakerRegular}
         title={experiment.name}
         actions={
           <ExperimentEditorActions

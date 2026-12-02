@@ -1,21 +1,39 @@
 /**
  * Harvest a terminal run into Knowledge — Dialog form (replaces window.prompt).
  */
-
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
   Label,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Textarea,
-} from "@molcrafts/ui";
-import { BookMarked } from "lucide-react";
-import { type JSX, useState } from "react";
-import { AppDialog } from "@/components/dialog/AppDialog";
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { BookStarRegular } from "@fluentui/react-icons";
+import { isValidElement, type JSX, useState } from "react";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "14px",
+    height: "14px",
+  },
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+});
 
 const KINDS = ["Finding", "Observation", "Report"] as const;
 
@@ -39,6 +57,8 @@ export function HarvestDialog({
   open: controlledOpen,
   onOpenChange,
 }: HarvestDialogProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
   const setOpen = (next: boolean): void => {
@@ -90,69 +110,101 @@ export function HarvestDialog({
     }
   };
 
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setError(null);
+      setNarrativeError(null);
+    }
+  };
+  const opener =
+    trigger === null
+      ? undefined
+      : (trigger ?? (
+          <Tooltip content="Harvest to knowledge" relationship="label">
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="Harvest to knowledge"
+              icon={<BookStarRegular className={layoutStyles.icon} />}
+            />
+          </Tooltip>
+        ));
+  const surface = (
+    <DialogSurface key="surface">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!(!narrative.trim() || busy)) void submit();
+        }}
+        onKeyDown={(event) => handleDialogFormKey(event)}
+      >
+        <DialogBody>
+          <DialogTitle>Harvest</DialogTitle>
+          <DialogContent>
+            <div className={layoutStyles.grid}>
+              <Label htmlFor="harvest-kind">Kind</Label>
+              <Select
+                appearance="underline"
+                value={kind}
+                id="harvest-kind"
+                onChange={(_, data) => setKind(data.value)}
+              >
+                {KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className={layoutStyles.grid}>
+              <Label htmlFor="harvest-narrative">Narrative</Label>
+              <Textarea
+                appearance="filled-lighter"
+                id="harvest-narrative"
+                value={narrative}
+                onChange={(e) => setNarrative(e.target.value)}
+                rows={4}
+                placeholder="What does this run mean?"
+                disabled={busy}
+                aria-invalid={narrativeError ? true : undefined}
+              />
+              {narrativeError ? (
+                <FailureMessage title="Could not generate the narrative">
+                  {narrativeError}
+                </FailureMessage>
+              ) : null}
+            </div>
+            {error && <FailureMessage title="Could not harvest the run">{error}</FailureMessage>}
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>
+              Cancel
+            </Button>
+            <Button appearance="primary" type="submit" disabled={!narrative.trim() || busy}>
+              {busy ? "Saving…" : "Save"}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </form>
+    </DialogSurface>
+  );
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setError(null);
-          setNarrativeError(null);
-        }
+      onOpenChange={(_, data) => {
+        if (!busy) changeOpen(data.open);
       }}
-      title="Harvest"
-      size="form"
-      primaryLabel="Save"
-      busyLabel="Saving…"
-      busy={busy}
-      primaryDisabled={!narrative.trim()}
-      onPrimary={submit}
-      error={error}
-      trigger={
-        trigger === null
-          ? undefined
-          : (trigger ?? (
-              <WorkbenchIconAction label="Harvest to knowledge">
-                <BookMarked className="size-3.5" />
-              </WorkbenchIconAction>
-            ))
-      }
     >
-      <div className="grid gap-2">
-        <Label htmlFor="harvest-kind">Kind</Label>
-        <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger id="harvest-kind">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {k}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="harvest-narrative">Narrative</Label>
-        <Textarea
-          id="harvest-narrative"
-          value={narrative}
-          onChange={(e) => setNarrative(e.target.value)}
-          rows={4}
-          placeholder="What does this run mean?"
-          disabled={busy}
-          aria-invalid={narrativeError ? true : undefined}
-        />
-        {narrativeError ? (
-          <p
-            className="flex items-center gap-1 text-label text-status-failed-foreground"
-            role="alert"
-          >
-            {narrativeError}
-          </p>
-        ) : null}
-      </div>
-    </AppDialog>
+      {isValidElement(opener)
+        ? [
+            <DialogTrigger key="open" disableButtonEnhancement>
+              {opener}
+            </DialogTrigger>,
+            surface,
+          ]
+        : surface}
+    </Dialog>
   );
 }

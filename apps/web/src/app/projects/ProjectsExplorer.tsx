@@ -1,20 +1,20 @@
-import { Code as InlineCode } from "@molcrafts/ui";
-import { useQueryClient } from "@tanstack/react-query";
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import {
-  Blocks,
-  CloudOff,
-  Copy,
-  ExternalLink,
-  FlaskConical,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  PlayCircle,
-  RefreshCw,
-  Workflow,
-} from "lucide-react";
-import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+  AddRegular,
+  ArrowSyncRegular,
+  BeakerRegular,
+  CloudOffRegular,
+  CopyRegular,
+  CubeMultipleRegular,
+  FlowRegular,
+  FolderAddRegular,
+  FolderOpenRegular,
+  FolderRegular,
+  OpenRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useMemo, useState } from "react";
 import { experimentsApi, projectsApi, workspaceApi, workspacesApi } from "@/api";
 import { ApiError } from "@/api/generated";
 import { usePermissions } from "@/app/auth";
@@ -31,10 +31,10 @@ import { CreateExperimentDialog } from "@/app/components/CreateExperimentDialog"
 import { CreateProjectDialog } from "@/app/components/CreateProjectDialog";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
 import { EMPTY_COPY } from "@/app/components/entity";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
+import { EmptyState } from "@/app/components/entity/EmptyState";
 import { buildRunListActions } from "@/app/entities/runListActions";
 import type { NavigationExplorerProps } from "@/app/navigation/sections";
-import { TreeMenuItems, type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
+import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { defaultExecutionId } from "@/app/renderers/useRunViewer";
 import { runLabel } from "@/app/runs/runTitle";
@@ -50,9 +50,11 @@ import type {
   ServedWorkspaceSummary,
   WorkspaceSnapshot,
 } from "@/app/types";
-import { useAlert, useConfirm } from "@/components/ConfirmDialog";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { toast } from "@/components/ui/toast";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+
 import { countLabel } from "@/lib/count-label";
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
@@ -61,6 +63,26 @@ import {
   runWorkspaceRelativePath,
   shortWorkspaceLabel,
 } from "@/lib/workspace-path";
+
+const useLayoutStyles = makeStyles({
+  empty: { padding: tokens.spacingHorizontalM },
+  code: {
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: "4px",
+    paddingBlock: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  projectsExplorerIcon: {
+    width: "16px",
+    height: "16px",
+  },
+});
 
 const errorDetail = (error: unknown): string => {
   if (error instanceof ApiError) {
@@ -71,22 +93,6 @@ const errorDetail = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-/**
- * Tree decoration (L00): a trailing status glyph, never a coloured name. A run
- * shows its state unless it simply succeeded; a project or experiment shows a
- * glyph only when something inside failed (failures roll up, nothing else).
- */
-const RUN_DECORATED: ReadonlySet<SemanticStatus> = new Set([
-  "failed",
-  "interrupted",
-  "rejected",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "expired",
-]);
 const CONTAINER_DECORATED: ReadonlySet<SemanticStatus> = new Set([
   "failed",
   "interrupted",
@@ -96,8 +102,7 @@ const CONTAINER_DECORATED: ReadonlySet<SemanticStatus> = new Set([
 const treeStatusGlyph = (
   status: SemanticStatus,
   decorated: ReadonlySet<SemanticStatus>,
-): ReactNode =>
-  decorated.has(status) ? <StatusIcon status={status} className="size-icon" /> : undefined;
+): ReactNode => (decorated.has(status) ? <StatusIcon status={status} /> : undefined);
 
 const copyText = async (text: string): Promise<void> => {
   try {
@@ -258,8 +263,8 @@ export const buildProjectNodes = (
         projectExpanded || project.experimentCount != null
           ? `${project.name} · ${countLabel(expCount, "experiment")}`
           : project.name,
-      icon: Blocks,
-      iconClassName: "text-muted-foreground",
+      icon: CubeMultipleRegular,
+      iconColor: tokens.colorNeutralForeground2,
       right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
       onPrefetch: () => {
         if (!actions.pathContext.workspace?.isRemote) actions.onExpandProject?.(project.id);
@@ -273,7 +278,7 @@ export const buildProjectNodes = (
         {
           id: "open",
           label: "Open",
-          icon: ExternalLink,
+          icon: OpenRegular,
           onSelect: () => {
             actions.onExpandProject?.(project.id);
             actions.onSelect({ objectType: "project", objectId: project.id });
@@ -290,7 +295,7 @@ export const buildProjectNodes = (
         {
           id: "copy-path",
           label: "Copy Path",
-          icon: Copy,
+          icon: CopyRegular,
           onSelect: () =>
             // The server reports where a project lives; composing it from ids
             // yields a directory that was never created.
@@ -299,7 +304,7 @@ export const buildProjectNodes = (
         {
           id: "refresh",
           label: "Refresh",
-          icon: RefreshCw,
+          icon: ArrowSyncRegular,
           separatorBefore: true,
           onSelect: actions.onRefresh,
         },
@@ -317,11 +322,7 @@ export const buildProjectNodes = (
       // Chevron stays because children is always an array. The placeholder is
       // only for the in-flight expand; a loaded project with no experiments
       // shows nothing under the row.
-      emptyChildLabel: project.experimentsError
-        ? "Could not load experiments"
-        : projectExpanded
-          ? undefined
-          : "Loading…",
+      emptyChildLabel: projectExpanded || project.experimentsError ? undefined : "Loading…",
       children: project.experiments.map((experiment) => {
         const dataLoaded =
           actions.isExperimentExpanded?.(project.id, experiment.id) ?? experiment.runs.length > 0;
@@ -344,10 +345,10 @@ export const buildProjectNodes = (
             : hasRunCount
               ? `${experiment.name} · ${countLabel(runCount, "run")}`
               : experiment.name,
-          icon: FlaskConical,
-          iconClassName: "text-muted-foreground",
+          icon: BeakerRegular,
+          iconColor: tokens.colorNeutralForeground2,
           right: experiment.runsError ? (
-            <StatusIcon status="failed" label="Runs could not be loaded" className="size-icon" />
+            <StatusIcon status="unavailable" />
           ) : (
             treeStatusGlyph(experiment.status, CONTAINER_DECORATED)
           ),
@@ -367,7 +368,7 @@ export const buildProjectNodes = (
             {
               id: "open",
               label: "Open",
-              icon: ExternalLink,
+              icon: OpenRegular,
               onSelect: () => {
                 actions.onExpandExperiment?.(project.id, experiment.id);
                 actions.onSelect({ objectType: "experiment", objectId: experiment.id });
@@ -384,7 +385,7 @@ export const buildProjectNodes = (
             {
               id: "open-workflow",
               label: "Open Workflow",
-              icon: Workflow,
+              icon: FlowRegular,
               onSelect: () => {
                 const workflow = snapshot.workflows.find(
                   (item) => item.experimentId === experiment.id,
@@ -402,7 +403,7 @@ export const buildProjectNodes = (
             {
               id: "copy-path",
               label: "Copy Path",
-              icon: Copy,
+              icon: CopyRegular,
               onSelect: () =>
                 actions.onCopyText(formatQualifiedPath(experiment.path, actions.pathContext)),
             },
@@ -441,9 +442,9 @@ export const buildProjectNodes = (
               workspaceKey,
               label: runLabel(run),
             },
-            right: treeStatusGlyph(run.status, RUN_DECORATED),
-            icon: PlayCircle,
-            iconClassName: "text-muted-foreground",
+            right: <StatusIcon status={run.status} />,
+            icon: PlayCircleRegular,
+            iconColor: tokens.colorNeutralForeground2,
             onPrefetch: () => actions.onIntentRun?.(run),
             onSelect: () => actions.onOpenRunView(run),
             actions: buildRunActions(run, actions),
@@ -471,14 +472,14 @@ const buildShallowProjectNodes = (
       id: `${workspaceKey}/${project.id}`,
       label: project.name,
       right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
-      icon: Blocks,
-      iconClassName: "text-muted-foreground/50",
+      icon: CubeMultipleRegular,
+      iconColor: tokens.colorNeutralForeground4,
       onSelect: onActivate,
       actions: [
         {
           id: "open",
           label: "Open Workspace",
-          icon: FolderOpen,
+          icon: FolderOpenRegular,
           onSelect: onActivate,
         },
       ],
@@ -570,12 +571,10 @@ const buildWorkspaceGroupedNodes = (
       id: `ws:${ws.key}`,
       // Short chrome label (Host · leaf); full serve identity stays in title.
       label: shortWorkspaceLabel(ws.label),
-      icon: ws.unreachable ? CloudOff : ws.active ? FolderOpen : Folder,
-      iconClassName: ws.unreachable
-        ? "text-status-failed-foreground"
-        : ws.active
-          ? "text-link"
-          : "text-muted-foreground",
+      icon: ws.unreachable ? CloudOffRegular : ws.active ? FolderOpenRegular : FolderRegular,
+      iconColor: ws.unreachable
+        ? tokens.colorStatusDangerForeground1
+        : tokens.colorNeutralForeground2,
       emptyChildLabel: ws.unreachable ? "Unreachable" : "No projects",
       hoverTitle: ws.label,
       actions: workspaceActions,
@@ -643,9 +642,9 @@ export const buildServedRootNodes = (
           experimentId: run.experimentId,
           label: runLabel(run),
         },
-        right: treeStatusGlyph(run.status, RUN_DECORATED),
-        icon: PlayCircle,
-        iconClassName: "text-muted-foreground",
+        right: <StatusIcon status={run.status} />,
+        icon: PlayCircleRegular,
+        iconColor: tokens.colorNeutralForeground2,
         onSelect: () => actions.onOpenRunView(run),
         actions: buildRunActions(run, actions),
       },
@@ -726,12 +725,13 @@ export const ProjectsExplorer = ({
   NavigationExplorerProps,
   "snapshot" | "selection" | "searchQuery" | "onSelect" | "onRefresh" | "projectTree"
 >): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [addWorkspaceOpen, setAddWorkspaceOpen] = useState(false);
   const [createExperimentProjectId, setCreateExperimentProjectId] = useState<string | null>(null);
   const [createRunExperimentId, setCreateRunExperimentId] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const { alert, dialog: alertDialog } = useAlert();
   const { writeDeniedReason } = usePermissions();
   const queryClient = useQueryClient();
   const compare = useCompareSet();
@@ -765,10 +765,7 @@ export const ProjectsExplorer = ({
       onRefresh();
     } catch (error) {
       console.error("Failed to delete project:", error);
-      void alert({
-        title: "Failed to delete project",
-        description: error instanceof Error ? error.message : String(error),
-      });
+      toast.error("Could not delete the project", errorDetail(error));
     }
   };
 
@@ -786,10 +783,7 @@ export const ProjectsExplorer = ({
       onRefresh();
     } catch (error) {
       console.error("Failed to delete experiment:", error);
-      void alert({
-        title: "Failed to delete experiment",
-        description: error instanceof Error ? error.message : String(error),
-      });
+      toast.error("Could not delete the experiment", errorDetail(error));
     }
   };
 
@@ -841,10 +835,8 @@ export const ProjectsExplorer = ({
       title: "Remove Folder from Workspace?",
       description: (
         <>
-          <InlineCode className="rounded-control bg-muted px-1 py-1 text-label">
-            {shortWorkspaceLabel(workspace.label)}
-          </InlineCode>{" "}
-          will leave the explorer. Files on disk are not deleted.
+          <code className={layoutStyles.code}>{shortWorkspaceLabel(workspace.label)}</code> will
+          leave the explorer. Files on disk are not deleted.
         </>
       ),
       confirmLabel: "Remove",
@@ -855,7 +847,7 @@ export const ProjectsExplorer = ({
       await workspacesApi.removeWorkspace(workspace.key);
       onRefresh();
     } catch (error) {
-      await alert({ title: "Remove failed", description: errorDetail(error) });
+      toast.error("Could not remove the workspace", errorDetail(error));
     }
   };
 
@@ -900,29 +892,40 @@ export const ProjectsExplorer = ({
       onSelect: onRefresh,
     },
   ];
+  const emptyWorkspace =
+    snapshot.serveScope?.kind === "workspace.root" &&
+    !snapshot.projects.length &&
+    !snapshot.workspaces.some((ws) => ws.unreachable);
   const headerActions = (
     <>
       {workspaceScoped ? (
-        <WorkbenchIconAction
-          label="Add Folder to Workspace"
-          kind="ghost"
-          deniedReason={writeDeniedReason}
-          onClick={() => setAddWorkspaceOpen(true)}
-          title="Add Folder to Workspace"
-        >
-          <FolderPlus className="size-icon" />
-        </WorkbenchIconAction>
+        <Tooltip content={writeDeniedReason ?? "Add Folder to Workspace"} relationship="label">
+          <Button
+            onClick={() => setAddWorkspaceOpen(true)}
+            appearance="subtle"
+            size="small"
+            aria-label="Add Folder to Workspace"
+            icon={<FolderAddRegular className={layoutStyles.icon} />}
+            disabled={Boolean(writeDeniedReason)}
+          />
+        </Tooltip>
       ) : null}
-      <WorkbenchIconAction label="Refresh projects" kind="ghost" onClick={onRefresh}>
-        <RefreshCw className="size-4" />
-      </WorkbenchIconAction>
+      <Tooltip content="Refresh projects" relationship="label">
+        <Button
+          onClick={onRefresh}
+          appearance="subtle"
+          size="small"
+          aria-label="Refresh projects"
+          icon={<ArrowSyncRegular className={layoutStyles.projectsExplorerIcon} />}
+        />
+      </Tooltip>
       {workspaceScoped ? (
         <CreateProjectDialog
           onProjectCreated={onRefresh}
           writeDeniedReason={writeDeniedReason}
           open={createProjectOpen}
           onOpenChange={setCreateProjectOpen}
-          showTrigger
+          showTrigger={!emptyWorkspace}
         />
       ) : null}
     </>
@@ -937,55 +940,67 @@ export const ProjectsExplorer = ({
 
   return (
     <>
-      <LeftExplorer
-        title="Projects"
-        actions={headerActions}
-        blankMenu={<TreeMenuItems actions={backgroundActions} />}
-      >
-        <TreeView
-          nodes={nodes}
-          activeId={activeId}
-          expandPath={expandPath}
-          dataEpoch={dataEpoch}
-          selectedIds={compare.keys}
-          onModifierSelect={(ids, modifiers) => {
-            const items = ids
-              .map((key) =>
-                itemFromSelectionKey(snapshot, key, fallbackWorkspaceKey, fallbackWorkspaceLabel),
-              )
-              .filter((item): item is NonNullable<typeof item> => item !== null);
-            if (items.length === 0) return;
-            const ctx = {
-              isSubtreeLoaded: (ref: Parameters<typeof isSubtreeLoaded>[1]) =>
-                isSubtreeLoaded(snapshot, ref),
-              siblingRuns: siblingRunItems.bind(null, snapshot),
-            };
-            if (modifiers.meta && ids.length === 1) {
-              const key = ids[0];
-              if (key && compare.has(key)) {
-                compare.remove(key);
+      <LeftExplorer title="Projects" actions={headerActions} blankMenu={backgroundActions}>
+        {emptyWorkspace ? (
+          <div className={layoutStyles.empty}>
+            <EmptyState
+              title="No projects"
+              density="inline"
+              action={
+                <Button
+                  appearance="primary"
+                  icon={<AddRegular />}
+                  disabled={Boolean(writeDeniedReason)}
+                  onClick={() => setCreateProjectOpen(true)}
+                >
+                  New project
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <TreeView
+            nodes={nodes}
+            activeId={activeId}
+            expandPath={expandPath}
+            dataEpoch={dataEpoch}
+            selectedIds={compare.keys}
+            onModifierSelect={(ids, modifiers) => {
+              const items = ids
+                .map((key) =>
+                  itemFromSelectionKey(snapshot, key, fallbackWorkspaceKey, fallbackWorkspaceLabel),
+                )
+                .filter((item): item is NonNullable<typeof item> => item !== null);
+              if (items.length === 0) return;
+              const ctx = {
+                isSubtreeLoaded: (ref: Parameters<typeof isSubtreeLoaded>[1]) =>
+                  isSubtreeLoaded(snapshot, ref),
+                siblingRuns: siblingRunItems.bind(null, snapshot),
+              };
+              if (modifiers.meta && ids.length === 1) {
+                const key = ids[0];
+                if (key && compare.has(key)) {
+                  compare.remove(key);
+                  return;
+                }
+              }
+              try {
+                compare.addMany(items, ctx);
+              } catch {
+                // Subtree not loaded: leave the bag unchanged (mergeIntoBag throws).
+              }
+            }}
+            emptyTitle={searchQuery ? EMPTY_COPY.projectsFilter.title : EMPTY_COPY.entries.title}
+            onExpand={(nodeId) => {
+              if (snapshot.projects.some((project) => project.id === nodeId)) {
+                onExpandProject?.(nodeId);
                 return;
               }
-            }
-            try {
-              compare.addMany(items, ctx);
-            } catch {
-              // Subtree not loaded: leave the bag unchanged (mergeIntoBag throws).
-            }
-          }}
-          emptyTitle={searchQuery ? EMPTY_COPY.projectsFilter.title : EMPTY_COPY.entries.title}
-          emptyDescription={
-            searchQuery ? undefined : "Right-click empty space to add a folder to the workspace."
-          }
-          onExpand={(nodeId) => {
-            if (snapshot.projects.some((project) => project.id === nodeId)) {
-              onExpandProject?.(nodeId);
-              return;
-            }
-            const experiment = snapshot.experiments.find((item) => item.id === nodeId);
-            if (experiment) onExpandExperiment?.(experiment.projectId, experiment.id);
-          }}
-        />
+              const experiment = snapshot.experiments.find((item) => item.id === nodeId);
+              if (experiment) onExpandExperiment?.(experiment.projectId, experiment.id);
+            }}
+          />
+        )}
       </LeftExplorer>
 
       <AddWorkspaceDialog
@@ -1022,7 +1037,6 @@ export const ProjectsExplorer = ({
         />
       ) : null}
       {confirmDialog}
-      {alertDialog}
     </>
   );
 };

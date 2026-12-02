@@ -7,12 +7,15 @@ workflow canvas the web UI ships.
 
 ```
 apps/
-  web/src/components/workflow/   ← shadcn-style, app-decoupled module
+  web/src/components/workflow/   ← workflow preview shared with the workbench
   vsc-ext/                       ← this extension
 ```
 
 The build aliases `@/` to `../web/src`, so the webview imports the *exact* UI
-components that `molab serve` uses.
+components that `molab serve` uses. The webview follows VS Code’s body theme
+class and supplies the Fluent light, dark or Teams high-contrast theme to the
+canvas. Run `npm test` in this directory to build the bundle and exercise the
+four host theme kinds in Chromium.
 
 ## Scripts (repo root)
 

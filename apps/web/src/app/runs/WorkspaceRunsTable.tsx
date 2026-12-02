@@ -1,22 +1,185 @@
+import {
+  Checkbox,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  tokens,
+} from "@fluentui/react-components";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
- * The workspace Runs table (Figma L05-1 … L05-3, L05-8): one 24px row per run —
- * status glyph · title · project › experiment · latest attempt (eNN · mode) ·
- * time · age · target · id. Every column sorts. A click previews (L12),
- * double-click or ↵ opens, ⌘↵ opens in the background, ↑↓ moves the Preview;
- * a checkbox or ⌘ / ⇧ click selects. On a phone a row is two lines: the
- * title, then experiment · time · age.
+ * Workspace runs (L05). Each row shows the status, title, experiment and latest attempt.
+ * Click to preview, double-click or press Enter to open. Arrow keys move the preview.
+ * A checkbox or a modified click selects. On narrow screens the experiment and
+ * timing appear beneath the run title.
  */
 
-import { ChevronDown, ChevronUp, Laptop, Server } from "lucide-react";
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
-import { formatSpan, StatusIcon } from "@/app/components/entity";
+import { formatSpan } from "@/app/components/entity";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
 import { formatRelative, parseInstant } from "@/lib/format-time";
-import { cn } from "@/lib/utils";
 import { runExecutorFacet, runPresentationStatus, runStartedAt } from "./projections";
 import { runLabel } from "./runTitle";
 import type { WorkspaceRunRow } from "./types";
 import { type MultiSelectState, nextSelection } from "./useRunMultiSelect";
+
+const useLayoutStyles = makeStyles({
+  small: { "@media (max-width:639px)": { display: "none" } },
+  medium: { "@media (max-width:767px)": { display: "none" } },
+  large: { "@media (max-width:1023px)": { display: "none" } },
+  runs: {
+    ...resultTableLayout.table,
+    borderCollapse: "collapse",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  thead: {
+    position: "sticky",
+    top: "0",
+    zIndex: "10",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  th: {
+    height: "1.75rem",
+    width: "1%",
+    paddingInline: tokens.spacingHorizontalXS,
+  },
+  description: resultTableLayout.description,
+  numericHeading: resultTableLayout.numericHeading,
+  workspaceRunsTableTh: {
+    ...resultTableLayout.compact,
+    height: "1.75rem",
+    paddingInline: tokens.spacingHorizontalS,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  tr: {
+    height: "1.75rem",
+    cursor: "default",
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+    "@media (width < 40rem)": {
+      height: "auto",
+    },
+  },
+  workspaceRunsTableTr: {
+    backgroundColor: tokens.colorBrandBackground2,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackground2,
+    },
+  },
+  workspaceRunsTableTr2: {
+    backgroundColor: tokens.colorNeutralBackground1Hover,
+    boxShadow: "inset 2px 0 0 var(--colorBrandStroke1)",
+  },
+  td: {
+    paddingInline: tokens.spacingHorizontalXS,
+  },
+  workspaceRunsTableTd: {
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  workspaceRunsTableTd2: {
+    ...resultTableLayout.description,
+    paddingInline: tokens.spacingHorizontalS,
+    "@media (width < 40rem)": {
+      width: "100%",
+      paddingBlock: "4px",
+    },
+  },
+  runName: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  caption: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width >= 40rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableTd3: {
+    maxWidth: "18rem",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableText: {
+    color: tokens.colorNeutralForeground2,
+  },
+  workspaceRunsTableTd4: {
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableTd5: {
+    paddingInline: tokens.spacingHorizontalS,
+    ...resultTableLayout.numeric,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableTd6: {
+    paddingInline: tokens.spacingHorizontalS,
+    ...resultTableLayout.numeric,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableTd7: {
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  workspaceRunsTableTd8: {
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+    paddingRight: tokens.spacingHorizontalXXL,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 64rem)": {
+      display: "none",
+    },
+  },
+});
 
 /** A run's key across served workspaces. */
 export const workspaceRunKey = (run: Pick<WorkspaceRunRow, "workspaceKey" | "id">): string =>
@@ -120,17 +283,21 @@ export interface WorkspaceRunsTableProps {
   onSortChange: (next: RunsSort) => void;
 }
 
-const HEADERS: readonly { column: Column; label: string; numeric?: boolean; className?: string }[] =
-  [
-    { column: "status", label: "", className: "w-6" },
-    { column: "run", label: "run" },
-    { column: "experiment", label: "experiment", className: "max-sm:hidden" },
-    { column: "attempt", label: "attempt", className: "max-md:hidden" },
-    { column: "time", label: "time", numeric: true, className: "max-sm:hidden" },
-    { column: "age", label: "age", numeric: true, className: "max-sm:hidden" },
-    { column: "target", label: "target", className: "max-md:hidden" },
-    { column: "id", label: "id", className: "max-lg:hidden" },
-  ];
+const HEADERS: readonly {
+  column: Column;
+  label: string;
+  numeric?: boolean;
+  visibility?: "small" | "medium" | "large";
+}[] = [
+  { column: "status", label: "status" },
+  { column: "run", label: "run" },
+  { column: "experiment", label: "experiment", visibility: "small" },
+  { column: "attempt", label: "attempt", visibility: "medium" },
+  { column: "time", label: "time", numeric: true, visibility: "small" },
+  { column: "age", label: "age", numeric: true, visibility: "small" },
+  { column: "target", label: "target", visibility: "medium" },
+  { column: "id", label: "id", visibility: "large" },
+];
 
 export const WorkspaceRunsTable = ({
   runs,
@@ -142,6 +309,8 @@ export const WorkspaceRunsTable = ({
   sort,
   onSortChange,
 }: WorkspaceRunsTableProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [now] = useState(() => Date.now());
   const rows = useMemo(() => {
     const built = runs.map((run) => rowOf(run, now));
@@ -186,12 +355,11 @@ export const WorkspaceRunsTable = ({
   };
 
   return (
-    <table aria-label="Runs" className="w-full border-collapse text-body">
-      <thead className="sticky top-0 z-10 border-b border-border bg-background text-label text-muted-foreground">
-        <tr>
-          <th scope="col" className="h-list-row w-10 pl-6">
-            <input
-              type="checkbox"
+    <Table aria-label="Runs" className={layoutStyles.runs}>
+      <TableHeader className={layoutStyles.thead}>
+        <TableRow>
+          <TableHeaderCell scope="col" className={layoutStyles.th}>
+            <Checkbox
               aria-label={allSelected ? "Deselect all runs" : "Select all runs"}
               checked={allSelected}
               onChange={() =>
@@ -200,52 +368,40 @@ export const WorkspaceRunsTable = ({
                   anchor: null,
                 })
               }
-              className="size-3.5 accent-accent"
             />
-          </th>
+          </TableHeaderCell>
           {HEADERS.map((header) => {
             const active = sort.column === header.column;
-            const Arrow = sort.dir === 1 ? ChevronUp : ChevronDown;
             return (
-              <th
+              <TableHeaderCell
                 key={header.column}
                 scope="col"
-                aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-                className={cn(
-                  "h-list-row px-list-pad-x font-normal",
-                  header.numeric ? "text-right" : "text-left",
-                  header.className,
+                sortable
+                sortDirection={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                className={mergeClasses(
+                  layoutStyles.workspaceRunsTableTh,
+                  header.column === "run" && layoutStyles.description,
+                  header.visibility && layoutStyles[header.visibility],
                 )}
+                button={{
+                  className: header.numeric ? layoutStyles.numericHeading : undefined,
+                  title: header.column === "status" ? "Sort by status" : undefined,
+                  onClick: () =>
+                    onSortChange({ column: header.column, dir: active && sort.dir === 1 ? -1 : 1 }),
+                }}
               >
-                <button
-                  type="button"
-                  title={header.column === "status" ? "Sort by status" : undefined}
-                  onClick={() =>
-                    onSortChange({
-                      column: header.column,
-                      dir: active ? (sort.dir === 1 ? -1 : 1) : 1,
-                    })
-                  }
-                  className={cn(
-                    "inline-flex items-center gap-hairline rounded-hairline hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                    header.numeric && "flex-row-reverse",
-                    active && "text-foreground",
-                  )}
-                >
-                  {header.label}
-                  {active ? <Arrow aria-hidden className="size-3" /> : null}
-                </button>
-              </th>
+                {header.label}
+              </TableHeaderCell>
             );
           })}
-        </tr>
-      </thead>
-      <tbody>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((row, index) => {
           const selected = selection.selected.has(row.key);
           const previewed = previewedKey === row.key;
           return (
-            <tr
+            <TableRow
               key={row.key}
               tabIndex={0}
               aria-selected={selected}
@@ -256,73 +412,56 @@ export const WorkspaceRunsTable = ({
                 onOpen(row.run);
               }}
               onKeyDown={(event) => onRowKey(event, row, index)}
-              className={cn(
-                "h-list-row cursor-default outline-none hover:bg-interactive focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring max-sm:h-auto",
-                selected && "bg-accent-muted hover:bg-accent-muted",
-                previewed &&
-                  !selected &&
-                  "bg-interactive shadow-[inset_2px_0_0_var(--molab-accent)]",
+              className={mergeClasses(
+                layoutStyles.tr,
+                selected && layoutStyles.workspaceRunsTableTr,
+                previewed && !selected && layoutStyles.workspaceRunsTableTr2,
               )}
             >
-              <td className="pl-6">
-                <input
-                  type="checkbox"
+              <TableCell className={layoutStyles.td}>
+                <Checkbox
                   aria-label={`${selected ? "Deselect" : "Select"} ${row.title}`}
                   checked={selected}
                   onClick={(event) => event.stopPropagation()}
                   onChange={() => select(index, { shift: false, meta: true })}
-                  className="size-3.5 accent-accent"
                 />
-              </td>
-              <td className="w-6 px-list-pad-x">
-                <StatusIcon status={row.status} className="size-icon-sm" />
-              </td>
-              <td className="max-w-[20rem] px-list-pad-x max-sm:max-w-60 max-sm:py-1">
-                <span className="block truncate font-mono" title={row.title}>
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd}>
+                <StatusBadge status={row.status} />
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd2}>
+                <span className={layoutStyles.runName} title={row.title}>
                   {row.title}
                 </span>
-                <span className="block truncate text-label text-muted-foreground sm:hidden">
+                <span className={layoutStyles.caption}>
                   {row.run.experimentName}
                   {row.seconds === null ? "" : ` · ${formatSpan(row.seconds)}`}
                   {row.at === null ? "" : ` · ${formatRelative(new Date(row.at).toISOString())}`}
                 </span>
-              </td>
-              <td className="max-w-[18rem] truncate px-list-pad-x max-sm:hidden">
-                <span className="text-muted-foreground">{row.run.projectName} ›</span>{" "}
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd3}>
+                <span className={layoutStyles.workspaceRunsTableText}>{row.run.projectName} ›</span>{" "}
                 {row.run.experimentName}
-              </td>
-              <td className="px-list-pad-x font-mono text-label text-muted-foreground max-md:hidden">
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd4}>
                 {row.attempt ?? "—"}
-              </td>
-              <td className="px-list-pad-x text-right tabular-nums max-sm:hidden">
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd5}>
                 {row.seconds === null ? "—" : formatSpan(row.seconds)}
-              </td>
-              <td className="px-list-pad-x text-right tabular-nums text-muted-foreground max-sm:hidden">
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd6}>
                 {row.at === null
                   ? "—"
                   : formatRelative(new Date(row.at).toISOString()).replace(/ ago$/, "")}
-              </td>
-              <td className="px-list-pad-x text-muted-foreground max-md:hidden">
-                {row.target ? (
-                  <span className="inline-flex items-center gap-1">
-                    {row.target === "laptop" || row.target === "local" ? (
-                      <Laptop aria-hidden className="size-icon-sm" />
-                    ) : (
-                      <Server aria-hidden className="size-icon-sm" />
-                    )}
-                    {row.target}
-                  </span>
-                ) : (
-                  "—"
-                )}
-              </td>
-              <td className="px-list-pad-x pr-6 font-mono text-label text-muted-foreground max-lg:hidden">
-                {row.run.id}
-              </td>
-            </tr>
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd7}>
+                {row.target ?? "—"}
+              </TableCell>
+              <TableCell className={layoutStyles.workspaceRunsTableTd8}>{row.run.id}</TableCell>
+            </TableRow>
           );
         })}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 };

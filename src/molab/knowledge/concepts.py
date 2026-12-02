@@ -55,7 +55,8 @@ class LiteratureFields(BaseModel):
 
     A write folds in only the fields its caller set, so the ``source`` default
     is what an absent ``source`` reads as, never a value stamped over a stored
-    one. A PDF is pointed at (``pdf_path`` / ``pdf_asset_id``), never copied.
+    one. ``pdf_path`` points to an external PDF and ``pdf_asset_id`` points to
+    a registered asset.
 
     Attributes:
         title: Work title.
@@ -63,6 +64,9 @@ class LiteratureFields(BaseModel):
         year: Publication year.
         doi: Digital Object Identifier.
         venue: Journal / conference / publisher.
+        volume: Publication volume.
+        issue: Publication issue.
+        pages: Page range or article number.
         url: Canonical URL.
         pdf_path: Filesystem pointer to a PDF (never copied).
         pdf_asset_id: Asset id of an imported PDF, if any.
@@ -77,6 +81,9 @@ class LiteratureFields(BaseModel):
     year: int | None = None
     doi: str | None = None
     venue: str | None = None
+    volume: str | None = None
+    issue: str | None = None
+    pages: str | None = None
     url: str | None = None
     pdf_path: str | None = None
     pdf_asset_id: str | None = None
@@ -359,6 +366,13 @@ class Note(Concept):
         return write_knowledge(host, name=name, of=cls, created_by="", text=body)  # ty: ignore[invalid-argument-type, invalid-return-type]
 
 
+class Goal(Concept):
+    """What outcome should an agent deliver, and what evidence will verify it?"""
+
+    FILE_DOCUMENT: ClassVar[bool] = True
+    FORMATS: ClassVar[tuple[KnowledgeFormat, ...]] = ("md",)
+
+
 class Literature(Concept):
     """What does a published source say? Bib fields in the frontmatter."""
 
@@ -371,7 +385,7 @@ class Literature(Concept):
 
 
 class _SourcedKnowledge(Concept):
-    """Every class but Note and Literature: a document that names its sources.
+    """A knowledge document that requires sources.
 
     ``sources`` is required when the document is created by name. An existing
     file reopens with ``Finding(path)`` and reads its sources from edges.
@@ -757,6 +771,7 @@ class Decision(_SourcedKnowledge):
 #: tool payload.
 _PRODUCTS: dict[str, type[Concept]] = {
     "Note": Note,
+    "Goal": Goal,
     "Literature": Literature,
     "Report": Report,
     "Finding": Finding,
@@ -859,6 +874,7 @@ __all__ = [
     "Decision",
     "DecisionFields",
     "Finding",
+    "Goal",
     "Hypothesis",
     "HypothesisFields",
     "Literature",

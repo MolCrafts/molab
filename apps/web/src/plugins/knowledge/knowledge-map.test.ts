@@ -44,10 +44,31 @@ describe("project knowledge relations", () => {
     const map = projectKnowledgeMap(graph, root);
     expect(map.nodes.map((node) => node.id)).toEqual([plan, finding, report]);
     expect(projectKnowledgeMap(graph, `${root}/`)).toEqual(map);
-    expect(projectKnowledgeMap(graph, "").nodes).toEqual([]);
+    expect(projectKnowledgeMap(graph, undefined).nodes).toEqual([]);
     expect(map.edges).toHaveLength(4);
     expect(map.edges.filter((edge) => edge.from === finding)).toHaveLength(2);
     expect(graph.edges).toHaveLength(7);
+  });
+
+  it("maps a directly served project, including only connected ancestor documents", () => {
+    const goal = "knowledges/goal.md";
+    const evidence = "experiments/e/knowledges/evidence.md";
+    const lesson = "../../knowledges/lesson.md";
+    const input = {
+      nodes: [
+        doc(goal, "Goal"),
+        doc(evidence, "Report"),
+        doc(lesson),
+        doc("../../knowledges/unrelated.md"),
+      ],
+      edges: [link(goal, evidence), link(evidence, lesson)],
+    };
+    const map = projectResearchMap(input, "", {});
+    expect(map.nodes.map((node) => node.id)).toEqual([goal, evidence, lesson]);
+    expect(map.edges.map(({ from, to }) => [from, to])).toEqual([
+      [goal, evidence],
+      [evidence, lesson],
+    ]);
   });
 
   it("includes workspace plans, reverse hypotheses and their citations without importing other projects", () => {
@@ -159,13 +180,20 @@ describe("research map integration", () => {
       kind: "external",
     });
     const canvas = toResearchGraph(map);
-    // One visible line per pair; the model and its line classes keep both roles.
-    expect(canvas.graph.edges).toHaveLength(4);
-    const roles = canvas.roles.get(JSON.stringify([finding, plan]));
-    expect(roles).toContain("tw-role-derived_from");
-    expect(roles).toContain("tw-role-supports");
-    expect([...canvas.roles.values()].some((role) => role.includes("tw-role-contradicts"))).toBe(
-      true,
+    expect(canvas.edges).toHaveLength(map.edges.length);
+    expect(canvas.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceNodeID: plan,
+          targetNodeID: finding,
+          data: expect.objectContaining({ role: "derived_from" }),
+        }),
+        expect.objectContaining({
+          sourceNodeID: finding,
+          targetNodeID: plan,
+          data: expect.objectContaining({ role: "supports" }),
+        }),
+      ]),
     );
   });
 });

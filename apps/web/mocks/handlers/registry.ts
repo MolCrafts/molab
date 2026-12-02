@@ -9,7 +9,7 @@
  * ``GET /api/plugins/<id>/manifest.json``.
  */
 
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http, passthrough } from "msw";
 
 const API_BASE = "/api";
 
@@ -68,33 +68,7 @@ export const registryHandlers = [
     });
   }),
 
-  http.get(`${API_BASE}/plugins/:id/index.js`, ({ params }) => {
-    const id = params.id as string;
-    const bundle = MOCK_BUNDLES.find((b) => b.id === id);
-    if (!bundle) {
-      return new HttpResponse(null, { status: 404 });
-    }
-    // Minimal ESM module that satisfies UiPluginModule shape and bumps a
-    // global flag the runtime evaluator can assert on. dev:mock has no
-    // real bundle file behind the URL, so we synthesize one here.
-    const source = `
-const plugin = {
-  id: ${JSON.stringify(bundle.id)},
-  register() {
-    if (typeof globalThis !== "undefined") {
-      const w = globalThis;
-      w.__molabMockPluginRegistered ??= [];
-      w.__molabMockPluginRegistered.push(${JSON.stringify(bundle.id)});
-    }
-  },
-};
-export default plugin;
-`;
-    return new HttpResponse(source, {
-      status: 200,
-      headers: { "Content-Type": "application/javascript" },
-    });
-  }),
+  http.get(`${API_BASE}/plugins/example/index.js`, () => passthrough()),
 
   http.get(`${API_BASE}/tasks`, () => HttpResponse.json({ taskTypes, total: taskTypes.length })),
   http.get(`${API_BASE}/tasks/:nodeId`, ({ params }) => {

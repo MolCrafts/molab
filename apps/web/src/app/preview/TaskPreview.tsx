@@ -3,23 +3,37 @@
  * attempt (status, time, error); a node is a definition (type, inputs, edges)
  * and has no status. Upstream / downstream re-target the Preview.
  */
-
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { formatSpan } from "@/app/components/entity/gauges/scale";
-import { StatusIcon } from "@/app/components/entity/StatusIcon";
 import { entityMeta } from "@/app/entities/kinds";
 import { experimentPath } from "@/app/entities/paths";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { statusWord } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 import { KindIcon, PreviewFrame, PreviewKV, PreviewLink, PreviewSubhead } from "./PreviewFrame";
 import { PreviewGone, PreviewLoading } from "./PreviewStates";
 import { PreviewEvidence, PreviewVerdict } from "./previewParts";
 import type { PreviewTarget } from "./target";
+
+const useLayoutStyles = makeStyles({
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    gap: tokens.spacingHorizontalS,
+  },
+  content: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+  },
+});
 
 type TaskTarget = Extract<PreviewTarget, { kind: "task" | "node" }>;
 
@@ -48,6 +62,8 @@ export const TaskPreview = ({
   onOpenInBackground,
   onClose,
 }: TaskPreviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const run =
     target.kind === "task" ? snapshot.runs.find((item) => item.id === target.runId) : null;
   // The attempt the page had selected, else the latest one.
@@ -92,9 +108,9 @@ export const TaskPreview = ({
   const nameOf = (id: string) => graph?.task_configs.find((item) => item.id === id)?.label || id;
   const edgeLinks = (ids: string[]) =>
     ids.length === 0 ? (
-      <span className="text-muted-foreground">none</span>
+      <span className={layoutStyles.text}>none</span>
     ) : (
-      <span className="flex min-w-0 gap-2">
+      <span className={layoutStyles.row}>
         {ids.map((id) => (
           <PreviewLink key={id} mono={false} onClick={() => retarget(id)}>
             {nameOf(id)}
@@ -112,21 +128,14 @@ export const TaskPreview = ({
   return (
     <PreviewFrame
       {...frame}
-      lead={
-        status ? (
-          <StatusIcon status={status} className="size-icon" />
-        ) : (
-          <KindIcon icon={entityMeta("task").icon} />
-        )
-      }
+      lead={status ? <StatusBadge status={status} /> : <KindIcon icon={entityMeta("task").icon} />}
       context={target.kind === "task" ? `task · ${node.id}` : `task definition · ${node.type}`}
       announcement={status ? `${title}. ${statusWord(status)}` : title}
       copies={[{ label: "Task id", value: node.id }]}
       actions={
         target.kind === "node" ? (
           // The definition's outcome lives on the experiment's Overview, by task (L06).
-          <DialogButton
-            kind="secondary"
+          <Button
             onClick={() =>
               onOpen(
                 {
@@ -137,9 +146,10 @@ export const TaskPreview = ({
                 `${experimentPath(target.projectId, target.experimentId)}?by=task`,
               )
             }
+            appearance="secondary"
           >
             Outcome in runs
-          </DialogButton>
+          </Button>
         ) : undefined
       }
     >
@@ -149,14 +159,14 @@ export const TaskPreview = ({
           {node.error ? <PreviewEvidence>{node.error}</PreviewEvidence> : null}
         </>
       ) : null}
-      <div className="pl-6">
+      <div className={layoutStyles.content}>
         <PreviewKV label="id">{node.id}</PreviewKV>
         <PreviewKV label="type">{node.type}</PreviewKV>
       </div>
       {target.kind === "node" && inputs.length > 0 ? (
         <>
           <PreviewSubhead>Inputs</PreviewSubhead>
-          <div className="pl-6">
+          <div className={layoutStyles.content}>
             {inputs.map(([key, value]) => (
               <PreviewKV key={key} label={key}>
                 {showValue(value)}
@@ -165,7 +175,7 @@ export const TaskPreview = ({
           </div>
         </>
       ) : null}
-      <div className="pl-6">
+      <div className={layoutStyles.content}>
         <PreviewKV label="upstream" mono={false}>
           {edgeLinks(upstream)}
         </PreviewKV>

@@ -1,3 +1,6 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { EmptyState } from "@/app/components/entity/EmptyState";
+
 /**
  * WorkflowGraph — the inline / plan-preview workflow canvas.
  *
@@ -9,27 +12,30 @@
  * Preview path).
  */
 
-import { type JSX, useMemo } from "react";
+import { type JSX, type ReactNode, useMemo } from "react";
 import { FlowgramCanvas } from "@/components/workflow/flowgram-canvas";
-import {
-  buildFlowgramDocument,
-  normalizeTaskGraph,
-  parseTaskGraphIr,
-} from "@/components/workflow/flowgram-document";
+import { buildFlowgramDocument, normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 
-// Back-compat alias: the inline preview historically spoke of a "WorkflowIR".
-// It is now the canonical {@link TaskGraphJson}.
-export type WorkflowIR = TaskGraphJson;
-
-/**
- * Parse a serialized workflow IR string into the canonical {@link TaskGraphJson}.
- * Returns `null` when the string is absent, not JSON, or not a
- * `{task_configs, links}` payload — so callers fall back to showing raw text.
- */
-export const parseWorkflowIr = parseTaskGraphIr;
+const useLayoutStyles = makeStyles({
+  scrollArea: {
+    boxSizing: "border-box",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+  },
+  caption: {
+    marginTop: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorStatusWarningForeground1,
+  },
+});
 
 interface WorkflowGraphProps {
+  emptyAction?: ReactNode;
   ir: TaskGraphJson;
   /** Fixed pixel height, or a CSS height such as `100%` (default 280). */
   height?: number | string;
@@ -42,8 +48,11 @@ export const WorkflowGraph = ({
   ir,
   height = 280,
   className,
+  emptyAction,
   onNodeClick,
 }: WorkflowGraphProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   // The IR may arrive in backend field names (task_id / source); normalize.
   const normalized = useMemo(
     () => normalizeTaskGraph(ir as unknown as Record<string, unknown>),
@@ -56,25 +65,16 @@ export const WorkflowGraph = ({
   }, [normalized, document]);
 
   if (document.nodes.length === 0) {
-    return (
-      <p
-        className={
-          "rounded-control border border-dashed border-border/60 bg-muted/10 px-3 py-2 text-label italic text-muted-foreground " +
-          (className ?? "")
-        }
-      >
-        Empty workflow — no tasks declared.
-      </p>
-    );
+    return <EmptyState className={className} title="No workflow tasks" action={emptyAction} />;
   }
 
   return (
     <div className={className}>
-      <div className="overflow-hidden rounded-control border border-border/60" style={{ height }}>
+      <div className={layoutStyles.scrollArea} style={{ height }}>
         <FlowgramCanvas document={document} onNodeClick={onNodeClick} />
       </div>
       {invalidLinks.length > 0 && (
-        <p className="mt-1 text-micro text-status-warning-foreground">
+        <p className={layoutStyles.caption}>
           {invalidLinks.length} link
           {invalidLinks.length === 1 ? "" : "s"} reference {invalidLinks.length === 1 ? "an" : ""}{" "}
           unknown task {invalidLinks.length === 1 ? "id" : "ids"} and were skipped.

@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from molab.knowledge import Knowledge, Literature, Note, Observation, SourceRef
+from molab.knowledge import Hypothesis, Knowledge, Literature, Note, Observation, Plan, SourceRef
 from molab.knowledge.write import write_knowledge
 from molab.workspace.domain import Asset
 from molab.workspace.folder import Folder
@@ -356,3 +356,60 @@ class TestWriteKnowledgePath:
             write_knowledge(
                 lab, name="Plan", of=Note, created_by="t", text="# q\n", replaces=[item.path]
             )
+
+
+def test_mixed_chinese_titles_keep_distinct_record_identities(tmp_path: Path) -> None:
+    brief = tmp_path / "brief.md"
+    brief.write_text("Question", encoding="utf-8")
+    source = SourceRef(kind="file", ref=str(brief))
+    title = "PBIX 冻结核算回放一致性"
+    delegation = write_knowledge(
+        tmp_path,
+        name=title,
+        of=Hypothesis,
+        sources=[source],
+        created_by="test",
+        text="delegate",
+        fields={"verdict": "open"},
+    )
+    original = Path(delegation.path).read_bytes()
+    plan = write_knowledge(
+        tmp_path,
+        name=title + "计划",
+        of=Plan,
+        sources=[source],
+        created_by="test",
+        text="plan",
+    )
+    assert plan.path != delegation.path
+    assert Path(delegation.path).read_bytes() == original
+    with pytest.raises(ValueError, match="already holds"):
+        Plan(delegation.path, sources=[source]).write("wrong class")
+    assert Path(delegation.path).read_bytes() == original
+    assert delegation.frontmatter()["class"] == "Hypothesis"
+    with pytest.raises(ValueError, match="already holds"):
+        write_knowledge(
+            tmp_path,
+            name=title,
+            of=Plan,
+            sources=[source],
+            created_by="test",
+            text="overwrite",
+        )
+    assert Path(delegation.path).read_bytes() == original
+
+
+def test_truncated_titles_do_not_overwrite_a_different_name(tmp_path: Path) -> None:
+    item = write_knowledge(tmp_path, name="a" * 201, of=Note, created_by="test", text="first")
+    original = Path(item.path).read_bytes()
+    with pytest.raises(ValueError, match="collides"):
+        write_knowledge(tmp_path, name="a" * 200 + "b", of=Note, created_by="test", text="second")
+    assert Path(item.path).read_bytes() == original
+
+
+def test_legacy_mixed_title_is_rewritten_at_its_existing_path(tmp_path: Path) -> None:
+    old = write_knowledge(tmp_path, name="pbix", of=Note, created_by="test", text="old")
+    old.write(None, {"name": "PBIX 研究"})
+    rewritten = write_knowledge(tmp_path, name="PBIX 研究", of=Note, created_by="test", text="new")
+    assert rewritten.path == old.path
+    assert rewritten.read() == "new\n"

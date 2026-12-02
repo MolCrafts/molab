@@ -1,33 +1,24 @@
-/** Shortcut labels for the platform the browser runs on (⌘⌥⇧ on macOS, Ctrl / Alt elsewhere). */
-
-const isMac = (): boolean => {
-  try {
-    return /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
-  } catch {
-    return false;
-  }
-};
-
-export const shortcut = (keys: {
-  mod?: boolean;
-  alt?: boolean;
-  shift?: boolean;
-  key: string;
-}): string => {
-  const mac = isMac();
-  const parts = [
-    keys.shift ? (mac ? "⇧" : "Shift+") : "",
-    keys.alt ? (mac ? "⌥" : "Alt+") : "",
-    keys.mod ? (mac ? "⌘" : "Ctrl+") : "",
-  ];
-  return `${parts.join("")}${keys.key}`;
-};
+/** Display the binding registered by the command on the user's keyboard. */
+export function shortcut(binding: string, platform = globalThis.navigator?.platform ?? ""): string {
+  const apple = /mac|iphone|ipad/i.test(platform);
+  const names: Record<string, string> = {
+    mod: apple ? "Command" : "Ctrl",
+    alt: apple ? "Option" : "Alt",
+    shift: "Shift",
+    bracketleft: "[",
+    bracketright: "]",
+  };
+  return binding
+    .split("+")
+    .map((key) => names[key] ?? key.toUpperCase())
+    .join("+");
+}
 
 export const SHORTCUTS = {
-  goTo: () => shortcut({ mod: true, key: "K" }),
-  commands: () => shortcut({ mod: true, shift: true, key: "P" }),
+  goTo: () => shortcut("mod+k"),
+  commands: () => shortcut("mod+shift+p"),
   regions: () => "F6",
-  sideBar: () => shortcut({ alt: true, key: "B" }),
-  panel: () => shortcut({ alt: true, key: "J" }),
-  closeEditor: () => shortcut({ alt: true, key: "W" }),
+  sideBar: () => shortcut("alt+b"),
+  panel: () => shortcut("alt+j"),
+  closeEditor: () => shortcut("alt+w"),
 } as const;

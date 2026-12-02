@@ -1,12 +1,21 @@
-import { WorkbenchIconAction, WorkbenchTag } from "@/components/workbench";
+import {
+  Badge,
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Dashboard primitives — section / chart vocabulary for entity Overviews.
 // Shared by Project / Experiment / Run so hierarchy pages share one surface
 // language (canvas shell + mono section headers + hairline borders). Pure
-// presentation only; no shadcn Card layout wrappers.
+// presentation only.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { Check, Copy, type LucideIcon } from "lucide-react";
+import { CheckmarkRegular, CopyRegular, type FluentIcon } from "@fluentui/react-icons";
 import {
   Children,
   type JSX,
@@ -17,9 +26,208 @@ import {
 } from "react";
 
 import { CHART_GROUPS, type ChartGroupId, type StatusCounts } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
 
 import { StatusBarChart } from "./InstrumentChart";
+
+const useLayoutStyles = makeStyles({
+  bodyPadding: { paddingBlock: tokens.spacingVerticalS, paddingInline: tokens.spacingHorizontalM },
+  button: {
+    width: "24px",
+    color: tokens.colorNeutralForeground2,
+  },
+  copyButtonButton: {
+    color: tokens.colorStatusSuccessForeground1,
+  },
+  icon: {
+    width: "12px",
+    height: "12px",
+  },
+  content: {
+    minWidth: "0",
+  },
+  dt: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  dd: {
+    marginTop: "4px",
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
+  metaFieldDd: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  column: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "auto",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  overviewSurfaceContent: {
+    minHeight: "0",
+    minWidth: "0",
+    flex: "1",
+  },
+  dashboardCanvasContent: {
+    marginInline: "auto",
+    width: "100%",
+    maxWidth: "none",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  inventoryCanvasColumn: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    width: "100%",
+    flexDirection: "column",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingTop: tokens.spacingVerticalS,
+  },
+  grid: {
+    display: "grid",
+    alignItems: "flex-start",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalL,
+    "@media (width >= 48rem)": {
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
+    "@media (width >= 80rem)": {
+      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    },
+  },
+  h3: {
+    marginBottom: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  dashboardCardColumn: {
+    display: "flex",
+    minWidth: "0",
+    flexDirection: "column",
+  },
+  section: {
+    backgroundColor: tokens.colorStatusDangerBackground1,
+  },
+  header: {
+    display: "flex",
+    height: "1.75rem",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  dashboardCardHeader: {
+    cursor: "grab",
+    touchAction: "none",
+    "&:active": {
+      cursor: "grabbing",
+    },
+  },
+  dashboardCardIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  dashboardCardIcon2: {
+    color: tokens.colorStatusDangerForeground1,
+  },
+  dashboardCardH3: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  caption: {
+    display: "none",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "@media (width >= 40rem)": {
+      display: "inline",
+    },
+  },
+  row: {
+    marginLeft: "auto",
+    display: "flex",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: "4px",
+  },
+  statusDistributionRow: {
+    display: "flex",
+    height: "6px",
+    width: "100%",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+  },
+  statusDistributionContent: {
+    height: "100%",
+    minWidth: "0.125rem",
+  },
+  statusDistributionContent2: {
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralForeground1),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  badge: {
+    maxWidth: "160px",
+    gap: "4px",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  paramChipLabel: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground2,
+  },
+  paramChipIdentifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+  },
+});
 
 // ── MetaField ────────────────────────────────────────────────────────────────
 
@@ -42,6 +250,8 @@ interface CopyButtonProps {
 
 /** Compact, reusable copy control for dense scientific data surfaces. */
 export const CopyButton = ({ value, label = "value", className }: CopyButtonProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async (): Promise<void> => {
@@ -50,18 +260,25 @@ export const CopyButton = ({ value, label = "value", className }: CopyButtonProp
     window.setTimeout(() => setCopied(false), 1400);
   };
 
-  const Icon = copied ? Check : Copy;
+  const Icon = copied ? CheckmarkRegular : CopyRegular;
   return (
-    <WorkbenchIconAction
-      label={copied ? `${label} copied` : `Copy ${label}`}
-      className={cn("size-6 text-muted-foreground", copied && "text-success", className)}
-      onClick={(event) => {
-        event.stopPropagation();
-        void handleCopy();
-      }}
-    >
-      <Icon className="size-3" aria-hidden />
-    </WorkbenchIconAction>
+    <Tooltip content={copied ? `${label} copied` : `Copy ${label}`} relationship="label">
+      <Button
+        className={mergeClasses(
+          layoutStyles.button,
+          copied && layoutStyles.copyButtonButton,
+          className,
+        )}
+        onClick={(event) => {
+          event.stopPropagation();
+          void handleCopy();
+        }}
+        appearance="subtle"
+        size="small"
+        aria-label={copied ? `${label} copied` : `Copy ${label}`}
+        icon={<Icon className={layoutStyles.icon} aria-hidden />}
+      />
+    </Tooltip>
   );
 };
 
@@ -73,21 +290,18 @@ export const MetaField = ({
   className,
   title,
   copyValue,
-}: MetaFieldProps): JSX.Element => (
-  <div className={cn("min-w-0", className)}>
-    <dt className="text-label text-muted-foreground">{label}</dt>
-    <dd
-      className={cn(
-        "mt-1 flex min-w-0 items-center gap-1 text-body text-foreground",
-        mono && "font-mono text-label",
-      )}
-      title={title}
-    >
-      <span className="min-w-0 truncate">{value}</span>
-      {copyValue !== undefined && <CopyButton value={copyValue} label={label} />}
-    </dd>
-  </div>
-);
+}: MetaFieldProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={mergeClasses(layoutStyles.content, className)}>
+      <dt className={layoutStyles.dt}>{label}</dt>
+      <dd className={mergeClasses(layoutStyles.dd, mono && layoutStyles.metaFieldDd)} title={title}>
+        <span className={layoutStyles.label}>{value}</span>
+        {copyValue !== undefined && <CopyButton value={copyValue} label={label} />}
+      </dd>
+    </div>
+  );
+};
 
 // ── OverviewSurface ──────────────────────────────────────────────────────────
 
@@ -106,16 +320,16 @@ export const OverviewSurface = ({
   children,
   className,
   surfaceClassName,
-}: OverviewSurfaceProps): JSX.Element => (
-  <div
-    className={cn(
-      "molab-dashboard flex min-h-0 flex-1 flex-col overflow-auto bg-background",
-      className,
-    )}
-  >
-    <div className={cn("min-h-0 min-w-0 flex-1", surfaceClassName)}>{children}</div>
-  </div>
-);
+}: OverviewSurfaceProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={mergeClasses(layoutStyles.column, className)}>
+      <div className={mergeClasses(layoutStyles.overviewSurfaceContent, surfaceClassName)}>
+        {children}
+      </div>
+    </div>
+  );
+};
 
 /**
  * Padded, max-width canvas — Overview posture and inventory tabs share this air.
@@ -126,9 +340,12 @@ export const DashboardCanvas = ({
 }: {
   children: ReactNode;
   className?: string;
-}): JSX.Element => (
-  <div className={cn("mx-auto w-full max-w-none space-y-4 px-4 py-3", className)}>{children}</div>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={mergeClasses(layoutStyles.dashboardCanvasContent, className)}>{children}</div>
+  );
+};
 
 /**
  * Inventory tab body: same padding language as Overview, wider for tables.
@@ -143,26 +360,27 @@ export const InventoryCanvas = ({
   className?: string;
   /** Stretch to fill the tab (for DataTable tabs). */
   fill?: boolean;
-}): JSX.Element => (
-  <div
-    className={cn(
-      fill
-        ? "flex h-full min-h-0 w-full flex-col px-3 pt-2"
-        : "mx-auto w-full max-w-none space-y-4 px-4 py-3",
-      className,
-    )}
-  >
-    {children}
-  </div>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div
+      className={mergeClasses(
+        fill ? layoutStyles.inventoryCanvasColumn : layoutStyles.dashboardCanvasContent,
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+};
 
 /** Instrument row on an Overview. Empty slots are dropped, so a quiet scope does not draw a hollow gauge. */
 export const OverviewInstruments = ({ children }: { children: ReactNode }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const items = Children.toArray(children);
   if (items.length === 0) return null;
-  return (
-    <div className="grid items-start gap-x-4 gap-y-4 md:grid-cols-2 xl:grid-cols-3">{items}</div>
-  );
+  return <div className={layoutStyles.grid}>{items}</div>;
 };
 
 /** The inventory that follows the instruments. */
@@ -172,12 +390,15 @@ export const OverviewList = ({
 }: {
   title: string;
   children: ReactNode;
-}): JSX.Element => (
-  <section className="min-w-0">
-    <h3 className="mb-2 text-label font-medium text-foreground">{title}</h3>
-    {children}
-  </section>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <section className={layoutStyles.content}>
+      <h3 className={layoutStyles.h3}>{title}</h3>
+      {children}
+    </section>
+  );
+};
 
 // ── DashboardCard ────────────────────────────────────────────────────────────
 
@@ -193,7 +414,7 @@ interface DashboardCardProps {
   /** Soft destructive surface for error banners. */
   variant?: "default" | "destructive";
   /** Optional section glyph (Run overview style). */
-  icon?: LucideIcon;
+  icon?: FluentIcon;
   /** Optional count badge in the section header. */
   count?: number;
   /** Copy payload for the header copy control. */
@@ -221,6 +442,8 @@ export const DashboardCard = ({
   copyLabel,
   onHeaderPointerDown,
 }: DashboardCardProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const headingId = useId();
   const hasHeader =
     title != null || action != null || count !== undefined || copyText !== undefined;
@@ -229,25 +452,25 @@ export const DashboardCard = ({
     <section
       aria-labelledby={title != null ? headingId : undefined}
       aria-label={typeof title === "string" ? title : undefined}
-      className={cn(
-        "flex min-w-0 flex-col",
-        variant === "destructive" && "bg-status-failed-soft",
+      className={mergeClasses(
+        layoutStyles.dashboardCardColumn,
+        variant === "destructive" && layoutStyles.section,
         className,
       )}
     >
       {hasHeader && (
         <header
-          className={cn(
-            "flex h-control-compact items-center gap-2 px-3",
-            onHeaderPointerDown && "cursor-grab touch-none active:cursor-grabbing",
+          className={mergeClasses(
+            layoutStyles.header,
+            onHeaderPointerDown && layoutStyles.dashboardCardHeader,
           )}
           onPointerDown={onHeaderPointerDown}
         >
           {Icon != null && (
             <Icon
-              className={cn(
-                "size-icon-sm shrink-0 text-muted-foreground",
-                variant === "destructive" && "text-status-failed",
+              className={mergeClasses(
+                layoutStyles.dashboardCardIcon,
+                variant === "destructive" && layoutStyles.dashboardCardIcon2,
               )}
               aria-hidden
             />
@@ -256,41 +479,36 @@ export const DashboardCard = ({
             <h3
               id={headingId}
               title={typeof title === "string" ? title : undefined}
-              className={cn(
-                "min-w-0 truncate text-label font-medium text-foreground",
-                variant === "destructive" && "text-status-failed-foreground",
+              className={mergeClasses(
+                layoutStyles.dashboardCardH3,
+                variant === "destructive" && layoutStyles.dashboardCardIcon2,
               )}
             >
               {title}
             </h3>
           )}
-          {count !== undefined && (
-            <span className="font-mono text-micro tabular-nums text-muted-foreground">{count}</span>
-          )}
+          {count !== undefined && <span className={layoutStyles.identifier}>{count}</span>}
           {description != null && (
             <span
               title={typeof description === "string" ? description : undefined}
-              className="hidden min-w-0 truncate text-label text-muted-foreground sm:inline"
+              className={layoutStyles.caption}
             >
               {description}
             </span>
           )}
-          <div
-            className="ml-auto flex shrink-0 items-center gap-1"
-            onPointerDown={(event) => event.stopPropagation()}
-          >
+          <div className={layoutStyles.row} onPointerDown={(event) => event.stopPropagation()}>
             {copyText !== undefined && (
-              <CopyButton
-                value={copyText}
-                label={copyLabel ?? String(title ?? "section")}
-                className="size-4-lg"
-              />
+              <CopyButton value={copyText} label={copyLabel ?? String(title ?? "section")} />
             )}
             {action}
           </div>
         </header>
       )}
-      <div className={cn("min-w-0", bodyClassName ?? "px-3 py-2")}>{children}</div>
+      <div
+        className={mergeClasses(layoutStyles.content, bodyClassName ?? layoutStyles.bodyPadding)}
+      >
+        {children}
+      </div>
     </section>
   );
 };
@@ -331,6 +549,8 @@ export const StatusDistribution = ({
   className,
   height,
 }: StatusDistributionProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const specs = groups ? CHART_GROUPS.filter((group) => groups.includes(group.id)) : CHART_GROUPS;
   const total = groups ? specs.reduce((sum, group) => sum + counts[group.id], 0) : counts.total;
   const empty = total === 0;
@@ -341,7 +561,7 @@ export const StatusDistribution = ({
   if (face === "bar" || face === "meter") {
     return (
       <div
-        className={cn("flex h-1.5 w-full overflow-hidden rounded-control bg-muted", className)}
+        className={mergeClasses(layoutStyles.statusDistributionRow, className)}
         role="img"
         aria-label={label}
       >
@@ -350,9 +570,9 @@ export const StatusDistribution = ({
             <div
               key={group.id}
               title={`${group.label}: ${counts[group.id]}`}
-              className={cn(
-                "h-full min-w-hairline",
-                group.outline && "rounded-hairline border border-status-queued bg-background",
+              className={mergeClasses(
+                layoutStyles.statusDistributionContent,
+                group.outline && layoutStyles.statusDistributionContent2,
               )}
               style={{
                 width: `${(counts[group.id] / total) * 100}%`,
@@ -377,16 +597,17 @@ interface ParamChipProps {
 }
 
 /** Compact key=value (or value-only) chip used in param previews. */
-export const ParamChip = ({ name, value, className }: ParamChipProps): JSX.Element => (
-  <WorkbenchTag
-    meaning="metadata"
-    className={cn(
-      "max-w-40 gap-1 rounded-control border-border/70 bg-muted/30 px-2 py-1 font-normal",
-      className,
-    )}
-    title={name ? `${name}=${value}` : value}
-  >
-    {name ? <span className="truncate text-muted-foreground">{name}</span> : null}
-    <span className="truncate font-mono text-foreground">{value}</span>
-  </WorkbenchTag>
-);
+export const ParamChip = ({ name, value, className }: ParamChipProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <Badge
+      className={mergeClasses(layoutStyles.badge, className)}
+      title={name ? `${name}=${value}` : value}
+      appearance="tint"
+      color="informative"
+    >
+      {name ? <span className={layoutStyles.paramChipLabel}>{name}</span> : null}
+      <span className={layoutStyles.paramChipIdentifier}>{value}</span>
+    </Badge>
+  );
+};

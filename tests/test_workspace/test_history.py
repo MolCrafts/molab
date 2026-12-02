@@ -26,7 +26,10 @@ from molab.workspace.history import (
     Relation,
 )
 
-pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed"),
+]
 
 RUN = EntityRef(id="01a06e0a-6a31-793c-bbfb-a82d0038406a", type="run")
 EXECUTION = EntityRef(id="01a06e0a-6a31-793c-bbfb-a82d0038406a:e01", type="execution")

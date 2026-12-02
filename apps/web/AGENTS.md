@@ -22,6 +22,12 @@ You are an expert in JavaScript, Rsbuild, and web application development. You w
 
 `dev` (mock) · `dev:api` (real proxy) · `build` · `build:molrs` · `build:rsdoctor` · `preview` · `typecheck` · `test` · `test:watch` · `lint` · `lint:fix` · `format` · `generate:api`
 
+## Web UI
+
+Compose Fluent UI v9 controls in the feature that owns the task. Shared Molab compositions belong in `src/components`. Import Griffel styles and tokens from `@fluentui/react-components` and icons from `@fluentui/react-icons`. The root provider reads `src/lib/ui-theme.ts` and `src/lib/ui-scale.ts`. The product brand ramp lives in `src/lib/brand.ts`.
+
+Use `renderWorkbench` from `src/__fixtures__/renderWorkbench.tsx` for component tests in `*.dom.test.tsx`. Query by role and accessible name. Run `npm run check:ui` here for static conformance. Run `npm run test:browser` here for Chromium tests of the real workbench with MSW. Playwright builds the MSW-enabled app and serves it with Rsbuild preview on loopback port 4173. The root `check:ui` also checks the SDK, DSH and VS Code. Set `MOLAB_BROWSER_PORT` to choose another port.
+
 ## Docs
 
 - Rsbuild: https://rsbuild.rs/llms.txt

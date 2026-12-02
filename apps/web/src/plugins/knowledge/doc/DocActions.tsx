@@ -1,18 +1,23 @@
-/**
- * A knowledge page's editor actions (L10), in the tab row: Save (only while
- * edited; ⌘S first), Export, and ⋯ — Rename…, Move to…, a Note's status words,
- * Copy path, Delete…. Icons only; the menu is words only.
- */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArrowDownloadRegular,
+  CheckmarkRegular,
+  MoreHorizontalRegular,
+  OrganizationRegular,
+  SaveRegular,
+} from "@fluentui/react-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, MoreHorizontal, Network, Save } from "lucide-react";
 import { type JSX, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { useNavigationState } from "@/app/state/useNavigationState";
@@ -20,13 +25,36 @@ import type { RendererSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePrompt } from "@/components/PromptDialog";
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { isUnder } from "@/lib/workspace-path";
+
 import { HostPickerDialog } from "../HostPickerDialog";
+import { isProjectDocument } from "../knowledge-map";
 import { listHostOptions } from "../knowledgeDocTree";
 import { knowledgeKeys } from "../queries";
-import { MAP_CLASSES } from "../research-map";
 import { useKnowledgeDocs } from "../useKnowledgeDocs";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+  },
+  button: {
+    color: tokens.colorBrandForeground1,
+  },
+  menuPopover: {
+    width: "192px",
+  },
+  menuItem: {
+    justifyContent: "space-between",
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  docActionsMenuItem: {
+    color: tokens.colorStatusDangerForeground1,
+  },
+});
 
 // A Note's lifecycle (molab.knowledge.concepts.NoteStatus): `active` is the reviewed one.
 const STATUS_WORDS = ["proposed", "active", "retired"] as const;
@@ -59,11 +87,11 @@ export const DocActions = ({
   snapshot,
   writable,
 }: DocActionsProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const nav = useNavigationState(snapshot);
-  const project = snapshot.projects.find(
-    (project) => Boolean(project.path) && isUnder(relPath, project.path),
-  );
+  const project = snapshot.projects.find((project) => isProjectDocument(relPath, project.path));
   const { renameDoc, moveDoc, deleteDoc } = useKnowledgeDocs();
   const { prompt, dialog: promptDialog } = usePrompt();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -121,86 +149,107 @@ export const DocActions = ({
   };
 
   return (
-    <div className="flex items-center gap-hairline">
+    <div className={layoutStyles.row}>
       {dirty ? (
-        <WorkbenchIconAction
-          label={saving ? "Saving…" : "Save"}
-          shortcut="⌘S"
-          disabled={saving}
-          className="text-accent"
-          onClick={onSave}
-        >
-          <Save aria-hidden />
-        </WorkbenchIconAction>
+        <Tooltip content={saving ? "Saving…" : "Save"} relationship="label">
+          <Button
+            disabled={saving}
+            className={layoutStyles.button}
+            onClick={onSave}
+            appearance="subtle"
+            size="small"
+            aria-label={saving ? "Saving…" : "Save"}
+            icon={<SaveRegular aria-hidden />}
+            aria-keyshortcuts="⌘S"
+          />
+        </Tooltip>
       ) : null}
-      {project && MAP_CLASSES.has(cls) && (
-        <WorkbenchIconAction
-          label="Show lineage"
-          onClick={() =>
-            nav.setSelection({
-              objectType: "project",
-              objectId: project.id,
-              pluginView: "relations",
-              pluginExplorer: "knowledge",
-              pluginFocus: relPath,
-            })
-          }
-        >
-          <Network aria-hidden />
-        </WorkbenchIconAction>
+      {project && (
+        <Tooltip content="Open Knowledge Map" relationship="label">
+          <Button
+            onClick={() =>
+              nav.setSelection({
+                objectType: "project",
+                objectId: project.id,
+                pluginView: "relations",
+                pluginExplorer: "knowledge",
+                pluginFocus: relPath,
+              })
+            }
+            appearance="subtle"
+            size="small"
+            aria-label="Open Knowledge Map"
+            icon={<OrganizationRegular aria-hidden />}
+          />
+        </Tooltip>
       )}
-      <WorkbenchIconAction label="Export" asChild>
-        <a href={knowledgeApi.docExportUrl(relPath)} download>
-          <Download aria-hidden />
-        </a>
-      </WorkbenchIconAction>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal aria-hidden />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem disabled={!writable} onSelect={() => void rename()}>
-            Rename…
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!writable} onSelect={() => setMoving(true)}>
-            Move to…
-          </DropdownMenuItem>
-          {cls === "Note" ? (
-            <>
-              <DropdownMenuSeparator />
-              {STATUS_WORDS.map((word) => (
-                <DropdownMenuItem
-                  key={word}
-                  disabled={!writable}
-                  onSelect={() => setStatus.mutate(word)}
-                  className="justify-between"
-                >
-                  {word.charAt(0).toUpperCase() + word.slice(1)}
-                  {status === word ? <Check aria-hidden className="size-icon-sm" /> : null}
-                </DropdownMenuItem>
-              ))}
-            </>
-          ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard.writeText(relPath);
-              toast("Copied path");
-            }}
-          >
-            Copy path
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!writable}
-            onSelect={() => void remove()}
-            className="text-status-failed"
-          >
-            Delete…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Tooltip content="Export" relationship="label">
+        <Button
+          appearance="subtle"
+          size="small"
+          as="a"
+          href={knowledgeApi.docExportUrl(relPath)}
+          download
+          aria-label="Export"
+          icon={<ArrowDownloadRegular aria-hidden />}
+        />
+      </Tooltip>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular aria-hidden />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem disabled={!writable} onClick={() => void rename()}>
+              Rename…
+            </MenuItem>
+            <MenuItem disabled={!writable} onClick={() => setMoving(true)}>
+              Move to…
+            </MenuItem>
+            {cls === "Note" ? (
+              <>
+                <MenuDivider />
+                {STATUS_WORDS.map((word) => (
+                  <MenuItem
+                    key={word}
+                    disabled={!writable}
+                    className={layoutStyles.menuItem}
+                    onClick={() => setStatus.mutate(word)}
+                  >
+                    {word.charAt(0).toUpperCase() + word.slice(1)}
+                    {status === word ? (
+                      <CheckmarkRegular aria-hidden className={layoutStyles.icon} />
+                    ) : null}
+                  </MenuItem>
+                ))}
+              </>
+            ) : null}
+            <MenuDivider />
+            <MenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(relPath);
+                toast("Copied path");
+              }}
+            >
+              Copy path
+            </MenuItem>
+            <MenuItem
+              disabled={!writable}
+              className={layoutStyles.docActionsMenuItem}
+              onClick={() => void remove()}
+            >
+              Delete…
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
       {promptDialog}
       {confirmDialog}
       <HostPickerDialog

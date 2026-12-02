@@ -1,3 +1,6 @@
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
  * Two hops of lineage (L08 v3): inputs → the producing run → this asset →
  * the runs that use it. An import puts its source where the run would be.
@@ -5,11 +8,180 @@
  * chain vertically.
  */
 
-import type { LucideIcon } from "lucide-react";
-import { FileInput, FlaskConical, Link2 } from "lucide-react";
+import {
+  BeakerRegular,
+  DocumentArrowLeftRegular,
+  type FluentIcon,
+  LinkRegular,
+} from "@fluentui/react-icons";
+
 import type { JSX, ReactNode } from "react";
-import { StatusIcon } from "@/app/components/entity";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  nodeFrame: {
+    display: "flex",
+    minHeight: "32px",
+    width: "100%",
+    minWidth: 0,
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalM,
+    textAlign: "left",
+  },
+  twoLines: { minHeight: "40px" },
+  emphasis: { outline: `1px solid ${tokens.colorBrandStroke1}` },
+  selected: { backgroundColor: tokens.colorBrandBackground2 },
+  column: {
+    display: "flex",
+    minWidth: "0",
+    flexDirection: "column",
+    alignItems: "flex-start",
+  },
+  label: {
+    maxWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  detail: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  lineageNodeDetail: {
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  caption: {
+    maxWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  button: {
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  row: {
+    display: "flex",
+    height: "32px",
+    width: "100%",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("dashed"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  emptyNodeLabel: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  svg: {
+    flex: "none",
+    color: "color-mix(in oklab, var(--colorNeutralForeground2) 40%, transparent)",
+  },
+  columnColumn: {
+    display: "flex",
+    minWidth: "0",
+    flex: "1",
+    flexDirection: "column",
+    justifyContent: "center",
+  },
+  rowsColumn: {
+    display: "flex",
+    flexDirection: "column",
+  },
+  rowRow: {
+    display: "flex",
+    height: "40px",
+    alignItems: "center",
+  },
+  countBadgeCaption: {
+    minWidth: "16px",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: "4px",
+    textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  labelRow: {
+    display: "flex",
+    minWidth: "0",
+    flex: "1",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    width: "64px",
+    flex: "none",
+  },
+  assetLineageContent: {
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  assetLineageRow: {
+    display: "flex",
+    alignItems: "center",
+    paddingBottom: "4px",
+  },
+  assetLineageRow2: {
+    display: "flex",
+    alignItems: "flex-start",
+  },
+  ol: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    "@media (width >= 48rem)": {
+      display: "none",
+    },
+  },
+  li: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  phoneStepDetail: {
+    marginLeft: tokens.spacingHorizontalL,
+    height: "12px",
+    borderLeftStyle: "solid",
+    borderLeftWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+});
 
 export interface LineageNodeSpec {
   key: string;
@@ -44,55 +216,56 @@ const LineageNode = ({
   node: LineageNodeSpec;
   strong?: boolean;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const body = (
     <>
-      {node.status !== undefined ? <StatusIcon status={node.status} /> : node.icon}
-      <span className="flex min-w-0 flex-col items-start">
+      {node.status !== undefined ? <StatusBadge status={node.status} /> : node.icon}
+      <span className={layoutStyles.column}>
         <span
-          className={cn(
-            "max-w-full truncate",
-            node.mono ? "font-mono text-label" : "text-body",
-            strong && "font-semibold",
+          className={mergeClasses(
+            layoutStyles.label,
+            node.mono ? layoutStyles.identifier : layoutStyles.detail,
+            strong && layoutStyles.lineageNodeDetail,
           )}
         >
           {node.label}
         </span>
-        {node.sub ? (
-          <span className="max-w-full truncate text-micro text-muted-foreground">{node.sub}</span>
-        ) : null}
+        {node.sub ? <span className={layoutStyles.caption}>{node.sub}</span> : null}
       </span>
     </>
   );
-  const frame = cn(
-    "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-3 text-left",
-    node.sub && "h-10",
-    strong ? "border-accent ring-1 ring-accent" : "border-border",
-    node.selected && "bg-accent-muted",
+  const frame = mergeClasses(
+    layoutStyles.nodeFrame,
+    node.sub && layoutStyles.twoLines,
+    strong && layoutStyles.emphasis,
+    node.selected && layoutStyles.selected,
   );
   return node.onClick ? (
-    <button
+    <Button
+      appearance="transparent"
       type="button"
       onClick={node.onClick}
       aria-pressed={node.selected ?? false}
       title={node.sub ? `${node.label} · ${node.sub}` : node.label}
-      className={cn(
-        frame,
-        "hover:bg-interactive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-      )}
+      className={mergeClasses(frame, layoutStyles.button)}
     >
       {body}
-    </button>
+    </Button>
   ) : (
     <div className={frame}>{body}</div>
   );
 };
 
-const EmptyNode = ({ icon: Icon, label }: { icon: LucideIcon; label: string }): JSX.Element => (
-  <div className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-dashed border-border px-3 text-label text-muted-foreground">
-    <Icon aria-hidden className="size-icon-sm flex-none" />
-    <span className="truncate">{label}</span>
-  </div>
-);
+const EmptyNode = ({ icon: Icon, label }: { icon: FluentIcon; label: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.row}>
+      <Icon aria-hidden className={layoutStyles.icon} />
+      <span className={layoutStyles.emptyNodeLabel}>{label}</span>
+    </div>
+  );
+};
 
 /** Centres of `count` rows stacked in the middle of `height`. */
 const rowCentres = (count: number, height: number): number[] => {
@@ -111,6 +284,8 @@ const Connectors = ({
   to: number[];
   height: number;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const width = 64;
   const paths = from.flatMap((y0) =>
     to.map((y1) => `M0,${y0} C${width / 2},${y0} ${width / 2},${y1} ${width - 5},${y1}`),
@@ -121,7 +296,7 @@ const Connectors = ({
       aria-hidden
       width={width}
       height={height}
-      className="flex-none text-muted-foreground/40"
+      className={layoutStyles.svg}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}
@@ -133,32 +308,39 @@ const Connectors = ({
   );
 };
 
-const Column = ({ height, children }: { height: number; children: ReactNode }): JSX.Element => (
-  <div className="flex min-w-0 flex-1 flex-col justify-center" style={{ height }}>
-    {children}
-  </div>
-);
+const Column = ({ height, children }: { height: number; children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.columnColumn} style={{ height }}>
+      {children}
+    </div>
+  );
+};
 
-const Rows = ({ children }: { children: ReactNode }): JSX.Element => (
-  <div className="flex flex-col">{children}</div>
-);
+const Rows = ({ children }: { children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <div className={layoutStyles.rowsColumn}>{children}</div>;
+};
 
-const Row = ({ children }: { children: ReactNode }): JSX.Element => (
-  <div className="flex h-10 items-center">{children}</div>
-);
+const Row = ({ children }: { children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <div className={layoutStyles.rowRow}>{children}</div>;
+};
 
-export const CountBadge = ({ count }: { count: number }): JSX.Element => (
-  <span className="min-w-4 rounded-full bg-muted px-1 text-center text-micro tabular-nums text-muted-foreground">
-    {count}
-  </span>
-);
+export const CountBadge = ({ count }: { count: number }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <span className={layoutStyles.countBadgeCaption}>{count}</span>;
+};
 
-const Label = ({ children, count }: { children: ReactNode; count?: number }): JSX.Element => (
-  <div className="flex min-w-0 flex-1 items-center gap-2 text-label text-muted-foreground">
-    {children}
-    {count ? <CountBadge count={count} /> : null}
-  </div>
-);
+const Label = ({ children, count }: { children: ReactNode; count?: number }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.labelRow}>
+      {children}
+      {count ? <CountBadge count={count} /> : null}
+    </div>
+  );
+};
 
 export const AssetLineage = ({
   inputs,
@@ -167,24 +349,26 @@ export const AssetLineage = ({
   self,
   usedBy,
 }: AssetLineageProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const height = Math.max(MIN_HEIGHT, Math.max(inputs.length, usedBy.length, 1) * ROW);
   const middle = [height / 2];
   const inputYs = rowCentres(inputs.length, height);
   const usedYs = rowCentres(usedBy.length, height);
-  const gap = <div className="w-16 flex-none" />;
-  const emptyInputs = <EmptyNode icon={FileInput} label="No input assets" />;
-  const emptyUsers = <EmptyNode icon={FlaskConical} label="No run uses it yet" />;
+  const gap = <div className={layoutStyles.content} />;
+  const emptyInputs = <EmptyNode icon={DocumentArrowLeftRegular} label="No input assets" />;
+  const emptyUsers = <EmptyNode icon={BeakerRegular} label="No run uses it yet" />;
   const originNode = origin ? (
     <LineageNode node={origin} />
   ) : (
-    <EmptyNode icon={Link2} label="Origin not recorded" />
+    <EmptyNode icon={LinkRegular} label="Origin not recorded" />
   );
 
   return (
     <section aria-label="Lineage">
       {/* Desktop: four columns joined by curves. */}
-      <div className="max-md:hidden">
-        <div className="flex items-center pb-1">
+      <div className={layoutStyles.assetLineageContent}>
+        <div className={layoutStyles.assetLineageRow}>
           <Label count={inputs.length}>Inputs</Label>
           {gap}
           <Label>{originTitle}</Label>
@@ -193,7 +377,7 @@ export const AssetLineage = ({
           {gap}
           <Label count={usedBy.length}>Used by</Label>
         </div>
-        <div className="flex items-start">
+        <div className={layoutStyles.assetLineageRow2}>
           <Column height={height}>
             <Rows>
               {inputs.length ? (
@@ -230,7 +414,7 @@ export const AssetLineage = ({
         </div>
       </div>
       {/* Phone: one vertical chain. */}
-      <ol className="flex flex-col gap-1 md:hidden">
+      <ol className={layoutStyles.ol}>
         <PhoneStep title="Inputs" count={inputs.length}>
           {inputs.length
             ? inputs.map((node) => <LineageNode key={node.key} node={node} />)
@@ -260,10 +444,13 @@ const PhoneStep = ({
   count?: number;
   last?: boolean;
   children: ReactNode;
-}): JSX.Element => (
-  <li className="flex flex-col gap-1">
-    {title ? <Label count={count}>{title}</Label> : null}
-    <div className="flex flex-col gap-1">{children}</div>
-    {last ? null : <span aria-hidden className="ml-4 h-3 border-l border-border" />}
-  </li>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <li className={layoutStyles.li}>
+      {title ? <Label count={count}>{title}</Label> : null}
+      <div className={layoutStyles.li}>{children}</div>
+      {last ? null : <span aria-hidden className={layoutStyles.phoneStepDetail} />}
+    </li>
+  );
+};

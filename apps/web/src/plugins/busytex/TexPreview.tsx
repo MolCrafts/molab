@@ -1,9 +1,70 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import type { FilePreviewContentProps } from "@/lib/file-preview-plugins";
 import { type CompileResult, compileTex } from "./engine";
 import { loadManuscriptFiles } from "./load-manuscript";
 import { logSummary } from "./log";
+
+const useLayoutStyles = makeStyles({
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  workbenchOperationState: {
+    minHeight: "0",
+    flex: "1",
+  },
+  pre: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  iframe: {
+    minHeight: "0",
+    width: "100%",
+    flex: "1",
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("0"),
+  },
+  details: {
+    flex: "none",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  summary: {
+    cursor: "pointer",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  texPreviewPre: {
+    maxHeight: "192px",
+    overflow: "auto",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBottom: tokens.spacingVerticalM,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const COMPILE_DEBOUNCE_MS = 500;
 
@@ -18,6 +79,8 @@ const pdfUrlFrom = (pdf: Uint8Array): string => {
  * compile is debounced and a superseded result is dropped.
  */
 export const TexPreview = ({ content, name, path }: FilePreviewContentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [phase, setPhase] = useState<"idle" | "running" | "ready" | "error">("idle");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [log, setLog] = useState("");
@@ -83,48 +146,30 @@ export const TexPreview = ({ content, name, path }: FilePreviewContentProps): JS
   }, []);
 
   if (content.trim().length === 0) {
-    return (
-      <WorkbenchOperationState
-        kind="empty"
-        title="Nothing to compile"
-        detail="This TeX file is empty."
-      />
-    );
+    return <WorkbenchOperationState kind="empty" title="Nothing to compile" />;
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
+    <div className={layoutStyles.column}>
       {phase === "running" ? (
         <WorkbenchOperationState
           kind="running"
           title="Compiling TeX…"
           detail="The engine stays loaded. The first compile fetches any package that is not in the basic set."
-          className="min-h-0 flex-1"
+          className={layoutStyles.workbenchOperationState}
         />
       ) : null}
       {phase === "error" ? (
-        <WorkbenchOperationState kind="error" title="Could not compile TeX" detail={detail} />
+        <FailureMessage title="Could not compile TeX">{detail}</FailureMessage>
       ) : null}
-      {phase === "error" ? (
-        <pre className="min-h-0 flex-1 overflow-auto border-t border-border px-3 py-3 font-mono text-label text-foreground">
-          {content}
-        </pre>
-      ) : null}
+      {phase === "error" ? <pre className={layoutStyles.pre}>{content}</pre> : null}
       {phase === "ready" && pdfUrl ? (
-        <iframe
-          title={`TeX preview of ${name}`}
-          src={pdfUrl}
-          className="min-h-0 w-full flex-1 border-0"
-        />
+        <iframe title={`TeX preview of ${name}`} src={pdfUrl} className={layoutStyles.iframe} />
       ) : null}
       {log && phase !== "running" ? (
-        <details className="flex-none border-t border-border">
-          <summary className="cursor-pointer px-3 py-2 text-label text-muted-foreground">
-            Engine log
-          </summary>
-          <pre className="max-h-48 overflow-auto px-3 pb-3 font-mono text-label text-muted-foreground">
-            {log}
-          </pre>
+        <details className={layoutStyles.details}>
+          <summary className={layoutStyles.summary}>Engine log</summary>
+          <pre className={layoutStyles.texPreviewPre}>{log}</pre>
         </details>
       ) : null}
     </div>

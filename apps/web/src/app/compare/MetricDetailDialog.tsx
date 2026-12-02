@@ -19,33 +19,37 @@
  * aggregation that could not run) is a warning icon in the title bar, not a
  * paragraph under the plot.
  */
-
 import {
+  Button,
   Dialog,
-  DialogContent,
+  DialogBody,
+  DialogSurface,
   DialogTitle,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Slider,
-} from "@molcrafts/ui";
-import { AlertTriangle, RotateCcw, X } from "lucide-react";
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { ArrowResetRegular, DismissRegular, WarningRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
-import { WorkbenchIconAction } from "@/components/workbench";
-import type { AggregateOp, MolplotLineChartHandle } from "@/plugins/molplot";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+
 import {
+  type AggregateOp,
   ChartLegend,
   ChartWorkbench,
   MolplotBarChart,
   MolplotLineChart,
+  type MolplotLineChartHandle,
   pickKeySeries,
   type RunAllSeries,
   selectAggregateConfig,
   stepResets,
 } from "@/plugins/molplot";
+
 import {
   aggregateFeasibility,
   type XMode,
@@ -63,6 +67,114 @@ import {
 } from "./grouping";
 import { shortestUniqueLabels } from "./labels";
 import type { CompareEntry } from "./types";
+
+const useLayoutStyles = makeStyles({
+  chart: { width: "100%", height: "100%" },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  caption: {
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  select: {
+    width: "100%",
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  smoothingSlider: {
+    flex: "1",
+  },
+  identifier: {
+    width: "2rem",
+    textAlign: "right",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  dialogSurface: {
+    display: "flex",
+    height: "90vh",
+    width: "85vw",
+    maxWidth: "none",
+    flexDirection: "column",
+    gap: "0",
+    overflow: "hidden",
+    padding: "0",
+    "@media (width >= 40rem)": {
+      maxWidth: "none",
+    },
+  },
+  body: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 },
+  header: {
+    display: "flex",
+    height: "2.5rem",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  dialogTitle: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  metricDetailDialogRow: {
+    display: "flex",
+    width: "1.75rem",
+    height: "1.75rem",
+    alignItems: "center",
+    justifyContent: "center",
+    color: tokens.colorStatusWarningForeground1,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  overlay: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: "0",
+    margin: "-1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    ...shorthands.borderWidth("0"),
+  },
+  metricDetailDialogIcon: {
+    width: "14px",
+    height: "14px",
+  },
+  chartWorkbench: {
+    minHeight: "0",
+    flex: "1",
+  },
+  emptyFrame: workbenchLayout.panelInset,
+  scrollArea: {
+    position: "relative",
+    minHeight: "0",
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+  },
+});
 
 export interface MetricDetailDialogProps {
   metricKey: string | null;
@@ -89,12 +201,15 @@ const DEFAULT_VIEW: ViewSettings = {
   smoothing: 0,
 };
 
-const Field = ({ label, children }: { label: string; children: JSX.Element }): JSX.Element => (
-  <div className="flex flex-col gap-1">
-    <span className="font-medium text-foreground text-label">{label}</span>
-    {children}
-  </div>
-);
+const Field = ({ label, children }: { label: string; children: JSX.Element }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.column}>
+      <span className={layoutStyles.caption}>{label}</span>
+      {children}
+    </div>
+  );
+};
 
 export const MetricDetailDialog = ({
   metricKey,
@@ -102,6 +217,8 @@ export const MetricDetailDialog = ({
   perRunAll,
   onClose,
 }: MetricDetailDialogProps): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const [view, setView] = useState<ViewSettings>(DEFAULT_VIEW);
   const chartRef = useRef<MolplotLineChartHandle | null>(null);
   const { op, colorBy, xMode, yScale, normalize, smoothing } = view;
@@ -200,25 +317,22 @@ export const MetricDetailDialog = ({
 
   const controls = (
     <>
-      <Field label="Colour by">
+      <Field label="Color by">
         <Select
+          appearance="underline"
           value={colorByToValue(colorBy)}
-          onValueChange={(value) => patch({ colorBy: colorByFromValue(value) })}
+          className={layoutStyles.select}
+          onChange={(_, { value }) => patch({ colorBy: colorByFromValue(value) })}
         >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="run">Run</SelectItem>
-            <SelectItem value="experiment">Experiment</SelectItem>
-            <SelectItem value="project">Project</SelectItem>
-            <SelectItem value="workspace">Workspace</SelectItem>
-            {parameters.map((name) => (
-              <SelectItem key={name} value={`param:${name}`}>
-                Parameter · {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          <option value="run">Run</option>
+          <option value="experiment">Experiment</option>
+          <option value="project">Project</option>
+          <option value="workspace">Workspace</option>
+          {parameters.map((name) => (
+            <option key={name} value={`param:${name}`}>
+              Parameter · {name}
+            </option>
+          ))}
         </Select>
       </Field>
 
@@ -226,73 +340,68 @@ export const MetricDetailDialog = ({
       {!isScalarOnly && (
         <>
           <Field label="Combine">
-            <Select value={op} onValueChange={(value) => patch({ op: value as AggregateOp })}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="overlay">Overlay</SelectItem>
-                <SelectItem value="mean" disabled={perStepBlocked}>
-                  Mean
-                </SelectItem>
-                <SelectItem value="errorbar" disabled={perStepBlocked}>
-                  Errorbar (±std)
-                </SelectItem>
-              </SelectContent>
+            <Select
+              appearance="underline"
+              value={op}
+              className={layoutStyles.select}
+              onChange={(_, { value }) => patch({ op: value as AggregateOp })}
+            >
+              <option value="overlay">Overlay</option>
+              <option value="mean" disabled={perStepBlocked}>
+                Mean
+              </option>
+              <option value="errorbar" disabled={perStepBlocked}>
+                Errorbar (±std)
+              </option>
             </Select>
           </Field>
           <Field label="X axis">
-            <Select value={xMode} onValueChange={(value) => patch({ xMode: value as XMode })}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="step">Step</SelectItem>
-                <SelectItem value="wall">Wall time</SelectItem>
-                <SelectItem value="progress">Progress (0-1)</SelectItem>
-              </SelectContent>
+            <Select
+              appearance="underline"
+              value={xMode}
+              className={layoutStyles.select}
+              onChange={(_, { value }) => patch({ xMode: value as XMode })}
+            >
+              <option value="step">Step</option>
+              <option value="wall">Wall time</option>
+              <option value="progress">Progress (0-1)</option>
             </Select>
           </Field>
           <Field label="Y axis">
-            <Select value={yScale} onValueChange={(value) => patch({ yScale: value as YScale })}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="linear">Linear</SelectItem>
-                <SelectItem value="log">Log</SelectItem>
-              </SelectContent>
+            <Select
+              appearance="underline"
+              value={yScale}
+              className={layoutStyles.select}
+              onChange={(_, { value }) => patch({ yScale: value as YScale })}
+            >
+              <option value="linear">Linear</option>
+              <option value="log">Log</option>
             </Select>
           </Field>
           <Field label="Rescale">
             <Select
+              appearance="underline"
               value={normalize}
-              onValueChange={(value) => patch({ normalize: value as YNormalize })}
+              className={layoutStyles.select}
+              onChange={(_, { value }) => patch({ normalize: value as YNormalize })}
             >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None</SelectItem>
-                <SelectItem value="first">Relative to first</SelectItem>
-                <SelectItem value="minmax">Normalised 0-1</SelectItem>
-              </SelectContent>
+              <option value="none">None</option>
+              <option value="first">Relative to first</option>
+              <option value="minmax">Normalised 0-1</option>
             </Select>
           </Field>
           <Field label="Smoothing">
-            <div className="flex items-center gap-2">
+            <div className={layoutStyles.row}>
               <Slider
                 min={0}
                 max={0.99}
-                step={0.01}
-                value={[smoothing]}
-                onValueChange={([value]) => patch({ smoothing: value })}
-                className="flex-1"
+                input={{ step: 0.01 }}
+                className={layoutStyles.smoothingSlider}
                 aria-label="EMA smoothing weight"
+                value={smoothing}
+                onChange={(_, { value }) => patch({ smoothing: value })}
               />
-              <span className="w-control text-right font-mono tabular-nums text-muted-foreground">
-                {smoothing.toFixed(2)}
-              </span>
+              <span className={layoutStyles.identifier}>{smoothing.toFixed(2)}</span>
             </div>
           </Field>
         </>
@@ -301,67 +410,70 @@ export const MetricDetailDialog = ({
   );
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      {/* Named viewport caps, not a fixed 4xl box — a wide monitor gets a
-          wide chart. `max-w-none` overrides the base `sm:max-w-lg`. */}
-      <DialogContent
-        showCloseButton={false}
-        className="flex h-viewport-tall w-drawer max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
-      >
-        <header className="flex h-toolbar-compact shrink-0 items-center gap-2 border-b border-border px-3">
-          <DialogTitle className="min-w-0 flex-1 truncate font-mono text-body-lg font-medium">
-            {metricKey}
-          </DialogTitle>
-          {/* A status, not an action — so it is a marked-up icon with its text
+    <Dialog open onOpenChange={(_, { open: next }) => !next && onClose()}>
+      <DialogSurface className={layoutStyles.dialogSurface}>
+        <DialogBody className={layoutStyles.body}>
+          <header className={layoutStyles.header}>
+            <DialogTitle className={layoutStyles.dialogTitle}>{metricKey}</DialogTitle>
+            {/* A status, not an action — so it is a marked-up icon with its text
               in `title` and for screen readers, rather than a button that
               does nothing when pressed. */}
-          {warnings.length > 0 && (
-            <span
-              title={warnings.join(" ")}
-              className="flex size-control-compact items-center justify-center text-status-warning-foreground"
-            >
-              <AlertTriangle className="size-icon-sm" aria-hidden />
-              <span className="sr-only">{warnings.join(" ")}</span>
-            </span>
-          )}
-          <WorkbenchIconAction label="Reset the view" onClick={reset}>
-            <RotateCcw className="size-3.5" />
-          </WorkbenchIconAction>
-          <WorkbenchIconAction label="Close" onClick={onClose}>
-            <X className="size-3.5" />
-          </WorkbenchIconAction>
-        </header>
-
-        <ChartWorkbench
-          key={metricKey}
-          settings={controls}
-          defaultOpen={!isScalarOnly}
-          className="min-h-0 flex-1"
-        >
-          {picked.length === 0 ? (
-            <div className="flex h-full items-center justify-center px-4">
-              <EmptyState
-                density="compact"
-                title="Not recorded"
-                description="No loaded run wrote this metric."
+            {warnings.length > 0 && (
+              <span title={warnings.join(" ")} className={layoutStyles.metricDetailDialogRow}>
+                <WarningRegular className={layoutStyles.icon} aria-hidden />
+                <span className={layoutStyles.overlay}>{warnings.join(" ")}</span>
+              </span>
+            )}
+            <Tooltip content="Reset the view" relationship="label">
+              <Button
+                onClick={reset}
+                appearance="subtle"
+                size="small"
+                aria-label="Reset the view"
+                icon={<ArrowResetRegular className={layoutStyles.metricDetailDialogIcon} />}
               />
-            </div>
-          ) : (
-            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-              {bars ? (
-                <MolplotBarChart config={bars} style={{ width: "100%", height: "100%" }} />
-              ) : lineConfig ? (
-                <MolplotLineChart
-                  ref={chartRef}
-                  config={lineConfig}
-                  style={{ width: "100%", height: "100%" }}
+            </Tooltip>
+            <Tooltip content="Close" relationship="label">
+              <Button
+                onClick={onClose}
+                appearance="subtle"
+                size="small"
+                aria-label="Close"
+                icon={<DismissRegular className={layoutStyles.metricDetailDialogIcon} />}
+              />
+            </Tooltip>
+          </header>
+
+          <ChartWorkbench
+            key={metricKey}
+            settings={controls}
+            defaultOpen={!isScalarOnly}
+            className={layoutStyles.chartWorkbench}
+          >
+            {picked.length === 0 ? (
+              <div className={layoutStyles.emptyFrame}>
+                <EmptyState density="compact" title="Not recorded" />
+              </div>
+            ) : (
+              <div className={layoutStyles.scrollArea}>
+                {bars ? (
+                  <MolplotBarChart config={bars} className={layoutStyles.chart} />
+                ) : lineConfig ? (
+                  <MolplotLineChart
+                    ref={chartRef}
+                    config={lineConfig}
+                    className={layoutStyles.chart}
+                  />
+                ) : null}
+                <ChartLegend
+                  placement="overlay"
+                  series={bars?.series ?? lineConfig?.series ?? []}
                 />
-              ) : null}
-              <ChartLegend placement="overlay" series={bars?.series ?? lineConfig?.series ?? []} />
-            </div>
-          )}
-        </ChartWorkbench>
-      </DialogContent>
+              </div>
+            )}
+          </ChartWorkbench>
+        </DialogBody>
+      </DialogSurface>
     </Dialog>
   );
 };

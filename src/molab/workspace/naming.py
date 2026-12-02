@@ -73,10 +73,13 @@ WORKFLOW_SCRIPT_FILENAME = "workflow.py"
 """An experiment's own workflow script, beside the runs it produced."""
 
 AGENT_GUIDE_FILENAME = "AGENTS.md"
-"""The workspace-root guide for coding agents; molab owns one marked block of it."""
+"""Guide for agents at the workspace or project root."""
 
 CLAUDE_GUIDE_FILENAME = "CLAUDE.md"
-"""Claude Code's root memory file; molab only ensures it imports ``AGENTS.md``."""
+"""Optional user-owned guide accepted in existing workspaces."""
+
+PROJECT_WORK_CONTAINER = "work"
+"""Portable project files written by users and agents."""
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._=+-]+")
 _COLLAPSE = re.compile(r"_{2,}")
@@ -167,6 +170,7 @@ __all__ = [
     "EXPERIMENT_CONTAINER",
     "MAX_RUN_SLUG",
     "PROJECT_CONTAINER",
+    "PROJECT_WORK_CONTAINER",
     "RUN_CONTAINER",
     "SCRATCH_CONTAINER",
     "VALUE_CONTAINER",

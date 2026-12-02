@@ -5,9 +5,9 @@
  * Preferences persist in localStorage.
  */
 
-import { Switch } from "@molcrafts/ui";
+import { Badge, Field, Switch } from "@fluentui/react-components";
 import type { JSX } from "react";
-import { SettingItem, SettingTag } from "@/components/settings";
+import { SettingItem } from "@/components/settings";
 import { describePluginContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { listPluginCatalog, type PluginCatalogEntry } from "@/plugins/catalog";
 import {
@@ -35,24 +35,23 @@ const PluginSetting = ({
       id={switchId}
       category={category}
       title={plugin.name}
-      tag={plugin.userToggleable ? null : <SettingTag>Built in</SettingTag>}
+      tag={plugin.userToggleable ? null : <Badge>Built in</Badge>}
       description={plugin.description}
     >
-      <div className="flex items-center gap-3">
+      <div>
         {plugin.userToggleable ? (
-          <Switch
-            id={switchId}
-            checked={enabled}
-            onCheckedChange={(checked) => {
-              setPluginEnabled(plugin.id, checked);
-              if (checked) void ensureInternalPlugin(plugin.id);
-            }}
-            aria-label={`${enabled ? "Turn off" : "Turn on"} ${plugin.name}`}
-          />
+          <Field label={plugin.name}>
+            <Switch
+              checked={enabled}
+              onChange={(_, { checked }) => {
+                setPluginEnabled(plugin.id, checked);
+                if (checked) void ensureInternalPlugin(plugin.id);
+              }}
+              aria-label={`${enabled ? "Turn off" : "Turn on"} ${plugin.name}`}
+            />
+          </Field>
         ) : null}
-        {adds.length ? (
-          <span className="text-label text-muted-foreground">Adds {adds.join(" · ")}</span>
-        ) : null}
+        {adds.length ? <span>Adds {adds.join(" · ")}</span> : null}
       </div>
     </SettingItem>
   );

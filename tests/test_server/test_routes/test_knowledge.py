@@ -124,10 +124,8 @@ class TestKnowledgeRouteRedirect:
         for name in ("_bundle", "Bun" + "dle", "_get_entity", "read_meta_dict", "concept_from_dir"):
             assert name not in src
 
-    def test_wire_uses_host_path(self) -> None:
-        from molab.server.app import create_app
-
-        schemas = create_app(serve_static=False).openapi()["components"]["schemas"]
+    def test_wire_uses_host_path(self, openapi_schema) -> None:
+        schemas = openapi_schema["components"]["schemas"]
         for name in ("DocCreateRequest", "DocMoveRequest"):
             props = schemas[name]["properties"]
             assert "hostPath" in props

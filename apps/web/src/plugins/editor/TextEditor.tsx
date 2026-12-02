@@ -13,17 +13,29 @@
  * `FilePreviewPlugin` the registry resolves (markdown, TeX, structures, …);
  * this editor only hosts it.
  */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  shorthands,
+  ToggleButton,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  EyeRegular,
+  MoreHorizontalRegular,
+  SaveRegular,
+  SplitHorizontalRegular,
+} from "@fluentui/react-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleX, Columns2, Eye, MoreHorizontal, Save, X } from "lucide-react";
 import { type JSX, Suspense, useCallback, useMemo, useState } from "react";
 import { workspaceApi } from "@/api";
+import { apiErrorMessage } from "@/api/errors";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { fileEditorMark } from "@/app/shell/dirtyEditors";
 import { EditorActions } from "@/app/shell/editorActions";
@@ -34,18 +46,79 @@ import {
   workspaceFileTextQueryOptions,
 } from "@/app/state/entityQueries";
 import type { FileKind, RendererProps } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
-import {
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-  WorkbenchToggleAction,
-} from "@/components/workbench";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
-import type { FilePreviewPlugin } from "@/lib/file-preview-plugins";
-import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
-import { useUiTheme } from "@/lib/ui-theme";
+import {
+  type FilePreviewPlugin,
+  filePreviewPayload,
+  filePreviewPluginRegistry,
+} from "@/lib/file-preview-plugins";
+
 import { MonacoEditor } from "./MonacoEditor";
+
+const useLayoutStyles = makeStyles({
+  scrollArea: {
+    height: "100%",
+    minHeight: "0",
+    overflow: "auto",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+  },
+  button: {
+    color: tokens.colorBrandForeground1,
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  previewToTheSide: {
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+  menuPopover: {
+    width: "192px",
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  fileEditorRow2: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+  },
+  content: {
+    minWidth: "0",
+    flex: "1",
+  },
+  fileEditorContent: {
+    minWidth: "0",
+    flex: "1",
+    borderLeftStyle: "solid",
+    borderLeftWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    "@media (width < 48rem)": {
+      display: "none",
+    },
+  },
+});
 
 type Layout = "source" | "preview" | "split";
 
@@ -88,23 +161,26 @@ const PreviewPane = ({
   bytes?: Uint8Array;
   path: string;
   assetId?: string;
-}): JSX.Element => (
-  <div className="h-full min-h-0 overflow-auto bg-background">
-    <LazySurface
-      resetKey={`file-preview:${plugin.id}:${path}`}
-      loadingTitle={`Loading ${plugin.name} preview…`}
-    >
-      <plugin.Component
-        content={text}
-        bytes={bytes}
-        name={nameOf(path)}
-        path={path}
-        folderId="workspace"
-        assetId={assetId}
-      />
-    </LazySurface>
-  </div>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.scrollArea}>
+      <LazySurface
+        resetKey={`file-preview:${plugin.id}:${path}`}
+        loadingTitle={`Loading ${plugin.name} preview…`}
+      >
+        <plugin.Component
+          content={text}
+          bytes={bytes}
+          name={nameOf(path)}
+          path={path}
+          folderId="workspace"
+          assetId={assetId}
+        />
+      </LazySurface>
+    </div>
+  );
+};
 
 const FileEditor = ({
   path,
@@ -117,7 +193,8 @@ const FileEditor = ({
   plugin: FilePreviewPlugin | null;
   assetId?: string;
 }): JSX.Element => {
-  const theme = useUiTheme();
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const wantsBytes = Boolean(
     plugin && filePreviewPayload(plugin, { name: nameOf(path), path }) === "bytes",
@@ -170,60 +247,76 @@ const FileEditor = ({
   });
 
   const actions = (
-    <div className="flex items-center gap-hairline">
+    <div className={layoutStyles.row}>
       {dirty ? (
         // Only while there is something to save (L07-1 / L07-3); the tab carries ● too.
-        <WorkbenchIconAction
-          label={saving ? "Saving…" : "Save"}
-          shortcut="⌘S"
-          disabled={saving}
-          className="text-accent"
-          onClick={() => void save()}
-        >
-          <Save aria-hidden />
-        </WorkbenchIconAction>
+        <Tooltip content={saving ? "Saving…" : "Save"} relationship="label">
+          <Button
+            disabled={saving}
+            className={layoutStyles.button}
+            onClick={() => void save()}
+            appearance="subtle"
+            size="small"
+            aria-label={saving ? "Saving…" : "Save"}
+            icon={<SaveRegular aria-hidden />}
+            aria-keyshortcuts="⌘S"
+          />
+        </Tooltip>
       ) : null}
       {plugin && !wantsBytes ? (
         <>
-          <WorkbenchToggleAction
-            label="Preview"
-            pressed={layout === "preview"}
-            onClick={() => setLayout(layout === "preview" ? "source" : "preview")}
-          >
-            <Eye aria-hidden className="size-icon" />
-          </WorkbenchToggleAction>
-          <WorkbenchToggleAction
-            label="Preview to the side"
-            pressed={layout === "split"}
-            onClick={() => setLayout(layout === "split" ? "source" : "split")}
-            className="max-md:hidden"
-          >
-            <Columns2 aria-hidden className="size-icon" />
-          </WorkbenchToggleAction>
+          <Tooltip content="Preview" relationship="label">
+            <ToggleButton
+              onClick={() => setLayout(layout === "preview" ? "source" : "preview")}
+              appearance="subtle"
+              size="small"
+              checked={layout === "preview"}
+              aria-label="Preview"
+              icon={<EyeRegular aria-hidden className={layoutStyles.icon} />}
+            />
+          </Tooltip>
+          <Tooltip content="Preview to the side" relationship="label">
+            <ToggleButton
+              onClick={() => setLayout(layout === "split" ? "source" : "split")}
+              className={layoutStyles.previewToTheSide}
+              appearance="subtle"
+              size="small"
+              checked={layout === "split"}
+              aria-label="Preview to the side"
+              icon={<SplitHorizontalRegular aria-hidden className={layoutStyles.icon} />}
+            />
+          </Tooltip>
         </>
       ) : null}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal aria-hidden />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem asChild>
-            <a href={workspaceApi.downloadUrl(path)} download={nameOf(path)}>
-              Download
-            </a>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard.writeText(path);
-              toast("Copied path");
-            }}
-          >
-            Copy path
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular aria-hidden />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem>
+              <a href={workspaceApi.downloadUrl(path)} download={nameOf(path)}>
+                Download
+              </a>
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(path);
+                toast("Copied path");
+              }}
+            >
+              Copy path
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
     </div>
   );
 
@@ -233,12 +326,9 @@ const FileEditor = ({
   }
   if (reading.isError) {
     return (
-      <WorkbenchOperationState
-        kind="error"
-        title="Could not load file"
-        detail={reading.error instanceof Error ? reading.error.message : path}
-        action={<WorkbenchRetryAction onClick={() => void reading.refetch()} />}
-      />
+      <FailureMessage title="Could not load file">
+        {apiErrorMessage(reading.error, path)}
+      </FailureMessage>
     );
   }
 
@@ -248,7 +338,6 @@ const FileEditor = ({
         height="100%"
         language={LANGUAGE[fileKind] ?? "plaintext"}
         value={text}
-        theme={theme === "dark" ? "vs-dark" : "light"}
         onChange={(next) => setDraft((next ?? "") === saved ? null : (next ?? ""))}
         options={{ minimap: { enabled: false }, wordWrap: "on", scrollBeyondLastLine: false }}
       />
@@ -256,26 +345,16 @@ const FileEditor = ({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
+    <div className={layoutStyles.column}>
       <EditorActions>{actions}</EditorActions>
       {error ? (
-        <div
-          role="alert"
-          className="flex h-7 flex-none items-center gap-2 border-b border-status-failed/30 bg-status-failed-soft pr-2 pl-6 text-label text-status-failed-foreground"
-        >
-          {/* Error bands keep their glyph (retrofit R9 declined). */}
-          <CircleX aria-hidden className="size-icon-sm shrink-0" />
-          <span className="min-w-0 flex-1 truncate" title={error}>
-            {error}
-          </span>
-          <WorkbenchIconAction label="Dismiss" onClick={() => setError(null)}>
-            <X aria-hidden />
-          </WorkbenchIconAction>
-        </div>
+        <FailureMessage title="Could not save the file" onDismiss={() => setError(null)}>
+          {error}
+        </FailureMessage>
       ) : null}
-      <div className="flex min-h-0 flex-1">
+      <div className={layoutStyles.fileEditorRow2}>
         {plugin && (wantsBytes || layout === "preview") ? (
-          <div className="min-w-0 flex-1">
+          <div className={layoutStyles.content}>
             <PreviewPane
               plugin={plugin}
               text={wantsBytes ? "" : text}
@@ -286,9 +365,9 @@ const FileEditor = ({
           </div>
         ) : (
           <>
-            <div className="min-w-0 flex-1">{source}</div>
+            <div className={layoutStyles.content}>{source}</div>
             {plugin && layout === "split" ? (
-              <div className="min-w-0 flex-1 border-l border-border max-md:hidden">
+              <div className={layoutStyles.fileEditorContent}>
                 <PreviewPane plugin={plugin} text={text} path={path} assetId={assetId} />
               </div>
             ) : null}

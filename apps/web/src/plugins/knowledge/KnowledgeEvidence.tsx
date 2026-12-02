@@ -1,8 +1,10 @@
+import { Button, Tooltip } from "@fluentui/react-components";
+import { DismissRegular } from "@fluentui/react-icons";
 /** Evidence stays beside the claim; bytes and plots use the existing asset/run hosts. */
 import type { RunAttempt } from "@molcrafts/molab-plugin";
-import { RunViewHostProvider } from "@molcrafts/molab-plugin/ui";
+import { RunViewHostProvider } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import { AssetContent } from "@/app/assets/AssetContent";
 import { latestExecution, RunDetails } from "@/app/assets/AssetSections";
@@ -14,10 +16,14 @@ import type { WorkspaceRunRow } from "@/app/runs/types";
 import { mapAssets } from "@/app/state/api";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import type { RendererSnapshot } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { formatBytes } from "@/lib/format-bytes";
 import { knowledgeEvidenceSource } from "./knowledge-evidence";
+import { useResearchStyles } from "./researchStyles";
 
 function EvidencePlots({ run, executionId }: { run: WorkspaceRunRow; executionId: string }) {
+  const mapStyles = useResearchStyles();
+
   const preview = usePreview();
   const base = useMemo(
     (): RunAttempt => ({
@@ -36,44 +42,28 @@ function EvidencePlots({ run, executionId }: { run: WorkspaceRunRow; executionId
   );
   const views = useRunViews(base);
   const attempt = useMemo(() => ({ ...base, dir: views.dir }), [base, views.dir]);
-  const links = useMemo(
-    () => ({
-      openFile: (path: string) => {
-        if (views.dir)
-          preview.open({ kind: "file", filePath: `${views.dir}/${path}`, fileKind: "text" });
-      },
-      openLogs: () =>
-        preview.open({
-          kind: "attempt",
-          projectId: run.projectId,
-          experimentId: run.experimentId,
-          runId: run.id,
-          executionId,
-          workspaceKey: run.workspaceKey,
-        }),
-    }),
-    [preview, views.dir, run, executionId],
+  const openFile = useCallback(
+    (path: string) => {
+      if (views.dir)
+        preview.open({ kind: "file", filePath: `${views.dir}/${path}`, fileKind: "text" });
+    },
+    [views.dir, preview],
   );
-  const host = useRunViewHost(attempt, links);
+  const host = useRunViewHost(attempt, openFile);
   const plot = views.tabs.find((tab) => tab.contribution.id === "molplot");
   const Component = plot?.contribution.Component;
   return views.error ? (
-    <div role="alert">
-      <p className="tw-red">Could not read this attempt's files: {views.error}</p>
-      <button type="button" className="tw-button" onClick={views.refetch}>
-        Retry attempt files
-      </button>
-    </div>
+    <FailureMessage title="Could not read the attempt files">{views.error}</FailureMessage>
   ) : views.loading ? (
-    <p className="tw-muted">Loading attempt files…</p>
+    <p className={mapStyles.muted}>Loading attempt files…</p>
   ) : Component && plot && host ? (
-    <div className="tw-evidence-plot">
+    <div className={mapStyles.evidencePlot}>
       <RunViewHostProvider value={host}>
         <Component attempt={attempt} files={plot.files} />
       </RunViewHostProvider>
     </div>
   ) : (
-    <p className="tw-muted">This attempt has no files supported by MolPlot.</p>
+    <p className={mapStyles.muted}>This attempt has no files supported by MolPlot.</p>
   );
 }
 
@@ -88,10 +78,12 @@ export function KnowledgeEvidence({
   snapshot: RendererSnapshot;
   onClose: () => void;
 }) {
+  const mapStyles = useResearchStyles();
+
   const preview = usePreview();
   const [plots, setPlots] = useState(false);
   const detail = useQuery({
-    ...assetDetailQueryOptions(projectId, card.id),
+    ...assetDetailQueryOptions(card.id),
     enabled: card.kind === "asset" && !card.missing,
   });
   const asset = useMemo(
@@ -122,77 +114,79 @@ export function KnowledgeEvidence({
     );
   };
   return (
-    <section className="tw-evidence" aria-label="Evidence preview">
-      <div className="tw-row">
-        <h3 className="tw-eyebrow">Evidence · {card.kind}</h3>
-        <span className="tw-grow" />
-        <button type="button" className="tw-close" aria-label="Close evidence" onClick={onClose}>
-          ✕
-        </button>
+    <section className={mapStyles.evidence} aria-label="Evidence preview">
+      <div className={mapStyles.row}>
+        <h3 className={mapStyles.eyebrow}>Evidence · {card.kind}</h3>
+        <span className={mapStyles.grow} />
+        <Tooltip content="Close evidence" relationship="label">
+          <Button
+            type="button"
+            appearance="subtle"
+            aria-label="Close evidence"
+            onClick={onClose}
+            icon={<DismissRegular />}
+          />
+        </Tooltip>
       </div>
       <strong>{card.title}</strong>
-      {card.ref && <p className="tw-path">{card.ref}</p>}
-      {card.missing ? <p className="tw-amber">The referenced source is missing.</p> : null}
+      {card.ref && <p className={mapStyles.path}>{card.ref}</p>}
+      {card.missing ? <p className={mapStyles.amber}>The referenced source is missing.</p> : null}
       {detail.error && (
-        <p className="tw-red" role="alert">
+        <FailureMessage title="Could not read the source">
           {detail.error instanceof Error ? detail.error.message : "Could not read source"}
-        </p>
+        </FailureMessage>
       )}
       {card.kind === "asset" && detail.isFetching && !asset && (
-        <p className="tw-muted">Loading source…</p>
+        <p className={mapStyles.muted}>Loading source…</p>
       )}
       {asset && card.kind === "asset" && (
         <>
-          <div className="tw-kv">
+          <div className={mapStyles.kv}>
             <span>Recorded</span>
             <span>{asset.updatedAt}</span>
           </div>
-          <div className="tw-kv">
+          <div className={mapStyles.kv}>
             <span>Format / size</span>
             <span>
               {asset.mediaType || kindOfAsset(asset)} ·{" "}
               {asset.sizeBytes === null ? "unknown size" : formatBytes(asset.sizeBytes)}
             </span>
           </div>
-          {asset.origin?.uri && <p className="tw-path">Imported from {asset.origin.uri}</p>}
-          <div className="tw-evidence-content">
+          {asset.origin?.uri && <p className={mapStyles.path}>Imported from {asset.origin.uri}</p>}
+          <div className={mapStyles.evidenceContent}>
             <AssetContent asset={asset} kind={kindOfAsset(asset)} mode="thumb" />
           </div>
           {snapshot.assets.some((item) => item.id === asset.id) && (
-            <button
+            <Button
               type="button"
-              className="tw-link"
+              appearance="transparent"
               onClick={() => preview.open({ kind: "asset", assetId: asset.id })}
             >
               Open asset tab ↗
-            </button>
+            </Button>
           )}
         </>
       )}
-      {needsRun && inventory.query.isPending && <p className="tw-muted">Loading producing run…</p>}
+      {needsRun && inventory.query.isPending && (
+        <p className={mapStyles.muted}>Loading producing run…</p>
+      )}
       {inventory.query.error && (
-        <p className="tw-red" role="alert">
-          Could not load producing run.
-          <button type="button" className="tw-link" onClick={() => void inventory.query.refetch()}>
-            Retry run inventory
-          </button>
-        </p>
+        <FailureMessage title="Could not load the producing run">
+          {inventory.query.error instanceof Error
+            ? inventory.query.error.message
+            : "The run inventory is unavailable."}
+        </FailureMessage>
       )}
       {source.kind === "ready" && run && (
         <>
-          <button type="button" className="tw-link" onClick={openRun}>
+          <Button type="button" appearance="transparent" onClick={openRun}>
             Open {run.title || run.name} · {executionId ?? "not started"} ↗
-          </button>
+          </Button>
           <RunDetails run={run} executionId={executionId} task={asset?.origin?.task} />
           {executionId && (
-            <button
-              type="button"
-              className="tw-button"
-              aria-expanded={plots}
-              onClick={() => setPlots((value) => !value)}
-            >
+            <Button type="button" aria-expanded={plots} onClick={() => setPlots((value) => !value)}>
               {plots ? "Hide MolPlot" : "Preview MolPlot"}
-            </button>
+            </Button>
           )}
           {plots && executionId && <EvidencePlots run={run} executionId={executionId} />}
         </>
@@ -202,7 +196,7 @@ export function KnowledgeEvidence({
         !inventory.query.error &&
         source.kind !== "none" &&
         source.kind !== "ready" && (
-          <p className="tw-amber" role="status">
+          <p className={mapStyles.amber} role="status">
             {source.message}
             {source.kind === "missing-run" && inventory.truncated
               ? " (Inventory limit reached.)"

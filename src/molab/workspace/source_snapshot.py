@@ -253,9 +253,14 @@ def local_import_digest(module_file: PathArg) -> str | None:
         return None
     # Keyed by path under the importing file's directory: two packages'
     # ``__init__.py`` must not collapse onto one name.
-    payload = "\n".join(
-        f"{Path(os.path.relpath(dep, path.parent)).as_posix()}:{_sha256(dep)}" for dep in deps
-    )
+    entries: list[str] = []
+    for dep in deps:
+        name = Path(os.path.relpath(dep, path.parent)).as_posix()
+        with dep.open("rb") as handle:
+            # Edits of the same length may leave mtime unchanged on some filesystems.
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        entries.append(f"{name}:sha256:{digest}")
+    payload = "\n".join(entries)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 

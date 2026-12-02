@@ -17,8 +17,7 @@ import { collectRunSeries, type MetricRunSource, type RunAllSeries } from "@/plu
 import { readExecutionMetrics } from "@/plugins/molplot/read-metrics";
 import { STEP_INTERVAL } from "@/plugins/molplot/resolution";
 
-import type { CompareEntry } from "./types";
-import { refKey } from "./types";
+import { type CompareEntry, refKey } from "./types";
 
 /** Attempt statuses worth plotting, best first. */
 const PREFERRED_STATUS = ["succeeded", "finalizing", "running", "interrupted", "failed"];

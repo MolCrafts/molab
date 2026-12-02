@@ -1,3 +1,4 @@
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 // ─────────────────────────────────────────────────────────────────────────────
 // Success dial — a 240° arc whose segments are the finished outcomes, in
 // order: completed, failed, cancelled. The completed segment starts at the
@@ -14,12 +15,40 @@ import {
   FINISHED_GROUPS,
   type StatusCounts,
 } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
 
 import { useStatusColors } from "../InstrumentChart";
 import { successShare } from "./scale";
 import { DIAL, dialRows, dialSpec } from "./vega/instrumentSpecs";
 import { OverviewChart } from "./vega/OverviewChart";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    position: "relative",
+    flexShrink: "0",
+  },
+  column: {
+    pointerEvents: "none",
+    position: "absolute",
+    insetInline: "0",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+  },
+  text: {
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: "1",
+    fontWeight: tokens.fontWeightSemibold,
+    letterSpacing: "-0.02em",
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground1,
+  },
+  successDialText: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightRegular,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const labelOf = (id: ChartGroupId): string =>
   CHART_GROUPS.find((group) => group.id === id)?.label ?? id;
@@ -32,6 +61,8 @@ interface SuccessDialProps {
 }
 
 export const SuccessDial = ({ counts, onPick, className }: SuccessDialProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const colors = useStatusColors();
   const share = successShare(counts);
   const finished = FINISHED_GROUPS.reduce((sum, id) => sum + counts[id], 0);
@@ -42,7 +73,7 @@ export const SuccessDial = ({ counts, onPick, className }: SuccessDialProps): JS
         FINISHED_GROUPS.map((id) => ({
           key: id,
           count: counts[id],
-          color: colors?.[id] ?? "transparent",
+          color: colors[id],
           tip: `${labelOf(id)}: ${counts[id]} of ${finished} finished (${
             finished === 0 ? 0 : Math.round((counts[id] / finished) * 100)
           }%)`,
@@ -59,7 +90,7 @@ export const SuccessDial = ({ counts, onPick, className }: SuccessDialProps): JS
         ).join(", ")}`;
 
   return (
-    <div className={cn("relative shrink-0", className)} style={{ width: DIAL.width }}>
+    <div className={mergeClasses(layoutStyles.content, className)} style={{ width: DIAL.width }}>
       <OverviewChart
         label={label}
         spec={dialSpec}
@@ -71,14 +102,12 @@ export const SuccessDial = ({ counts, onPick, className }: SuccessDialProps): JS
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 flex flex-col items-center"
-        style={{ top: DIAL.cy - 18 }}
+        className={layoutStyles.column}
+        style={{ top: "50%", transform: "translateY(-50%)" }}
       >
-        <span className="text-display font-semibold leading-none tracking-tight tabular-nums text-foreground">
+        <span className={layoutStyles.text}>
           {share === null ? active : Math.round(share * 100)}
-          {share !== null ? (
-            <span className="text-title font-normal text-muted-foreground">%</span>
-          ) : null}
+          {share !== null ? <span className={layoutStyles.successDialText}>%</span> : null}
         </span>
       </div>
     </div>

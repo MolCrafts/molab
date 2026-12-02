@@ -240,9 +240,9 @@ describe("feature showcase mock", () => {
 it("keeps the saved mock document version after a working-copy edit", async () => {
   const path = lineagePaths.report;
   const url = `/api/history/document?document=${encodeURIComponent(path)}`;
-  const history = await getJson<{ revisions: { commit: string }[] }>(url);
-  expect(history.revisions).toHaveLength(1);
-  const versionUrl = `${url}&commit=${history.revisions[0].commit}`;
+  const history = await getJson<{ versions: { number: number }[] }>(url);
+  expect(history.versions).toHaveLength(1);
+  const versionUrl = `${url}&version=${history.versions[0].number}`;
   const before = await getJson<{ body: string; diff: string }>(versionUrl);
   const original = await getJson<{ body: string }>(
     `/api/knowledge/note?path=${encodeURIComponent(path)}`,

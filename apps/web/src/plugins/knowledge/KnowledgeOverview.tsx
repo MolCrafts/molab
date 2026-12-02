@@ -4,13 +4,25 @@
  * documents table. No count tiles, no second filter: the side bar searches
  * and filters.
  */
+import {
+  Button,
+  makeStyles,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  tokens,
+} from "@fluentui/react-components";
 
 import { type JSX, useMemo, useState } from "react";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { GaugeSection, Instrument, InstrumentStrip, OverviewCanvas } from "@/app/components/entity";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { EditorActions } from "@/app/shell/editorActions";
 import type { RendererSnapshot } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
 import { formatRelative } from "@/lib/format-time";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
@@ -22,6 +34,98 @@ import { useKnowledgeDocs } from "./useKnowledgeDocs";
 import { useHostExpansion } from "./useKnowledgeEntities";
 import { WritingChart } from "./WritingChart";
 
+const useLayoutStyles = makeStyles({
+  table: {
+    ...resultTableLayout.table,
+    borderCollapse: "collapse",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  tr: {
+    height: "1.75rem",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  class: {
+    ...resultTableLayout.compact,
+  },
+  numericHeading: resultTableLayout.numericHeading,
+  th: {
+    ...resultTableLayout.description,
+    textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  documentsTableTh: {
+    ...resultTableLayout.compact,
+    textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  documentsTableTh2: {
+    ...resultTableLayout.compact,
+    textAlign: "right",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  documentsTableTr: {
+    height: "1.75rem",
+    cursor: "pointer",
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  td: {
+    ...resultTableLayout.description,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  documentsTableTd: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground2,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+  documentsTableTd2: {
+    textAlign: "right",
+    color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  section: {
+    minWidth: "0",
+  },
+  h2: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+    fontVariantNumeric: "tabular-nums",
+  },
+});
+
 const DocumentsTable = ({
   notes,
   snapshot,
@@ -31,43 +135,50 @@ const DocumentsTable = ({
   snapshot: RendererSnapshot;
   onOpen: (path: string) => void;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const rows = useMemo(
     () =>
       byRecent(notes).map((note) => ({ note, where: hostLabel(snapshot, note.hostPath ?? "") })),
     [notes, snapshot],
   );
   return (
-    <table className="w-full table-fixed border-collapse text-body">
-      <thead>
-        <tr className="h-list-row border-b border-border text-label text-muted-foreground">
-          <th className="w-6" aria-label="Class" />
-          <th className="text-left font-normal">Document</th>
-          <th className="w-2/5 text-left font-normal max-sm:hidden">Where</th>
-          <th className="w-20 text-right font-normal">Updated</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table className={layoutStyles.table}>
+      <TableHeader>
+        <TableRow className={layoutStyles.tr}>
+          <TableHeaderCell className={layoutStyles.class} aria-label="Class" />
+          <TableHeaderCell className={layoutStyles.th}>Document</TableHeaderCell>
+          <TableHeaderCell className={layoutStyles.documentsTableTh}>Where</TableHeaderCell>
+          <TableHeaderCell
+            button={{ className: layoutStyles.numericHeading }}
+            className={layoutStyles.documentsTableTh2}
+          >
+            Updated
+          </TableHeaderCell>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map(({ note, where }) => {
           const Icon = knowledgeClassIcon(knowledgeClassOf(note));
           return (
-            <tr
+            <TableRow
               key={note.relPath}
               onClick={() => onOpen(note.relPath)}
-              className="h-list-row cursor-pointer hover:bg-interactive"
+              className={layoutStyles.documentsTableTr}
             >
-              <td>
-                <Icon aria-label={note.cls} className="size-icon-sm text-muted-foreground" />
-              </td>
-              <td className="truncate">{note.name}</td>
-              <td className="truncate text-muted-foreground max-sm:hidden">{where}</td>
-              <td className="text-right text-muted-foreground tabular-nums">
+              <TableCell>
+                <Icon aria-label={note.cls} className={layoutStyles.icon} />
+              </TableCell>
+              <TableCell className={layoutStyles.td}>{note.name}</TableCell>
+              <TableCell className={layoutStyles.documentsTableTd}>{where}</TableCell>
+              <TableCell className={layoutStyles.documentsTableTd2}>
                 {note.updatedAt ? formatRelative(note.updatedAt) : "—"}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           );
         })}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 };
 
@@ -82,6 +193,8 @@ export const KnowledgeOverview = ({
   snapshot,
   onOpen,
 }: KnowledgeOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const writing = useMemo(() => writingDays(notes, Date.now()), [notes]);
   useHostExpansion(
     notes.map((note) => note.hostPath ?? ""),
@@ -110,15 +223,15 @@ export const KnowledgeOverview = ({
       ? "No documents yet"
       : `${notes.length} ${notes.length === 1 ? "document" : "documents"}`;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className={layoutStyles.column}>
       <EditorActions>
-        <DialogButton kind="primary" size="chrome" onClick={() => setCreating(true)}>
+        <Button onClick={() => setCreating(true)} appearance="primary" size="small">
           New document
-        </DialogButton>
+        </Button>
       </EditorActions>
       <OverviewCanvas>
-        <section aria-label={subject} className="min-w-0">
-          <h2 className="min-w-0 truncate text-title font-semibold tabular-nums">{subject}</h2>
+        <section aria-label={subject} className={layoutStyles.section}>
+          <h2 className={layoutStyles.h2}>{subject}</h2>
         </section>
         <InstrumentStrip label="Knowledge gauges">
           <Instrument

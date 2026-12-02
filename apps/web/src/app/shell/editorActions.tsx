@@ -16,6 +16,6 @@ export const EditorActionsSlotProvider = EditorActionsSlot.Provider;
 export const EditorActions = ({ children }: { children: ReactNode }): JSX.Element | null => {
   const slot = useContext(EditorActionsSlot);
   if (!children) return null;
-  if (!slot) return <div className="flex flex-none items-center gap-hairline">{children}</div>;
+  if (!slot) return <div>{children}</div>;
   return createPortal(children, slot);
 };

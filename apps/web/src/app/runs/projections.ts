@@ -7,6 +7,10 @@ const newestFirst = (left: WorkspaceExecutionRow, right: WorkspaceExecutionRow):
   (parseInstant(right.createdAt) ?? 0) - (parseInstant(left.createdAt) ?? 0) ||
   right.executionId.localeCompare(left.executionId);
 
+/** The first recorded failure line for the attempt represented by this row. */
+export const runFailureReason = (run: WorkspaceRunRow): string | null =>
+  run.executions.slice().sort(newestFirst)[0]?.errorMessage?.split("\n")[0] ?? null;
+
 /**
  * A deliberately UI-only interpretation of a Run's Execution history.
  * It is never persisted and must not be sent back as Run domain state.
@@ -104,6 +108,6 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
       environment: {},
       error: null,
     })),
-    errorMessage: null,
+    errorMessage: runFailureReason(row),
     workspaceKey: row.workspaceKey,
   }) as unknown as RunSummary;

@@ -13,7 +13,7 @@ the class (``class: Finding``), the rest is the narrative. Path is identity::
     note.write("# Cooling\n")
     Note("/data/group/wiki/cooling.md")
 
-The subclasses are ``Note``, ``Literature``, ``Report``, ``Finding``,
+The subclasses are ``Note``, ``Goal``, ``Literature``, ``Report``, ``Finding``,
 ``Plan``, ``Roadmap``, ``Todo``, ``Milestone``, ``Observation``,
 ``Hypothesis``, ``Decision``, and ``Manuscript`` (a LaTeX paper,
 ``knowledges/<name>.tex``). Each answers one question (the first line
@@ -53,6 +53,7 @@ from .concept import Knowledge
 from .concepts import (
     Decision,
     Finding,
+    Goal,
     Hypothesis,
     Literature,
     LiteratureFields,
@@ -88,6 +89,7 @@ __all__ = [
     "Finding",
     "GeneratedPart",
     "GeneratedParts",
+    "Goal",
     "Hypothesis",
     "Knowledge",
     "KnowledgeNotFoundError",

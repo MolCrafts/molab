@@ -1,9 +1,126 @@
-import { Button, Label } from "@molcrafts/ui";
+import { Button, Field, makeStyles, Select, shorthands, tokens } from "@fluentui/react-components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, SharedProject } from "@/api/sharing-generated";
+import { FailureMessage } from "@/components/FailureMessage";
 import { formatBytes } from "@/lib/format-bytes";
+import { sharingList } from "./sharingStyles";
+
+const useLayoutStyles = makeStyles({
+  sharedFiles: {
+    marginBlock: tokens.spacingVerticalXXXL,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalL,
+    },
+  },
+  h2: {
+    fontWeight: tokens.fontWeightMedium,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  ul: sharingList,
+  li: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalM,
+  },
+  content: {
+    minWidth: "0",
+    flex: "1",
+  },
+  p: {
+    overflowWrap: "break-word",
+    fontWeight: tokens.fontWeightMedium,
+  },
+  identifier: {
+    wordBreak: "break-all",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  assetSharingPanelCaption: {
+    wordBreak: "break-all",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  assetSharingPanelCaption2: {
+    marginTop: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  a: {
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground3,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outlineWidth: "1px",
+      outlineColor: tokens.colorBrandBackground,
+    },
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+  },
+  assetSharingPanelCaption3: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  form: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    padding: tokens.spacingHorizontalL,
+  },
+  fieldset: {
+    border: 0,
+    padding: 0,
+    margin: 0,
+    minWidth: 0,
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+  },
+  legend: {
+    marginBottom: tokens.spacingVerticalS,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  assetPublicationFormCaption: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  assetPublicationFormIdentifier: {
+    wordBreak: "break-all",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+});
 
 export function AssetSharingPanel({
   principal,
@@ -12,6 +129,8 @@ export function AssetSharingPanel({
   principal: Principal;
   project: SharedProject;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [offset, setOffset] = useState(0);
   const client = useQueryClient();
   const assets = useQuery({
@@ -27,50 +146,50 @@ export function AssetSharingPanel({
     onSuccess: () => client.invalidateQueries({ queryKey: ["sharing", principal.id, project.id] }),
   });
   return (
-    <section className="my-8 space-y-4" aria-label="Shared files">
-      <h2 className="font-medium">Shared files</h2>
-      <p className="text-label text-muted-foreground">
+    <section className={layoutStyles.sharedFiles} aria-label="Shared files">
+      <h2 className={layoutStyles.h2}>Shared files</h2>
+      <p className={layoutStyles.caption}>
         Each file is a published snapshot. Downloads use your own cluster account and require both
         project access and Linux file permission.
       </p>
       {project.role === "owner" && project.active && project.project && (
         <AssetPublicationForm principal={principal} project={project} />
       )}
-      {revoke.isError && <p role="alert">{revoke.error.message}</p>}
+      {revoke.isError && (
+        <FailureMessage title="Could not revoke access">{revoke.error.message}</FailureMessage>
+      )}
       {assets.isError ? (
-        <p role="alert">{assets.error.message}</p>
+        <FailureMessage title="Could not load shared assets">{assets.error.message}</FailureMessage>
       ) : assets.isPending ? (
         <p role="status">Loading shared files…</p>
       ) : (
         <>
           {assets.data.items.length === 0 && (
-            <p className="text-muted-foreground">No files have been shared with this view.</p>
+            <p className={layoutStyles.text}>No files have been shared with this view.</p>
           )}
-          <ul className="divide-y border-y">
+          <ul className={layoutStyles.ul}>
             {assets.data.items.map((asset) => (
-              <li key={asset.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words font-medium">{asset.title}</p>
-                  <p className="text-label text-muted-foreground">
+              <li key={asset.id} className={layoutStyles.li}>
+                <div className={layoutStyles.content}>
+                  <p className={layoutStyles.p}>{asset.title}</p>
+                  <p className={layoutStyles.caption}>
                     {formatBytes(asset.size)} · {asset.state}
                   </p>
-                  <p className="break-all font-mono text-label text-muted-foreground">
-                    {asset.digest}
-                  </p>
+                  <p className={layoutStyles.identifier}>{asset.digest}</p>
                   {project.role === "owner" && (
-                    <p className="break-all text-label text-muted-foreground">
+                    <p className={layoutStyles.assetSharingPanelCaption}>
                       Recipient: {asset.recipient_id}
                     </p>
                   )}
                   {asset.state === "revoking" && (
-                    <p className="mt-1 text-label" role="status">
+                    <p className={layoutStyles.assetSharingPanelCaption2} role="status">
                       Molab downloads are blocked. Linux access awaits removal by your user service.
                     </p>
                   )}
                 </div>
                 {project.role === "viewer" && asset.state === "active" && (
                   <a
-                    className="rounded-md border px-3 py-2 text-label hover:bg-muted focus-visible:outline focus-visible:outline-primary"
+                    className={layoutStyles.a}
                     href={`/api/sharing/worker/assets/${encodeURIComponent(asset.id)}/download`}
                     download
                   >
@@ -80,9 +199,9 @@ export function AssetSharingPanel({
                 {project.role === "owner" &&
                   (asset.state === "active" || asset.state === "preparing") && (
                     <Button
-                      variant="outline"
                       disabled={revoke.isPending}
                       onClick={() => revoke.mutate(asset.id)}
+                      appearance="outline"
                     >
                       Revoke file access
                     </Button>
@@ -91,21 +210,21 @@ export function AssetSharingPanel({
             ))}
           </ul>
           {assets.data.total > 100 && (
-            <div className="flex items-center gap-3">
+            <div className={layoutStyles.row}>
               <Button
-                variant="outline"
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - 100))}
+                appearance="outline"
               >
                 Previous
               </Button>
-              <span className="text-label">
+              <span className={layoutStyles.assetSharingPanelCaption3}>
                 {offset + 1}–{offset + assets.data.items.length} of {assets.data.total}
               </span>
               <Button
-                variant="outline"
                 disabled={offset + 100 >= assets.data.total}
                 onClick={() => setOffset(offset + 100)}
+                appearance="outline"
               >
                 Next
               </Button>
@@ -124,6 +243,8 @@ function AssetPublicationForm({
   principal: Principal;
   project: SharedProject;
 }): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [assetId, setAssetId] = useState("");
   const [recipientId, setRecipientId] = useState("");
   const client = useQueryClient();
@@ -166,28 +287,26 @@ function AssetPublicationForm({
   if (capabilities.isPending) return <p role="status">Checking file sharing availability…</p>;
   if (capabilities.isError || !capabilities.data.enabled) {
     return (
-      <p className="text-label text-muted-foreground">
+      <p className={layoutStyles.caption}>
         File publishing requires asset storage configured by your cluster administrator.
       </p>
     );
   }
   return (
     <form
-      className="space-y-3 rounded-md border p-4"
+      className={layoutStyles.form}
       onSubmit={(event) => {
         event.preventDefault();
         publish.mutate();
       }}
     >
-      <fieldset disabled={publish.isPending} className="space-y-3">
-        <legend className="mb-2 font-medium">Publish a file to a project viewer</legend>
-        <div>
-          <Label htmlFor="share-asset">Registered asset</Label>
-          <select
-            id="share-asset"
+      <fieldset disabled={publish.isPending} className={layoutStyles.fieldset}>
+        <legend className={layoutStyles.legend}>Publish a file to a project viewer</legend>
+        <Field label="Registered asset" required>
+          <Select
+            appearance="underline"
             required
             value={assetId}
-            className="mt-1 block h-9 w-full rounded-md border bg-background px-3"
             onChange={(event) => {
               setAssetId(event.target.value);
               publish.reset();
@@ -200,15 +319,13 @@ function AssetPublicationForm({
                 {asset.kind === "directory" ? " · package as an archive first" : ""}
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <Label htmlFor="share-asset-recipient">Recipient</Label>
-          <select
-            id="share-asset-recipient"
+          </Select>
+        </Field>
+        <Field label="Recipient" required>
+          <Select
+            appearance="underline"
             required
             value={recipientId}
-            className="mt-1 block h-9 w-full rounded-md border bg-background px-3"
             onChange={(event) => {
               setRecipientId(event.target.value);
               publish.reset();
@@ -220,29 +337,28 @@ function AssetPublicationForm({
                 {member.display_name}
               </option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </Field>
         {selected && (
-          <div className="space-y-1 text-label">
+          <div className={layoutStyles.assetPublicationFormCaption}>
             <p>
               {selected.title} · {formatBytes(selected.size)} · Read only
             </p>
-            <p className="break-all font-mono">{selected.digest}</p>
-            <p className="text-muted-foreground">
+            <p className={layoutStyles.assetPublicationFormIdentifier}>{selected.digest}</p>
+            <p className={layoutStyles.text}>
               Review this file for credentials, private data and sensitive logs before publishing.
             </p>
           </div>
         )}
         {capabilities.data.backend === "group" && (
-          <p role="note" className="text-label">
+          <p role="note" className={layoutStyles.assetSharingPanelCaption3}>
             Native Linux access includes every member of sharing group {capabilities.data.group_id}.
           </p>
         )}
         <Button
           type="submit"
           disabled={
-            !selected ||
-            selected.kind !== "file" ||
+            selected?.kind !== "file" ||
             !recipientId ||
             !recipients.some((member) => member.principal_id === recipientId)
           }
@@ -250,9 +366,21 @@ function AssetPublicationForm({
           {publish.isPending ? "Publishing file…" : "Publish this snapshot"}
         </Button>
       </fieldset>
-      {inventory.isError && <p role="alert">{inventory.error.message}</p>}
-      {members.isError && <p role="alert">{members.error.message}</p>}
-      {publish.isError && <p role="alert">{publish.error.message}</p>}
+      {inventory.isError && (
+        <FailureMessage title="Could not load the asset inventory">
+          {inventory.error.message}
+        </FailureMessage>
+      )}
+      {members.isError && (
+        <FailureMessage title="Could not load project members">
+          {members.error.message}
+        </FailureMessage>
+      )}
+      {publish.isError && (
+        <FailureMessage title="Could not publish the assets">
+          {publish.error.message}
+        </FailureMessage>
+      )}
       {publish.isSuccess && (
         <p role="status">
           The selected snapshot is shared. Later file changes require a new publication.

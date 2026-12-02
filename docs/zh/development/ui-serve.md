@@ -44,27 +44,14 @@ uv pip install . -C build-web=true
 ```
 
 这会在 setuptools 打包 `src/molab/dist/` 之前跑 `npm run build:web`。
-旧旗标 `-C build-ui=true` 会被拒绝。`src/molab/dist/` 是 gitignored 的
+`src/molab/dist/` 是 gitignored 的
 （除了 `.gitkeep`）。
 
 ```
 apps/web/src/  →  npm run build:web  →  src/molab/dist/  →  setuptools  →  wheel
 ```
 
-从 GitHub 安装的已发布 wheel 已经带上 UI，不需要 Node：
-
-```bash
-uv pip install git+https://github.com/MolCrafts/molab
-molab serve ./lab --port 8000
-```
-
-## 用词
-
-| 用 | 不要用 |
-|---|---|
-| `npm run build:web` | `npm run build:ui` |
-| `-C build-web=true` | `-C build-ui=true` |
-| `molab serve --dev` / `npm run dev:api` | 对着真实 API 跑 `npm run dev:web` |
+安装包含前端资源的 wheel 后，运行 `molab serve` 即可打开工作台。
 
 ## 相关页面
 

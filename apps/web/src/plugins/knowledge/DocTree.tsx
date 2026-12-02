@@ -1,47 +1,39 @@
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
+  Button,
+  Field,
   Input,
+  makeStyles,
+  mergeClasses,
   Popover,
-  PopoverContent,
+  PopoverSurface,
   PopoverTrigger,
-} from "@molcrafts/ui";
-import { useQueryClient } from "@tanstack/react-query";
+  Select,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
 import {
-  Blocks,
-  BookOpen,
-  Check,
-  Filter,
-  FlaskConical,
-  Lock,
-  PlayCircle,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
+  AddRegular,
+  ArrowClockwiseRegular,
+  BeakerRegular,
+  BookOpenRegular,
+  CubeMultipleRegular,
+  FilterRegular,
+  LockClosedRegular,
+  PlayCircleRegular,
+  SearchRegular,
+} from "@fluentui/react-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentType, type JSX, useEffect, useState } from "react";
 import { knowledgeApi } from "@/api";
 import type { KnowledgeSearchRow } from "@/api/generated/models/KnowledgeSearchRow";
-import { StatusBadge } from "@/app/components/entity";
-import type { TreeNode, TreeNodeAction } from "@/app/panels/TreeView";
-import { TreeView } from "@/app/panels/TreeView";
+import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { runLabel } from "@/app/runs/runTitle";
 import type { Selection, WorkspaceSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { FailureMessage } from "@/components/FailureMessage";
 import { usePrompt } from "@/components/PromptDialog";
-import {
-  WorkbenchAction,
-  WorkbenchDismissAction,
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { WorkbenchOperationState } from "@/components/workbench";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { HostPickerDialog } from "./HostPickerDialog";
@@ -51,6 +43,128 @@ import { knowledgeClassIcon } from "./knowledgeClassIcon";
 import { buildDocTree, type DocTreeNode, KB_GROUP_ID, listHostOptions } from "./knowledgeDocTree";
 import { knowledgeNoteQueryOptions } from "./queries";
 import { useKnowledgeDocs, useKnowledgeFacets } from "./useKnowledgeDocs";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "14px",
+    height: "14px",
+  },
+  detail: {
+    height: "6px",
+    width: "6px",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorBrandForeground1,
+  },
+  popoverSurface: {
+    width: "224px",
+    padding: "0",
+  },
+  readonly: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  docTreeDetail: {
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacingHorizontalXXS,
+  },
+  docTreeRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+  },
+  docTreeDetail2: {
+    width: "6px",
+    height: "6px",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorBrandForeground1,
+  },
+  docTreePopoverSurface: {
+    boxSizing: "border-box",
+    "& input": { minWidth: 0 },
+    "& > span": { width: "100%" },
+    padding: tokens.spacingHorizontalS,
+  },
+  docTreeIcon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  workbenchOperationState: {
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  docTreeContent: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    paddingInline: "4px",
+  },
+  docTreeWorkbenchOperationState: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: "0",
+    margin: "-1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    ...shorthands.borderWidth("0"),
+  },
+  button: {
+    display: "block",
+    width: "100%",
+    textAlign: "left",
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground3,
+    },
+  },
+  label: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    color: tokens.colorNeutralForeground1,
+  },
+  caption: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  docTreeCaption: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontStyle: "italic",
+    color: tokens.colorNeutralForeground2,
+  },
+  docTreeCaption2: {
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 interface KnowledgeFilterProps {
   tags: string[];
@@ -77,69 +191,59 @@ const KnowledgeFilter = ({
   onTagChange,
   onStatusChange,
 }: KnowledgeFilterProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const active = tag !== null || status !== null;
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <WorkbenchIconAction label="Filter knowledge" disabled={disabled}>
-          <Filter className="size-3.5" />
-          {active && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
-        </WorkbenchIconAction>
+      <PopoverTrigger disableButtonEnhancement>
+        <Button
+          disabled={disabled}
+          appearance="subtle"
+          size="small"
+          aria-label="Filter knowledge"
+          title="Filter knowledge"
+        >
+          <FilterRegular className={layoutStyles.icon} />
+          {active && <span className={layoutStyles.detail} />}
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 p-0">
-        <Command>
-          <CommandInput placeholder="Filter by tag / status…" />
-          <CommandList>
-            <CommandEmpty>No facets yet.</CommandEmpty>
-            {statuses.length > 0 && (
-              <CommandGroup heading="Status">
-                {statuses.map((s) => (
-                  <CommandItem
-                    key={s}
-                    value={`status ${s}`}
-                    onSelect={() => onStatusChange(status === s ? null : s)}
-                  >
-                    <Check
-                      className={cn("size-icon", status === s ? "opacity-100" : "opacity-0")}
-                    />
-                    <StatusBadge status={s} size="sm" />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            {tags.length > 0 && (
-              <CommandGroup heading="Tags">
-                {tags.map((t) => (
-                  <CommandItem
-                    key={t}
-                    value={`tag ${t}`}
-                    onSelect={() => onTagChange(tag === t ? null : t)}
-                  >
-                    <Check className={cn("size-icon", tag === t ? "opacity-100" : "opacity-0")} />
-                    <span className="truncate">{t}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            {active && (
-              <>
-                <CommandSeparator />
-                <CommandGroup>
-                  <CommandItem
-                    value="clear filters"
-                    onSelect={() => {
-                      onTagChange(null);
-                      onStatusChange(null);
-                    }}
-                  >
-                    <X className="size-icon" /> Clear filters
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
+      <PopoverSurface className={layoutStyles.popoverSurface}>
+        <Field label="Status">
+          <Select
+            appearance="underline"
+            value={status ?? ""}
+            onChange={(_, data) => onStatusChange(data.value || null)}
+          >
+            <option value="">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Tag">
+          <Select
+            appearance="underline"
+            value={tag ?? ""}
+            onChange={(_, data) => onTagChange(data.value || null)}
+          >
+            <option value="">All tags</option>
+            {tags.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </Select>
+        </Field>
+        {active && (
+          <Button
+            onClick={() => {
+              onTagChange(null);
+              onStatusChange(null);
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+      </PopoverSurface>
     </Popover>
   );
 };
@@ -156,17 +260,21 @@ const groupPresentation = (
   hostPath: string,
 ): { label: string; icon: ComponentType<{ className?: string }> } => {
   const project = snapshot.projects.find((row) => row.path === hostPath);
-  if (project) return { label: project.name, icon: Blocks };
+  if (project) return { label: project.name, icon: CubeMultipleRegular };
   const experiment = snapshot.experiments.find((row) => row.path === hostPath);
-  if (experiment) return { label: experiment.name, icon: FlaskConical };
+  if (experiment) return { label: experiment.name, icon: BeakerRegular };
   const run = snapshot.runs.find((row) => row.path === hostPath);
-  if (run) return { label: runLabel(run), icon: PlayCircle };
-  return { label: hostPath.split("/").pop() || hostLabel(snapshot, hostPath), icon: BookOpen };
+  if (run) return { label: runLabel(run), icon: PlayCircleRegular };
+  return {
+    label: hostPath.split("/").pop() || hostLabel(snapshot, hostPath),
+    icon: BookOpenRegular,
+  };
 };
 
-const ReadOnlyMark = (): JSX.Element => (
-  <Lock aria-label="read-only" className="size-icon-sm text-muted-foreground" />
-);
+const ReadOnlyMark = (): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <LockClosedRegular aria-label="read-only" className={layoutStyles.readonly} />;
+};
 
 const collectExpandIds = (nodes: DocTreeNode[], acc: string[]): string[] => {
   for (const node of nodes) {
@@ -179,6 +287,8 @@ const collectExpandIds = (nodes: DocTreeNode[], acc: string[]): string[] => {
 };
 
 export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const [tag, setTag] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -194,6 +304,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
   const filtering = tag !== null || status !== null;
   // Body-aware search (vision-loop-08): a non-empty query switches the tree to
   // a flat hit list served by GET /knowledge/search (Knowledge.search).
+  const [searchAnchor, setSearchAnchor] = useState<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
   const [searchHits, setSearchHits] = useState<KnowledgeSearchRow[]>([]);
   const [searchTruncated, setSearchTruncated] = useState(false);
@@ -254,11 +365,6 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
   const [operationLabel, setOperationLabel] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [operationSuccess, setOperationSuccess] = useState<string | null>(null);
-  const [operationRetry, setOperationRetry] = useState<{
-    runningLabel: string;
-    successLabel: string;
-    run: () => Promise<void>;
-  } | null>(null);
   const [moveTarget, setMoveTarget] = useState<{ path: string; hostPath: string } | null>(null);
   const [createHost, setCreateHost] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -295,13 +401,11 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
     setOperationLabel(runningLabel);
     setOperationError(null);
     setOperationSuccess(null);
-    setOperationRetry(null);
     try {
       await run();
       setOperationSuccess(successLabel);
     } catch (err) {
       setOperationError(err instanceof Error ? err.message : String(err));
-      setOperationRetry({ runningLabel, successLabel, run });
     } finally {
       setOperationLabel(null);
     }
@@ -390,7 +494,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
         icon: knowledgeClassIcon(
           knowledgeClassOf(notes.find((note) => note.relPath === path) ?? { cls: "" }),
         ),
-        iconClassName: "text-muted-foreground",
+        iconClassName: layoutStyles.text,
         ...(node.readOnly ? { right: <ReadOnlyMark /> } : {}),
         onPrefetch: () => {
           void import("./KnowledgeViewer");
@@ -407,15 +511,15 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
         id: node.id,
         label: node.name,
         hoverTitle: "The workspace's Notes. Serve the workspace to change them.",
-        icon: Lock,
-        iconClassName: "text-muted-foreground",
-        labelClassName: "font-semibold",
+        icon: LockClosedRegular,
+        iconClassName: layoutStyles.text,
+        labelClassName: layoutStyles.docTreeDetail,
         children: node.children.map(toTreeNode),
       };
     }
     const presented =
       node.id === KB_GROUP_ID
-        ? { label: node.name, icon: BookOpen }
+        ? { label: node.name, icon: BookOpenRegular }
         : groupPresentation(snapshot, node.hostPath);
     const project = snapshot.projects.find((project) => project.path === node.hostPath);
     return {
@@ -431,14 +535,14 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
             })
         : undefined,
       icon: presented.icon,
-      iconClassName: "text-muted-foreground",
-      labelClassName: "font-semibold",
+      iconClassName: layoutStyles.text,
+      labelClassName: layoutStyles.docTreeDetail,
       actions: [
         ...(project
           ? [
               {
                 id: "plugins",
-                label: "Open Relations",
+                label: "Open Knowledge Map",
                 onSelect: () =>
                   onSelect({
                     objectType: "project",
@@ -462,27 +566,54 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
 
   const nodes = tree.map(toTreeNode);
   const expandPath = collectExpandIds(tree, []);
-  const emptyTitle = filtering ? "No matching documents" : "No documents yet";
-  const emptyDetail = filtering
-    ? "No documents match the current tag/status filter."
-    : "Create a document to start your knowledge base.";
+  const emptyTitle = filtering
+    ? `No documents match ${[tag, status].filter(Boolean).join(" and ")}.`
+    : "No documents";
   const treeContent =
     nodes.length === 0 ? (
       <WorkbenchOperationState
         kind="empty"
         density="compact"
         title={emptyTitle}
-        detail={emptyDetail}
+        action={
+          filtering ? (
+            <Button
+              onClick={() => {
+                setTag(null);
+                setStatus(null);
+              }}
+            >
+              Clear filter
+            </Button>
+          ) : (
+            <Button onClick={() => handleCreate("")}>New document</Button>
+          )
+        }
       />
     ) : (
       <TreeView nodes={nodes} activeId={activeId} expandPath={expandPath} />
     );
 
   return (
-    <div className="space-y-2" aria-busy={loading || searchLoading || operationLabel !== null}>
+    <div
+      className={layoutStyles.content}
+      aria-busy={loading || searchLoading || operationLabel !== null}
+    >
       {/* Same action density as LeftExplorer title actions (gap-hairline, compact icons). */}
-      <div className="flex items-center justify-between gap-hairline">
-        <div className="flex items-center gap-hairline">
+      <div ref={setSearchAnchor} className={layoutStyles.row}>
+        <div className={layoutStyles.docTreeRow}>
+          <Tooltip content="Refresh documents" relationship="label">
+            <Button
+              icon={<ArrowClockwiseRegular />}
+              appearance="subtle"
+              aria-label="Refresh documents"
+              onClick={() => {
+                void reload();
+                if (filtering) void reloadFacets();
+                setSearchRequestVersion((version) => version + 1);
+              }}
+            />
+          </Tooltip>
           <KnowledgeFilter
             tags={tags}
             statuses={statuses}
@@ -492,88 +623,73 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
             onTagChange={setTag}
             onStatusChange={setStatus}
           />
-          <Popover>
-            <PopoverTrigger asChild>
-              <WorkbenchIconAction label="Search knowledge" disabled={operationLabel !== null}>
-                <Search className="size-3.5" />
-                {searching ? <span className="size-1.5 rounded-full bg-info" /> : null}
-              </WorkbenchIconAction>
+          <Popover
+            positioning={{
+              target: searchAnchor,
+              position: "below",
+              align: "start",
+              matchTargetSize: "width",
+            }}
+          >
+            <PopoverTrigger disableButtonEnhancement>
+              <Button
+                disabled={operationLabel !== null}
+                appearance="subtle"
+                size="small"
+                aria-label="Search knowledge"
+                title="Search knowledge"
+              >
+                <SearchRegular className={layoutStyles.icon} />
+                {searching ? <span className={layoutStyles.docTreeDetail2} /> : null}
+              </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-72 p-2">
+            <PopoverSurface className={layoutStyles.docTreePopoverSurface}>
               <Input
+                appearance="underline"
                 value={search}
                 onChange={(event) => handleSearchChange(event.target.value)}
                 placeholder="Search notes…"
-                className="h-control-compact text-label"
                 aria-label="Search knowledge"
                 autoFocus
               />
-            </PopoverContent>
+            </PopoverSurface>
           </Popover>
         </div>
-        <WorkbenchIconAction
-          label="New document"
-          kind="ghost"
-          disabled={operationLabel !== null}
-          onClick={() => void handleCreate("")}
-        >
-          <Plus className="size-icon" />
-        </WorkbenchIconAction>
+        <Tooltip content="New document" relationship="label">
+          <Button
+            disabled={operationLabel !== null}
+            onClick={() => void handleCreate("")}
+            appearance="subtle"
+            size="small"
+            aria-label="New document"
+            icon={<AddRegular className={layoutStyles.docTreeIcon} />}
+          />
+        </Tooltip>
       </div>
-      {facetsLoading && tags.length === 0 && statuses.length === 0 && (
+      {filtering && facetsLoading && tags.length === 0 && statuses.length === 0 && (
         <WorkbenchOperationState
           kind="loading"
           density="inline"
           title="Loading knowledge filters…"
-          className="px-2"
+          className={layoutStyles.workbenchOperationState}
         />
       )}
-      {facetsError && (
-        <WorkbenchOperationState
-          kind="error"
-          density="compact"
-          title="Knowledge filters unavailable"
-          detail={facetsError}
-          action={<WorkbenchRetryAction onClick={() => void reloadFacets()} />}
-        />
+      {filtering && facetsError && (
+        <FailureMessage title="Knowledge filters unavailable">{facetsError}</FailureMessage>
       )}
       {operationLabel && (
         <WorkbenchOperationState kind="running" density="compact" title={operationLabel} />
       )}
       {operationError && (
-        <WorkbenchOperationState
-          kind="error"
-          density="compact"
-          title="Document operation failed"
-          detail={operationError}
-          action={
-            <div className="flex items-center gap-2">
-              {operationRetry && (
-                <WorkbenchRetryAction
-                  onClick={() =>
-                    void guard(
-                      operationRetry.runningLabel,
-                      operationRetry.successLabel,
-                      operationRetry.run,
-                    )
-                  }
-                />
-              )}
-              <WorkbenchDismissAction
-                onClick={() => {
-                  setOperationError(null);
-                  setOperationRetry(null);
-                }}
-              />
-            </div>
-          }
-        />
+        <FailureMessage title="Document operation failed" onDismiss={() => setOperationError(null)}>
+          {operationError}
+        </FailureMessage>
       )}
       {operationSuccess && (
         <WorkbenchOperationState kind="success" density="compact" title={operationSuccess} />
       )}
       {searching ? (
-        <div className="space-y-1 px-1">
+        <div className={layoutStyles.docTreeContent}>
           {searchLoading ? (
             <WorkbenchOperationState
               kind="loading"
@@ -582,23 +698,13 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
               skeletonRows={3}
             />
           ) : searchError ? (
-            <WorkbenchOperationState
-              kind="error"
-              density="compact"
-              title="Knowledge search failed"
-              detail={searchError}
-              action={
-                <WorkbenchRetryAction
-                  onClick={() => setSearchRequestVersion((version) => version + 1)}
-                />
-              }
-            />
+            <FailureMessage title="Knowledge search failed">{searchError}</FailureMessage>
           ) : searchHits.length === 0 ? (
             <WorkbenchOperationState
               kind="empty"
               density="compact"
-              title="No matching documents"
-              detail="Search covers titles, tags, paths, and note bodies."
+              title={`No document matches “${search}”.`}
+              action={<Button onClick={() => handleSearchChange("")}>Clear filter</Button>}
             />
           ) : (
             <>
@@ -606,35 +712,28 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
                 kind="success"
                 density="inline"
                 title={`${searchHits.length} matching document${searchHits.length === 1 ? "" : "s"}`}
-                className="sr-only"
+                className={layoutStyles.docTreeWorkbenchOperationState}
               />
               {searchHits.map((hit) => (
-                <WorkbenchAction
-                  kind="ghost"
-                  size="content"
+                <Button
                   type="button"
                   key={hit.path}
                   onClick={() => onSelect({ objectType: "knowledge", objectId: hit.path })}
-                  className={cn(
-                    "block w-full rounded-control px-2 py-2 text-left hover:bg-muted",
-                    activeId === hit.path && "bg-muted",
-                  )}
+                  className={mergeClasses(layoutStyles.button, activeId === hit.path && undefined)}
+                  appearance="subtle"
+                  size="small"
                 >
-                  <span className="block truncate text-body-lg text-foreground">{hit.title}</span>
-                  <span className="block truncate text-micro text-muted-foreground">
-                    {hit.path}
-                  </span>
+                  <span className={layoutStyles.label}>{hit.title}</span>
+                  <span className={layoutStyles.caption}>{hit.path}</span>
                   {hit.snippet && (
-                    <span className="block truncate text-micro italic text-muted-foreground">
-                      {hit.snippet}
-                    </span>
+                    <span className={layoutStyles.docTreeCaption}>{hit.snippet}</span>
                   )}
-                </WorkbenchAction>
+                </Button>
               ))}
             </>
           )}
           {searchTruncated && (
-            <p className="px-2 text-micro text-muted-foreground">…truncated — refine the query.</p>
+            <p className={layoutStyles.docTreeCaption2}>…truncated — refine the query.</p>
           )}
         </div>
       ) : loading && notes.length === 0 ? (
@@ -645,23 +744,11 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
           skeletonRows={5}
         />
       ) : error && notes.length === 0 ? (
-        <WorkbenchOperationState
-          kind="error"
-          density="compact"
-          title="Could not load knowledge documents"
-          detail={error}
-          action={<WorkbenchRetryAction onClick={() => void reload()} />}
-        />
+        <FailureMessage title="Could not load knowledge documents">{error}</FailureMessage>
       ) : (
         <>
           {error && (
-            <WorkbenchOperationState
-              kind="error"
-              density="compact"
-              title="Could not refresh knowledge documents"
-              detail={error}
-              action={<WorkbenchRetryAction onClick={() => void reload()} />}
-            />
+            <FailureMessage title="Could not refresh knowledge documents">{error}</FailureMessage>
           )}
           {loading ? (
             <WorkbenchOperationState

@@ -1,5 +1,5 @@
+import { ServerRegular } from "@fluentui/react-icons";
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
-import { Server } from "lucide-react";
 import { lazy } from "react";
 import { SCHEDULER_FILES } from "./job";
 
@@ -33,7 +33,7 @@ const molqPlugin: MolabPluginModule = {
     api.runViews.register({
       id: "molq",
       label: "Molq",
-      icon: Server,
+      icon: ServerRegular,
       order: 30,
       files: SCHEDULER_FILES,
       Component: MolqRunView,

@@ -240,9 +240,9 @@ class TestKnowledgeWrite:
 
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
-        project = ws.add_project("alpha")
         root = str(ws.root)
         assert GitHistory(root).init()
+        project = ws.add_project("alpha")
         runner = CliRunner()
         assert runner.invoke(knowledge_app, ["write", "idea", "x", "--path", root]).exit_code == 0
         steps = [
@@ -264,7 +264,9 @@ class TestKnowledgeWrite:
             "knowledge.moved: move cooling",
             "knowledge.moved: rename idea to cooling",
         ]
-        assert committed("ls-files", "knowledges", "projects/alpha/knowledges") == ""
+        assert committed("ls-files", "knowledges", "projects/alpha/knowledges") == (
+            "projects/alpha/knowledges/goal.md\n"
+        )
         assert committed("status", "--porcelain", "--", "knowledges", "projects") == ""
 
     @pytest.mark.parametrize("level", ["project", "experiment"])
@@ -409,18 +411,8 @@ class TestSourcesAdd:
         assert "note.json" not in inspect.getsource(knowledge_cmd)
 
 
-class TestImportZotero:
-    def test_import_uses_knowledge_not_bundle(self) -> None:
-        from molab.cli import knowledge_cmd
-
-        src = inspect.getsource(knowledge_cmd.import_zotero)
-        assert "Knowledge(" in src
-        assert "import_zotero" in src
-        assert "under=ws" in src
-        assert "Bun" + "dle" not in src
-        assert "ReferenceConcept" not in src
-
-    def test_import_lands_markdown_under_knowledges(self, tmp_path: Path) -> None:
+class TestImportLiteratureZotero:
+    def _setup(self, tmp_path: Path):
         from molab.workspace import Workspace
         from tests.test_workspace.test_zotero_concepts import _make_zotero_db
 
@@ -428,11 +420,166 @@ class TestImportZotero:
         ws.materialize()
         zot = tmp_path / "zot"
         zot.mkdir()
-        db = _make_zotero_db(zot)
-        result = CliRunner().invoke(
-            knowledge_app, ["import-zotero", str(db), "--dest", str(ws.root)]
-        )
+        return ws, _make_zotero_db(zot)
+
+    def _run(self, ws, *extra: str):
+        args = ["import", "literature", "--path", str(ws.root), *extra]
+        return CliRunner().invoke(knowledge_app, args)
+
+    def test_lands_markdown_under_the_workspace(self, tmp_path: Path) -> None:
+        ws, db = self._setup(tmp_path)
+        result = self._run(ws, "--zotero", str(db))
         assert result.exit_code == 0, result.output
         landed = list((Path(str(ws.root)) / "knowledges").glob("*.md"))
         assert len(landed) == 2
         assert not (Path(str(ws.root)) / "references").exists()
+
+    def test_project_hosts_the_records(self, tmp_path: Path) -> None:
+        ws, db = self._setup(tmp_path)
+        project = ws.add_project("p")
+        result = self._run(ws, "--zotero", str(db.parent), "--project", "p")
+        assert result.exit_code == 0, result.output
+        landed = list((Path(str(project.resolve())) / "knowledges").glob("*.md"))
+        assert {path.name for path in landed} == {"aaaa.md", "bbbb.md", "goal.md"}
+        assert project.assets.list() == []
+
+    def test_options_of_the_other_source_are_refused(self, tmp_path: Path) -> None:
+        ws, db = self._setup(tmp_path)
+        ws.add_project("p")
+        pdf = tmp_path / "paper.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        library = ("--zotero", str(db))
+        for extra in (
+            (),
+            (*library, "--pdf", str(pdf)),
+            ("a-name", *library),
+            (*library, "--action", "move"),
+            (*library, "--title", "T"),
+            (*library, "--created-by", "me"),
+            (*library, "--project", "absent"),
+            ("--zotero", str(tmp_path / "absent")),
+            ("--pdf", str(pdf), "--project", "p"),
+            ("a-name", "--pdf", str(pdf)),
+        ):
+            result = self._run(ws, *extra)
+            assert result.exit_code == 1, (extra, result.output)
+            assert "Error:" in result.output
+        assert not (Path(str(ws.root)) / "knowledges").exists()
+        assert pdf.exists()
+
+    def test_the_old_command_is_gone(self) -> None:
+        result = CliRunner().invoke(knowledge_app, ["import-zotero", "--help"])
+        assert result.exit_code == 2
+
+
+class TestImportLiteraturePdf:
+    BYTES = b"%PDF-1.4 one"
+
+    def _setup(self, tmp_path: Path):
+        from molab.workspace import Workspace
+
+        ws = Workspace(tmp_path / "lab", name="lab")
+        ws.materialize()
+        project = ws.add_project("p")
+        pdf = tmp_path / "paper.pdf"
+        pdf.write_bytes(self.BYTES)
+        return ws, project, pdf
+
+    def _run(self, ws, pdf: Path, *extra: str, name: str = "doe-2003"):
+        args = ["import", "literature", name, "--pdf", str(pdf), "--project", "p"]
+        return CliRunner().invoke(knowledge_app, [*args, "--path", str(ws.root), *extra])
+
+    def _record(self, project, name: str = "doe-2003"):
+        from molab.knowledge import Literature
+
+        return Literature(project, name)
+
+    def test_copy_keeps_the_source(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        result = self._run(
+            ws, pdf, "--title", "T", "--author", "Doe, J.",
+            "--author", "Roe, R.", "--year", "2003", "--doi", "10.1/x", "--volume", "7",
+            "--issue", "2", "--pages", "12-16",
+        )  # fmt: skip
+        assert result.exit_code == 0, result.output
+        assert pdf.read_bytes() == self.BYTES
+        (asset,) = project.assets.list()
+        assert Path(project.assets.payload_path(asset.id)).read_bytes() == self.BYTES
+        assert asset.media_type == "application/pdf"
+        assert asset.tags["import_action"] == "copy"
+        fields = self._record(project).fields()
+        assert fields.pdf_asset_id == asset.id
+        assert fields.authors == ("Doe, J.", "Roe, R.")
+        assert fields.doi == "10.1/x"
+        assert fields.volume == "7"
+        assert fields.issue == "2"
+        assert fields.pages == "12-16"
+
+    def test_move_removes_the_source(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        result = self._run(ws, pdf, "--title", "T", "--action", "move")
+        assert result.exit_code == 0, result.output
+        assert not pdf.exists()
+        (asset,) = project.assets.list()
+        assert Path(project.assets.payload_path(asset.id)).read_bytes() == self.BYTES
+        assert asset.tags["import_action"] == "move"
+        assert self._record(project).fields().pdf_asset_id == asset.id
+
+    def test_move_reuses_identical_bytes_from_another_project(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        other = ws.add_project("other")
+        asset = other.import_asset("other-paper", pdf)
+
+        result = self._run(ws, pdf, "--title", "T", "--action", "move")
+
+        assert result.exit_code == 0, result.output
+        assert pdf.read_bytes() == self.BYTES
+        assert project.assets.list() == []
+        assert self._record(project).fields().pdf_asset_id == asset.id
+
+    def test_rerun_merges_and_keeps_the_body(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        body = tmp_path / "body.md"
+        body.write_text("# T\n\nMine.\n")
+        first = self._run(
+            ws, pdf, "--title", "T", "--from", str(body)
+        )  # fmt: skip
+        assert first.exit_code == 0, first.output
+        again = self._run(ws, pdf, "--year", "2003", "--action", "move")
+        assert again.exit_code == 0, again.output
+        assert pdf.exists()
+        assert len(project.assets.list()) == 1
+        doc = self._record(project)
+        assert doc.fields().title == "T"
+        assert doc.fields().year == 2003
+        assert "Mine." in doc.read()
+
+    def test_refusals_leave_everything_in_place(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        Note(project, "a-note").write("# N\n")
+        fake = tmp_path / "fake.pdf"
+        fake.write_text("html")
+        link = tmp_path / "link.pdf"
+        link.symlink_to(pdf)
+        move = ("--title", "T", "--action", "move")
+        for source, name, extra in (
+            (fake, "doe-2003", move),
+            (link, "doe-2003", move),
+            (pdf, "a-note", move),
+            (pdf, "Not A Slug", move),
+            (pdf, "doe-2003", ("--action", "move")),
+        ):
+            result = self._run(ws, source, *extra, name=name)
+            assert result.exit_code == 1, (name, result.output)
+            assert source.exists()
+            assert project.assets.list() == []
+
+    def test_other_bytes_under_one_name_are_refused(self, tmp_path: Path) -> None:
+        ws, project, pdf = self._setup(tmp_path)
+        assert self._run(ws, pdf, "--title", "T").exit_code == 0
+        pdf.write_bytes(b"%PDF-1.4 two")
+        result = self._run(ws, pdf, "--action", "move")
+        assert result.exit_code == 1
+        assert pdf.exists()
+        (asset,) = project.assets.list()
+        assert Path(project.assets.payload_path(asset.id)).read_bytes() == self.BYTES

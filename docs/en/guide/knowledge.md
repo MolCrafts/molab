@@ -82,6 +82,7 @@ author. Every class lands one file; the `class:` frontmatter names which one:
 
 | Class | The one question it answers | Fields (`FIELDS`) | Never contains |
 |---|---|---|---|
+| `Goal` | What outcome should an agent deliver, and how will we verify it? | none | client session state |
 | `Plan` | What are we asking, in what scope, under what constraints? | none | stages, work items, criteria (Roadmap, Todo, Milestone); the claims to test (Hypotheses) |
 | `Roadmap` | In what order is the work done? | `stages`: each `id`, `title`, optional `experiment`, `depends_on` (ids unique, every dependency a stage, no cycle) | work items, criteria |
 | `Todo` | What work remains? | `items`: each `id`, `title`, `status` `open` \| `done` \| `blocked` (default `open`), optional `stage` (ids unique) | the stage order |
@@ -90,7 +91,7 @@ author. Every class lands one file; the `class:` frontmatter names which one:
 | `Observation` | What was observed or given, before any interpretation? | none | a conclusion (Finding) |
 | `Finding` | What does the evidence establish? | none | a choice, a plan |
 | `Report` | What do we tell readers? It compiles; it claims nothing new. | none | a result stated nowhere else |
-| `Literature` | What does a published source say? | `LiteratureFields`: the bibliography; PDFs pointed at, never copied | |
+| `Literature` | What does a published source say? | `LiteratureFields`: the bibliography; `pdf_path` points to an external PDF and `pdf_asset_id` points to a registered asset | |
 | `Decision` | What was chosen, by whom, and why? | `status`: `made` (default) \| `open` while it waits for a person | an observed fact (Observation), a result (Finding) |
 | `Manuscript` | What do we submit for publication? A paper, in LaTeX. | none | a result no Finding states; a bibliography of its own |
 | `Note` | None of the above: free text with no claim on the reasoning. | `status`: `proposed` (default) \| `active` (reviewed; set explicitly) \| `retired` | |
@@ -100,6 +101,18 @@ result written up at length is still a `Finding`.
 
 A file whose `class:` is absent or names no class is not a document: it is not
 listed, searched or opened, and `molab validate` reports it (`knowledge.class`).
+
+### A Goal is a portable completion contract
+
+Each new project has a Markdown Goal. Fill in its outcome, acceptance criteria,
+verification and constraints before starting a persistent goal session. Summarize each criterion and its blockers. Link directly to retrievable evidence,
+such as a versioned file in the project's `work/`, a run, an asset or an existing Finding.
+Codex's session lifecycle and token budget stay in Codex. [OpenAI's Codex Goals guide](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex)
+
+You can edit the Markdown body directly or write a Goal with
+`molab knowledge write NAME TEXT --class Goal --on projects/PROJECT` from the
+workspace root. In the SDK, use `write_knowledge(project, name=..., of=Goal, ...)`.
+A Goal can start without source documents. Its format is Markdown.
 
 ### A Manuscript is LaTeX
 
@@ -249,6 +262,36 @@ The edge roles are `derived_from`, `supports`, `contradicts`, `cites`, and
 `- [@supports label](target)`; a link with no role is `references`. The roles
 are a vocabulary only: molab does not check which classes a `supports` or
 `contradicts` link joins.
+
+## Importing literature
+
+`molab knowledge import literature` writes `Literature` records. Give one source:
+`--pdf` or `--zotero`.
+
+`--pdf` imports one work, and the file becomes a project asset. `--action` says what
+happens to the source file: `copy` (the default) keeps it, `move` removes it.
+
+```bash
+molab knowledge import literature petravic-delhommelle-2003 \
+  --project nacl-nemd --pdf paper.pdf --action copy \
+  --title "..." --author "Petravic, Janka" --author "Delhommelle, Jérôme" \
+  --year 2003 --doi 10.1063/1.1562612 --venue "J. Chem. Phys." \
+  --volume 118 --issue 16 --pages 7477-7485
+```
+
+The bytes are the asset's payload, and the record names the asset in
+`pdf_asset_id`. Re-running merges the fields you give. Identical bytes already
+in the workspace reuse their existing asset and keep the source file, including
+with `move`. The command refuses different bytes under the same name.
+`--from FILE` writes the body. Omit it to keep the existing body.
+
+`--zotero` imports a local Zotero library, one document per item. Records land on the
+workspace, or on `--project`. The library is only read, and its PDFs are pointed at
+in place (`pdf_path`).
+
+```bash
+molab knowledge import literature --zotero ~/Zotero
+```
 
 ## Cross-reference is what ties knowledge together
 

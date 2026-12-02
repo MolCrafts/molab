@@ -1,16 +1,40 @@
-/**
- * Product chrome for one workflow DAG node.
- *
- * Graph engines own drag, ports, and edges. This component owns the node's
- * domain language: role, task type, execution status, validation, and focus.
- */
-
-import { Workflow } from "lucide-react";
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
+import { BranchRegular } from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
+import { statusSpec } from "@/app/status/vocabulary";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 
-import { statusSpec, TONE_FILL } from "@/app/status/vocabulary";
-import { cn } from "@/lib/utils";
-
+const useStyles = makeStyles({
+  node: {
+    display: "grid",
+    alignContent: "start",
+    textAlign: "left",
+    gap: tokens.spacingVerticalS,
+    minWidth: "14rem",
+    maxWidth: "32rem",
+    border: `1px solid ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusMedium,
+    padding: tokens.spacingHorizontalM,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  compact: { minWidth: "10rem", maxWidth: "16rem", padding: tokens.spacingHorizontalS },
+  row: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexWrap: "wrap" },
+  selected: {
+    ...shorthands.borderColor(tokens.colorBrandStroke1),
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  failed: {
+    ...shorthands.borderColor(tokens.colorStatusDangerBorder1),
+    backgroundColor: tokens.colorStatusDangerBackground1,
+  },
+});
 export type WorkflowNodeCanvasRole = "input" | "output" | "task";
 
 export interface WorkflowNodeProps {
@@ -40,61 +64,37 @@ export const WorkflowNode = ({
   className,
   density,
 }: WorkflowNodeProps): JSX.Element => {
-  const compact = density === "compact" || Boolean(canvasRole);
-  const NodeRoot = onActivate ? "button" : "div";
-  const spec = status ? statusSpec(status) : null;
-  const failed = spec?.key === "failed";
-
-  return (
-    <NodeRoot
-      type={onActivate ? "button" : undefined}
-      onClick={onActivate}
-      title={error ?? undefined}
-      aria-current={selected ? "true" : undefined}
-      className={cn(
-        "relative w-full rounded-panel border border-border bg-surface text-left shadow-none",
-        "transition-[background-color,border-color] duration-(--motion-base) ease-standard",
-        compact ? "min-w-40 max-w-64 px-3 py-2" : "min-w-56 max-w-panel-md p-3",
-        selected && "border-accent/60 bg-accent/5 ring-1 ring-accent/20",
-        onActivate &&
-          "cursor-pointer hover:bg-interactive/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        failed && "border-status-failed bg-status-failed-soft hover:bg-status-failed-soft",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-body font-medium",
-            failed ? "text-status-failed-foreground" : "text-foreground",
-          )}
-        >
-          {title}
-        </span>
-        {spec && (
-          <span
-            role="img"
-            aria-label={spec.word}
-            title={spec.word}
-            className={cn("size-2 flex-none rounded-full", TONE_FILL[spec.tone])}
-          />
-        )}
-      </div>
-
-      {taskType && (
-        <p className="mt-1 truncate font-mono text-micro text-muted-foreground">{taskType}</p>
-      )}
-
+  const styles = useStyles();
+  const classes = mergeClasses(
+    styles.node,
+    (canvasRole || density === "compact") && styles.compact,
+    selected && styles.selected,
+    statusSpec(status).tone === "failed" && styles.failed,
+    className,
+  );
+  const content = (
+    <>
+      <span className={styles.row}>
+        <Text weight="semibold">{title}</Text>
+        {status && <StatusBadge status={status} />}
+      </span>
+      {taskType && <code>{taskType}</code>}
       {subworkflow && (
-        <div className="mt-2 flex items-center gap-1 text-micro text-muted-foreground">
-          <Workflow aria-hidden strokeWidth={1.5} className="size-icon-sm" />
-          subflow
-        </div>
+        <span>
+          <BranchRegular /> Subflow
+        </span>
       )}
-
-      {error && <span className="sr-only">{error}</span>}
-
-      {footer && <div className="mt-2 border-t border-border/70 pt-2">{footer}</div>}
-    </NodeRoot>
+      {error && <span>{error}</span>}
+      {footer}
+    </>
+  );
+  return onActivate ? (
+    <Button className={classes} onClick={onActivate} aria-current={selected || undefined}>
+      {content}
+    </Button>
+  ) : (
+    <div className={classes} aria-current={selected || undefined}>
+      {content}
+    </div>
   );
 };

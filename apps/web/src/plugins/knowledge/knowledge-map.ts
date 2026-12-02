@@ -1,15 +1,25 @@
 import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGraphResponse";
-import { foldedReferences, layoutKnowledgeMap } from "./map-layout";
+import { displayArrow, roleStyles } from "./graph-view";
+import { layoutKnowledgeMap } from "./map-layout";
 import { buildResearchMap, type ResearchMap } from "./research-map";
+
+/** Project-scoped servers express project and experiment documents relative to the project itself. */
+export function isProjectDocument(path: string, projectPath: string | undefined): boolean {
+  if (projectPath === undefined) return false;
+  if (projectPath === "") return path.startsWith("knowledges/") || path.startsWith("experiments/");
+  return path.startsWith(`${projectPath.replace(/\/+$/, "")}/`);
+}
 
 /** A project's context includes its own documents and the connected workspace
  * knowledge they rely on (in either direction). Never cross into another
  * project through a shared workspace plan; unlinked workspace notes stay out. */
-export const projectKnowledgeMap = (graph: KnowledgeGraphResponse, projectPath: string) => {
-  const prefix = `${projectPath.replace(/\/+$/, "")}/`;
+export const projectKnowledgeMap = (
+  graph: KnowledgeGraphResponse,
+  projectPath: string | undefined,
+) => {
   const local = new Set(
     graph.nodes
-      .filter((node) => projectPath !== "" && node.relPath.startsWith(prefix))
+      .filter((node) => isProjectDocument(node.relPath, projectPath))
       .map((node) => node.relPath),
   );
   const eligible = new Set(
@@ -18,6 +28,7 @@ export const projectKnowledgeMap = (graph: KnowledgeGraphResponse, projectPath: 
         (node) =>
           local.has(node.relPath) ||
           node.hostPath === "" ||
+          (projectPath === "" && /^(?:\.\.\/)+knowledges\/[^/]+$/.test(node.relPath)) ||
           (node.hostPath === undefined && node.relPath.startsWith("knowledges/")),
       )
       .map((node) => node.relPath),
@@ -64,7 +75,7 @@ export const projectKnowledgeMap = (graph: KnowledgeGraphResponse, projectPath: 
  * References leaving this project stay with their document, never disappear. */
 export const projectResearchMap = (
   graph: KnowledgeGraphResponse,
-  projectPath: string,
+  projectPath: string | undefined,
   fields: Readonly<Record<string, Record<string, unknown>>>,
 ): ResearchMap => {
   const scope = projectKnowledgeMap(graph, projectPath);
@@ -76,55 +87,60 @@ export const projectResearchMap = (
   );
 };
 
-/** The graph conversion retains roles and neighbours. A single FlowGram
- * line per pair carries all the pair's roles; no reference is dropped. */
+/** Distinct ports let two roles between the same nodes be drawn and hidden independently. */
 export const toResearchGraph = (map: ResearchMap) => {
   const placed = new Map(layoutKnowledgeMap(map).map((node) => [node.id, node]));
-  const index = new Map(map.nodes.map((node, position) => [node.id, position]));
-  const folded = foldedReferences(map);
-  const pairs = new Map<
-    string,
-    { from: string; to: string; roles: Set<string>; folded: boolean }
-  >();
-  map.edges.forEach((edge, position) => {
-    const key = JSON.stringify([edge.from, edge.to]);
-    const pair = pairs.get(key) ?? {
-      from: edge.from,
-      to: edge.to,
-      roles: new Set<string>(),
-      folded: true,
-    };
-    pair.roles.add(edge.role);
-    pair.folded &&= folded[position];
-    pairs.set(key, pair);
+  type Port = {
+    type: "input" | "output";
+    location: "left" | "right";
+    portID: string;
+    offset: { x: number; y: number };
+  };
+  const ports = new Map(map.nodes.map((node) => [node.id, new Map<string, Port>()]));
+  const addPort = (id: string, type: Port["type"], location: Port["location"], role: string) => {
+    const portID = [type, location, role].join("-");
+    const y = roleStyles.get(role)?.offset ?? 0;
+    ports.get(id)?.set(portID, { type, location, portID, offset: { x: 0, y } });
+    return portID;
+  };
+  const edges = map.edges.flatMap((relation, index) => {
+    const { from, to } = displayArrow(relation);
+    const source = placed.get(from);
+    const target = placed.get(to);
+    if (!source || !target) return [];
+    return [
+      {
+        sourceNodeID: from,
+        targetNodeID: to,
+        sourcePortID: addPort(
+          from,
+          "output",
+          source.x <= target.x ? "right" : "left",
+          relation.role,
+        ),
+        targetPortID: addPort(to, "input", target.x <= source.x ? "right" : "left", relation.role),
+        data: { index, role: relation.role },
+      },
+    ];
   });
-  const links = new Map(map.nodes.map((node) => [node.id, new Set([node.id])]));
-  for (const edge of map.edges) {
-    links.get(edge.from)?.add(edge.to);
-    links.get(edge.to)?.add(edge.from);
-  }
-  const roles = new Map(
-    [...pairs.values()].map((pair) => [
-      JSON.stringify([pair.from, pair.to]),
-      `${[...pair.roles].map((role) => `tw-role-${role}`).join(" ")} tw-edge-a${index.get(pair.from)} tw-edge-b${index.get(pair.to)} ${pair.folded ? "tw-edge-folded" : ""}`,
-    ]),
-  );
   return {
-    graph: {
-      nodes: map.nodes.flatMap((node) => {
-        const at = placed.get(node.id);
-        return at
-          ? [{ id: node.id, type: at.shape, meta: { position: { x: at.x, y: at.y } }, data: node }]
-          : [];
-      }),
-      edges: [...pairs.values()]
-        .filter((edge) => placed.has(edge.from) && placed.has(edge.to))
-        .map((edge) => ({ sourceNodeID: edge.from, targetNodeID: edge.to })),
-    },
-    roles,
-    links,
-    index,
-    foldedCount: folded.filter(Boolean).length,
+    nodes: map.nodes.flatMap((node) => {
+      const at = placed.get(node.id);
+      return at
+        ? [
+            {
+              id: node.id,
+              type: at.shape,
+              meta: {
+                position: { x: at.x, y: at.y },
+                defaultPorts: [...(ports.get(node.id)?.values() ?? [])],
+              },
+              data: node,
+            },
+          ]
+        : [];
+    }),
+    edges,
   };
 };
 

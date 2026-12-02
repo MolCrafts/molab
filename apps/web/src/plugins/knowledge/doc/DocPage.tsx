@@ -4,8 +4,8 @@
  * pills, a light title, the class line, the body and Previous / Next; "On
  * this page" sits on the right and folds under the title on a narrow page.
  */
-
-import { ArrowLeft, ArrowRight, CircleX, X } from "lucide-react";
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ArrowLeftRegular, ArrowRightRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useRef, useState } from "react";
 import type { NoteDetailResponse } from "@/api/generated/models/NoteDetailResponse";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
@@ -13,7 +13,8 @@ import { knowledgePath } from "@/app/entities/paths";
 import { EditorActions } from "@/app/shell/editorActions";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { RendererSnapshot } from "@/app/types";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { type KnowledgeClass, knowledgeClassOf } from "../knowledgeClass";
 import { isAboveServed } from "../knowledgeDocTree";
@@ -28,6 +29,116 @@ import { DocHeader } from "./DocHeader";
 import { DocToc, DocTocDisclosure } from "./DocToc";
 import { VersionBanner, VersionDiff, VersionSwitcher } from "./DocVersions";
 import { useDocDraft } from "./useDocDraft";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    minWidth: "0",
+    flex: "1",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalM,
+    "&:hover": {
+      ...shorthands.borderColor(tokens.colorNeutralStroke1),
+    },
+  },
+  button: {
+    justifyContent: "flex-end",
+    textAlign: "right",
+  },
+  prevNextButton: {
+    textAlign: "left",
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+    flex: "none",
+    color: tokens.colorBrandForegroundLink,
+  },
+  column: {
+    display: "flex",
+    minWidth: "0",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  previousAndNext: {
+    marginTop: tokens.spacingVerticalXXL,
+    display: "flex",
+    gap: tokens.spacingHorizontalL,
+  },
+  detail: {
+    flex: "1",
+  },
+  docDatesRow: {
+    marginTop: "48px",
+    display: "flex",
+    gap: tokens.spacingHorizontalXXL,
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorBrandBackground2),
+    paddingTop: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  docPageColumn: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+  },
+  scrollArea: {
+    containerType: "inline-size",
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+  },
+  docPageRow2: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalXXXL,
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingTop: tokens.spacingVerticalXL,
+    paddingBottom: tokens.spacingVerticalXXXL,
+  },
+  article: {
+    width: "100%",
+    maxWidth: "45rem",
+    minWidth: "0",
+    color: tokens.colorNeutralForeground1,
+  },
+  content: {
+    "@container (width >= 64rem)": {
+      display: "none",
+    },
+  },
+  aside: {
+    position: "sticky",
+    top: "0",
+    display: "none",
+    "@container (width >= 64rem)": {
+      display: "block",
+    },
+  },
+});
 
 /** The body's leading `# Title` line (it becomes the page title), or null. */
 export const leadingTitle = (body: string): { line: number; text: string } | null => {
@@ -62,25 +173,31 @@ const PrevNext = ({
   next: NoteSummary | null;
   onOpen: (path: string) => void;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   if (!prev && !next) return null;
   const card = (note: NoteSummary, word: string, forward: boolean): JSX.Element => (
-    <button
+    <Button
+      appearance="transparent"
       type="button"
       onClick={() => onOpen(note.relPath)}
-      className={`flex min-w-0 flex-1 items-center gap-3 rounded-control border border-border bg-surface px-4 py-3 hover:border-input ${forward ? "justify-end text-right" : "text-left"}`}
+      className={mergeClasses(
+        layoutStyles.row,
+        forward ? layoutStyles.button : layoutStyles.prevNextButton,
+      )}
     >
-      {forward ? null : <ArrowLeft aria-hidden className="size-icon flex-none text-doc-accent" />}
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="text-label text-muted-foreground">{word}</span>
-        <span className="truncate text-doc">{note.name}</span>
+      {forward ? null : <ArrowLeftRegular aria-hidden className={layoutStyles.icon} />}
+      <span className={layoutStyles.column}>
+        <span className={layoutStyles.caption}>{word}</span>
+        <span className={layoutStyles.label}>{note.name}</span>
       </span>
-      {forward ? <ArrowRight aria-hidden className="size-icon flex-none text-doc-accent" /> : null}
-    </button>
+      {forward ? <ArrowRightRegular aria-hidden className={layoutStyles.icon} /> : null}
+    </Button>
   );
   return (
-    <nav aria-label="Previous and next" className="mt-6 flex gap-4">
-      {prev ? card(prev, "Previous", false) : <span className="flex-1" />}
-      {next ? card(next, "Next", true) : <span className="flex-1" />}
+    <nav aria-label="Previous and next" className={layoutStyles.previousAndNext}>
+      {prev ? card(prev, "Previous", false) : <span className={layoutStyles.detail} />}
+      {next ? card(next, "Next", true) : <span className={layoutStyles.detail} />}
     </nav>
   );
 };
@@ -95,13 +212,15 @@ const DocDates = ({
 }: {
   updatedAt: string | null;
   createdAt: string | null;
-}): JSX.Element | null =>
-  updatedAt || createdAt ? (
-    <p className="mt-12 flex gap-6 border-t border-doc-accent-wash pt-3 text-label text-muted-foreground">
+}): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+  return updatedAt || createdAt ? (
+    <p className={layoutStyles.docDatesRow}>
       {updatedAt ? <span>Last update: {longDate(updatedAt)}</span> : null}
       {createdAt ? <span>Created: {longDate(createdAt)}</span> : null}
     </p>
   ) : null;
+};
 
 export interface DocPageProps {
   note: NoteDetailResponse;
@@ -135,6 +254,8 @@ export const DocPage = ({
   version = null,
   onVersion,
 }: DocPageProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const draft = useDocDraft(note);
   const cls = documentClass(note);
@@ -203,28 +324,15 @@ export const DocPage = ({
         />
       </EditorActions>
       {leave}
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={layoutStyles.docPageColumn}>
         {draft.error ? (
-          <div
-            role="alert"
-            className="flex h-7 flex-none items-center gap-2 border-b border-status-failed/30 bg-status-failed-soft pr-2 pl-6 text-label text-status-failed-foreground"
-          >
-            <CircleX aria-hidden className="size-icon-sm shrink-0" />
-            <span className="min-w-0 flex-1 truncate" title={draft.error}>
-              {draft.error}
-            </span>
-            <WorkbenchIconAction label="Dismiss" onClick={draft.clearError}>
-              <X aria-hidden />
-            </WorkbenchIconAction>
-          </div>
+          <FailureMessage title="Could not save the document" onDismiss={draft.clearError}>
+            {draft.error}
+          </FailureMessage>
         ) : null}
-        <div
-          ref={scrollRef}
-          data-class={cls.toLowerCase()}
-          className="knowledge-doc @container min-h-0 flex-1 overflow-auto"
-        >
-          <div className="flex items-start gap-12 px-6 pt-8 pb-12 @3xl:px-12">
-            <article className="w-full max-w-doc-article min-w-0 text-foreground">
+        <div ref={scrollRef} data-class={cls.toLowerCase()} className={layoutStyles.scrollArea}>
+          <div className={layoutStyles.docPageRow2}>
+            <article className={layoutStyles.article}>
               {version !== null && onVersion ? (
                 <VersionBanner
                   history={history}
@@ -243,7 +351,7 @@ export const DocPage = ({
                 writable={writable}
                 versions={switcher}
               />
-              <div className="@5xl:hidden">
+              <div className={layoutStyles.content}>
                 <DocTocDisclosure headings={headings} />
               </div>
               {version !== null && comparing ? (
@@ -263,7 +371,7 @@ export const DocPage = ({
               <DocDates updatedAt={note.updatedAt ?? null} createdAt={note.createdAt ?? null} />
               <PrevNext prev={prev} next={next} onOpen={onOpen} />
             </article>
-            <aside className="sticky top-0 hidden @5xl:block">
+            <aside className={layoutStyles.aside}>
               <DocToc headings={headings} scrollRoot={scrollRef} />
             </aside>
           </div>

@@ -1,3 +1,5 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * A structure file's preview: the MolVis stage — the run view's scene (L14),
  * on the page ground, with the frame player when the file has frames.
@@ -13,12 +15,25 @@ import { MolvisErrorBoundary } from "./MolvisErrorBoundary";
 import { DEFAULT_STYLE } from "./sceneStyle";
 import { type SceneSource, TrajectoryViewer } from "./TrajectoryViewer";
 
+const useLayoutStyles = makeStyles({
+  column: {
+    position: "relative",
+    display: "flex",
+    height: "100%",
+    minHeight: "192px",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
+
 export const StructurePreview = ({
   content,
   name,
   path,
   bytes,
 }: FilePreviewContentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const source = useMemo<SceneSource>(() => {
     if (bytes) return { kind: "bytes", name, path: path || name, content: bytes };
     return { kind: "text", name, content };
@@ -30,11 +45,9 @@ export const StructurePreview = ({
     setFailure(null);
   }
   return (
-    <div className="relative flex h-full min-h-48 flex-col bg-background">
+    <div className={layoutStyles.column}>
       {failure ? (
-        <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-label text-destructive">
-          {failure}
-        </div>
+        <FailureMessage title={`Could not open ${name}`}>{failure}</FailureMessage>
       ) : (
         <MolvisErrorBoundary>
           <TrajectoryViewer

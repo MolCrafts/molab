@@ -8,16 +8,23 @@
  * ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export, Compare with…,
  * Copy run id, Copy definition hash. ⌥R New attempt · ⌥⇧R Rerun from scratch.
  */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@molcrafts/ui";
-import { MoreHorizontal } from "lucide-react";
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  Tooltip,
+} from "@fluentui/react-components";
+import {
+  BranchCompareRegular,
+  MoreHorizontalRegular,
+  PlayRegular,
+  StopRegular,
+} from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { runsApi } from "@/api";
@@ -28,11 +35,26 @@ import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
 import { canCancel, canHarvest, canResume } from "@/app/runs/runLifecycle";
 import { shortcut } from "@/app/shell/keys";
+import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import { normalizeStatus } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { DialogButton } from "@/components/dialog/AppDialog";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchIconAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  icon: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuPopover: {
+    width: "240px",
+  },
+});
 
 type CompareEntry = Parameters<ReturnType<typeof useCompareSet>["add"]>[0];
 
@@ -77,6 +99,8 @@ export function RunEditorActions({
   request,
   onRequestHandled,
 }: RunEditorActionsProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const { writeDeniedReason } = usePermissions();
   const compare = useCompareSet();
   const navigate = useNavigate();
@@ -124,109 +148,120 @@ export function RunEditorActions({
 
   const primary =
     status === "pending" ? (
-      <DialogButton
-        size="chrome"
-        kind="primary"
-        disabled={!canWrite}
-        title={writeDeniedReason ?? undefined}
-        onClick={() => openDialog({ mode: "initial" })}
-      >
-        Start
-      </DialogButton>
+      <Tooltip content="Start" relationship="label">
+        <Button
+          icon={<PlayRegular />}
+          disabled={!canWrite}
+          onClick={() => openDialog({ mode: "initial" })}
+          appearance="subtle"
+          size="small"
+        />
+      </Tooltip>
     ) : active ? (
-      <DialogButton
-        size="chrome"
-        kind="secondary"
-        disabled={!canWrite}
-        title={writeDeniedReason ?? undefined}
-        onClick={() => onStop(active)}
-      >
-        Stop {active.executionId}
-      </DialogButton>
+      <Tooltip content={`Stop ${active.executionId}`} relationship="label">
+        <Button
+          icon={<StopRegular />}
+          disabled={!canWrite}
+          onClick={() => onStop(active)}
+          appearance="subtle"
+          size="small"
+        />
+      </Tooltip>
     ) : canResume(status) ? (
-      <DialogButton
-        size="chrome"
-        kind="primary"
-        disabled={!canWrite}
-        title={writeDeniedReason ?? `New attempt, Resume (${shortcut({ alt: true, key: "R" })})`}
-        onClick={() => openDialog({ mode: "resume" })}
-      >
-        Resume
-      </DialogButton>
+      <Tooltip content={`Resume (${shortcut("alt+r")})`} relationship="label">
+        <Button
+          icon={<PlayRegular />}
+          disabled={!canWrite}
+          onClick={() => openDialog({ mode: "resume" })}
+          appearance="subtle"
+          size="small"
+        />
+      </Tooltip>
     ) : status === "succeeded" && compareEntry ? (
-      <DialogButton size="chrome" kind="secondary" aria-pressed={pinned} onClick={toggleCompare}>
-        {pinned ? "Unpin" : "Compare"}
-      </DialogButton>
+      <Tooltip content={pinned ? "Unpin" : "Compare"} relationship="label">
+        <Button
+          icon={<BranchCompareRegular />}
+          aria-pressed={pinned}
+          onClick={toggleCompare}
+          appearance="subtle"
+          size="small"
+        />
+      </Tooltip>
     ) : null;
 
   return (
-    <div className="flex items-center gap-1">
+    <div className={layoutStyles.row}>
       {primary}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal className="size-icon" />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem
-            disabled={!canWrite}
-            onSelect={() => openDialog({ mode: canResume(status) ? "resume" : "rerun" })}
-          >
-            New attempt…
-            <DropdownMenuShortcut>{shortcut({ alt: true, key: "R" })}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canWrite || history.length === 0}
-            onSelect={() => openDialog({ mode: "rerun", bypassCache: true })}
-          >
-            Rerun from scratch…
-            <DropdownMenuShortcut>
-              {shortcut({ alt: true, shift: true, key: "R" })}
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
-          {canHarvest(status) ? (
-            <DropdownMenuItem disabled={!canWrite} onSelect={() => setHarvesting(true)}>
-              Harvest…
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuSeparator />
-          {compareEntry ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                if (!pinned) compare.add(compareEntry);
-                navigate("/compare");
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular className={layoutStyles.icon} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem
+              disabled={!canWrite}
+              onClick={() => openDialog({ mode: canResume(status) ? "resume" : "rerun" })}
+            >
+              New attempt…
+              <ShortcutHint shortcut={shortcut("alt+r")} />
+            </MenuItem>
+            <MenuItem
+              disabled={!canWrite || history.length === 0}
+              onClick={() => openDialog({ mode: "rerun", bypassCache: true })}
+            >
+              Rerun from scratch…
+              <ShortcutHint shortcut={shortcut("alt+shift+r")} />
+            </MenuItem>
+            {canHarvest(status) ? (
+              <MenuItem disabled={!canWrite} onClick={() => setHarvesting(true)}>
+                Harvest…
+              </MenuItem>
+            ) : null}
+            <MenuDivider />
+            {compareEntry ? (
+              <MenuItem
+                onClick={() => {
+                  if (!pinned) compare.add(compareEntry);
+                  navigate("/compare");
+                }}
+              >
+                Compare with…
+              </MenuItem>
+            ) : null}
+            <MenuItem>
+              <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
+                Export
+              </a>
+            </MenuItem>
+            <MenuDivider />
+            <MenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(run.id);
+                toast("Copied run id");
               }}
             >
-              Compare with…
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem asChild>
-            <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
-              Export
-            </a>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => {
-              void navigator.clipboard.writeText(run.id);
-              toast("Copied run id");
-            }}
-          >
-            Copy run id
-          </DropdownMenuItem>
-          {run.definitionHash ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                void navigator.clipboard.writeText(run.definitionHash);
-                toast("Copied definition hash");
-              }}
-            >
-              Copy definition hash
-            </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+              Copy run id
+            </MenuItem>
+            {run.definitionHash ? (
+              <MenuItem
+                onClick={() => {
+                  void navigator.clipboard.writeText(run.definitionHash);
+                  toast("Copied definition hash");
+                }}
+              >
+                Copy definition hash
+              </MenuItem>
+            ) : null}
+          </MenuList>
+        </MenuPopover>
+      </Menu>
 
       <NewAttemptDialog
         run={run}

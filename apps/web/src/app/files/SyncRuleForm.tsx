@@ -1,13 +1,25 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /** Non-modal sync form anchored to a file-tree row. */
 
+import {
+  Button,
+  Checkbox,
+  Input,
+  makeStyles,
+  mergeClasses,
+  Portal,
+  Radio,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { ArrowRightRegular, ClockRegular, DismissRegular, EyeRegular } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Clock } from "lucide-react";
 import { type JSX, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { WorkbenchAction, WorkbenchDismissAction } from "@/components/workbench";
+
 import { reportStatus } from "@/lib/status-report";
-import { cn } from "@/lib/utils";
 import {
   deleteSyncRule,
   previewSyncRule,
@@ -19,6 +31,138 @@ import {
   saveSyncRule,
   syncRuleKeys,
 } from "./syncRules";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "inline-flex",
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: workbenchLayout.compactIcon,
+  label: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+  },
+  input: {
+    marginTop: "4px",
+  },
+  detail: {
+    display: "block",
+  },
+  caption: {
+    display: "block",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  form: {
+    position: "fixed",
+    zIndex: "40",
+    width: "320px",
+    maxHeight: "min(32rem, calc(100vh - 1rem))",
+    overflow: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: tokens.spacingHorizontalM,
+    color: tokens.colorNeutralForeground1,
+    boxShadow: tokens.shadow16,
+  },
+  syncRuleFormForm: {
+    visibility: "visible",
+  },
+  syncRuleFormForm2: {
+    visibility: "hidden",
+  },
+  syncRuleFormRow: {
+    marginBottom: tokens.spacingVerticalM,
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: tokens.spacingHorizontalS,
+  },
+  content: {
+    minWidth: "0",
+  },
+  syncRuleFormCaption: workbenchLayout.metadata,
+  h2: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  fieldset: {
+    minWidth: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("0"),
+    padding: "0",
+  },
+  identifier: {
+    wordBreak: "break-all",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  syncRuleFormFieldset: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalS,
+    },
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("0"),
+    padding: "0",
+  },
+  legend: {
+    marginBottom: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  syncRuleFormContent: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+    paddingLeft: tokens.spacingHorizontalL,
+  },
+  syncRuleFormLabel: workbenchLayout.inlineDetails,
+  syncRuleFormRow2: {
+    marginTop: "4px",
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  minutesBetweenSyncs: {
+    height: "1.75rem",
+    width: "64px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  syncRuleFormRow3: {
+    display: "flex",
+    gap: tokens.spacingHorizontalS,
+  },
+  pre: {
+    maxHeight: "128px",
+    overflow: "auto",
+    whiteSpace: "pre-wrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+});
 
 const FILE_TYPES: { id: SyncFileType; label: string }[] = [
   { id: "py", label: "Python" },
@@ -55,11 +199,13 @@ export const SyncMark = ({
   when: SyncWhen;
   intervalMinutes: number;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const label = syncMarkLabel(when, intervalMinutes);
-  const Icon = when === "manual" ? ArrowRight : Clock;
+  const Icon = when === "manual" ? ArrowRightRegular : ClockRegular;
   return (
-    <span role="img" title={label} aria-label={label} className="inline-flex text-muted-foreground">
-      <Icon className="size-icon-sm" aria-hidden />
+    <span role="img" title={label} aria-label={label} className={layoutStyles.row}>
+      <Icon className={layoutStyles.icon} aria-hidden />
     </span>
   );
 };
@@ -84,37 +230,6 @@ interface SyncRuleFormProps {
   onSynced: () => void;
 }
 
-const Choice = ({
-  name,
-  value,
-  checked,
-  label,
-  detail,
-  onSelect,
-}: {
-  name: string;
-  value: string;
-  checked: boolean;
-  label: string;
-  detail?: string;
-  onSelect: () => void;
-}): JSX.Element => (
-  <label className="flex items-start gap-2">
-    <input
-      type="radio"
-      className="mt-1"
-      name={name}
-      value={value}
-      checked={checked}
-      onChange={onSelect}
-    />
-    <span>
-      <span className="block">{label}</span>
-      {detail ? <span className="block text-micro text-muted-foreground">{detail}</span> : null}
-    </span>
-  </label>
-);
-
 export const SyncRuleForm = ({
   nodeId,
   name,
@@ -125,6 +240,8 @@ export const SyncRuleForm = ({
   onClose,
   onSynced,
 }: SyncRuleFormProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const panelRef = useRef<HTMLFormElement>(null);
   const dirty = useRef(false);
@@ -210,7 +327,6 @@ export const SyncRuleForm = ({
 
   const fail = (message: string): null => {
     setError(message);
-    reportStatus(message, "error");
     return null;
   };
 
@@ -314,231 +430,210 @@ export const SyncRuleForm = ({
 
   const noun = folder ? "folder" : "file";
 
+  function syncOptions<T extends "direction" | "content" | "extraFiles" | "when">(
+    field: T,
+    options: readonly [Draft[T], string, string?][],
+  ) {
+    const current = draft();
+    return options.map(([value, label, hint]) => (
+      <Radio
+        key={value}
+        name={field}
+        value={value}
+        checked={current[field] === value}
+        onChange={() => void commit({ ...draft(), [field]: value })}
+        label={
+          hint
+            ? {
+                children: (
+                  <span>
+                    <span className={layoutStyles.detail}>{label}</span>
+                    <span className={layoutStyles.caption}>{hint}</span>
+                  </span>
+                ),
+              }
+            : label
+        }
+      />
+    ));
+  }
+
   // The confirm renders beside the portal, not inside the form, so its submit
   // and Escape never reach the form's own handlers.
-  const panel = createPortal(
-    <form
-      ref={panelRef}
-      tabIndex={-1}
-      aria-label={`Sync ${name}`}
-      className={cn(
-        "fixed z-40 w-80 max-h-[min(32rem,calc(100vh-1rem))] overflow-auto rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md outline-none",
-        placed ? "visible" : "invisible",
-      )}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void syncNow();
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape") {
+  const panel = (
+    <Portal>
+      <form
+        ref={panelRef}
+        tabIndex={-1}
+        aria-label={`Sync ${name}`}
+        className={mergeClasses(
+          layoutStyles.form,
+          placed ? layoutStyles.syncRuleFormForm : layoutStyles.syncRuleFormForm2,
+        )}
+        onSubmit={(event) => {
           event.preventDefault();
-          onClose();
-        }
-      }}
-      onContextMenu={(event) => event.stopPropagation()}
-    >
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-micro text-muted-foreground">Sync</p>
-          <h2 className="truncate text-body" title={name}>
-            {name}
-          </h2>
-        </div>
-        <WorkbenchDismissAction label="Close sync" onClick={onClose} />
-      </div>
-      <fieldset disabled={rulesLoading || running} className="min-w-0 space-y-3 border-0 p-0">
-        <p className="break-all font-mono text-micro text-muted-foreground">
-          {relativePath || "(workspace root)"}
-        </p>
-        <fieldset className="space-y-2 border-0 p-0">
-          <legend className="mb-1 text-micro text-muted-foreground">Direction</legend>
-          <Choice
-            name="sync-direction"
-            value="pull"
-            checked={direction === "pull"}
-            label="Bring here"
-            detail={`Copies this ${noun} into the local mirror. Later opens read that copy.`}
-            onSelect={() => void commit({ ...draft(), direction: "pull" })}
-          />
-          <Choice
-            name="sync-direction"
-            value="push"
-            checked={direction === "push"}
-            label="Send there"
-            detail="Writes the local mirror back. This changes the remote copy."
-            onSelect={() => void commit({ ...draft(), direction: "push" })}
-          />
-        </fieldset>
-        {folder ? (
-          <fieldset className="space-y-2 border-0 p-0">
-            <legend className="mb-1 text-micro text-muted-foreground">What to copy</legend>
-            <Choice
-              name="sync-content"
-              value="everything"
-              checked={content === "everything"}
-              label="Everything"
-              onSelect={() => void commit({ ...draft(), content: "everything" })}
-            />
-            <Choice
-              name="sync-content"
-              value="records"
-              checked={content === "records"}
-              label="Records and notes"
-              detail="JSON, Markdown, text, and YAML."
-              onSelect={() => void commit({ ...draft(), content: "records" })}
-            />
-            <Choice
-              name="sync-content"
-              value="code"
-              checked={content === "code"}
-              label="Code"
-              detail="Python and workflow files."
-              onSelect={() => void commit({ ...draft(), content: "code" })}
-            />
-            <Choice
-              name="sync-content"
-              value="skip-bulk"
-              checked={content === "skip-bulk"}
-              label="Skip bulk products"
-              detail="Skips out/, checkpoints/, and large trajectory files."
-              onSelect={() => void commit({ ...draft(), content: "skip-bulk" })}
-            />
-            <Choice
-              name="sync-content"
-              value="types"
-              checked={content === "types"}
-              label="Selected types"
-              onSelect={() => void commit({ ...draft(), content: "types" })}
-            />
-            {content === "types" ? (
-              <div className="space-y-1 pl-4">
-                {FILE_TYPES.map((type) => (
-                  <label key={type.id} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={types.includes(type.id)}
-                      onChange={() => {
-                        const nextTypes = types.includes(type.id)
-                          ? types.filter((item) => item !== type.id)
-                          : [...types, type.id];
-                        void commit({ ...draft(), content: "types", types: nextTypes });
-                      }}
-                    />
-                    <span>{type.label}</span>
-                  </label>
-                ))}
-              </div>
-            ) : null}
-          </fieldset>
-        ) : null}
-        {folder ? (
-          <fieldset className="space-y-2 border-0 p-0">
-            <legend className="mb-1 text-micro text-muted-foreground">
-              Files only on one side
-            </legend>
-            <Choice
-              name="sync-extra"
-              value="keep"
-              checked={extraFiles === "keep"}
-              label="Keep"
-              onSelect={() => void commit({ ...draft(), extraFiles: "keep" })}
-            />
-            <Choice
-              name="sync-extra"
-              value="remove"
-              checked={extraFiles === "remove"}
-              label="Remove files the source does not have"
-              onSelect={() => void commit({ ...draft(), extraFiles: "remove" })}
-            />
-          </fieldset>
-        ) : null}
-        <fieldset className="space-y-2 border-0 p-0">
-          <legend className="mb-1 text-micro text-muted-foreground">When</legend>
-          <Choice
-            name="sync-when"
-            value="manual"
-            checked={when === "manual"}
-            label="Manual"
-            detail="Only when you choose Sync now."
-            onSelect={() => void commit({ ...draft(), when: "manual" })}
-          />
-          <Choice
-            name="sync-when"
-            value="on-open"
-            checked={when === "on-open"}
-            label="When this workspace opens"
-            detail="Once, after this serve connects."
-            onSelect={() => void commit({ ...draft(), when: "on-open" })}
-          />
-          <div className="flex items-start gap-2">
-            <input
-              type="radio"
-              className="mt-1"
-              name="sync-when"
-              value="interval"
-              checked={when === "interval"}
-              aria-labelledby="sync-when-interval"
-              onChange={() => void commit({ ...draft(), when: "interval" })}
-            />
-            <div>
-              <span id="sync-when-interval" className="block">
-                Every
-              </span>
-              <span className="mt-1 flex items-center gap-2">
-                <input
-                  type="number"
-                  min={5}
-                  step={1}
-                  aria-label="Minutes between syncs"
-                  className="h-control-compact w-16 rounded-hairline border border-border bg-background px-2 font-mono text-body"
-                  value={minutes}
-                  onChange={(event) => {
-                    const parsed = Number(event.target.value);
-                    if (Number.isFinite(parsed)) setMinutes(parsed);
-                  }}
-                  onBlur={(event) => {
-                    const parsed = Number(event.target.value);
-                    const nextMinutes = Number.isFinite(parsed) ? parsed : minutes;
-                    if (when === "interval") void commit({ ...draft(), minutes: nextMinutes });
-                  }}
-                />
-                <span>minutes</span>
-              </span>
-              <span className="block text-micro text-muted-foreground">
-                While this serve is running. At least 5 minutes.
-              </span>
-            </div>
+          void syncNow();
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+        onContextMenu={(event) => event.stopPropagation()}
+      >
+        <div className={layoutStyles.syncRuleFormRow}>
+          <div className={layoutStyles.content}>
+            <p className={layoutStyles.syncRuleFormCaption}>Sync</p>
+            <h2 className={layoutStyles.h2} title={name}>
+              {name}
+            </h2>
           </div>
-        </fieldset>
-        {last.lastRunAt ? (
-          <p className="text-micro text-muted-foreground">
-            Last sync {timeLabel(last.lastRunAt)} · {statusLabel(last.lastStatus)}
-            {last.lastOutput ? ` · ${last.lastOutput}` : ""}
-          </p>
-        ) : null}
-        {error ? <p className="text-micro text-destructive">{error}</p> : null}
-        <div className="flex gap-2">
-          <WorkbenchAction type="button" kind="secondary" onClick={() => void previewNow()}>
-            Preview
-          </WorkbenchAction>
-          <WorkbenchAction type="submit" kind="primary">
-            Sync now
-          </WorkbenchAction>
+          <Tooltip content="Close sync" relationship="label">
+            <Button
+              onClick={onClose}
+              appearance="subtle"
+              size="small"
+              aria-label="Close sync"
+              icon={<DismissRegular />}
+            />
+          </Tooltip>
         </div>
-        {preview ? (
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-micro">
-            {preview}
-          </pre>
-        ) : null}
-        {ruleId ? (
-          <WorkbenchAction type="button" kind="danger" onClick={() => void remove()}>
-            Remove rule
-          </WorkbenchAction>
-        ) : null}
-      </fieldset>
-    </form>,
-    document.body,
+        <fieldset disabled={rulesLoading || running} className={layoutStyles.fieldset}>
+          <p className={layoutStyles.identifier}>{relativePath || "(workspace root)"}</p>
+          <fieldset className={layoutStyles.syncRuleFormFieldset}>
+            <legend className={layoutStyles.legend}>Direction</legend>
+            {syncOptions("direction", [
+              [
+                "pull",
+                "Bring here",
+                `Copies this ${noun} into the local mirror. Later opens read that copy.`,
+              ],
+              ["push", "Send there", "Writes the local mirror back. This changes the remote copy."],
+            ])}
+          </fieldset>
+          {folder ? (
+            <fieldset className={layoutStyles.syncRuleFormFieldset}>
+              <legend className={layoutStyles.legend}>What to copy</legend>
+              {syncOptions("content", [
+                ["everything", "Everything"],
+                ["records", "Records and notes", "JSON, Markdown, text, and YAML."],
+                ["code", "Code", "Python and workflow files."],
+                [
+                  "skip-bulk",
+                  "Skip bulk products",
+                  "Skips out/, checkpoints/, and large trajectory files.",
+                ],
+                ["types", "Selected types"],
+              ])}
+              {content === "types" ? (
+                <div className={layoutStyles.syncRuleFormContent}>
+                  {FILE_TYPES.map((type) => (
+                    <div key={type.id} className={layoutStyles.syncRuleFormLabel}>
+                      <Checkbox
+                        label={type.label}
+                        checked={types.includes(type.id)}
+                        onChange={() => {
+                          const nextTypes = types.includes(type.id)
+                            ? types.filter((item) => item !== type.id)
+                            : [...types, type.id];
+                          void commit({ ...draft(), content: "types", types: nextTypes });
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </fieldset>
+          ) : null}
+          {folder ? (
+            <fieldset className={layoutStyles.syncRuleFormFieldset}>
+              <legend className={layoutStyles.legend}>Files only on one side</legend>
+              {syncOptions("extraFiles", [
+                ["keep", "Keep"],
+                ["remove", "Remove files the source does not have"],
+              ])}
+            </fieldset>
+          ) : null}
+          <fieldset className={layoutStyles.syncRuleFormFieldset}>
+            <legend className={layoutStyles.legend}>When</legend>
+            {syncOptions("when", [
+              ["manual", "Manual", "Only when you choose Sync now."],
+              ["on-open", "When this workspace opens", "Once, after this serve connects."],
+            ])}
+            <div className={layoutStyles.label}>
+              <Radio
+                className={layoutStyles.input}
+                name="when"
+                value="interval"
+                checked={when === "interval"}
+                aria-labelledby="sync-when-interval"
+                onChange={() => void commit({ ...draft(), when: "interval" })}
+              />
+              <div>
+                <span id="sync-when-interval" className={layoutStyles.detail}>
+                  Every
+                </span>
+                <span className={layoutStyles.syncRuleFormRow2}>
+                  <Input
+                    appearance="underline"
+                    type="number"
+                    min={5}
+                    step={1}
+                    aria-label="Minutes between syncs"
+                    className={layoutStyles.minutesBetweenSyncs}
+                    value={String(minutes)}
+                    onChange={(event) => {
+                      const parsed = Number(event.target.value);
+                      if (Number.isFinite(parsed)) setMinutes(parsed);
+                    }}
+                    onBlur={(event) => {
+                      const parsed = Number(event.target.value);
+                      const nextMinutes = Number.isFinite(parsed) ? parsed : minutes;
+                      if (when === "interval") void commit({ ...draft(), minutes: nextMinutes });
+                    }}
+                  />
+                  <span>minutes</span>
+                </span>
+                <span className={layoutStyles.caption}>
+                  While this serve is running. At least 5 minutes.
+                </span>
+              </div>
+            </div>
+          </fieldset>
+          {last.lastRunAt ? (
+            <p className={layoutStyles.syncRuleFormCaption}>
+              Last sync {timeLabel(last.lastRunAt)} · {statusLabel(last.lastStatus)}
+              {last.lastOutput ? ` · ${last.lastOutput}` : ""}
+            </p>
+          ) : null}
+          {error ? (
+            <FailureMessage title="Could not apply the sync rule">{error}</FailureMessage>
+          ) : null}
+          <div className={layoutStyles.syncRuleFormRow3}>
+            <Tooltip content="Preview" relationship="label">
+              <Button
+                icon={<EyeRegular />}
+                type="button"
+                onClick={() => void previewNow()}
+                appearance="secondary"
+                size="small"
+              />
+            </Tooltip>
+            <Button type="submit" appearance="primary" size="small">
+              Sync now
+            </Button>
+          </div>
+          {preview ? <pre className={layoutStyles.pre}>{preview}</pre> : null}
+          {ruleId ? (
+            <Button type="button" onClick={() => void remove()} appearance="subtle" size="small">
+              Remove rule
+            </Button>
+          ) : null}
+        </fieldset>
+      </form>
+    </Portal>
   );
 
   return (

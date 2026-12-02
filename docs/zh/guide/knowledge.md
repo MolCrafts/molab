@@ -78,6 +78,7 @@ frontmatter 标出是哪一个：
 
 | 类 | 它回答的唯一问题 | 字段（`FIELDS`） | 绝不包含 |
 |---|---|---|---|
+| `Goal` | Agent 要交付什么结果，怎样验证达成？ | 无 | 客户端会话状态 |
 | `Plan` | 我们在问什么，范围多大，受哪些约束？ | 无 | 阶段、工作项、验收标准（Roadmap、Todo、Milestone）；待检验的断言（Hypothesis） |
 | `Roadmap` | 工作按什么顺序做？ | `stages`：每项 `id`、`title`、可选的 `experiment`、`depends_on`（id 不重复，依赖都是已有阶段，无环） | 工作项、验收标准 |
 | `Todo` | 还剩哪些工作？ | `items`：每项 `id`、`title`、`status` `open` \| `done` \| `blocked`（默认 `open`）、可选的 `stage`（id 不重复） | 阶段顺序 |
@@ -86,7 +87,7 @@ frontmatter 标出是哪一个：
 | `Observation` | 在做任何解释之前，观察到了什么、给定了什么？ | 无 | 结论（Finding） |
 | `Finding` | 证据确立了什么？ | 无 | 选择、计划 |
 | `Report` | 我们要告诉读者什么？它只做汇编，不提出新的断言。 | 无 | 别处没有陈述过的结果 |
-| `Literature` | 一份已发表的文献说了什么？ | `LiteratureFields`：书目字段；PDF 只记路径，从不拷贝 | |
+| `Literature` | 一份已发表的文献说了什么？ | `LiteratureFields`：书目字段；`pdf_path` 指向原地的 PDF，`pdf_asset_id` 指向已登记的 asset | |
 | `Decision` | 选了什么、由谁选、为什么？ | `status`：`made`（默认）\| `open`（等人来定） | 观察到的事实（Observation）、结果（Finding） |
 | `Manuscript` | 我们投出去的是什么？一篇 LaTeX 论文。 | 无 | 没有 Finding 陈述过的结果；自己的一份参考文献 |
 | `Note` | 以上都不是：对推理不作任何断言的自由文本。 | `status`（默认 `active`） | |
@@ -95,6 +96,16 @@ frontmatter 标出是哪一个：
 
 `class:` 缺失或不是任何类名的文件不是文档：它不会被列出、检索或打开，`molab validate` 会报告它
 （`knowledge.class`）。
+
+### Goal 记录可跨 agent 使用的验收约定
+
+新 Project 自带一份 Markdown Goal。启动持续目标之前，先写清结果、验收条件、验证方法和约束。
+在 Goal 中简述各项验收的状态和阻塞，直接链接可取回的证据，例如项目 `work/` 中已纳入版本管理的结果文件、run、asset 或已有的 Finding。
+Codex 的会话状态和 token 预算由 Codex 管理。 [Codex Goals 官方指南](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex)
+
+可以直接编辑 Markdown 正文，也可在工作区根目录执行
+`molab knowledge write NAME TEXT --class Goal --on projects/PROJECT`。
+SDK 使用 `write_knowledge(project, name=..., of=Goal, ...)`。Goal 使用 Markdown，可在没有来源文档时创建。
 
 ### Manuscript 是 LaTeX
 
@@ -197,6 +208,33 @@ checks:
 会把用已退役角色（`@records`、`@supersedes`）写的链接改标为 `@derived_from`。带类型的链接
 写作 `- [@supports label](target)`；不带角色的链接就是 `references`。这些角色只是一套词表：molab 不检查 `supports` 或 `contradicts` 链接连接的
 是哪两个类。
+
+## 导入文献
+
+`molab knowledge import literature` 写出 `Literature` 记录。来源给一个：`--pdf` 或
+`--zotero`。
+
+`--pdf` 导入一篇文献，文件成为项目 asset。`--action` 说明源文件怎么处理：`copy`（默认）
+保留，`move` 移走。
+
+```bash
+molab knowledge import literature petravic-delhommelle-2003 \
+  --project nacl-nemd --pdf paper.pdf --action copy \
+  --title "..." --author "Petravic, Janka" --author "Delhommelle, Jérôme" \
+  --year 2003 --doi 10.1063/1.1562612 --venue "J. Chem. Phys." \
+  --volume 118 --issue 16 --pages 7477-7485
+```
+
+字节在 asset 的 payload 里，记录用 `pdf_asset_id` 指向这个 asset。重复运行会合并给出的
+字段。如果同一个 workspace 已经存有相同字节，就复用已有的 asset，执行 `move` 也会保留源文件。
+同名但字节不同的文件会被拒绝。`--from FILE` 写正文，省略此选项会保留已有正文。
+
+`--zotero` 导入本地 Zotero 库，每个条目一份文档，落在 workspace，或 `--project` 指定的项目。
+库只读，PDF 只记原路径（`pdf_path`）。
+
+```bash
+molab knowledge import literature --zotero ~/Zotero
+```
 
 ## 交叉引用才是粘合机制
 

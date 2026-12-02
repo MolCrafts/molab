@@ -5,6 +5,7 @@ describe("knowledge search inventory", () => {
   it("is the product classes — search hits stay on the knowledge surface", () => {
     expect([...KNOWLEDGE_CLASSES]).toEqual([
       "Note",
+      "Goal",
       "Literature",
       "Report",
       "Finding",

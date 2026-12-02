@@ -1,3 +1,18 @@
+import {
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  tokens,
+} from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
  * `<molab-run-table experiment=… columns=… where=… limit=…>` (L10): a live
  * query of one experiment's runs — status glyph, run label, then one column
@@ -5,16 +20,15 @@
  * the run, a double-click opens it.
  */
 
-import { RefreshCw, Table2 } from "lucide-react";
+import { ArrowSyncRegular, TableRegular } from "@fluentui/react-icons";
 import { type JSX, type KeyboardEvent, useMemo } from "react";
-import { StatusIcon } from "@/app/components/entity";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
 import { runLabel } from "@/app/runs/runTitle";
 import type { RunSummary } from "@/app/types";
-import { cn } from "@/lib/utils";
 import type { DocComponentProps, DocComponentSpec } from "../context";
-import { ComponentFrame, ComponentNotice } from "../frame";
+import { ComponentFrame } from "../frame";
 import { runPreviewTarget, useDocExperiment, useRunResults } from "./docRuns";
 import {
   formatCell,
@@ -26,6 +40,96 @@ import {
   runValue,
   type WhereCondition,
 } from "./runQuery";
+
+const useLayoutStyles = makeStyles({
+  tr: {
+    height: "1.625rem",
+    cursor: "pointer",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground2,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  td: {
+    ...resultTableLayout.description,
+    paddingInline: tokens.spacingHorizontalM,
+  },
+  row: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  identifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  rowTd: {
+    paddingInline: tokens.spacingHorizontalM,
+    whiteSpace: "nowrap",
+  },
+  rowTd2: {
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+  },
+  rowTd3: {
+    textAlign: "left",
+  },
+  rowTd4: {
+    color: tokens.colorNeutralForeground2,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  table: {
+    ...resultTableLayout.table,
+    borderCollapse: "collapse",
+  },
+  runTableTr: {
+    height: "1.75rem",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  th: {
+    ...resultTableLayout.description,
+    paddingInline: tokens.spacingHorizontalM,
+    textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  runTableTh: {
+    ...resultTableLayout.compact,
+    paddingInline: tokens.spacingHorizontalM,
+    fontWeight: tokens.fontWeightRegular,
+    whiteSpace: "nowrap",
+  },
+  numericHeading: resultTableLayout.numericHeading,
+  runTableTr2: {
+    height: "1.625rem",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+  },
+  runTableTd: {
+    paddingInline: tokens.spacingHorizontalM,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const NAME = "molab-run-table";
 
@@ -60,6 +164,8 @@ const Row = ({
   numeric: ReadonlySet<string>;
   results: Results;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const preview = usePreview();
   const target = runPreviewTarget(run);
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -70,47 +176,54 @@ const Row = ({
     }
   };
   return (
-    <tr
+    <TableRow
       tabIndex={0}
       title={run.id}
       onClick={() => preview.preview(target)}
       onDoubleClick={() => preview.open(target)}
       onKeyDown={onKeyDown}
-      className="h-shell-button cursor-pointer border-t border-border hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+      className={layoutStyles.tr}
     >
-      <td className="px-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <StatusIcon status={run.status} />
-          <span className="truncate font-mono">{runLabel(run)}</span>
+      <TableCell className={layoutStyles.td}>
+        <span className={layoutStyles.row}>
+          <StatusBadge status={run.status} />
+          <span className={layoutStyles.identifier}>{runLabel(run)}</span>
         </span>
-      </td>
+      </TableCell>
       {columns.map((column) => {
         const cell = formatCell(runValue(run.parameters ?? {}, results.get(run.id), column));
         return (
-          <td
+          <TableCell
             key={column}
-            className={cn(
-              "px-3 whitespace-nowrap",
-              numeric.has(column) ? "text-right tabular-nums" : "text-left",
-              cell.text === "—" && "text-muted-foreground",
+            className={mergeClasses(
+              layoutStyles.rowTd,
+              numeric.has(column) ? layoutStyles.rowTd2 : layoutStyles.rowTd3,
+              cell.text === "—" && layoutStyles.rowTd4,
             )}
           >
             {cell.text}
-          </td>
+          </TableCell>
         );
       })}
-    </tr>
+    </TableRow>
   );
 };
 
-const Footer = ({ name, where }: { name: string; where: string }): JSX.Element => (
-  <>
-    <RefreshCw aria-hidden className="size-icon-sm flex-none" />
-    <span className="truncate">{["live", name, where].filter(Boolean).join(" · ")}</span>
-  </>
-);
+const Footer = ({ name, where }: { name: string; where: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <>
+      <ArrowSyncRegular aria-hidden className={layoutStyles.icon} />
+      <span className={layoutStyles.label}>
+        {["live", name, where].filter(Boolean).join(" · ")}
+      </span>
+    </>
+  );
+};
 
 export const RunTable = ({ attrs }: DocComponentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const found = useDocExperiment(attrs.experiment);
   const runs = found?.runs ?? NO_RUNS;
   const where = useMemo(() => parseWhere(attrs.where), [attrs.where]);
@@ -141,17 +254,26 @@ export const RunTable = ({ attrs }: DocComponentProps): JSX.Element => {
 
   if (!attrs.experiment) {
     return (
-      <ComponentNotice name={NAME}>
-        Needs an experiment=molab:experiment/… attribute.
-      </ComponentNotice>
+      <FailureMessage
+        title="Could not display the run table"
+        explanation="Needs an experiment=molab:experiment/… attribute."
+      />
     );
   }
   if (!found) {
-    return <ComponentNotice name={NAME}>{attrs.experiment} does not resolve.</ComponentNotice>;
+    return (
+      <FailureMessage
+        title="Could not display the run table"
+        explanation={`${attrs.experiment} does not resolve.`}
+      />
+    );
   }
   if (where.invalid.length > 0) {
     return (
-      <ComponentNotice name={NAME}>Cannot read where: {where.invalid.join(", ")}</ComponentNotice>
+      <FailureMessage
+        title="Could not display the run table"
+        explanation={`Cannot read where: ${where.invalid.join(", ")}`}
+      />
     );
   }
   return (
@@ -159,40 +281,40 @@ export const RunTable = ({ attrs }: DocComponentProps): JSX.Element => {
       label={`Runs of ${found.experiment.name}`}
       footer={<Footer name={found.experiment.name} where={formatWhere(where.conditions)} />}
     >
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="h-control-compact text-label text-muted-foreground">
-            <th scope="col" className="px-3 text-left font-normal">
+      <Table className={layoutStyles.table}>
+        <TableHeader>
+          <TableRow className={layoutStyles.runTableTr}>
+            <TableHeaderCell scope="col" className={layoutStyles.th}>
               run
-            </th>
+            </TableHeaderCell>
             {columns.map((column) => (
-              <th
+              <TableHeaderCell
                 key={column}
                 scope="col"
-                className={cn(
-                  "px-3 font-normal whitespace-nowrap",
-                  numeric.has(column) ? "text-right" : "text-left",
-                )}
+                className={layoutStyles.runTableTh}
+                button={{
+                  className: numeric.has(column) ? layoutStyles.numericHeading : undefined,
+                }}
               >
                 {column}
-              </th>
+              </TableHeaderCell>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.length === 0 ? (
-            <tr className="h-shell-button border-t border-border">
-              <td colSpan={columns.length + 1} className="px-3 text-muted-foreground">
+            <TableRow className={layoutStyles.runTableTr2}>
+              <TableCell colSpan={columns.length + 1} className={layoutStyles.runTableTd}>
                 {runs.length === 0 ? "No runs yet." : "No run matches."}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ) : (
             rows.map((run) => (
               <Row key={run.id} run={run} columns={columns} numeric={numeric} results={byRun} />
             ))
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </ComponentFrame>
   );
 };
@@ -202,7 +324,7 @@ export const runTableSpec: DocComponentSpec = {
   label: "Run table",
   description: "A live query of an experiment's runs: status, parameters, results",
   keywords: ["runs", "table", "query", "results", "parameters", "where"],
-  icon: Table2,
+  icon: TableRegular,
   template: { experiment: "molab:experiment/", columns: "" },
   Component: RunTable,
 };

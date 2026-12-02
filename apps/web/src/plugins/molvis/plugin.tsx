@@ -1,5 +1,5 @@
+import { MoleculeRegular } from "@fluentui/react-icons";
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
-import { Atom } from "lucide-react";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
 import {
   BINARY_TRAJECTORY_EXTENSIONS,
@@ -30,7 +30,7 @@ const molvisPlugin: MolabPluginModule = {
     api.runViews.register({
       id: "molvis",
       label: "MolVis",
-      icon: Atom,
+      icon: MoleculeRegular,
       order: 20,
       files: {
         patterns: [...MOLVIS_FILE_PATTERNS],

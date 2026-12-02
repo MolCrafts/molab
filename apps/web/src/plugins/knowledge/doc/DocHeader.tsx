@@ -1,3 +1,6 @@
+import { Button, Input, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * The head of a knowledge page (L10), as MkDocs Material draws it: tag pills
  * above a light 34px title, then one muted line — the class word in the class
@@ -5,11 +8,108 @@
  * with + and removed with the ✕ a pill shows on hover.
  */
 
+import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
 import { type JSX, type KeyboardEvent, type ReactNode, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { knowledgeKeys } from "../queries";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "inline-flex",
+    height: "24px",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorBrandBackground2,
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorBrandForegroundLink,
+  },
+  button: {
+    marginRight: "-4px",
+    display: "none",
+    width: "16px",
+    height: "16px",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusCircular,
+    "[data-hover-group]:hover &": {
+      display: "inline-flex",
+    },
+    "&:focus-visible": {
+      display: "inline-flex",
+    },
+  },
+  icon: {
+    width: "12px",
+    height: "12px",
+  },
+  addTag: {
+    display: "inline-flex",
+    width: "24px",
+    height: "24px",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusCircular,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackground2,
+      color: tokens.colorBrandForegroundLink,
+    },
+  },
+  tagAdderIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  newTag: {
+    height: "24px",
+    width: "128px",
+    borderRadius: tokens.borderRadiusCircular,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke1),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  header: {
+    marginBottom: tokens.spacingVerticalXXL,
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalM,
+  },
+  docHeaderRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  h1: {
+    fontSize: tokens.fontSizeHero700,
+    lineHeight: tokens.lineHeightHero700,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  docHeaderRow2: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  text: {
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorBrandForegroundLink,
+  },
+});
 
 const TagPill = ({
   tag,
@@ -17,24 +117,31 @@ const TagPill = ({
 }: {
   tag: string;
   onRemove: (() => void) | null;
-}): JSX.Element => (
-  <span className="group/tag inline-flex h-6 items-center gap-1 rounded-full bg-doc-accent-wash px-3 text-label text-doc-accent">
-    #{tag}
-    {onRemove ? (
-      <button
-        type="button"
-        aria-label={`Remove tag ${tag}`}
-        title={`Remove tag ${tag}`}
-        onClick={onRemove}
-        className="-mr-1 hidden size-4 items-center justify-center rounded-full group-hover/tag:inline-flex focus-visible:inline-flex"
-      >
-        <X aria-hidden className="size-3" />
-      </button>
-    ) : null}
-  </span>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span className={layoutStyles.row}>
+      #{tag}
+      {onRemove ? (
+        <Tooltip content={`Remove tag ${tag}`} relationship="label">
+          <Button
+            appearance="transparent"
+            type="button"
+            aria-label={`Remove tag ${tag}`}
+            onClick={onRemove}
+            className={layoutStyles.button}
+          >
+            <DismissRegular aria-hidden className={layoutStyles.icon} />
+          </Button>
+        </Tooltip>
+      ) : null}
+    </span>
+  );
+};
 
 const TagAdder = ({ onAdd }: { onAdd: (tag: string) => void }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const commit = (): void => {
@@ -52,27 +159,29 @@ const TagAdder = ({ onAdd }: { onAdd: (tag: string) => void }): JSX.Element => {
   };
   if (!open) {
     return (
-      <button
-        type="button"
-        aria-label="Add tag"
-        title="Add tag"
-        onClick={() => setOpen(true)}
-        className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-doc-accent-wash hover:text-doc-accent"
-      >
-        <Plus aria-hidden className="size-icon-sm" />
-      </button>
+      <Tooltip content="Add tag" relationship="label">
+        <Button
+          appearance="transparent"
+          type="button"
+          aria-label="Add tag"
+          onClick={() => setOpen(true)}
+          className={layoutStyles.addTag}
+        >
+          <AddRegular aria-hidden className={layoutStyles.tagAdderIcon} />
+        </Button>
+      </Tooltip>
     );
   }
   return (
-    <input
-      // biome-ignore lint/a11y/noAutofocus: opened by the + the user just pressed
+    <Input
+      appearance="underline"
       autoFocus
       aria-label="New tag"
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={onKeyDown}
       onBlur={commit}
-      className="h-6 w-32 rounded-full border border-input bg-surface px-3 text-label outline-none"
+      className={layoutStyles.newTag}
     />
   );
 };
@@ -97,6 +206,8 @@ export const DocHeader = ({
   writable,
   versions = null,
 }: DocHeaderProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const queryClient = useQueryClient();
   const setTags = useMutation({
     mutationFn: (next: string[]) => knowledgeApi.updateDocMeta(relPath, { tags: next }),
@@ -109,19 +220,19 @@ export const DocHeader = ({
   };
 
   return (
-    <header className="mb-6 flex flex-col gap-3">
+    <header className={layoutStyles.header}>
       {pending.length > 0 || writable ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={layoutStyles.docHeaderRow}>
           {pending.map((tag) => (
             <TagPill key={tag} tag={tag} onRemove={writable ? () => remove(tag) : null} />
           ))}
           {writable ? <TagAdder onAdd={add} /> : null}
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-doc-title font-light tracking-tight text-foreground">{title}</h1>
-        <p className="flex items-center gap-2 text-body text-muted-foreground">
-          <span className="font-semibold text-doc-accent">{cls}</span>
+      <div className={layoutStyles.column}>
+        <h1 className={layoutStyles.h1}>{title}</h1>
+        <p className={layoutStyles.docHeaderRow2}>
+          <span className={layoutStyles.text}>{cls}</span>
           {status ? (
             <>
               <span aria-hidden>·</span>
@@ -137,9 +248,9 @@ export const DocHeader = ({
         </p>
       </div>
       {setTags.isError ? (
-        <p role="alert" className="text-label text-status-failed">
+        <FailureMessage title="Could not save the document tags">
           {setTags.error instanceof Error ? setTags.error.message : "Couldn't save the tags."}
-        </p>
+        </FailureMessage>
       ) : null}
     </header>
   );

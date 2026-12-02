@@ -5,7 +5,15 @@
  * search reads.
  */
 
-import { Cpu, History, type LucideIcon, Palette, Puzzle, Server, Users } from "lucide-react";
+import {
+  ColorRegular,
+  DeveloperBoardRegular,
+  type FluentIcon,
+  HistoryRegular,
+  PeopleRegular,
+  PuzzlePieceRegular,
+  ServerRegular,
+} from "@fluentui/react-icons";
 import type { ReactNode } from "react";
 
 export const SETTINGS_ROOT = "/settings";
@@ -13,42 +21,42 @@ export const SETTINGS_ROOT = "/settings";
 export interface SettingsCategoryMeta {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: FluentIcon;
   description?: string;
 }
 
 /** The built-in categories, in side-bar order. */
 export const SETTINGS_CATEGORIES: readonly SettingsCategoryMeta[] = [
-  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "appearance", label: "Appearance", icon: ColorRegular },
   {
     id: "remote-workspaces",
     label: "Remote workspaces",
-    icon: Server,
+    icon: ServerRegular,
     description:
       "Workspaces molab serves from another machine. The active one is what the workbench shows.",
   },
   {
     id: "compute-targets",
     label: "Compute targets",
-    icon: Cpu,
+    icon: DeveloperBoardRegular,
     description: "Where runs execute. A run names its target.",
   },
   {
     id: "history",
     label: "History",
-    icon: History,
+    icon: HistoryRegular,
     description: "Every fact molab records is a commit in the workspace’s git log.",
   },
   {
     id: "plugins",
     label: "Plugins",
-    icon: Puzzle,
+    icon: PuzzlePieceRegular,
     description: "Turn a plugin off to hide what it adds.",
   },
   {
     id: "users",
     label: "Users",
-    icon: Users,
+    icon: PeopleRegular,
     description: "Accounts for this serve process, under ~/.molab/auth/.",
   },
 ];

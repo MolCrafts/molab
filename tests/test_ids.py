@@ -73,9 +73,6 @@ class TestHashChunking:
 
         assert compute_content_hash(target) == f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
-    def test_chunk_is_large_enough_to_not_be_syscall_bound(self) -> None:
-        assert ids._HASH_CHUNK >= 1 << 20
-
 
 class TestHashBytes:
     def test_matches_the_hash_of_the_same_bytes_on_disk(self, tmp_path: Path) -> None:

@@ -1,0 +1,9 @@
+{
+  "host": "react",
+  "roots": [
+    "webview"
+  ],
+  "plainCss": {
+    "webview/index.css": "Size the VS Code webview document and its React mount."
+  }
+}

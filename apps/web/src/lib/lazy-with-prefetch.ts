@@ -1,19 +1,14 @@
-import { type ComponentType, type LazyExoticComponent, lazy } from "react";
+import { lazy } from "react";
 
 /**
  * `React.lazy` that shares one module promise between first render and
  * intent prefetch (hover / focus / idle). Calling `prefetch()` starts the
  * dynamic import so a later click does not wait on the network.
  */
-// Host slots pass concrete props; `any` matches `React.lazy` / PluginComponent.
-// biome-ignore lint/suspicious/noExplicitAny: same variance as React.lazy
-export type PrefetchableComponent<T extends ComponentType<any> = ComponentType<any>> =
-  LazyExoticComponent<T> & { prefetch: () => Promise<{ default: T }> };
-
-// biome-ignore lint/suspicious/noExplicitAny: same variance as React.lazy
-export const lazyWithPrefetch = <T extends ComponentType<any>>(
+type LazyModule = Awaited<ReturnType<Parameters<typeof lazy>[0]>>;
+export const lazyWithPrefetch = <T extends LazyModule["default"]>(
   factory: () => Promise<{ default: T }>,
-): PrefetchableComponent<T> => {
+) => {
   let pending: Promise<{ default: T }> | undefined;
   const load = (): Promise<{ default: T }> => {
     pending ??= factory().catch((error: unknown) => {
@@ -22,9 +17,7 @@ export const lazyWithPrefetch = <T extends ComponentType<any>>(
     });
     return pending;
   };
-  const Component = lazy(load) as PrefetchableComponent<T>;
-  Component.prefetch = load;
-  return Component;
+  return Object.assign(lazy(load), { prefetch: load });
 };
 
 export const prefetchLazy = (component: unknown): void => {

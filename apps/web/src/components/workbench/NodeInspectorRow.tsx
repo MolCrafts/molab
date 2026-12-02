@@ -1,6 +1,15 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 import type { JSX, ReactNode } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 
-import { cn } from "@/lib/utils";
+const useStyles = makeStyles({
+  row: {
+    ...workbenchLayout.propertyGrid,
+    gap: tokens.spacingHorizontalS,
+    overflowWrap: "anywhere",
+  },
+  value: { fontVariantNumeric: "tabular-nums" },
+});
 
 export interface NodeInspectorRowProps {
   label: string;
@@ -8,16 +17,12 @@ export interface NodeInspectorRowProps {
   mono?: boolean;
 }
 
-export const NodeInspectorRow = ({ label, value, mono }: NodeInspectorRowProps): JSX.Element => (
-  <div className="grid grid-cols-(--inspector-grid-columns) gap-2 text-body">
-    <span className="text-label text-muted-foreground">{label}</span>
-    <span
-      className={cn(
-        "min-w-0 break-words text-right text-foreground",
-        mono && "font-mono tabular-nums",
-      )}
-    >
-      {value}
-    </span>
-  </div>
-);
+export const NodeInspectorRow = ({ label, value, mono }: NodeInspectorRowProps): JSX.Element => {
+  const styles = useStyles();
+  return (
+    <dl className={styles.row}>
+      <dt>{label}</dt>
+      <dd className={styles.value}>{mono ? <code>{value}</code> : value}</dd>
+    </dl>
+  );
+};

@@ -3,10 +3,18 @@
  * View (projection, cell, axes), Playback (speed). Only what molvis-stage
  * carries out; the model list is the stage's own presets.
  */
+import {
+  Field,
+  makeStyles,
+  Radio,
+  RadioGroup,
+  Select,
+  Slider,
+  Subtitle2,
+  Switch,
+  tokens,
+} from "@fluentui/react-components";
 
-import { RunView } from "@molcrafts/molab-plugin/ui";
-import { NativeSelect, Slider } from "@molcrafts/ui";
-import { SLIDER_CLASS } from "./FramePlayer";
 import {
   type ColourBy,
   colourByOptions,
@@ -14,9 +22,29 @@ import {
   type MolvisStyle,
   PLAYBACK_SPEEDS,
   PROJECTION_OPTIONS,
+  type Projection,
   speedStep,
 } from "./sceneStyle";
 import type { SceneInfo } from "./TrajectoryViewer";
+
+const useLayoutStyles = makeStyles({
+  model: {
+    width: "100%",
+  },
+  speed: {
+    minWidth: "0",
+    flex: "1",
+  },
+  identifier: {
+    width: "32px",
+    flex: "none",
+    textAlign: "right",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+  },
+});
 
 interface StylePanelProps {
   style: MolvisStyle;
@@ -26,18 +54,23 @@ interface StylePanelProps {
 }
 
 export const StylePanel = ({ style, info, onChange }: StylePanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const set = <K extends keyof MolvisStyle>(key: K, value: MolvisStyle[K]): void =>
     onChange((previous) => ({ ...previous, [key]: value }));
   const models = info?.representations ?? [];
   const colours = colourByOptions(info?.columns ?? []);
   return (
     <>
-      <RunView.StyleGroup title="Representation">
-        <RunView.StyleRow label="Model">
-          <NativeSelect
+      <section>
+        <Subtitle2 as="h3" block>
+          Representation
+        </Subtitle2>
+        <Field label="Model">
+          <Select
+            appearance="underline"
             aria-label="Model"
-            sizeVariant="compact"
-            className="w-full"
+            className={layoutStyles.model}
             disabled={models.length === 0}
             value={style.model}
             onChange={(event) => set("model", event.target.value)}
@@ -48,13 +81,13 @@ export const StylePanel = ({ style, info, onChange }: StylePanelProps): JSX.Elem
                 {model.name}
               </option>
             ))}
-          </NativeSelect>
-        </RunView.StyleRow>
-        <RunView.StyleRow label="Colour by">
-          <NativeSelect
-            aria-label="Colour by"
-            sizeVariant="compact"
-            className="w-full"
+          </Select>
+        </Field>
+        <Field label="Color by">
+          <Select
+            appearance="underline"
+            aria-label="Color by"
+            className={layoutStyles.model}
             disabled={colours.length < 2}
             value={
               colours.some((option) => option.value === style.colourBy) ? style.colourBy : "element"
@@ -66,59 +99,66 @@ export const StylePanel = ({ style, info, onChange }: StylePanelProps): JSX.Elem
                 {option.label}
               </option>
             ))}
-          </NativeSelect>
-        </RunView.StyleRow>
-        <RunView.StyleRow label="Bonds">
-          <RunView.Switch
-            label="Bonds"
+          </Select>
+        </Field>
+        <Field label="Bonds">
+          <Switch
+            aria-label={"Bonds"}
             checked={style.bonds}
-            onChange={(next) => set("bonds", next)}
+            onChange={(_, data) => set("bonds", data.checked)}
           />
-        </RunView.StyleRow>
-      </RunView.StyleGroup>
-      <RunView.StyleGroup title="View">
-        <RunView.StyleRow label="Projection">
-          <RunView.Choice
-            label="Projection"
+        </Field>
+      </section>
+      <section>
+        <Subtitle2 as="h3" block>
+          View
+        </Subtitle2>
+        <Field label="Projection">
+          <RadioGroup
+            layout="horizontal"
             value={style.projection}
-            options={PROJECTION_OPTIONS}
-            onChange={(next) => set("projection", next)}
-          />
-        </RunView.StyleRow>
-        <RunView.StyleRow label="Cell">
-          <RunView.Switch
-            label="Cell"
+            onChange={(_, data) => set("projection", data.value as Projection)}
+          >
+            {PROJECTION_OPTIONS.map((option) => (
+              <Radio key={option.value} value={option.value} label={option.label} />
+            ))}
+          </RadioGroup>
+        </Field>
+        <Field label="Cell">
+          <Switch
+            aria-label={"Cell"}
             checked={style.cell}
-            onChange={(next) => set("cell", next)}
+            onChange={(_, data) => set("cell", data.checked)}
           />
-        </RunView.StyleRow>
-        <RunView.StyleRow label="Axes">
-          <RunView.Switch
-            label="Axes"
+        </Field>
+        <Field label="Axes">
+          <Switch
+            aria-label={"Axes"}
             checked={style.axes}
-            onChange={(next) => set("axes", next)}
+            onChange={(_, data) => set("axes", data.checked)}
           />
-        </RunView.StyleRow>
-      </RunView.StyleGroup>
-      <RunView.StyleGroup title="Playback">
-        <RunView.StyleRow label="Speed">
+        </Field>
+      </section>
+      <section>
+        <Subtitle2 as="h3" block>
+          Playback
+        </Subtitle2>
+        <Field label="Speed">
           <Slider
-            className={SLIDER_CLASS}
+            className={layoutStyles.speed}
             min={0}
             max={PLAYBACK_SPEEDS.length - 1}
             step={1}
-            value={[speedStep(style.speed)]}
-            thumbLabels={["Speed"]}
-            onValueChange={([step]) => {
+            value={speedStep(style.speed)}
+            onChange={(_, { value: step }) => {
               const speed = step === undefined ? undefined : PLAYBACK_SPEEDS[step];
               if (speed !== undefined) set("speed", speed);
             }}
+            aria-label="Speed"
           />
-          <span className="w-8 flex-none text-right font-mono text-label tabular-nums">
-            {formatSpeed(style.speed)}
-          </span>
-        </RunView.StyleRow>
-      </RunView.StyleGroup>
+          <span className={layoutStyles.identifier}>{formatSpeed(style.speed)}</span>
+        </Field>
+      </section>
     </>
   );
 };

@@ -1,6 +1,8 @@
+import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense, useMemo, useState } from "react";
 import { EmptyState, InventoryCanvas, OverviewSurface } from "@/app/components/entity";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { runLabel } from "@/app/runs/runTitle";
 import {
   artifactBytesQueryOptions,
@@ -8,9 +10,88 @@ import {
   executionOutputsQueryOptions,
 } from "@/app/state/entityQueries";
 import type { RunSummary } from "@/app/types";
+import { FailureMessage } from "@/components/FailureMessage";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  overviewSurface: {
+    display: "flex",
+    minHeight: "0",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  inventoryCanvas: {
+    minHeight: "0",
+    flex: "1",
+    gap: "0",
+    "& > :not(:last-child)": {
+      marginBlockEnd: "0",
+    },
+  },
+  emptyFrame: workbenchLayout.panelInset,
+  grid: {
+    display: "grid",
+    height: "100%",
+    minHeight: "0",
+    gridTemplateColumns: "minmax(220px,28%) 1fr",
+  },
+  ul: {
+    minHeight: "0",
+    overflow: "auto",
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    padding: tokens.spacingHorizontalS,
+  },
+  column: {
+    display: "flex",
+    width: "100%",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    borderRadius: tokens.borderRadiusNone,
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: tokens.spacingVerticalSNudge,
+    textAlign: "left",
+  },
+  text: {
+    backgroundColor: tokens.colorBrandBackground2,
+    color: tokens.colorBrandForeground2,
+  },
+  experimentStructuresText: {
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  identifier: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  caption: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  scrollArea: {
+    minHeight: "0",
+    overflow: "hidden",
+  },
+  experimentStructuresCaption2: {
+    padding: tokens.spacingHorizontalL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const readError = (error: unknown): string | null => {
   if (!error) return null;
@@ -34,6 +115,8 @@ const latestExecutionId = (run: RunSummary): string | null =>
  * choose a format: a file-preview plugin claims the file, or the row has no preview.
  */
 export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const generation = useContributionGeneration();
   const attempts = useMemo(
     () =>
@@ -112,46 +195,42 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
   const ready = wantsBytes ? bytes !== null : content !== null;
 
   return (
-    <OverviewSurface surfaceClassName="flex min-h-0 flex-col overflow-hidden">
-      <InventoryCanvas fill className="min-h-0 flex-1 gap-0 space-y-0">
+    <OverviewSurface surfaceClassName={layoutStyles.overviewSurface}>
+      <InventoryCanvas fill className={layoutStyles.inventoryCanvas}>
         {listed.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-6">
-            <EmptyState
-              title={loading ? "Loading assets…" : "No assets yet"}
-              description={
-                loading
-                  ? "Reading the latest attempt of each run."
-                  : "Assets a run registers show up here. A plugin previews the formats it claims."
-              }
-            />
+          <div className={layoutStyles.emptyFrame}>
+            <EmptyState title={loading ? "Loading assets…" : "No assets yet"} />
           </div>
         ) : (
-          <div className="grid h-full min-h-0 grid-cols-[minmax(220px,28%)_1fr]">
-            <ul className="min-h-0 overflow-auto border-r border-border p-2">
+          <div className={layoutStyles.grid}>
+            <ul className={layoutStyles.ul}>
               {listed.map((row) => (
                 <li key={row.key}>
-                  <button
+                  <Button
+                    appearance="transparent"
                     type="button"
                     onClick={() => setPicked(row.key)}
-                    className={cn(
-                      "flex w-full flex-col items-start rounded-none px-2 py-row-pad text-left",
+                    className={mergeClasses(
+                      layoutStyles.column,
                       row.key === active?.key
-                        ? "bg-accent-muted text-accent-muted-foreground"
-                        : "text-muted-foreground hover:bg-interactive hover:text-foreground",
+                        ? layoutStyles.text
+                        : layoutStyles.experimentStructuresText,
                     )}
                   >
-                    <span className="truncate font-mono text-micro">{row.label}</span>
-                    <span className="truncate text-micro text-muted-foreground">{row.runName}</span>
-                  </button>
+                    <span className={layoutStyles.identifier}>{row.label}</span>
+                    <span className={layoutStyles.caption}>{row.runName}</span>
+                  </Button>
                 </li>
               ))}
             </ul>
-            <div className="min-h-0 overflow-hidden">
+            <div className={layoutStyles.scrollArea}>
               {previewError ? (
-                <p className="p-4 text-label text-destructive">{previewError}</p>
+                <FailureMessage title="Could not preview the structure">
+                  {previewError}
+                </FailureMessage>
               ) : Preview && ready && active ? (
                 <Suspense
-                  fallback={<p className="p-4 text-label text-muted-foreground">Loading…</p>}
+                  fallback={<p className={layoutStyles.experimentStructuresCaption2}>Loading…</p>}
                 >
                   <Preview
                     key={active.key}
@@ -164,7 +243,7 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
                   />
                 </Suspense>
               ) : (
-                <p className="p-4 text-label text-muted-foreground">
+                <p className={layoutStyles.experimentStructuresCaption2}>
                   {plugin ? "Loading…" : "No preview plugin claims this asset."}
                 </p>
               )}

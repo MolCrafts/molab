@@ -19,17 +19,6 @@ DELETED_FILES = ("server/routes/_scope.py",)
 DELETED_SYMBOLS = ("asset_has_sidecar",)
 
 
-def _allowed(path: Path) -> bool:
-    resolved = path.resolve()
-    if resolved == INIT.resolve():
-        return True
-    try:
-        resolved.relative_to(ASSETS.resolve())
-    except ValueError:
-        return False
-    return True
-
-
 def _forbidden_module(module: str | None) -> bool:
     if module is None:
         return False
@@ -40,9 +29,12 @@ def _forbidden_module(module: str | None) -> bool:
 def _hits() -> list[str]:
     found: list[str] = []
     for path in MOLAB.rglob("*.py"):
-        if "__pycache__" in path.parts or _allowed(path):
+        if "__pycache__" in path.parts or path == INIT or path.is_relative_to(ASSETS):
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        if not any(name in source for name in _FORBIDDEN_NAMES):
+            continue
+        tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:

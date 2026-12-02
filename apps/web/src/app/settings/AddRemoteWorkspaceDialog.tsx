@@ -1,28 +1,33 @@
+import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Modal dialog that registers a remote workspace. Mirrors AddTargetDialog
  * for consistency with the Compute targets flow.
  */
 
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
+  Field,
   Input,
-  Label,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
+} from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
+
 import { WorkspaceTargetCreateRequest } from "@/api/generated/models/WorkspaceTargetCreateRequest";
 import type { WorkspaceTargetResponse } from "@/api/generated/models/WorkspaceTargetResponse";
 import { MolqService } from "@/api/generated/services/MolqService";
 import { WorkspaceService } from "@/api/generated/services/WorkspaceService";
-import { AppDialog } from "@/components/dialog/AppDialog";
+import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
 
 interface AddRemoteWorkspaceDialogProps {
-  trigger: ReactNode;
+  trigger: ReactElement;
   onCreated?: (target: WorkspaceTargetResponse) => void;
 }
 
@@ -77,83 +82,113 @@ export function AddRemoteWorkspaceDialog({
   };
 
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={changeOpen}
-      title="Add remote workspace"
-      message="Register a remote workspace root reachable over SSH. The remote directory must already exist — this descriptor only tells molab how to reach it."
-      size="form"
-      primaryLabel="Add workspace"
-      busyLabel="Adding…"
-      busy={submitting}
-      primaryDisabled={!clusterId || !destinations.data || !name || !root}
-      onPrimary={handleSubmit}
-      error={error}
-      trigger={trigger}
+      onOpenChange={(_, data) => {
+        if (!submitting) changeOpen(data.open);
+      }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="AddRemoteWorkspaceForm-name">Name</Label>
-        <Input
-          id="AddRemoteWorkspaceForm-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          required
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="AddRemoteWorkspaceForm-destination">Destination</Label>
-        <Select value={clusterId} onValueChange={setClusterId}>
-          <SelectTrigger id="AddRemoteWorkspaceForm-destination">
-            <SelectValue placeholder="Choose a destination" />
-          </SelectTrigger>
-          <SelectContent>
-            {destinations.data?.destinations.map((destination) => (
-              <SelectItem key={destination.id} value={destination.id}>
-                {destination.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {destinations.isPending && (
-          <p className="text-label text-muted-foreground">Loading destinations…</p>
-        )}
-        {destinations.isError && (
-          <p
-            className="flex items-center gap-1 text-label text-status-failed-foreground"
-            role="alert"
-          >
-            Unable to load destinations.
-          </p>
-        )}
-        {destinations.isSuccess && destinations.data.destinations.length === 0 && (
-          <p className="text-label text-muted-foreground">Register a destination in molq first.</p>
-        )}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="AddRemoteWorkspaceForm-root">Workspace root</Label>
-        <Input
-          id="AddRemoteWorkspaceForm-root"
-          value={root}
-          onChange={(event) => setRoot(event.target.value)}
-          placeholder="/scratch/me/molab"
-          required
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="remote-workspace-cache">Content cache</Label>
-        <Select
-          value={cacheMode}
-          onValueChange={(value) => setCacheMode(value as WorkspaceTargetCreateRequest.cacheMode)}
+      <DialogTrigger disableButtonEnhancement>{trigger}</DialogTrigger>
+      <DialogSurface>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!submitting) void handleSubmit();
+          }}
+          onKeyDown={(event) => {
+            if (isSubmitShortcut(event.nativeEvent)) {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.requestSubmit();
+            }
+          }}
         >
-          <SelectTrigger id="remote-workspace-cache">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="pinned">Keep until refresh</SelectItem>
-            <SelectItem value="strict">Fetch on every read</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </AppDialog>
+          <DialogBody>
+            <DialogTitle>Add remote workspace</DialogTitle>
+            <DialogContent>
+              <p>
+                Register a remote workspace root reachable over SSH. The remote directory must
+                already exist — this descriptor only tells molab how to reach it.
+              </p>
+              <Field label="Name" required>
+                <Input
+                  appearance="underline"
+                  value={name}
+                  onChange={(_, data) => setName(data.value)}
+                  required
+                />
+              </Field>
+              <Field
+                label="Destination"
+                required
+                hint={
+                  destinations.isPending
+                    ? "Loading destinations…"
+                    : destinations.data?.destinations.length === 0
+                      ? "Register a destination in molq first."
+                      : undefined
+                }
+                validationMessage={
+                  destinations.isError ? "Unable to load destinations." : undefined
+                }
+              >
+                <Select
+                  appearance="underline"
+                  value={clusterId}
+                  onChange={(_, data) => setClusterId(data.value)}
+                  required
+                >
+                  <option value="">Choose a destination</option>
+                  {destinations.data?.destinations.map((destination) => (
+                    <option key={destination.id} value={destination.id}>
+                      {destination.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Workspace root" required>
+                <Input
+                  appearance="underline"
+                  value={root}
+                  onChange={(_, data) => setRoot(data.value)}
+                  placeholder="/scratch/me/molab"
+                  required
+                />
+              </Field>
+              <Field label="Content cache">
+                <Select
+                  appearance="underline"
+                  value={cacheMode}
+                  onChange={(_, data) =>
+                    setCacheMode(data.value as WorkspaceTargetCreateRequest.cacheMode)
+                  }
+                >
+                  <option value="pinned">Keep until refresh</option>
+                  <option value="strict">Fetch on every read</option>
+                </Select>
+              </Field>
+              {error && (
+                <FailureMessage title="Could not add the remote workspace">{error}</FailureMessage>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={submitting} onClick={() => changeOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                appearance="primary"
+                type="submit"
+                disabled={
+                  submitting || !clusterId || !destinations.data || !name.trim() || !root.trim()
+                }
+              >
+                {submitting ? "Adding…" : "Add workspace"}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 }

@@ -15,10 +15,6 @@ const examplePlugin = {
     }
     api?.log?.info?.("example plugin activated");
   },
-  // v1 shim — host still accepts register()-only modules.
-  register() {
-    this.activate();
-  },
 };
 
 export default examplePlugin;

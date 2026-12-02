@@ -48,7 +48,7 @@ def write_knowledge(
     """Write one document under *host*. The single create path.
 
     *host* is a workspace root, any Project / Experiment / Run folder, a plain
-    path, or a bare ``Knowledge`` tree handle. ``Note`` and ``Literature`` need
+    path, or a bare ``Knowledge`` tree handle. ``Note``, ``Goal`` and ``Literature`` need
     no sources. A sourced class still rejects an empty source list. An existing
     document rewritten with ``text=""`` keeps its body and merges frontmatter.
     Every write inside a workspace is one history commit (``knowledge.created``
@@ -270,7 +270,7 @@ def normalize_sources(
     """*sources* as :class:`SourceRef` rows; a sourced class given none names its host.
 
     A folder becomes :meth:`SourceRef.of` and a string :meth:`SourceRef.parse`.
-    ``Note`` and ``Literature`` given none get none.
+    ``Note``, ``Goal`` and ``Literature`` given none get none.
     """
 
     if not sources and _sourced_class(of) is None:

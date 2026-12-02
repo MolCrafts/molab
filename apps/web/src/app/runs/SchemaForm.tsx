@@ -1,3 +1,4 @@
+import { makeStyles, tokens } from "@fluentui/react-components";
 /**
  * SchemaForm — a *typed* run-input form driven by a workflow's declared input
  * schema (derived server-side from the tasks' typed parameters). Each field
@@ -11,6 +12,20 @@
 
 import { type JSX, useState } from "react";
 import { ParameterField, type ParameterFieldDescriptor } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalM,
+    },
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontStyle: "italic",
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 export type InputField = ParameterFieldDescriptor;
 
@@ -55,6 +70,8 @@ function initialValues(
 }
 
 export function SchemaForm({ schema, value, onChange }: SchemaFormProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(schema, value));
 
   const set = (name: string, v: unknown): void => {
@@ -64,7 +81,7 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps): JSX.El
   };
 
   return (
-    <div className="space-y-3">
+    <div className={layoutStyles.content}>
       {schema.map((field) => (
         <ParameterField
           key={field.name}
@@ -74,7 +91,7 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps): JSX.El
         />
       ))}
       {schema.length === 0 && (
-        <p className="text-label italic text-muted-foreground">This workflow declares no inputs.</p>
+        <p className={layoutStyles.caption}>This workflow declares no inputs.</p>
       )}
     </div>
   );

@@ -79,9 +79,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:  # noqa: ARG001
     plugins = discover_server_plugins()
     from starlette.concurrency import run_in_threadpool
 
+    from molab.server.deps.served import get_served_workspaces
     from molab.workspace.connection import get_client
 
-    await run_in_threadpool(get_client)
+    # Local project files can be browsed independently of the scheduler registry.
+    if any(root.is_remote for root in get_served_workspaces()):
+        await run_in_threadpool(get_client)
     for plugin in plugins:
         await _run_plugin_hook(plugin, "startup")
     logger.info("Molab server starting up")

@@ -662,15 +662,20 @@ class Workspace(Folder):
     def add_project(self, name: str) -> Project:
         """Add a project under this workspace (idempotent on slug: same node).
 
-        Writes disk scaffold. Re-adding the same slug returns the existing
-        project (does not error). To update fields, use :meth:`set_project`.
+        Writes the project scaffold and agent guide. Re-adding the same slug
+        returns the existing project and fills missing scaffold files.
+        To update fields, use :meth:`set_project`.
         """
         self._ensure_materialized()
         for existing in self.projects():
             if existing.name == name:
+                existing._sync_scaffold()
                 return existing
         child = self._construct_child(Project, name)
-        return self.add_folder(child)
+        project = self.add_folder(child)
+        if project is not child:
+            project._sync_scaffold()
+        return project
 
     def project(self, name: str) -> Project:
         """Get an existing project by name (must exist).

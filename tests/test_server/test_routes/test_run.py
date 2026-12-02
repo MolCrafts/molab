@@ -463,10 +463,8 @@ class TestCreateExecution:
         assert run.execution("e02").executor["task_max_workers"] == 3
         assert refused.status_code == 422
 
-    def test_openapi_declares_bypass_cache(self) -> None:
-        from molab.server.app import create_app
-
-        schema = create_app().openapi()["components"]["schemas"]["ExecutionAttemptCreateRequest"]
+    def test_openapi_declares_bypass_cache(self, openapi_schema) -> None:
+        schema = openapi_schema["components"]["schemas"]["ExecutionAttemptCreateRequest"]
         assert schema["properties"]["bypassCache"]["default"] is False
 
     def test_retry_mode_is_rejected(self, served: ServedFactory, failed_run: RunFixture) -> None:
@@ -984,6 +982,7 @@ class TestExecutionRequestKey:
             assert second.json()["id"] == "e02"
 
 
+@pytest.mark.integration
 class TestLocalAttemptRunsForReal:
     """No stand-ins: a local attempt is a detached worker that finishes on its own."""
 

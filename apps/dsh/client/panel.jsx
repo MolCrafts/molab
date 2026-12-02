@@ -1,27 +1,65 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ProductMark } from '../../web/src/app/shell/ProductMark'
+import { FailureMessage } from '../../web/src/components/FailureMessage'
+import { dark, light } from "../../web/src/lib/brand";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Button, Callout, EmptyState, Glyph, IconAction, Menu, MenuDivider, MenuItem, MenuLabel, Meter, StatusBadge, TabList,
-  TabPanel, tone,
-} from './ui.jsx'
-import { ArrowClockwise, Beaker, Checkmark, ChevronDown, ChevronRight, EyeOff, Folder, Link, Open } from './icons.js'
-import tokens from '@molcrafts/ui-tokens/runtime.css'
-import panelStyles from './panel.css'
+  Badge,
+  Tooltip,
+  Button,
+  Field,
+  FluentProvider,
+  Input,
+  Link,
+  Menu,
+  MenuDivider,
+  MenuGroupHeader,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  PortalMountNodeProvider,
+  ProgressBar,
+  Subtitle2,
+  Tab,
+  TabList,
+  ToggleButton,
+  Toolbar,
+  ToolbarButton,
+  createCSSRuleFromTheme,
+  makeStyles,
+  tokens,
+  typographyStyles,
+} from '@fluentui/react-components'
+import {
+  ArrowClockwiseRegular,
+  BeakerRegular,
+  CheckmarkRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
+  EyeOffRegular,
+  FolderRegular,
+  LinkRegular,
+  OpenRegular,
+} from '@fluentui/react-icons'
+import documentReset from '../../web/src/styles/document-reset.css'
+import { runStatus } from './run-status.js'
 
-// Tokens are scoped to the panel so the host page keeps its own; dark mode follows the host.
-const styles = '@scope (.ml-panel) {' +
-  tokens.replaceAll(':where(:root, :host)', ':scope').replaceAll('.dark,', ':scope:is(.dark *, [data-theme="dark"] *, [data-color-scheme="dark"] *), .dark,') +
-  panelStyles + '}'
-export const inject = ['sidebarRightTabs', 'slots']
+export const inject = ['sidebarRightTabs', 'slots', 'theme']
 const id = '@molcrafts/molab-dsh'
-const title = () => 'molab'
+const title = () => 'MolAb'
 const REFRESH = 5000
 const SHOWN_SUCCEEDED = 3
 
 async function request(session, { view, method = 'GET', body, signal } = {}) {
-  const url = '/molab-tasks/session?session=' + encodeURIComponent(session) + (view ? '&view=' + view : '')
+  const url =
+    '/molab-tasks/session?session=' + encodeURIComponent(session) + (view ? '&view=' + view : '')
   const response = await fetch(url, {
-    method, signal, credentials: 'same-origin',
-    ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    method,
+    signal,
+    credentials: 'same-origin',
+    ...(body
+      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      : {}),
   })
   const result = await response.json()
   if (!response.ok) throw new Error(result.error || 'Could not reach molab')
@@ -30,7 +68,7 @@ async function request(session, { view, method = 'GET', body, signal } = {}) {
 
 /** Poll one view every REFRESH ms while the tab is visible; keep the last good value on failure. */
 function usePoll(session, view, active) {
-  const [state, setState] = useState({ data: null, error: '', at: 0 })
+  const [state, setState] = useState({ data: null, error: '' })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!active || !session) return
@@ -39,17 +77,27 @@ function usePoll(session, view, active) {
     const load = async () => {
       try {
         const data = await request(session, { view, signal: control.signal })
-        setState({ data, error: '', at: Date.now() })
+        setState({ data, error: '' })
       } catch (error) {
         if (control.signal.aborted) return
         setState(previous => ({ ...previous, error: error.message }))
       }
-      if (!control.signal.aborted && document.visibilityState === 'visible') timer = setTimeout(load, REFRESH)
+      if (!control.signal.aborted && document.visibilityState === 'visible')
+        timer = setTimeout(load, REFRESH)
     }
-    const wake = () => { if (document.visibilityState === 'visible') { clearTimeout(timer); load() } }
+    const wake = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer)
+        load()
+      }
+    }
     load()
     document.addEventListener('visibilitychange', wake)
-    return () => { control.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+    return () => {
+      control.abort()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
   }, [session, view, active, tick])
   return { ...state, reload: useCallback(() => setTick(value => value + 1), []) }
 }
@@ -70,94 +118,229 @@ function plural(count, word) {
   return count + ' ' + word + (count === 1 ? '' : 's')
 }
 
+const useStyles = makeStyles({
+  panel: {
+    ...typographyStyles.body1,
+    height: '100%',
+    overflow: 'auto',
+    color: tokens.colorNeutralForeground1,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  body: {
+    display: 'flex',
+    minHeight: '100%',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalS,
+  },
+  row: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
+  stack: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS },
+  content: { padding: tokens.spacingHorizontalM },
+  instruments: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    gap: tokens.spacingHorizontalS,
+  },
+  item: { width: '100%', justifyContent: 'flex-start', textAlign: 'start', flexWrap: 'wrap' },
+  name: { minWidth: 0, overflowWrap: 'anywhere', flexGrow: 1 },
+  muted: { color: tokens.colorNeutralForeground2, fontSize: tokens.fontSizeBase200 },
+  dial: {
+    width: '36px',
+    height: '36px',
+    fill: 'none',
+    stroke: tokens.colorNeutralStroke2,
+    strokeWidth: 3,
+  },
+  fill: { stroke: tokens.colorStatusSuccessForeground1 },
+  metrics: { width: '100%', border: 0 },
+  mix: {
+    display: 'flex',
+    height: '6px',
+    minWidth: '48px',
+    overflow: 'hidden',
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  footer: {
+    marginTop: 'auto',
+    padding: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+  },
+})
+
+function RunStatus({ status }) {
+  const { label, color, ink, icon: Icon } = runStatus(status)
+  return (
+    <Badge appearance="ghost" color={color} icon={<Icon color={ink} />}>
+      {label}
+    </Badge>
+  )
+}
+
+function EmptyState({ title, action }) {
+  const styles = useStyles()
+  return (
+    <section className={styles.content}>
+      <Subtitle2 as="h3" block>{title}</Subtitle2>
+      {action}
+    </section>
+  )
+}
+
 function MixBar({ byStatus }) {
+  const styles = useStyles()
   const parts = Object.entries(byStatus).filter(([, count]) => count > 0)
   const total = parts.reduce((sum, [, count]) => sum + count, 0)
   if (!total) return null
-  return <div className="ml-mix" role="img" aria-label={parts.map(([status, count]) => count + ' ' + status).join(', ')}>
-    {parts.map(([status, count]) => <span key={status} data-tone={tone(status)} style={{ flexGrow: count }} />)}
-  </div>
+  return (
+    <div
+      className={styles.mix}
+      role="img"
+      aria-label={parts.map(([status, count]) => count + ' ' + status).join(', ')}
+    >
+      {parts.map(([status, count]) => (
+        <span key={status} style={{ flexGrow: count, backgroundColor: runStatus(status).ink }} />
+      ))}
+    </div>
+  )
 }
 
 function Dial({ value }) {
+  const styles = useStyles()
   // A 240° gauge with the gap at the bottom; lengths are in degrees.
-  return <svg className="ml-dial" viewBox="0 0 36 36" aria-hidden>
-    <circle cx="18" cy="18" r="15" pathLength="360" strokeDasharray="240 360" transform="rotate(150 18 18)" />
-    {value > 0 && <circle cx="18" cy="18" r="15" data-fill pathLength="360"
-      strokeDasharray={(240 * value / 100) + ' 360'} transform="rotate(150 18 18)" />}
-  </svg>
+  return (
+    <svg className={styles.dial} viewBox="0 0 36 36" aria-hidden>
+      <circle
+        cx="18"
+        cy="18"
+        r="15"
+        pathLength="360"
+        strokeDasharray="240 360"
+        transform="rotate(150 18 18)"
+      />
+      {value > 0 && (
+        <circle
+          cx="18"
+          cy="18"
+          r="15"
+          className={styles.fill}
+          pathLength="360"
+          strokeDasharray={(240 * value) / 100 + ' 360'}
+          transform="rotate(150 18 18)"
+        />
+      )}
+    </svg>
+  )
 }
 
-function Overview({ session, active, onExperiment }) {
-  const { data, error, reload } = usePoll(session, 'overview', active)
-  if (!data) return error ? <Unreachable error={error} onRetry={reload} /> : <p className="ml-note" role="status">Loading overview…</p>
-  if (!data.project) return <EmptyState title="No project yet" description="Link a run, or choose a project from the menu above." />
-  const rate = data.finished ? Math.round(100 * data.succeeded / data.finished) : 0
+function Overview({ data, error, onExperiment, onLink }) {
+  const styles = useStyles()
+  if (error || !data)
+    return error ? (
+      <FailureMessage title="Could not load the MolAb workspace">{error}</FailureMessage>
+    ) : (
+      <p role="status">Loading overview…</p>
+    )
+  if (!data.project)
+    return (
+      <EmptyState
+        title="No project yet"
+        action={
+          <Button appearance="primary" onClick={onLink}>
+            Link a run
+          </Button>
+        }
+      />
+    )
+  const rate = data.finished ? Math.round((100 * data.succeeded) / data.finished) : 0
   const attention = data.attention.length
-  return <div className="ml-overview" data-stale={error ? '' : undefined}>
-    {error && <Unreachable error={error} onRetry={reload} />}
-    <p className="ml-meta">
-      {plural(data.experiments.length, 'experiment')} · {plural(data.runs, 'run')}
-      {data.fromSession > 0 && <> · {data.fromSession} from this chat</>}
-    </p>
-    <div className="ml-instruments">
-      <div className="ml-instrument">
-        <span className="ml-label">In flight</span>
-        <strong>{data.inFlight}</strong>
-        <span className="ml-units" aria-hidden>
-          {Array.from({ length: Math.min(12, data.inFlight) }, (_, i) => <i key={i} />)}
-        </span>
+  return (
+    <div className={styles.content}>
+      <p>
+        {plural(data.experiments.length, 'experiment')} · {plural(data.runs, 'run')}
+        {data.fromSession > 0 && <> · {data.fromSession} from this chat</>}
+      </p>
+      <div className={styles.instruments}>
+        <div className={styles.stack}>
+          <span className={styles.muted}>In flight</span>
+          <strong>{data.inFlight}</strong>
+          <ProgressBar aria-label="Runs in flight" value={Math.min(12, data.inFlight)} max={12} />
+        </div>
+        <div className={styles.stack}>
+          <span className={styles.muted}>Success</span>
+          <span className={styles.row}>
+            <strong>{data.finished ? rate + '%' : '–'}</strong>
+            <Dial value={rate} />
+          </span>
+          <span className={styles.muted}>of {data.finished} finished</span>
+        </div>
+        <div className={styles.stack}>
+          <span className={styles.muted}>Attention</span>
+          <strong>{attention}</strong>
+          <span className={styles.muted}>failed or cancelled</span>
+        </div>
       </div>
-      <div className="ml-instrument">
-        <span className="ml-label">Success</span>
-        <span className="ml-figure"><strong>{data.finished ? rate + '%' : '–'}</strong><Dial value={rate} /></span>
-        <span className="ml-caption">of {data.finished} finished</span>
-      </div>
-      <div className="ml-instrument" data-alert={attention ? '' : undefined}>
-        <span className="ml-label">Attention</span>
-        <strong>{attention}</strong>
-        <span className="ml-caption">failed or cancelled</span>
+      <div>
+        <section aria-labelledby="ml-exp">
+          <Subtitle2 as="h3" block id="ml-exp">Experiments</Subtitle2>
+          <ul>
+            {data.experiments.map(experiment => {
+              const failed = Object.entries(experiment.byStatus)
+                .filter(([status]) => ATTENTION.has(status))
+                .reduce((sum, [, count]) => sum + count, 0)
+              return (
+                <li key={experiment.id}>
+                  <Button
+                    appearance="subtle"
+                    type="button"
+                    className={styles.item}
+                    onClick={() => onExperiment(experiment.id)}
+                  >
+                    <BeakerRegular />
+                    <span className={styles.name}>{experiment.name}</span>
+                    {failed > 0 && (
+                      <Badge appearance="tint" color="danger">
+                        {Math.round((100 * failed) / experiment.runs)}% failed
+                      </Badge>
+                    )}
+                    <span className={styles.muted}>{experiment.runs}</span>
+                    <MixBar byStatus={experiment.byStatus} />
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+        <section aria-labelledby="ml-att">
+          <Subtitle2 as="h3" block id="ml-att">Needs attention</Subtitle2>
+          {attention ? (
+            <ul>
+              {data.attention.slice(0, 8).map(row => (
+                <li key={row.run}>
+                  <Link className={styles.item} href={row.href} target="_blank" rel="noreferrer">
+                    <RunStatus status={row.status} />
+                    <span className={styles.stack}>
+                      <span className={styles.name}>{row.name}</span>
+                      <span className={styles.muted}>
+                        {row.experimentName}
+                        {row.fromSession && ' · this chat'}
+                      </span>
+                    </span>
+                    <span className={styles.muted}>{age(row.at)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Nothing failed or cancelled.</p>
+          )}
+        </section>
       </div>
     </div>
-    <div className="ml-columns">
-      <section aria-labelledby="ml-exp">
-        <h3 id="ml-exp" className="ml-section">Experiments</h3>
-        <ul className="ml-list">
-          {data.experiments.map(experiment => {
-            const failed = Object.entries(experiment.byStatus).filter(([status]) => ATTENTION.has(status)).reduce((sum, [, count]) => sum + count, 0)
-            return <li key={experiment.id}>
-              <button type="button" className="ml-experiment" onClick={() => onExperiment(experiment.id)}>
-                <Beaker className="ml-icon" />
-                <span className="ml-name">{experiment.name}</span>
-                {failed > 0 && <span className="ml-failed">{Math.round(100 * failed / experiment.runs)}% failed</span>}
-                <span className="ml-count">{experiment.runs}</span>
-                <MixBar byStatus={experiment.byStatus} />
-              </button>
-            </li>
-          })}
-        </ul>
-      </section>
-      <section aria-labelledby="ml-att">
-        <h3 id="ml-att" className="ml-section">Needs attention</h3>
-        {attention ? <ul className="ml-list">
-          {data.attention.slice(0, 8).map(row => <li key={row.run}>
-            <a className="ml-attention" href={row.href} target="_blank" rel="noreferrer">
-              <Glyph status={row.status} />
-              <span className="ml-stack">
-                <span className="ml-name">{row.name}</span>
-                <span className="ml-sub">{row.experimentName}{row.fromSession && ' · this chat'}</span>
-              </span>
-              <span className="ml-time">{age(row.at)}</span>
-            </a>
-          </li>)}
-        </ul> : <p className="ml-note">Nothing failed or cancelled.</p>}
-      </section>
-    </div>
-  </div>
+  )
 }
 
 /** molab's own metrics view for one attempt, so every format molab can read is plotted the same way. */
 function Metrics({ href, attempt }) {
+  const styles = useStyles()
   const frame = useRef(null)
   const [height, setHeight] = useState(180)
   const [unavailable, setUnavailable] = useState(false)
@@ -169,184 +352,338 @@ function Metrics({ href, attempt }) {
     const timeout = setTimeout(() => setUnavailable(true), 12000)
     function resize(event) {
       const data = event.data
-      if (event.origin !== origin || event.source !== frame.current?.contentWindow ||
-          data?.type !== 'molab:monitor-size' || !Number.isFinite(data.height)) return
+      if (
+        event.origin !== origin ||
+        event.source !== frame.current?.contentWindow ||
+        data?.type !== 'molab:monitor-size' ||
+        !Number.isFinite(data.height)
+      )
+        return
       clearTimeout(timeout)
       setUnavailable(false)
       setHeight(Math.max(60, Math.min(1500, Math.ceil(data.height) + 2)))
     }
     window.addEventListener('message', resize)
-    return () => { clearTimeout(timeout); window.removeEventListener('message', resize) }
+    return () => {
+      clearTimeout(timeout)
+      window.removeEventListener('message', resize)
+    }
   }, [origin])
-  return <>
-    {unavailable && <p className="ml-note" role="status">Metrics did not load. Open the run in molab to check the connection.</p>}
-    <iframe ref={frame} title="Live metrics" className="ml-metrics" src={url.href} referrerPolicy="origin" style={{ height }} />
-  </>
+  return (
+    <>
+      {unavailable && (
+        <p role="status">Metrics did not load. Open the run in molab to check the connection.</p>
+      )}
+      <iframe
+        ref={frame}
+        title="Live metrics"
+        className={styles.metrics}
+        src={url.href}
+        referrerPolicy="origin"
+        style={{ height }}
+      />
+    </>
+  )
 }
 
 function RunDetail({ item }) {
+  const styles = useStyles()
   const tasks = item.tasks ?? []
   const done = tasks.filter(task => DONE.has(task.status)).length
   const failedTask = tasks.find(task => ATTENTION.has(task.status))
-  return <div className="ml-detail">
-    <div className="ml-detail-head">
-      <StatusBadge status={item.status} />
-      {item.nodes?.[0] && <code className="ml-task">{item.nodes[0]}</code>}
-      {item.attempt && <span className="ml-sub">attempt {item.attempt}</span>}
+  return (
+    <div className={styles.stack}>
+      <div className={styles.row}>
+        <RunStatus status={item.status} />
+        {item.nodes?.[0] && <code>{item.nodes[0]}</code>}
+        {item.attempt && <span className={styles.muted}>attempt {item.attempt}</span>}
+      </div>
+      {item.error && (
+        <FailureMessage title={`Could not load ${item.name || item.run}`}>{item.error}</FailureMessage>
+      )}
+      {!item.error && ATTENTION.has(item.status) && (
+        <FailureMessage title={failedTask ? `Task ${failedTask.name} ${failedTask.status}` : 'The attempt did not finish'} explanation="Open the run log in MolAb to inspect the attempt." />
+      )}
+      {tasks.length > 0 && (
+        <div className={styles.row}>
+          <ProgressBar value={done} max={tasks.length} aria-label="Finished tasks" />
+          <span className={styles.muted}>
+            {done} of {plural(tasks.length, 'task')}
+          </span>
+        </div>
+      )}
+      {item.attempt && <Metrics href={item.href} attempt={item.attempt} />}
+      <div className={styles.row}>
+        <Button appearance="outline" as="a" target="_blank" rel="noreferrer" href={item.href}>
+          <OpenRegular />
+          Open in molab
+        </Button>
+      </div>
     </div>
-    {item.error && <Callout>{item.error}</Callout>}
-    {!item.error && ATTENTION.has(item.status) && <Callout>
-      {failedTask ? <>Task <code>{failedTask.name}</code> {failedTask.status}.</> : 'This attempt did not finish.'} Open it in molab for the log.
-    </Callout>}
-    {tasks.length > 0 && <div className="ml-progress">
-      <Meter value={100 * done / tasks.length} status={item.status} />
-      <span className="ml-sub">{done} of {plural(tasks.length, 'task')}</span>
-    </div>}
-    {item.attempt && <Metrics href={item.href} attempt={item.attempt} />}
-    <div className="ml-actions">
-      <Button variant="outline" href={item.href}><Open />Open in molab</Button>
-    </div>
-  </div>
+  )
 }
 
 function RunRow({ item, selected, onSelect }) {
+  const styles = useStyles()
   const tasks = item.tasks ?? []
   const done = tasks.filter(task => DONE.has(task.status)).length
-  return <li className="ml-run" data-selected={selected ? '' : undefined}>
-    <button type="button" className="ml-run-row" aria-expanded={selected} onClick={onSelect}>
-      <Glyph status={item.error ? 'failed' : item.status} />
-      <span className="ml-name">{item.name}</span>
-      {item.attempt && <span className="ml-attempt">#{item.attempt.replace(/^e0*/, '')}</span>}
-      {!selected && tasks.length > 0 && <span className="ml-run-progress">
-        <Meter value={100 * done / tasks.length} status={item.status} />
-        <span className="ml-sub">{done}/{tasks.length}{item.nodes?.[0] && <span className="ml-wide"> · {item.nodes[0]}</span>}</span>
-      </span>}
-      <span className="ml-time">{age(item.updated)}</span>
-    </button>
-    {selected && <RunDetail item={item} />}
-  </li>
+  return (
+    <li>
+      <Button
+        appearance="subtle"
+        type="button"
+        className={styles.item}
+        aria-expanded={selected}
+        onClick={onSelect}
+      >
+        <RunStatus status={item.error ? 'unavailable' : item.status} />
+        <span className={styles.name}>{item.name}</span>
+        {item.attempt && <span className={styles.muted}>#{item.attempt.replace(/^e0*/, '')}</span>}
+        {!selected && tasks.length > 0 && (
+          <span className={styles.row}>
+            <ProgressBar value={done} max={tasks.length} aria-label="Finished tasks" />
+            <span className={styles.muted}>
+              {done}/{tasks.length}
+              {item.nodes?.[0] && <span> · {item.nodes[0]}</span>}
+            </span>
+          </span>
+        )}
+        <span className={styles.muted}>{age(item.updated)}</span>
+      </Button>
+      {selected && <RunDetail item={item} />}
+    </li>
+  )
 }
 
 function Experiment({ name, items, selected, onSelect, open, onToggle }) {
+  const styles = useStyles()
   const [unfolded, unfold] = useState(false)
   const succeeded = items.filter(item => DONE.has(item.status) && !item.error)
   const rest = items.filter(item => !succeeded.includes(item))
   const visible = unfolded ? items : [...rest, ...succeeded.slice(0, SHOWN_SUCCEEDED)]
   const hidden = items.length - visible.length
-  const tally = items.reduce((map, item) => map.set(item.status, (map.get(item.status) ?? 0) + 1), new Map())
-  return <li className="ml-group">
-    <button type="button" className="ml-group-row" aria-expanded={open} onClick={onToggle}>
-      {open ? <ChevronDown className="ml-icon" /> : <ChevronRight className="ml-icon" />}
-      <Beaker className="ml-icon" />
-      <span className="ml-name">{name}</span>
-      <span className="ml-tally">
-        {[...tally].map(([status, count]) => <span key={status}><Glyph status={status} />{count}</span>)}
-      </span>
-    </button>
-    {open && <ul className="ml-list">
-      {visible.map(item => <RunRow key={item.key} item={item} selected={selected === item.key} onSelect={() => onSelect(item.key)} />)}
-      {hidden > 0 && <li><button type="button" className="ml-fold" onClick={() => unfold(true)}>{hidden} more succeeded</button></li>}
-    </ul>}
-  </li>
+  const tally = items.reduce(
+    (map, item) => map.set(item.status, (map.get(item.status) ?? 0) + 1),
+    new Map(),
+  )
+  return (
+    <li>
+      <Button
+        appearance="subtle"
+        type="button"
+        className={styles.item}
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        {open ? <ChevronDownRegular /> : <ChevronRightRegular />}
+        <BeakerRegular />
+        <span className={styles.name}>{name}</span>
+        <span className={styles.row}>
+          {[...tally].map(([status, count]) => (
+            <span key={status}>
+              <RunStatus status={status} />
+              {count}
+            </span>
+          ))}
+        </span>
+      </Button>
+      {open && (
+        <ul>
+          {visible.map(item => (
+            <RunRow
+              key={item.key}
+              item={item}
+              selected={selected === item.key}
+              onSelect={() => onSelect(item.key)}
+            />
+          ))}
+          {hidden > 0 && (
+            <li>
+              <Button appearance="subtle" type="button" onClick={() => unfold(true)}>
+                {hidden} more succeeded
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  )
 }
 
-function Runs({ data, error, reload, hideFinished, focus, onLink, onSwitch }) {
+function Runs({ data, error, hideFinished, clearFilter, focus, onLink, onSwitch }) {
+  const styles = useStyles()
   const [selected, select] = useState(null)
   const [closed, setClosed] = useState(() => new Set())
   const [showOther, setShowOther] = useState(false)
   useEffect(() => {
-    if (focus) setClosed(previous => { const next = new Set(previous); next.delete(focus.id); return next })
+    if (focus)
+      setClosed(previous => {
+        const next = new Set(previous)
+        next.delete(focus.id)
+        return next
+      })
   }, [focus])
-  if (!data) return error ? <Unreachable error={error} onRetry={reload} /> : <p className="ml-note" role="status">Loading runs…</p>
-  const items = hideFinished ? data.items.filter(item => !DONE.has(item.status) || item.error) : data.items
+  if (error || !data)
+    return error ? (
+      <FailureMessage title="Could not load the MolAb workspace">{error}</FailureMessage>
+    ) : (
+      <p role="status">Loading runs…</p>
+    )
+  const items = hideFinished
+    ? data.items.filter(item => !DONE.has(item.status) || item.error)
+    : data.items
   const groups = new Map()
   for (const item of items) {
     const group = groups.get(item.experiment) ?? { name: item.experimentName, items: [] }
     group.items.push(item)
     groups.set(item.experiment, group)
   }
-  return <div data-stale={error ? '' : undefined}>
-    {error && <Unreachable error={error} onRetry={reload} />}
-    {data.discoveryError && <Callout>Only linked runs are shown: {data.discoveryError}</Callout>}
-    {!data.items.length ? <EmptyState title="No runs from this chat yet"
-      description="Runs the agent submits appear here. You can also link a run you started yourself."
-      action={<Button variant="primary" onClick={onLink}><Link />Link a run</Button>} />
-      : !items.length ? <p className="ml-note">Every run has finished. Turn off “Hide finished” to see them.</p>
-        : <ul className="ml-list ml-tree">
-          {[...groups].map(([key, group]) => <Experiment key={key} {...group} selected={selected}
-            onSelect={item => select(current => current === item ? null : item)}
-            open={!closed.has(key)} onToggle={() => setClosed(previous => {
-              const next = new Set(previous)
-              next.has(key) ? next.delete(key) : next.add(key)
-              return next
-            })} />)}
-        </ul>}
-    {data.other.length > 0 && <div className="ml-other">
-      <button type="button" className="ml-group-row" aria-expanded={showOther} onClick={() => setShowOther(value => !value)}>
-        {showOther ? <ChevronDown className="ml-icon" /> : <ChevronRight className="ml-icon" />}
-        <span className="ml-name">Other projects</span>
-        <span className="ml-count">{data.other.reduce((sum, project) => sum + project.runs, 0)}</span>
-      </button>
-      {showOther && <ul className="ml-list">
-        {data.other.map(project => <li key={project.id}>
-          <button type="button" className="ml-other-row" onClick={() => onSwitch(project.id)} title="Switch to this project">
-            <Folder className="ml-icon" />
-            <span className="ml-name">{project.name}</span>
-            <span className="ml-sub">{plural(project.runs, 'run')}{project.failed > 0 && ' · ' + project.failed + ' failed'}</span>
-          </button>
-        </li>)}
-      </ul>}
-    </div>}
-  </div>
-}
-
-function Unreachable({ error, onRetry }) {
-  return <div className="ml-unreachable">
-    <Callout>Can’t reach molab · {error}</Callout>
-    <IconAction icon={<ArrowClockwise />} label="Retry" onClick={onRetry} />
-  </div>
+  return (
+    <div>
+      {data.discoveryError && (
+        <FailureMessage title="Could not discover runs from this conversation">{data.discoveryError}</FailureMessage>
+      )}
+      {!data.items.length ? (
+        <EmptyState
+          title="No runs from this chat yet"
+          action={
+            <Button appearance="primary" onClick={onLink}>
+              <LinkRegular />
+              Link a run
+            </Button>
+          }
+        />
+      ) : !items.length ? (
+        <EmptyState
+          title="No unfinished runs"
+          action={<Button onClick={clearFilter}>Clear filter</Button>}
+        />
+      ) : (
+        <ul>
+          {[...groups].map(([key, group]) => (
+            <Experiment
+              key={key}
+              {...group}
+              selected={selected}
+              onSelect={item => select(current => (current === item ? null : item))}
+              open={!closed.has(key)}
+              onToggle={() =>
+                setClosed(previous => {
+                  const next = new Set(previous)
+                  next.has(key) ? next.delete(key) : next.add(key)
+                  return next
+                })
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {data.other.length > 0 && (
+        <div className={styles.content}>
+          <Button
+            appearance="subtle"
+            type="button"
+            className={styles.item}
+            aria-expanded={showOther}
+            onClick={() => setShowOther(value => !value)}
+          >
+            {showOther ? <ChevronDownRegular /> : <ChevronRightRegular />}
+            <span className={styles.name}>Other projects</span>
+            <span className={styles.muted}>
+              {data.other.reduce((sum, project) => sum + project.runs, 0)}
+            </span>
+          </Button>
+          {showOther && (
+            <ul>
+              {data.other.map(project => (
+                <li key={project.id}>
+                  <Button
+                    appearance="subtle"
+                    type="button"
+                    className={styles.item}
+                    onClick={() => onSwitch(project.id)}
+                    title="Switch to this project"
+                  >
+                    <FolderRegular />
+                    <span className={styles.name}>{project.name}</span>
+                    <span className={styles.muted}>
+                      {plural(project.runs, 'run')}
+                      {project.failed > 0 && ' · ' + project.failed + ' failed'}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function ProjectMenu({ session, current, other, onSwitch }) {
   const [projects, setProjects] = useState(null)
   const [error, setError] = useState('')
-  const load = () => request(session, { view: 'projects' }).then(setProjects, failure => setError(failure.message))
+  const load = () =>
+    request(session, { view: 'projects' }).then(setProjects, failure => setError(failure.message))
   const here = new Set([current?.id, ...other.map(project => project.id)])
-  return <Menu label="Switch project" onOpen={load} trigger={<>
-    <Folder className="ml-icon" />
-    <span className="ml-name">{current?.name ?? 'Choose a project'}</span>
-    <ChevronDown className="ml-icon" />
-  </>}>
-    {close => {
-      const choose = id => () => { close(); onSwitch(id) }
-      return <>
-        <MenuLabel>This conversation</MenuLabel>
-        {current && <MenuItem onSelect={close}>
-          <Checkmark className="ml-icon" /><span className="ml-name">{current.name}</span><span className="ml-sub">Bound</span>
-        </MenuItem>}
-        {other.map(project => <MenuItem key={project.id} onSelect={choose(project.id)}>
-          <span className="ml-menu-gap" /><span className="ml-name">{project.name}</span><span className="ml-sub">{plural(project.runs, 'run')} here</span>
-        </MenuItem>)}
-        <MenuDivider />
-        <MenuLabel>Other projects</MenuLabel>
-        {error ? <MenuItem disabled>{error}</MenuItem>
-          : !projects ? <MenuItem disabled>Loading…</MenuItem>
-            : projects.filter(project => !here.has(project.id)).map(project =>
-              <MenuItem key={project.id} onSelect={choose(project.id)}>
-                <span className="ml-menu-gap" /><span className="ml-name">{project.name}</span>
-              </MenuItem>)}
-        {current && <>
+  return (
+    <Menu
+      onOpenChange={(_, data) => {
+        if (data.open) load()
+      }}
+    >
+      <MenuTrigger disableButtonEnhancement>
+        <Button appearance="subtle" aria-label="Switch project" icon={<FolderRegular />}>
+          {current?.name ?? 'Choose a project'} <ChevronDownRegular />
+        </Button>
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          <MenuGroupHeader>This conversation</MenuGroupHeader>
+          {current && <MenuItem icon={<CheckmarkRegular />}>{current.name} · Bound</MenuItem>}
+          {other.map(project => (
+            <MenuItem key={project.id} onClick={() => onSwitch(project.id)}>
+              {project.name} · {plural(project.runs, 'run')} here
+            </MenuItem>
+          ))}
           <MenuDivider />
-          <MenuItem href={current.href.replace(/\/[^/]*$/, '')} onSelect={close}>
-            <span className="ml-menu-gap" /><span className="ml-name">Browse projects in molab</span><Open className="ml-icon" />
-          </MenuItem>
-        </>}
-      </>
-    }}
-  </Menu>
+          <MenuGroupHeader>Other projects</MenuGroupHeader>
+          {error ? (
+            <FailureMessage title="Could not list projects">{error}</FailureMessage>
+          ) : !projects ? (
+            <MenuItem disabled>Loading…</MenuItem>
+          ) : (
+            projects
+              .filter(project => !here.has(project.id))
+              .map(project => (
+                <MenuItem key={project.id} onClick={() => onSwitch(project.id)}>
+                  {project.name}
+                </MenuItem>
+              ))
+          )}
+          {current && (
+            <>
+              <MenuDivider />
+              <MenuItem
+                as="a"
+                href={current.href.replace(/\/[^/]*$/, '')}
+                target="_blank"
+                rel="noreferrer"
+                icon={<OpenRegular />}
+              >
+                Browse projects in molab
+              </MenuItem>
+            </>
+          )}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  )
 }
 
 function LinkForm({ session, onDone }) {
+  const styles = useStyles()
   const [link, setLink] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -356,17 +693,35 @@ function LinkForm({ session, onDone }) {
     try {
       await request(session, { method: 'POST', body: { link } })
       onDone()
-    } catch (failure) { setError(failure.message) } finally { setBusy(false) }
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
   }
-  return <form className="ml-link" onSubmit={submit}>
-    <input autoFocus value={link} onChange={event => { setLink(event.target.value); setError('') }}
-      placeholder="Paste a molab run link" aria-label="molab run link" aria-invalid={Boolean(error)} />
-    <Button variant="primary" type="submit" disabled={!link || busy}>Link</Button>
-    {error && <p className="ml-error" role="alert">{error}</p>}
-  </form>
+  return (
+    <form className={styles.row} onSubmit={submit}>
+      <Field label="Molab run link">
+        <Input appearance="underline"
+          autoFocus
+          value={link}
+          onChange={(_, data) => {
+            setLink(data.value)
+            setError('')
+          }}
+          placeholder="Paste a molab run link"
+        />
+      </Field>
+      {error && <FailureMessage title="Could not link the run">{error}</FailureMessage>}
+      <Button appearance="primary" type="submit" disabled={!link || busy}>
+        Link
+      </Button>
+    </form>
+  )
 }
 
 function Panel({ session, visible }) {
+  const styles = useStyles()
   const [tab, setTab] = useState('overview')
   const [linking, setLinking] = useState(false)
   const [hideFinished, setHideFinished] = useState(false)
@@ -374,58 +729,183 @@ function Panel({ session, visible }) {
   const [switchError, setSwitchError] = useState('')
   // The run list also names the bound project and the session's other projects for the header.
   const runs = usePoll(session, null, visible)
+  const overview = usePoll(session, 'overview', visible && tab === 'overview')
   const project = runs.data?.project
   const switchTo = async next => {
     try {
       await request(session, { method: 'PUT', body: { project: next } })
       setSwitchError('')
       runs.reload()
-    } catch (failure) { setSwitchError(failure.message) }
+      overview.reload()
+    } catch (failure) {
+      setSwitchError(failure.message)
+    }
   }
   const host = project ? new URL(project.href).host : ''
-  return <div className="ml-body">
-    <header className="ml-toolbar">
-      <ProjectMenu session={session} current={project} other={runs.data?.other ?? []} onSwitch={switchTo} />
-      <span className="ml-spacer" />
-      <IconAction icon={<Link />} label="Link a run" selected={linking} onClick={() => setLinking(value => !value)} />
-      {tab === 'runs' && <IconAction icon={<EyeOff />} label="Hide finished" selected={hideFinished}
-        onClick={() => setHideFinished(value => !value)} />}
-      {project && <IconAction icon={<Open />} label="Open project in molab" href={project.href} />}
-    </header>
-    {linking && <LinkForm session={session} onDone={() => { setLinking(false); setTab('runs'); runs.reload() }} />}
-    {switchError && <Callout>{switchError}</Callout>}
-    <TabList label="molab views" value={tab} onChange={setTab} tabs={[
-      { value: 'overview', label: 'Overview' },
-      { value: 'runs', label: <>Runs{runs.data?.items.length ? <span className="ml-counter">{runs.data.items.length}</span> : null}</> },
-    ]} />
-    {tab === 'overview' ? <TabPanel value="overview">
-      <Overview key={project?.id} session={session} active={visible}
-        onExperiment={experiment => { setFocus({ id: experiment }); setTab('runs') }} />
-    </TabPanel> : <TabPanel value="runs">
-      <Runs data={runs.data} error={runs.error} reload={runs.reload} hideFinished={hideFinished} focus={focus}
-        onLink={() => setLinking(true)} onSwitch={switchTo} />
-    </TabPanel>}
-    <footer className="ml-status">
-      <span className="ml-live" data-error={runs.error ? '' : undefined} />
-      {runs.error ? 'Offline · retrying' : 'Live · refresh ' + REFRESH / 1000 + ' s'}
-      {host && <span className="ml-host">{host}</span>}
-    </footer>
-  </div>
-}
+  return (
+    <div className={styles.body}>
+      <Toolbar aria-label="Project actions">
+        <Tooltip content="Refresh panel" relationship="label">
+          <ToolbarButton
+            aria-label="Refresh panel"
+            icon={<ArrowClockwiseRegular />}
+            onClick={() => {
+              runs.reload()
+              overview.reload()
+            }}
+          />
+        </Tooltip>
+        <ProjectMenu
+          session={session}
+          current={project}
+          other={runs.data?.other ?? []}
+          onSwitch={switchTo}
+        />
 
-function Tab({ sessionId, useTabInfo }) {
-  const { tab } = useTabInfo()
-  return <>
-    <style>{styles}</style>
-    <div className="ml-panel">
-      {sessionId ? <Panel key={sessionId} session={sessionId} visible={tab.visible} />
-        : <EmptyState title="Open a conversation" description="molab follows the runs of the current conversation." />}
+        <Tooltip content="Link a run" relationship="label">
+          <ToggleButton
+            appearance="subtle"
+            icon={<LinkRegular />}
+            aria-label="Link a run"
+            checked={linking}
+            onClick={() => setLinking(value => !value)}
+          />
+        </Tooltip>
+        {tab === 'runs' && (
+          <Tooltip content="Hide finished" relationship="label">
+            <ToggleButton
+              appearance="subtle"
+              icon={<EyeOffRegular />}
+              aria-label="Hide finished"
+              checked={hideFinished}
+              onClick={() => setHideFinished(value => !value)}
+            />
+          </Tooltip>
+        )}
+        {project && (
+          <Tooltip content="Open project in molab" relationship="label">
+            <ToolbarButton
+              as="a"
+              target="_blank"
+              rel="noreferrer"
+              icon={<OpenRegular />}
+              aria-label="Open project in molab"
+              href={project.href}
+            />
+          </Tooltip>
+        )}
+      </Toolbar>
+      {linking && (
+        <LinkForm
+          session={session}
+          onDone={() => {
+            setLinking(false)
+            setTab('runs')
+            runs.reload()
+          }}
+        />
+      )}
+      {switchError && (
+        <FailureMessage title="Could not switch projects">{switchError}</FailureMessage>
+      )}
+      <TabList
+        aria-label="molab views"
+        selectedValue={tab}
+        onTabSelect={(_, data) => setTab(data.value)}
+      >
+        <Tab id="molab-overview-tab" value="overview">
+          Overview
+        </Tab>
+        <Tab id="molab-runs-tab" value="runs">
+          Runs {runs.data?.items.length > 0 && <Badge>{runs.data.items.length}</Badge>}
+        </Tab>
+      </TabList>
+      {tab === 'overview' ? (
+        <div role="tabpanel" aria-labelledby="molab-overview-tab">
+          <Overview
+            onLink={() => setLinking(true)}
+            key={project?.id}
+            data={overview.data}
+            error={overview.error}
+            onExperiment={experiment => {
+              setFocus({ id: experiment })
+              setTab('runs')
+            }}
+          />
+        </div>
+      ) : (
+        <div role="tabpanel" aria-labelledby="molab-runs-tab">
+          <Runs
+            data={runs.data}
+            error={runs.error}
+            hideFinished={hideFinished}
+            clearFilter={() => setHideFinished(false)}
+            focus={focus}
+            onLink={() => setLinking(true)}
+            onSwitch={switchTo}
+          />
+        </div>
+      )}
+      <footer className={styles.footer}>
+        {runs.error ? 'Offline · retrying' : 'Live · refresh ' + REFRESH / 1000 + ' s'}
+        {host && <span className={styles.muted}>{host}</span>}
+      </footer>
     </div>
-  </>
+  )
 }
 
 export function apply(ctx) {
-  ctx.effect(() => ctx.sidebarRightTabs.register({ id, kind: 'molab-tasks', title, guide: [{ id: 'molab', title, order: 45 }] }))
-  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, Tab))
-  ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: id }, title))
+  const readTheme = () => ctx.theme.getTheme().active.colorScheme
+  const subscribe = notify => ctx.on('theme/change', notify)
+  function SessionTab({ sessionId, useTabInfo }) {
+    const styles = useStyles()
+    const scheme = useSyncExternalStore(subscribe, readTheme)
+    const theme = scheme === 'dark' ? dark : light
+    const id = useId()
+    const [mount, setMount] = useState(null)
+    useLayoutEffect(() => {
+      if (!mount) return
+      const doc = mount.ownerDocument
+      const selector = '#' + CSS.escape(id)
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(
+        createCSSRuleFromTheme(selector, theme) + '\n@scope (' + selector + ') { ' + documentReset + ' }',
+      )
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
+      return () => {
+        doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(item => item !== sheet)
+      }
+    }, [id, mount, theme])
+    const { tab } = useTabInfo()
+    return (
+      <div id={id} ref={setMount} className={styles.panel}>
+        <FluentProvider theme={theme}>
+          <PortalMountNodeProvider value={mount}>
+            {sessionId ? (
+              <Panel key={sessionId} session={sessionId} visible={tab.visible} />
+            ) : (
+              <EmptyState
+                title="Open a conversation"
+
+              />
+            )}
+          </PortalMountNodeProvider>
+        </FluentProvider>
+      </div>
+    )
+  }
+  ctx.effect(() =>
+    ctx.sidebarRightTabs.register({
+      id,
+      kind: 'molab-tasks',
+      title,
+      guide: [{ id: 'molab', title, order: 45 }],
+    }),
+  )
+  ctx.slots.inject('sidebar.right.pane.tab', () =>
+    ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id }, SessionTab),
+  )
+  ctx.slots.inject('sidebar.right.pane.tab.title', () =>
+    ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: id }, ProductMark),
+  )
 }

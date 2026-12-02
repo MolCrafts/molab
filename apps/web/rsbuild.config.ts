@@ -2,9 +2,11 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLUGIN_HOST_MODULE_IDS } from '@molcrafts/molab-plugin/externals';
 import { defineConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { RsdoctorRspackPlugin } from '@rsdoctor/rspack-plugin';
+import { build } from 'esbuild';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,10 +27,37 @@ const resolveMolwasm = (): string => {
 
 // Docs: https://rsbuild.rs/config/
 export default defineConfig(({ command }) => {
-  const useMock = command === 'dev' && process.env.MOLAB_USE_MOCK === 'true';
+  const browserTest = process.env.MOLAB_BROWSER_TEST === 'true';
+  const useMock = browserTest || (command === 'dev' && process.env.MOLAB_USE_MOCK === 'true');
 
   return {
     plugins: [pluginReact()],
+    output: {
+      ...(browserTest && { distPath: { root: 'tmp/browser-build' } }),
+      copy: [
+        {
+          from: path.dirname(createRequire(import.meta.url).resolve('monaco-editor')),
+          to: 'monaco/vs',
+        },
+        ...(useMock ? [{
+          from: path.join(__dirname, 'mocks/plugins/example.tsx'),
+          to: 'api/plugins/example/index.js',
+          info: { minimized: true },
+          async transform(_input: Buffer, filename: string) {
+            const result = await build({
+              entryPoints: [filename],
+              bundle: true,
+              external: [...PLUGIN_HOST_MODULE_IDS],
+              format: 'esm',
+              jsx: 'automatic',
+              minify: true,
+              write: false,
+            });
+            return result.outputFiles[0].text;
+          },
+        }] : []),
+      ],
+    },
     // The browser tab names the product (L15); the login page sets its own.
     html: { title: 'molab' },
     dev: {
@@ -40,41 +69,9 @@ export default defineConfig(({ command }) => {
     resolve: {
       alias: {
         '@molcrafts/molwasm': resolveMolwasm(),
-        // Sibling checkouts win. This tree has no `molcrafts-ui/packages/*`,
-        // so the published packages (and the in-repo markdown stand-in) are
-        // what the dev server actually resolves.
-        '@molcrafts/ui/file-tree': existsSync(
-          path.resolve(__dirname, '../../../molcrafts-ui/packages/ui/src/lib/file-tree.ts'),
-        )
-          ? path.resolve(__dirname, '../../../molcrafts-ui/packages/ui/src/lib/file-tree.ts')
-          : path.resolve(__dirname, '../../node_modules/@molcrafts/ui/dist/lib/file-tree.js'),
-        ...(existsSync(
-          path.resolve(__dirname, '../../../molcrafts-ui/packages/vega-lite/src/index.tsx'),
-        )
-          ? {
-              '@molcrafts/ui-vega-lite': path.resolve(
-                __dirname,
-                '../../../molcrafts-ui/packages/vega-lite/src/index.tsx',
-              ),
-            }
-          : {}),
-        ...(existsSync(path.resolve(__dirname, '../../../molcrafts-ui/packages/vega/src/index.tsx'))
-          ? {
-              '@molcrafts/ui-vega': path.resolve(
-                __dirname,
-                '../../../molcrafts-ui/packages/vega/src/index.tsx',
-              ),
-            }
-          : {}),
-        '@molcrafts/ui-markdown': path.resolve(__dirname, 'src/vendor/ui-markdown.tsx'),
         react: path.resolve(__dirname, '../../node_modules/react'),
         'react-dom': path.resolve(__dirname, '../../node_modules/react-dom'),
-        // Dynamic import("vega") inside the wrapper must use this app's copy.
-        // Resolve the entry file: the package does not export ./package.json.
-        vega: createRequire(import.meta.url).resolve('vega'),
-        'vega-lite': createRequire(import.meta.url).resolve('vega-lite'),
         '@schemas': path.resolve(__dirname, '../../src/molab/schemas'),
-        '@molcrafts/molab-plugin/ui': path.resolve(__dirname, '../plugin/src/ui'),
         '@molcrafts/molab-plugin/testing': path.resolve(__dirname, '../plugin/src/testing.ts'),
         '@molcrafts/molab-plugin/externals': path.resolve(__dirname, '../plugin/src/externals.ts'),
         '@molcrafts/molab-plugin': path.resolve(__dirname, '../plugin/src'),
@@ -161,15 +158,6 @@ export default defineConfig(({ command }) => {
           name: 'lib-monaco',
           chunks: 'async',
           priority: 20,
-        },
-        radix: {
-          test: /[\\/]node_modules[\\/]@radix-ui[\\/]/,
-          name: 'lib-radix',
-          // `all` pulls these modules into an initial chunk whose ids the
-          // dev server then rewrites while a lazy explorer is loading.
-          // The in-flight require calls a factory that is no longer there.
-          chunks: 'async',
-          priority: 10,
         },
       },
     },

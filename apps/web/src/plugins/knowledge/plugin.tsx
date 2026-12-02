@@ -1,5 +1,5 @@
+import { OrganizationRegular } from "@fluentui/react-icons";
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
-import { Network } from "lucide-react";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
 import { registerKnowledgeNavigation } from "./navigation";
 
@@ -22,8 +22,8 @@ const knowledgePlugin: MolabPluginModule = {
       id: "knowledge:relations",
       objectType: "project",
       value: "relations",
-      label: "Relations",
-      Icon: Network,
+      label: "Knowledge Map",
+      Icon: OrganizationRegular,
       Component: KnowledgeRelations,
     });
     api.editors.register({

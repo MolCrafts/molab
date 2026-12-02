@@ -8,6 +8,12 @@ Open **molab** in the WiSE session sidebar. Each conversation follows one molab 
 
 The sidebar discovers executions with a matching `executor.dsh_session_id`, including CLI, Python, and scheduler submissions. Older executions can be linked manually. Links are stored per profile, session, molab service, run, and optional execution. Duplicate links to one execution are merged. A run URL follows the latest attempt. An execution URL or a URL with `?attempt=e02` tracks that specific attempt. The visible tab refreshes every five seconds.
 
+The React 18 sidebar tab mounts a FluentProvider around the panel. It reads
+the resolved color scheme from DSH’s theme service and updates on
+`theme/change`. The bundle uses DSH’s React instance. The browser tests load
+the built panel through its registered sidebar slot in a React 18 fixture
+and exercise keyboard navigation and accessibility in both themes.
+
 ## Installation
 
 Use a WiSE web profile with DSH 0.2.1-rc.2 and Node 22.19+ or 24+. Package the bundle from its source directory.

@@ -1,14 +1,19 @@
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@molcrafts/ui";
-import { ChevronsRight } from "lucide-react";
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  Tab,
+  TabList,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { ChevronDoubleRightRegular } from "@fluentui/react-icons";
+import type { ComponentType } from "react";
 import {
   Activity,
   type ComponentProps,
@@ -21,11 +26,47 @@ import {
   useRef,
   useState,
 } from "react";
-import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { ViewLabel } from "./ViewLabel";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    flex: "none",
+    alignItems: "center",
+    paddingLeft: tokens.spacingHorizontalS,
+    "@media (width < 40rem)": {
+      display: "none",
+    },
+  },
+});
+
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flex: "1 1 auto",
+    minHeight: 0,
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  bar: { display: "flex", alignItems: "center", flexShrink: 0, minWidth: 0 },
+  strip: { overflowX: "auto", minWidth: 0, flex: "1 1 auto" },
+  list: { width: "max-content" },
+  panel: {
+    display: "flex",
+    minHeight: 0,
+    flex: "1 1 auto",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+});
 
 export interface EntityTabItem {
   value: string;
-  label: ReactNode;
+  label: string;
+  icon?: ComponentType;
+  count?: number;
+  dirty?: boolean;
   disabled?: boolean;
   /** A rule before this tab: the entity's own views end, contributed views begin. */
   dividerBefore?: boolean;
@@ -43,7 +84,12 @@ export const EntityTabs = ({
   defaultValue,
   onValueChange,
   ...props
-}: ComponentProps<typeof Tabs>): JSX.Element => {
+}: Omit<ComponentProps<"div">, "defaultValue"> & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+}): JSX.Element => {
+  const styles = useStyles();
   const [localValue, setLocalValue] = useState(defaultValue);
   const active = value ?? localValue;
   const [visited, setVisited] = useState<ReadonlySet<string>>(
@@ -58,12 +104,7 @@ export const EntityTabs = ({
   };
   return (
     <TabState.Provider value={{ active, visited, select }}>
-      <Tabs
-        className={cn("flex flex-1 flex-col gap-0 overflow-hidden", className)}
-        value={active}
-        onValueChange={select}
-        {...props}
-      />
+      <div className={mergeClasses(styles.root, className)} {...props} />
     </TabState.Provider>
   );
 };
@@ -89,6 +130,9 @@ export const EntityTabBar = ({
   listClassName,
   triggerClassName,
 }: EntityTabBarProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
+  const styles = useStyles();
   const strip = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const state = useContext(TabState);
@@ -115,7 +159,7 @@ export const EntityTabBar = ({
   // A strip narrower than its tabs scrolls; keep the selected one in view.
   useEffect(() => {
     if (!active) return;
-    const trigger = strip.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    const trigger = strip.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     trigger?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     measure();
   }, [active, measure]);
@@ -134,94 +178,73 @@ export const EntityTabBar = ({
     };
   }, [measure]);
 
+  const compact = useIsMobile(640);
   const hiddenTabs = tabs.filter((tab) => clipped.includes(tab.value));
 
   return (
-    <div
-      className={cn(
-        "flex h-8 w-full min-w-0 shrink-0 items-stretch border-b border-border bg-background pr-2",
-        // Phones: the views become a bottom bar of icons (retrofit R2: icon OR text).
-        "max-sm:order-last max-sm:h-toolbar max-sm:border-t max-sm:border-b-0 max-sm:pr-1",
-        className,
-      )}
-    >
-      <div
-        ref={strip}
-        className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-4 max-sm:px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <TabsList
+    <div className={mergeClasses(styles.bar, className)}>
+      <div ref={strip} className={styles.strip}>
+        <TabList
           ref={list}
-          variant="line"
-          className={cn(
-            "flex h-full w-max min-w-0 shrink-0 justify-start gap-0 rounded-none border-0 bg-transparent p-0",
-            "group-data-[orientation=horizontal]/tabs:h-full",
-            listClassName,
-          )}
+          aria-label="Views"
+          selectedValue={active}
+          onTabSelect={(_, data) => state?.select(String(data.value))}
+          className={mergeClasses(styles.list, listClassName)}
         >
-          {tabs.map((tab) => [
-            tab.dividerBefore ? (
-              <span
-                key={`${tab.value}:divider`}
-                aria-hidden
-                className="mx-2 w-px flex-none self-center bg-border"
-                style={{ height: 16 }}
-              />
-            ) : null,
-            <TabsTrigger
-              key={tab.value}
-              value={tab.value}
-              data-value={tab.value}
-              disabled={tab.disabled}
-              className={cn(
-                "h-full min-w-0 flex-none self-stretch rounded-none border-0 bg-transparent px-2 shadow-none",
-                "text-body text-muted-foreground hover:text-foreground",
-                "focus-visible:border-transparent focus-visible:ring-0 focus-visible:ring-offset-0",
-                "focus-visible:bg-interactive",
-                "data-[state=active]:border-transparent data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-none",
-                "group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-0 group-data-[orientation=horizontal]/tabs:after:h-0.5",
-                "after:bg-accent data-[state=active]:after:opacity-100",
-                "max-sm:min-w-12 max-sm:px-2 max-sm:data-[state=active]:text-accent max-sm:after:hidden",
-                triggerClassName,
-              )}
-            >
-              <span
-                title={typeof tab.label === "string" ? tab.label : undefined}
-                className="flex items-center gap-1 truncate max-sm:justify-center"
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const glyphOnly = compact && Icon;
+            const name = [tab.label, tab.count, tab.dirty && "Unsaved"].filter(Boolean).join(" ");
+            const item = (
+              <Tab
+                key={tab.value}
+                value={tab.value}
+                data-value={tab.value}
+                disabled={tab.disabled}
+                className={triggerClassName}
+                aria-label={glyphOnly ? name : undefined}
+                icon={glyphOnly ? <Icon /> : undefined}
               >
-                {tab.label}
-              </span>
-            </TabsTrigger>,
-          ])}
-        </TabsList>
+                {glyphOnly ? undefined : <ViewLabel {...tab} />}
+              </Tab>
+            );
+            return glyphOnly ? (
+              <Tooltip key={tab.value} content={name} relationship="label">
+                {item}
+              </Tooltip>
+            ) : (
+              item
+            );
+          })}
+        </TabList>
       </div>
       {hiddenTabs.length > 0 && state ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
+        <Menu>
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
               aria-label={`${hiddenTabs.length} more views`}
-              className="flex flex-none items-center gap-hairline self-center rounded-action px-1 text-label text-muted-foreground hover:bg-interactive hover:text-foreground"
+              icon={<ChevronDoubleRightRegular />}
             >
-              <ChevronsRight className="size-icon-sm" aria-hidden />
-              <span className="tabular-nums">{hiddenTabs.length}</span>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {hiddenTabs.map((tab) => (
-              <DropdownMenuItem
-                key={tab.value}
-                disabled={tab.disabled}
-                onSelect={() => state.select(tab.value)}
-              >
-                {tab.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {hiddenTabs.length}
+            </Button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              {hiddenTabs.map((tab) => (
+                <MenuItem
+                  key={tab.value}
+                  disabled={tab.disabled}
+                  onClick={() => state.select(tab.value)}
+                >
+                  {tab.label}
+                </MenuItem>
+              ))}
+            </MenuList>
+          </MenuPopover>
+        </Menu>
       ) : null}
-      {trailing ? (
-        <div className="flex flex-none items-center pl-2 max-sm:hidden">{trailing}</div>
-      ) : null}
+      {trailing ? <div className={layoutStyles.row}>{trailing}</div> : null}
     </div>
   );
 };
@@ -231,21 +254,20 @@ export const EntityTabContent = ({
   children,
   value,
   ...props
-}: ComponentProps<typeof TabsContent>): JSX.Element | null => {
+}: ComponentProps<"div"> & { value: string }): JSX.Element | null => {
   const state = useContext(TabState);
+  const styles = useStyles();
   const active = !state || state.active === value;
   if (state && !active && !state.visited.has(value)) return null;
   return (
-    <TabsContent
-      className={cn(
-        "m-0 flex flex-1 flex-col overflow-hidden bg-canvas p-0 data-[state=inactive]:hidden",
-        className,
-      )}
-      value={value}
-      forceMount={state ? true : undefined}
+    <div
+      role="tabpanel"
+      aria-label={value}
+      hidden={!active}
+      className={active ? mergeClasses(styles.panel, className) : undefined}
       {...props}
     >
       <Activity mode={active ? "visible" : "hidden"}>{children}</Activity>
-    </TabsContent>
+    </div>
   );
 };

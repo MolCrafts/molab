@@ -2,7 +2,7 @@
  * `@molcrafts/molab-plugin` — authoring SDK for Molab workbench plugins.
  *
  *   import { MolabPlugin, pluginExternals } from "@molcrafts/molab-plugin";
- *   import { Button } from "@molcrafts/molab-plugin/ui";
+ *   import { Button } from "@fluentui/react-components";
  */
 
 export type * from "./contract";
@@ -13,4 +13,4 @@ export {
   pluginExternals,
 } from "./externals";
 export { MolabPlugin } from "./MolabPlugin";
-export { cn } from "./utils";
+export { RunViewHostProvider, useAttemptText, useOpenAttemptFile } from "./run-attempt";

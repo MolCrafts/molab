@@ -1,5 +1,5 @@
-import type { ChartTheme } from "@molcrafts/ui-vega-lite";
 import { describe, expect, it } from "@rstest/core";
+import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
 import { barSpec, statusBarSpec } from "../instruments";
 
@@ -9,11 +9,7 @@ const theme = {
   background: "#ffffff",
   border: "#e5e5e5",
   primary: "#2563eb",
-  secondary: "#f8fafc",
-  danger: "#dc2626",
   font: "monospace",
-  labelSize: 12,
-  titleSize: 13,
 } satisfies ChartTheme;
 
 describe("overview chart specs", () => {

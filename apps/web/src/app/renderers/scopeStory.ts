@@ -9,13 +9,10 @@
 import {
   type ExperimentVerdict,
   experimentVerdict,
-  firstLine,
   type OutcomeGroup,
-  quantifier,
   type StoryRun,
-  sharedValues,
 } from "@/app/renderers/experiment/experimentStory";
-import { runPresentationStatus } from "@/app/runs/projections";
+import { runFailureReason, runPresentationStatus } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { countStatuses } from "@/app/status/vocabulary";
 
@@ -34,38 +31,20 @@ export type GroupNoun = readonly [string, string];
 export const EXPERIMENTS: GroupNoun = ["experiment", "experiments"];
 export const PROJECTS: GroupNoun = ["project", "projects"];
 
-/**
- * One group: "Both in Integrator Benchmark, at timestep_fs = 2 fs · <errors>".
- * Several: "In 3 projects · NVE Drift 2 · Protein Folding 1 · <errors>".
- */
 const attentionEvidence = (
-  runs: readonly ScopeRun[],
   attention: readonly ScopeRun[],
   groups: readonly NamedGroup[],
-  noun: GroupNoun,
 ): string | null => {
-  if (attention.length === 0) return null;
-  const nameOf = (id: string): string => groups.find((group) => group.id === id)?.name ?? id;
+  if (!attention.length) return null;
   const counts = new Map<string, number>();
   for (const run of attention) counts.set(run.groupId, (counts.get(run.groupId) ?? 0) + 1);
-  const errors = [
-    ...new Set(attention.map((run) => firstLine(run.errorMessage)).filter(Boolean)),
-  ].slice(0, 2) as string[];
-  if (counts.size > 1) {
-    const each = [...counts.entries()]
-      .sort((left, right) => right[1] - left[1])
-      .map(([id, count]) => `${nameOf(id)} ${count}`);
-    return [`In ${counts.size} ${noun[1]}`, ...each, ...errors].join(" · ");
-  }
-  const [only] = [...counts.keys()];
-  const name = nameOf(only ?? "");
-  const lead = attention.length === 1 ? `In ${name}` : `${quantifier(attention.length)} in ${name}`;
-  // Shared values only mean something among one group's runs.
-  const shared = sharedValues(
-    attention,
-    runs.filter((run) => run.groupId === only),
-  );
-  return [shared.length > 0 ? `${lead}, at ${shared.join(", ")}` : lead, ...errors].join(" · ");
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, count]) => {
+      const name = groups.find((group) => group.id === id)?.name ?? id;
+      return `${name} ${count}`;
+    })
+    .join(" · ");
 };
 
 /** The scope's verdict: an experiment verdict over all its runs, located by group. */
@@ -90,7 +69,7 @@ export const scopeVerdict = (
   const verdict = experimentVerdict(runs);
   if (verdict.state !== "attention") return verdict;
   const attention = runs.filter((run) => verdict.attention.includes(run.id));
-  return { ...verdict, evidence: attentionEvidence(runs, attention, groups, noun) };
+  return { ...verdict, evidence: attentionEvidence(attention, groups) };
 };
 
 /** The latest status of each run, by group, in the groups' order; groups with no run are left out. */
@@ -122,12 +101,10 @@ export const runsHref = (filter?: string, projectId?: string): string => {
 
 /**
  * The scope's runs for the story, from the run inventory (each run's latest
- * status), grouped by experiment or by project; the first error line comes
- * from the snapshot when it has the run.
+ * status), grouped by experiment or by project.
  */
 export const scopeRunsOf = (
   rows: readonly WorkspaceRunRow[],
-  known: readonly { id: string; errorMessage?: string | null }[],
   by: "experiment" | "project",
 ): ScopeRun[] =>
   rows.map((row) => ({
@@ -135,5 +112,5 @@ export const scopeRunsOf = (
     status: runPresentationStatus(row),
     groupId: by === "experiment" ? row.experimentId : row.projectId,
     parameters: row.parameters,
-    errorMessage: known.find((run) => run.id === row.id)?.errorMessage ?? null,
+    errorMessage: runFailureReason(row),
   }));

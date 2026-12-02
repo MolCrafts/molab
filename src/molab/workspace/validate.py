@@ -63,6 +63,7 @@ from .naming import (
     EXECUTION_CONTAINER,
     EXPERIMENT_CONTAINER,
     PROJECT_CONTAINER,
+    PROJECT_WORK_CONTAINER,
     RUN_CONTAINER,
     SCRATCH_CONTAINER,
     VALUE_CONTAINER,
@@ -205,6 +206,21 @@ _RULE_HINTS: dict[str, str] = {
 }
 
 
+#: Rules whose finding is about a level's own ``index.md`` record. Such a finding is
+#: anchored at the level directory, so "which file is this about" is answered here.
+RECORD_RULES: Final = frozenset(
+    {
+        "workspace.entity",
+        "project.entity",
+        "experiment.entity",
+        "run.entity",
+        "experiment.absolute_entrypoint",
+        "index.frontmatter",
+        "index.drift",
+    }
+)
+
+
 def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
     """``(directories, files)`` legal at a record level, from the naming constants."""
     from .execution_repository import ATTEMPT_FILES
@@ -224,7 +240,13 @@ def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
             ),
         )
     if level == "project":
-        return frozenset({EXPERIMENT_CONTAINER, ASSET_CONTAINER}), frozenset({INDEX_FILENAME})
+        from .project import _project_scaffold_directories
+
+        return (
+            frozenset({EXPERIMENT_CONTAINER, ASSET_CONTAINER, PROJECT_WORK_CONTAINER})
+            | _project_scaffold_directories(),
+            frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME}),
+        )
     if level == "experiment":
         return (
             # ``__pycache__`` is what importing ``workflow.py`` leaves beside it.
@@ -819,6 +841,7 @@ def validate_workspace(
 
 __all__ = [
     "HOST_LEVELS",
+    "RECORD_RULES",
     "SCRATCH_STALE_AFTER",
     "Level",
     "Severity",

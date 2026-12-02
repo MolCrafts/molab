@@ -31,10 +31,10 @@ import {
 } from "./chartSpecs";
 import { OverviewChart } from "./OverviewChart";
 
-type Colors = Record<ChartGroupId, string> | null;
+type Colors = Record<ChartGroupId, string>;
 
 const paint = (colors: Colors, status: ChartGroupId | null): string =>
-  status && colors ? colors[status] : "transparent";
+  status ? colors[status] : "transparent";
 
 const pad2 = (value: number): string => value.toString().padStart(2, "0");
 const clock = (ms: number): string => {
@@ -148,9 +148,7 @@ export const mixRows = (
         tip: `${group.label} · ${label}: ${count} of ${total} ${total === 1 ? unit[0] : unit[1]}${
           failed > 0 ? `\n${share}% failed` : ""
         }`,
-        // The failed share prints in failed ink; the word would only repeat the colour.
-        summary: failed > 0 ? `${total} · ${share}%` : `${total}`,
-        alarm: failed > 0,
+        summary: String(total),
         faded: selected !== null && group.id !== selected,
       };
     });
@@ -201,6 +199,7 @@ export const StatusBar = ({
     () => ({ mix: mixRows([group], colors).filter((row) => row.count > 0) }),
     [group, colors],
   );
+  if (!group.counts.total) return <span>No attempts recorded.</span>;
   return (
     <OverviewChart
       label={label}
@@ -208,7 +207,6 @@ export const StatusBar = ({
       specKey="status-bar"
       data={data}
       height={STATUS_BAR_HEIGHT}
-      empty={group.counts.total === 0}
     />
   );
 };
@@ -245,7 +243,7 @@ export const durationRows = (series: readonly DurationSeries[], colors: Colors) 
       seconds: point.seconds,
       // Lanes alternate around the row's centre line, a tenth of a row apart (±4 lanes stay inside it).
       row: gorder + (lanes[index] ?? 0) * 0.1,
-      color: point.status && colors ? colors[point.status] : "transparent",
+      color: point.status ? colors[point.status] : "transparent",
       tip: `${point.label} · ${formatSpan(point.seconds)}`,
     }));
   });

@@ -27,6 +27,8 @@ from molab.workspace import Workspace
 from molab.workspace.domain import ExecutionMode
 from molab.workspace.refs import ref_of
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def publication_workspace(tmp_path):

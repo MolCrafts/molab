@@ -4,18 +4,62 @@
  * Plan and apply are the same endpoint. Apply is enabled only after a plan
  * comes back with something to delete.
  */
-
-import { Checkbox } from "@molcrafts/ui";
-import { Trash2 } from "lucide-react";
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  makeStyles,
+  tokens,
+} from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { runsApi } from "@/api";
 import { apiErrorMessage } from "@/api/errors";
 import type { RunPruneResponse } from "@/api/generated/models/RunPruneResponse";
 import { TERMINAL_STATUSES } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
-import { AppDialog } from "@/components/dialog/AppDialog";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
 import { toast } from "@/components/ui/toast";
-import { WorkbenchAction } from "@/components/workbench";
+
+const useLayoutStyles = makeStyles({
+  ul: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  li: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  label: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  text: {
+    color: tokens.colorNeutralForeground2,
+  },
+  pruneDialogUl: {
+    display: "grid",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  pruneDialogIdentifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+  },
+});
 
 export interface PruneDialogProps {
   run: RunSummary;
@@ -23,6 +67,8 @@ export interface PruneDialogProps {
 }
 
 export const PruneDialog = ({ run, onPruned }: PruneDialogProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const terminal = run.executionHistory.filter((execution) =>
     TERMINAL_STATUSES.has(execution.status.toLowerCase()),
   );
@@ -83,76 +129,104 @@ export const PruneDialog = ({ run, onPruned }: PruneDialogProps): JSX.Element =>
 
   return (
     <>
-      <WorkbenchAction
-        icon={<Trash2 aria-hidden />}
-        kind="ghost"
-        size="content"
+      <Button
+        icon={<DeleteRegular aria-hidden />}
         type="button"
-        disabled={terminal.length === 0}
-        deniedReason={terminal.length === 0 ? "No sealed attempt to prune." : null}
         onClick={() => reset(true)}
+        appearance="subtle"
+        size="small"
+        disabled={terminal.length === 0}
+        title={terminal.length === 0 ? "No sealed attempt to prune." : undefined}
       >
         Prune
-      </WorkbenchAction>
-      <AppDialog
+      </Button>
+      <Dialog
         open={open}
-        onOpenChange={reset}
-        title="Prune bulk files"
-        message="Removes out, work, jobs, and checkpoints. The attempt record stays."
-        size="form"
-        primaryLabel="Remove files"
-        busyLabel="Removing…"
-        busy={busy === "apply"}
-        primaryDisabled={busy !== null || removable === 0}
-        danger
-        onPrimary={apply}
-        error={error}
+        modalType="alert"
+        onOpenChange={(_, data) => {
+          if (!(busy === "apply")) reset(data.open);
+        }}
       >
-        <ul className="grid gap-2">
-          {terminal.map((execution) => {
-            const checked = selected.includes(execution.executionId);
-            return (
-              <li key={execution.executionId} className="flex items-center gap-2">
-                <Checkbox
-                  id={`prune-${execution.executionId}`}
-                  checked={checked}
-                  onCheckedChange={(value) => {
-                    setPlan(null);
-                    setSelected((current) =>
-                      value
-                        ? [...current, execution.executionId]
-                        : current.filter((id) => id !== execution.executionId),
+        <DialogSurface>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!(busy !== null || removable === 0 || busy === "apply")) void apply();
+            }}
+            onKeyDown={(event) => handleDialogFormKey(event)}
+          >
+            <DialogBody>
+              <DialogTitle>Prune bulk files</DialogTitle>
+              <DialogContent>
+                <p>Removes out, work, jobs, and checkpoints. The attempt record stays.</p>
+                <ul className={layoutStyles.ul}>
+                  {terminal.map((execution) => {
+                    const checked = selected.includes(execution.executionId);
+                    return (
+                      <li key={execution.executionId} className={layoutStyles.li}>
+                        <Checkbox
+                          id={`prune-${execution.executionId}`}
+                          checked={checked}
+                          onChange={(_, { checked: value }) => {
+                            setPlan(null);
+                            setSelected((current) =>
+                              value
+                                ? [...current, execution.executionId]
+                                : current.filter((id) => id !== execution.executionId),
+                            );
+                          }}
+                        />
+                        <label
+                          htmlFor={`prune-${execution.executionId}`}
+                          className={layoutStyles.label}
+                        >
+                          <span className={layoutStyles.identifier}>{execution.executionId}</span>
+                          <span className={layoutStyles.text}> {execution.status}</span>
+                        </label>
+                      </li>
                     );
-                  }}
-                />
-                <label htmlFor={`prune-${execution.executionId}`} className="text-body">
-                  <span className="font-mono">{execution.executionId}</span>
-                  <span className="text-muted-foreground"> {execution.status}</span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-        <WorkbenchAction
-          kind="secondary"
-          size="default"
-          type="button"
-          disabled={busy !== null || selected.length === 0}
-          onClick={() => void review()}
-        >
-          {busy === "plan" ? "Reviewing…" : "Review"}
-        </WorkbenchAction>
-        {plan ? (
-          <ul className="grid gap-1 text-label text-muted-foreground">
-            {plan.entries.map((entry) => (
-              <li key={entry.executionId}>
-                <span className="font-mono text-foreground">{entry.executionId}</span>
-                {entry.dirs.length > 0 ? ` ${entry.dirs.join(", ")}` : " nothing to remove"}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </AppDialog>
+                  })}
+                </ul>
+                <Button
+                  type="button"
+                  disabled={busy !== null || selected.length === 0}
+                  onClick={() => void review()}
+                  appearance="secondary"
+                  size="medium"
+                >
+                  {busy === "plan" ? "Reviewing…" : "Review"}
+                </Button>
+                {plan ? (
+                  <ul className={layoutStyles.pruneDialogUl}>
+                    {plan.entries.map((entry) => (
+                      <li key={entry.executionId}>
+                        <span className={layoutStyles.pruneDialogIdentifier}>
+                          {entry.executionId}
+                        </span>
+                        {entry.dirs.length > 0 ? ` ${entry.dirs.join(", ")}` : " nothing to remove"}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {error && <FailureMessage title="Could not prune the runs">{error}</FailureMessage>}
+              </DialogContent>
+              <DialogActions>
+                <Button type="button" disabled={busy === "apply"} onClick={() => reset(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  appearance="primary"
+                  type="submit"
+                  disabled={busy !== null || removable === 0 || busy === "apply"}
+                >
+                  {busy === "apply" ? "Removing…" : "Remove files"}
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </form>
+        </DialogSurface>
+      </Dialog>
     </>
   );
 };

@@ -33,6 +33,8 @@ from molab.workspace.domain import ExecutionMode, ExecutionStatus
 from molab.workspace.run import Run
 from tests.support.journal import poison_node_output
 
+pytestmark = pytest.mark.integration
+
 
 def _make_run(tmp_path: Path, params: dict | None = None):
     ws = me.Workspace(tmp_path / "ws", name="lab")

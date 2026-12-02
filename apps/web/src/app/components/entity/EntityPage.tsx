@@ -1,8 +1,100 @@
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import type { ComponentType, JSX, ReactNode } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { EditorActions } from "@/app/shell/editorActions";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { cn } from "@/lib/utils";
-import { EntityTabBar, EntityTabContent, EntityTabs } from "./EntityTabs";
+import { EntityTabBar, EntityTabContent, type EntityTabItem, EntityTabs } from "./EntityTabs";
+
+const useLayoutStyles = makeStyles({
+  dl: {
+    display: "grid",
+    columnGap: tokens.spacingHorizontalXXL,
+    rowGap: tokens.spacingVerticalM,
+    "@media (width >= 48rem)": {
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
+  },
+  column: {
+    display: "flex",
+    minWidth: "0",
+    flexDirection: "column",
+  },
+  dt: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  dd: {
+    marginTop: "4px",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    color: tokens.colorNeutralForeground1,
+  },
+  propertyListDl: {
+    ...workbenchLayout.propertyGrid,
+    columnGap: tokens.spacingHorizontalXXL,
+    rowGap: tokens.spacingVerticalS,
+  },
+  content: {
+    display: "contents",
+  },
+  propertyListDt: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  propertyListDt2: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  propertyListDd: {
+    fontVariantNumeric: "tabular-nums",
+    minWidth: "0",
+    wordBreak: "break-all",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+  },
+  entityPageColumn: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    minWidth: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: "4px",
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: "4px",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  entityPageColumn2: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+});
 
 interface EntityHeaderProps {
   icon: ComponentType<{ className?: string }>;
@@ -43,12 +135,14 @@ interface KeyValueGridProps {
 }
 
 export const KeyValueGrid = ({ items }: KeyValueGridProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   return (
-    <dl className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+    <dl className={layoutStyles.dl}>
       {items.map((item) => (
-        <div key={item.label} className="flex min-w-0 flex-col">
-          <dt className="text-label text-muted-foreground">{item.label}</dt>
-          <dd className="mt-1 min-w-0 truncate text-body-lg text-foreground">{item.value}</dd>
+        <div key={item.label} className={layoutStyles.column}>
+          <dt className={layoutStyles.dt}>{item.label}</dt>
+          <dd className={layoutStyles.dd}>{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -67,36 +161,35 @@ export interface PropertyEntry {
 export const PropertyList = ({
   entries,
   monoLabels = false,
-  className,
 }: {
   entries: readonly PropertyEntry[];
   /** Parameter keys read as code; field names read as words. */
   monoLabels?: boolean;
-  className?: string;
-}): JSX.Element => (
-  <dl
-    className={cn("grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]", className)}
-  >
-    {entries.map((entry) => (
-      <div key={entry.label} className="contents">
-        <dt
-          className={cn(
-            "min-w-0 truncate text-label text-muted-foreground",
-            monoLabels && "font-mono",
-          )}
-        >
-          {entry.label}
-        </dt>
-        <dd
-          className="min-w-0 break-all font-mono text-label text-foreground"
-          title={typeof entry.value === "string" ? entry.value : undefined}
-        >
-          {entry.value}
-        </dd>
-      </div>
-    ))}
-  </dl>
-);
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <dl className={layoutStyles.propertyListDl}>
+      {entries.map((entry) => (
+        <div key={entry.label} className={layoutStyles.content}>
+          <dt
+            className={mergeClasses(
+              layoutStyles.propertyListDt,
+              monoLabels && layoutStyles.propertyListDt2,
+            )}
+          >
+            {entry.label}
+          </dt>
+          <dd
+            className={layoutStyles.propertyListDd}
+            title={typeof entry.value === "string" ? entry.value : undefined}
+          >
+            {entry.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
 
 // ── EntityPage ──────────────────────────────────────────────────────────────
 //
@@ -106,15 +199,8 @@ export const PropertyList = ({
 // post-tab body. This is what keeps Workflow / Run / Asset / Project
 // pages looking identical regardless of which tab is active.
 
-export interface EntityPageTab {
-  value: string;
-  label: ReactNode;
-  /** Tab body. Rendered inside an ``EntityTabContent`` so it owns scrolling. */
+export interface EntityPageTab extends EntityTabItem {
   content: ReactNode;
-  /** Disable the tab trigger; used for plugin-discovered tabs that haven't loaded. */
-  disabled?: boolean;
-  /** A rule before this tab (the entity's own views end, plugin views begin). */
-  dividerBefore?: boolean;
 }
 
 interface EntityPageProps {
@@ -155,19 +241,23 @@ export const EntityPage = ({
   tabsTrailing,
   children,
 }: EntityPageProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   // One heading for the page. Actions stay on the editor tab row.
   return (
-    <section
-      aria-label={titleTooltip ?? title}
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
-    >
+    <section aria-label={titleTooltip ?? title} className={layoutStyles.entityPageColumn}>
       <EditorActions>{actions}</EditorActions>
-      <EntityHeader icon={icon} title={title} titleTooltip={titleTooltip} afterTitle={afterTitle} />
-      {meta ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-1 font-mono text-micro tabular-nums text-muted-foreground">
-          {meta}
-        </div>
-      ) : null}
+      {tabs?.length ? (
+        afterTitle
+      ) : (
+        <EntityHeader
+          icon={icon}
+          title={title}
+          titleTooltip={titleTooltip}
+          afterTitle={afterTitle}
+        />
+      )}
+      {meta ? <div className={layoutStyles.row}>{meta}</div> : null}
 
       {tabs && tabs.length > 0 ? (
         <EntityTabs
@@ -175,15 +265,7 @@ export const EntityPage = ({
           defaultValue={defaultTab ?? tabs[0]?.value}
           onValueChange={onActiveTabChange}
         >
-          <EntityTabBar
-            trailing={tabsTrailing}
-            tabs={tabs.map(({ value, label, disabled, dividerBefore }) => ({
-              value,
-              label,
-              disabled,
-              dividerBefore,
-            }))}
-          />
+          <EntityTabBar trailing={tabsTrailing} tabs={tabs} />
           {tabs.map((tab) => (
             <EntityTabContent key={tab.value} value={tab.value}>
               {tab.content}
@@ -191,7 +273,7 @@ export const EntityPage = ({
           ))}
         </EntityTabs>
       ) : (
-        children && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+        children && <div className={layoutStyles.entityPageColumn2}>{children}</div>
       )}
     </section>
   );

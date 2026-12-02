@@ -1,13 +1,88 @@
-import { X } from "lucide-react";
+import {
+  Button,
+  makeStyles,
+  shorthands,
+  Tab,
+  TabList,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+
+import { DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+
 import {
   getBottomPanelOpenRequest,
   listBottomPanels,
   subscribeBottomPanelHost,
   useWorkbenchGeneration,
 } from "@/plugins/contributions/workbench";
+
+const useLayoutStyles = makeStyles({
+  panel: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    height: "2.1875rem",
+    flex: "none",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalL,
+    paddingInline: tokens.spacingHorizontalL,
+  },
+  panels: {
+    display: "flex",
+    height: "100%",
+    minWidth: "0",
+    alignItems: "stretch",
+    gap: tokens.spacingHorizontalL,
+    overflowX: "auto",
+  },
+  caption: {
+    position: "relative",
+    flex: "none",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  button: {
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  text: {
+    color: tokens.colorNeutralForeground1,
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      insetInline: "0",
+      bottom: "4px",
+      height: "1px",
+      backgroundColor: tokens.colorNeutralForeground1,
+    },
+  },
+  pluginBottomPanelHostText: {
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  closePanel: {
+    marginLeft: "auto",
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "auto",
+  },
+});
 
 /** Whether any plugin contributes a bottom panel — the toggle only shows then. */
 export const useHasBottomPanels = (): boolean => {
@@ -39,6 +114,8 @@ interface PluginBottomPanelHostProps {
 export const PluginBottomPanelHost = ({
   onClose,
 }: PluginBottomPanelHostProps): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   useWorkbenchGeneration();
   const panels = listBottomPanels();
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -60,44 +137,33 @@ export const PluginBottomPanelHost = ({
   const PanelRender = active?.render;
 
   return (
-    <section
-      className="flex h-full min-h-0 flex-col border-t border-border bg-background"
-      aria-label="Panel"
-      data-shell-region="panel"
-    >
-      <div className="flex h-shell-tabs flex-none items-center gap-4 px-4">
-        <div
-          role="tablist"
+    <section className={layoutStyles.panel} aria-label="Panel" data-shell-region="panel">
+      <div className={layoutStyles.row}>
+        <TabList
           aria-label="Panels"
-          className="flex h-full min-w-0 items-stretch gap-4 overflow-x-auto"
+          selectedValue={active?.id}
+          onTabSelect={(_, data) => setSelectedId(String(data.value))}
         >
-          {panels.map((panel) => {
-            const selected = panel.id === active?.id;
-            return (
-              <button
-                key={panel.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                className={cn(
-                  "relative flex-none text-label font-medium outline-none",
-                  "focus-visible:ring-1 focus-visible:ring-ring",
-                  selected
-                    ? "text-foreground after:absolute after:inset-x-0 after:bottom-1 after:h-px after:bg-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => setSelectedId(panel.id)}
-              >
-                {panel.title}
-              </button>
-            );
-          })}
-        </div>
-        <WorkbenchIconAction size="shell" label="Close Panel" className="ml-auto" onClick={onClose}>
-          <X aria-hidden />
-        </WorkbenchIconAction>
+          {panels.map((panel) => (
+            <Tab key={panel.id} value={panel.id}>
+              {panel.title}
+            </Tab>
+          ))}
+        </TabList>
+        <Tooltip content="Close Panel" relationship="label">
+          <Button
+            className={layoutStyles.closePanel}
+            onClick={onClose}
+            appearance="subtle"
+            size="small"
+            aria-label="Close Panel"
+            icon={<DismissRegular aria-hidden />}
+          />
+        </Tooltip>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">{PanelRender ? <PanelRender /> : null}</div>
+      <div role="tabpanel" aria-label={active?.title} className={layoutStyles.scrollArea}>
+        {PanelRender ? <PanelRender /> : null}
+      </div>
     </section>
   );
 };

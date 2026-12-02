@@ -1,3 +1,4 @@
+import { FluentProvider } from "@fluentui/react-components";
 import { QueryClientProvider } from "@tanstack/react-query";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
@@ -6,14 +7,12 @@ import { installRemoteAuthFetch } from "@/app/layout/remoteAuthPrompt";
 import { isSharingPath } from "@/app/sharing/SharingApp";
 import { onWorkspaceSwitching } from "@/app/state/workspaceSwitchEvents";
 import { ToastProvider } from "@/components/ui/toast";
+import { useDocumentTheme } from "@/lib/document-theme";
 import { createAppQueryClient } from "@/lib/query-client";
-import { applyTextScale } from "@/lib/ui-scale";
-import { applyUiTheme } from "@/lib/ui-theme";
+import { applyUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
 import { bootPlugins } from "@/plugins/runtime";
 import App from "./App";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/geist/wght-italic.css";
-import "./styles/tailwind.css";
+import "./styles/document.css";
 
 // Before the first API call: a 503 needs_auth opens the verification-code dialog.
 installRemoteAuthFetch();
@@ -25,8 +24,8 @@ onWorkspaceSwitching(() => {
   queryClient.clear();
 });
 
-// Before the first paint: every token is rem, so this sizes the whole UI.
-applyTextScale();
+// Initialize both preferences before mounting the workbench.
+document.documentElement.lang = "en";
 applyUiTheme();
 
 // A data router (vs. the plain <BrowserRouter>) is required so in-app navigation
@@ -59,6 +58,20 @@ async function enableMocking() {
   return start();
 }
 
+function WorkbenchRoot() {
+  const theme = useWorkbenchTheme();
+  useDocumentTheme(theme);
+  return (
+    <FluentProvider theme={theme}>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </QueryClientProvider>
+    </FluentProvider>
+  );
+}
+
 enableMocking().then(async () => {
   // Service worker (in dev:mock mode) is now in control of the page —
   // safe to fire plugin discovery without racing MSW activation.
@@ -73,11 +86,5 @@ enableMocking().then(async () => {
   // every workflow-graph surface. Production builds never double-mount, so
   // this changes dev behavior only. Re-enable if flowgram becomes
   // StrictMode-safe upstream.
-  root.render(
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  root.render(<WorkbenchRoot />);
 });

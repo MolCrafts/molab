@@ -1,5 +1,3 @@
-export type { EmptyStateDensity, EmptyStateProps } from "@molcrafts/ui";
-export { EmptyState } from "@molcrafts/ui";
 export {
   CopyButton,
   DashboardCanvas,
@@ -14,6 +12,8 @@ export {
 } from "./Dashboard";
 export type { DataTableColumn, DataTableProps, DataTableRowAction } from "./DataTable";
 export { DataTable } from "./DataTable";
+export type { EmptyStateDensity, EmptyStateProps } from "./EmptyState";
+export { EmptyState } from "./EmptyState";
 export type { BreakdownGroup, ScheduleItem } from "./Encodings";
 export {
   Histogram,
@@ -40,7 +40,3 @@ export {
   OverviewPage,
   OverviewSection,
 } from "./OverviewPage";
-export type { StatusBadgeProps, StatusBadgeSize } from "./StatusBadge";
-export { StatusBadge } from "./StatusBadge";
-export { StatusIcon } from "./StatusIcon";
-export { ViewLabel } from "./ViewLabel";

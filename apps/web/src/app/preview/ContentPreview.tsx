@@ -4,21 +4,87 @@
  * definition, so neither carries a status.
  */
 
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import { ArrowDownloadRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import type { JSX } from "react";
 import { assetsApi } from "@/api/assets";
+import { ApiError } from "@/api/generated/core/ApiError";
 import { entityMeta } from "@/app/entities/kinds";
 import { runLabel } from "@/app/runs/runTitle";
+import { mapAssets } from "@/app/state/api";
+import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { WorkbenchAction } from "@/components/workbench";
 import { formatBytes } from "@/lib/format-bytes";
+import { occurrences } from "@/lib/occurrences";
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import { useKnowledgeBacklinksQuery, useKnowledgeNoteQuery } from "@/plugins/knowledge/queries";
 import { KindIcon, PreviewFrame, PreviewKV, PreviewLink, PreviewSubhead } from "./PreviewFrame";
 import { PreviewError, PreviewGone, PreviewLoading } from "./PreviewStates";
 import { PreviewRow } from "./previewParts";
 import type { PreviewTarget } from "./target";
+
+const useLayoutStyles = makeStyles({
+  pre: {
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground3,
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: tokens.spacingVerticalS,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  row: {
+    display: "flex",
+    gap: tokens.spacingHorizontalM,
+  },
+  text: {
+    width: "24px",
+    flex: "none",
+    textAlign: "right",
+    color: tokens.colorNeutralForeground2,
+  },
+  detail: {
+    whiteSpace: "pre",
+  },
+  caption: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  filePreviewCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  scrollArea: {
+    overflow: "hidden",
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: "5",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  ul: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  button: {
+    fontWeight: tokens.fontWeightRegular,
+  },
+  content: {
+    paddingLeft: tokens.spacingHorizontalXXL,
+  },
+});
 
 type ContentTarget = Extract<PreviewTarget, { kind: "asset" | "file" | "knowledge" }>;
 
@@ -35,20 +101,21 @@ const HEAD_LINES = 11;
 const lastSegment = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
 
 const Head = ({ text, total }: { text: string; total?: number }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const lines = text.split("\n");
   return (
     <>
-      <pre className="overflow-hidden rounded-hairline bg-muted px-2 py-2 font-mono text-micro leading-relaxed">
-        {lines.slice(0, HEAD_LINES).map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a file's lines are positional
-          <div key={index} className="flex gap-3">
-            <span className="w-6 flex-none text-right text-muted-foreground">{index + 1}</span>
-            <span className="whitespace-pre">{line}</span>
+      <pre className={layoutStyles.pre}>
+        {occurrences(lines.slice(0, HEAD_LINES), String).map(({ value: line, key }, index) => (
+          <div key={key} className={layoutStyles.row}>
+            <span className={layoutStyles.text}>{index + 1}</span>
+            <span className={layoutStyles.detail}>{line}</span>
           </div>
         ))}
       </pre>
       {lines.length > HEAD_LINES ? (
-        <p className="pl-6 text-label text-muted-foreground">
+        <p className={layoutStyles.caption}>
           first {HEAD_LINES} of {total ?? lines.length} lines
         </p>
       ) : null}
@@ -62,6 +129,8 @@ const FilePreview = ({
 }: Omit<ContentPreviewProps, "snapshot" | "onPreview"> & {
   target: Extract<PreviewTarget, { kind: "file" }>;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const text = useQuery({
     queryKey: ["preview-file-head", getWorkspaceQueryScope(), target.filePath],
     queryFn: () => getWorkspaceFs().readText(target.filePath),
@@ -87,9 +156,7 @@ const FilePreview = ({
           context={`file · ${target.fileKind}`}
           copies={[{ label: "Path", value: target.filePath }]}
         >
-          <p className="text-label text-muted-foreground">
-            Too large to preview — open it to read.
-          </p>
+          <p className={layoutStyles.filePreviewCaption}>Too large to preview — open it to read.</p>
         </PreviewFrame>
       );
     }
@@ -110,7 +177,7 @@ const FilePreview = ({
       copies={[{ label: "Path", value: target.filePath }]}
     >
       {target.fileKind === "image" ? (
-        <p className="text-label text-muted-foreground">Image — open it to view.</p>
+        <p className={layoutStyles.filePreviewCaption}>Image — open it to view.</p>
       ) : (
         <Head text={text.data ?? ""} />
       )}
@@ -125,6 +192,8 @@ const DocumentPreview = ({
 }: Omit<ContentPreviewProps, "snapshot"> & {
   target: Extract<PreviewTarget, { kind: "knowledge" }>;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const note = useKnowledgeNoteQuery(target.path);
   const backlinks = useKnowledgeBacklinksQuery(target.path);
   const title = note.data?.name ?? lastSegment(target.path);
@@ -158,16 +227,14 @@ const DocumentPreview = ({
       context={`${note.data.cls} · ${target.path.split("/knowledges/")[0] || "workspace"}`}
       copies={[{ label: "Path", value: target.path }]}
     >
-      {firstParagraph ? (
-        <p className="line-clamp-5 text-body leading-relaxed">{firstParagraph}</p>
-      ) : null}
+      {firstParagraph ? <p className={layoutStyles.scrollArea}>{firstParagraph}</p> : null}
       {note.data.links.length > 0 ? (
         <>
           <PreviewSubhead>Cites</PreviewSubhead>
-          <ul className="pl-6 text-body">
+          <ul className={layoutStyles.ul}>
             {note.data.links.slice(0, 5).map((link) => (
               <PreviewRow key={link}>
-                <span className="font-mono text-label">{link}</span>
+                <span className={layoutStyles.identifier}>{link}</span>
               </PreviewRow>
             ))}
           </ul>
@@ -176,7 +243,7 @@ const DocumentPreview = ({
       {cited.length > 0 ? (
         <>
           <PreviewSubhead>Cited by</PreviewSubhead>
-          <ul className="pl-6 text-body">
+          <ul className={layoutStyles.ul}>
             {cited.slice(0, 5).map((doc) => (
               <PreviewRow key={doc.relPath}>
                 <PreviewLink
@@ -195,7 +262,7 @@ const DocumentPreview = ({
 };
 
 export const ContentPreview = (props: ContentPreviewProps): JSX.Element => {
-  const { target, snapshot, onPreview, onOpen, onOpenInBackground, onClose } = props;
+  const { target, onPreview, onOpen, onOpenInBackground, onClose } = props;
   if (target.kind === "file") {
     return (
       <FilePreview
@@ -217,17 +284,43 @@ export const ContentPreview = (props: ContentPreviewProps): JSX.Element => {
       />
     );
   }
-  const asset = snapshot.assets.find((item) => item.id === target.assetId) ?? null;
+  return <AssetPreview {...props} target={target} />;
+};
+
+const AssetPreview = ({
+  target,
+  snapshot,
+  onPreview,
+  onOpen,
+  onOpenInBackground,
+  onClose,
+}: ContentPreviewProps & { target: Extract<PreviewTarget, { kind: "asset" }> }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  const detail = useQuery(assetDetailQueryOptions(target.assetId));
   const frame = {
-    title: asset?.name ?? target.assetId,
+    title: detail.data?.name ?? target.assetId,
     mono: true,
     onOpen: () => onOpen(target),
     onOpenInBackground,
     onClose,
   };
-  if (!asset) return <PreviewGone {...frame} kindLabel="asset" />;
-  const producer = asset.runId ? snapshot.runs.find((run) => run.id === asset.runId) : undefined;
-  const download = asset.projectId ? assetsApi.downloadUrl(asset.projectId, asset.id) : null;
+  if (detail.isPending) return <PreviewLoading {...frame} kindLabel="asset" />;
+  if (detail.isError) {
+    if (detail.error instanceof ApiError && detail.error.status === 404)
+      return <PreviewGone {...frame} kindLabel="asset" />;
+    return (
+      <PreviewError
+        {...frame}
+        kindLabel="asset"
+        message={detail.error.message}
+        onRetry={() => void detail.refetch()}
+      />
+    );
+  }
+  const [asset] = mapAssets([detail.data]);
+  const runId = asset.origin?.runId;
+  const producer = runId ? snapshot.runs.find((run) => run.id === runId) : undefined;
+
   return (
     <PreviewFrame
       {...frame}
@@ -240,21 +333,20 @@ export const ContentPreview = (props: ContentPreviewProps): JSX.Element => {
         ...(asset.ref ? [{ label: "Reference", value: asset.ref }] : []),
       ]}
       actions={
-        download ? (
-          <WorkbenchAction
-            kind="secondary"
-            size="content"
-            className="h-shell-button rounded-hairline bg-interactive px-3 font-normal"
-            asChild
-          >
-            <a href={download} download>
-              Download
-            </a>
-          </WorkbenchAction>
-        ) : undefined
+        <Tooltip content="Download" relationship="label">
+          <Button
+            icon={<ArrowDownloadRegular />}
+            className={layoutStyles.button}
+            appearance="secondary"
+            size="small"
+            as="a"
+            href={assetsApi.downloadUrl(asset.id)}
+            download
+          />
+        </Tooltip>
       }
     >
-      <div className="pl-6">
+      <div className={layoutStyles.content}>
         <PreviewKV label="kind" mono={false}>
           {asset.kind}
         </PreviewKV>

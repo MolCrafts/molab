@@ -1,8 +1,8 @@
 """``molab check`` / ``molab validate`` — the one home of the agent-facing rules (D91).
 
 Coding agents (Claude Code, Codex) write files into a workspace directly. A
-hook in ``molcrafts-harness`` forwards each write, and each session's start
-and stop, here; it holds no rule of its own. This service composes the
+hook in ``molcrafts-harness`` forwards each write here and each stop to
+:mod:`molab.services.session_check`; it holds no rule of its own. This service composes the
 workspace layout law and the knowledge document law (neither may name the
 other) and answers these questions:
 
@@ -16,16 +16,17 @@ other) and answers these questions:
   allowed: that is old debt, not a new mess.
 * :func:`check_command` — which files would this shell command write, and
   would each of those writes keep the tree legal? The grammar lives in
-  :mod:`molab.services.command_paths`. A command it cannot read is allowed;
-  the stop check sees what it wrote.
-* :func:`check_tree` — the tree, against a snapshot. A session takes a
-  snapshot when it starts (``--snapshot``) and asks at its end which errors
-  are new (``--since``); ``--new-only`` asks against the workspace's
-  persistent baseline. So an agent is held to what it changed, never to a
-  workspace's history.
+  :mod:`molab.services.command_paths`. A command it cannot read is allowed.
+* :func:`check_tree` — the tree, whole or against a snapshot (``--snapshot``
+  records the errors, ``--since`` reports the ones that snapshot did not
+  have); ``--new-only`` asks against the workspace's persistent baseline.
+  This is a tool for a person or a script. No hook calls it: the list of a
+  tree's errors also changes with molab's rules and with other writers, so
+  it cannot say what one session owes. That question is
+  :func:`molab.services.session_check.check_session`.
 
-A hook runs on every session start and every stop, so these two must stay
-cheap on a large workspace. Both compare errors only, so neither runs the
+The snapshot and baseline comparisons must stay cheap on a large workspace.
+Both compare errors only, so neither runs the
 rules that can only warn (``index.drift``, ``scratch.stale``,
 ``knowledge.section_drift``): those read every child record, every file under
 every ``scratch/`` and every host record. ``--since`` then checks only the
@@ -956,6 +957,7 @@ class _PathCheck:
             AGENT_GUIDE_FILENAME,
             ASSET_CONTAINER,
             CLAUDE_GUIDE_FILENAME,
+            PROJECT_WORK_CONTAINER,
             SCRATCH_CONTAINER,
             WORKFLOW_SCRIPT_FILENAME,
         )
@@ -982,6 +984,8 @@ class _PathCheck:
                 or (last and name in (AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME, ".gitignore"))
             ):
                 return self.allow(f"{name} is the workspace's own to edit")
+            if level == "project" and name == PROJECT_WORK_CONTAINER and not last:
+                return self.allow("project work/ holds ordinary project files")
             if level == "experiment" and name == SCRATCH_CONTAINER and not last:
                 return self.allow("scratch/ is the place for quick tests")
             if level == "experiment" and last and name == WORKFLOW_SCRIPT_FILENAME:
@@ -1121,8 +1125,7 @@ def check_command(command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
 
     Returns:
         The first refused destination, or an allow. A command the grammar
-        cannot read is allowed, with the workspace of *cwd* when it has one,
-        so the hook can still snapshot the session.
+        cannot read is allowed, with the workspace of *cwd* when it has one.
     """
     from molab.services.command_paths import destinations
 
@@ -1133,7 +1136,7 @@ def check_command(command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
         return Verdict(
             in_workspace=in_workspace,
             allowed=True,
-            reason="the command could not be parsed; the stop check covers what it writes",
+            reason="the command could not be parsed; what it writes is not checked",
             path=directory,
             root=root,
         )

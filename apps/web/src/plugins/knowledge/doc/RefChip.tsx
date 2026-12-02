@@ -1,3 +1,6 @@
+import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
 /**
  * `molab:` reference as a chip (L10 `<molab-run-ref>`): a run shows its status
  * glyph and label (mono), an experiment / project / asset its kind icon and
@@ -5,17 +8,65 @@
  * dashed, muted chip. Used inline (markdown links) and by components.
  */
 
-import { Archive, Blocks, FlaskConical } from "lucide-react";
+import { ArchiveRegular, BeakerRegular, CubeMultipleRegular } from "@fluentui/react-icons";
 import type { JSX, MouseEvent, ReactNode } from "react";
-import { StatusIcon } from "@/app/components/entity";
+
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import type { RendererSnapshot } from "@/app/types";
 import { type ResolvedMolabRef, resolveMolabRef } from "@/lib/molab-ref";
-import { cn } from "@/lib/utils";
 import { useOptionalDoc } from "./context";
 
-const KIND_ICON = { project: Blocks, experiment: FlaskConical, asset: Archive } as const;
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "inline-flex",
+    height: "24px",
+    maxWidth: "100%",
+    alignItems: "center",
+    gap: "4px",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground2,
+    paddingInline: tokens.spacingHorizontalS,
+    verticalAlign: "middle",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: "1",
+    textDecorationLine: "none",
+  },
+  text: {
+    ...shorthands.borderStyle("dashed"),
+    backgroundColor: "transparent",
+    color: tokens.colorNeutralForeground2,
+  },
+  a: {
+    color: tokens.colorNeutralForeground1,
+    "&:hover": {
+      ...shorthands.borderColor(tokens.colorNeutralStroke1),
+    },
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  label: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  identifier: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+});
+
+const KIND_ICON = {
+  project: CubeMultipleRegular,
+  experiment: BeakerRegular,
+  asset: ArchiveRegular,
+} as const;
 
 export interface ResolvedRef {
   resolved: ResolvedMolabRef;
@@ -67,9 +118,6 @@ export const resolveDocRef = (
   return { resolved, status: null, target: asset ? { kind: "asset", assetId: asset.id } : null };
 };
 
-const chipClass =
-  "inline-flex h-6 max-w-full items-center gap-1 rounded-control border border-border bg-surface-subtle px-2 align-middle text-body leading-none no-underline";
-
 /** A chip for *refText*; *children* overrides the label (a link's own text). */
 export const RefChip = ({
   refText,
@@ -78,6 +126,8 @@ export const RefChip = ({
   refText: string;
   children?: ReactNode;
 }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const doc = useOptionalDoc();
   const preview = usePreview();
   const hit = doc ? resolveDocRef(refText, doc.refIndex, doc.snapshot) : null;
@@ -86,7 +136,7 @@ export const RefChip = ({
       <span
         title={refText}
         data-molab-ref="unresolved"
-        className={cn(chipClass, "border-dashed bg-transparent text-muted-foreground")}
+        className={mergeClasses(layoutStyles.row, layoutStyles.text)}
       >
         {children ?? refText.replace(/^molab:/, "")}
       </span>
@@ -111,14 +161,15 @@ export const RefChip = ({
       data-molab-ref={resolved.kind}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
-      className={cn(chipClass, "text-foreground hover:border-input")}
+      className={mergeClasses(layoutStyles.row, layoutStyles.a)}
     >
-      {Icon ? (
-        <Icon aria-hidden className="size-icon-sm flex-none text-muted-foreground" />
-      ) : (
-        <StatusIcon status={status} />
-      )}
-      <span className={cn("truncate", resolved.kind === "run" && !children && "font-mono")}>
+      {Icon ? <Icon aria-hidden className={layoutStyles.icon} /> : <StatusBadge status={status} />}
+      <span
+        className={mergeClasses(
+          layoutStyles.label,
+          resolved.kind === "run" && !children && layoutStyles.identifier,
+        )}
+      >
         {children ?? resolved.label}
       </span>
     </a>

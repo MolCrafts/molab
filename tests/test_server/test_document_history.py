@@ -19,6 +19,8 @@ from molab.services.document_history import document_history, document_version
 from molab.workspace import Workspace
 from molab.workspace.history import GitHistory
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def study(tmp_path):

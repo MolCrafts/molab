@@ -54,14 +54,14 @@ export interface ExperimentVerdict {
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-export const firstLine = (text: string | null | undefined): string | null =>
+const firstLine = (text: string | null | undefined): string | null =>
   text
     ?.split("\n")
     .find((line) => line.trim())
     ?.trim() ?? null;
 
 /** The parameter values every listed run shares that the experiment's other runs do not all share. */
-export const sharedValues = (picked: readonly StoryRun[], all: readonly StoryRun[]): string[] => {
+const sharedValues = (picked: readonly StoryRun[], all: readonly StoryRun[]): string[] => {
   if (picked.length < 1 || picked.length === all.length) return [];
   const keys = varyingParameterKeys(all.map((run) => ({ parameters: run.parameters ?? {} })));
   return keys.flatMap((key) => {
@@ -73,7 +73,7 @@ export const sharedValues = (picked: readonly StoryRun[], all: readonly StoryRun
 };
 
 /** "Both", "All 3", or nothing for one run. */
-export const quantifier = (count: number): string => (count === 2 ? "Both" : `All ${count}`);
+const quantifier = (count: number): string => (count === 2 ? "Both" : `All ${count}`);
 
 /** The worst latest status of an experiment's runs, in one line, and what the runs needing it share. */
 export const experimentVerdict = (

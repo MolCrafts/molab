@@ -1,3 +1,4 @@
+import { TableSettingsRegular, TableSimpleRegular } from "@fluentui/react-icons";
 /**
  * Experiment Runs (Figma L03-3 … L03-5): one 24px row per run — status glyph,
  * its title, each swept numeric value, time, the key results, target, id.
@@ -7,10 +8,34 @@
  * ↑↓ moves the preview.
  */
 
-import { ChevronDown, ChevronUp, ListFilter, Server, X } from "lucide-react";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Menu,
+  MenuItemCheckbox,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  ToggleButton,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { nextSelection } from "@/app/compare/nextSelection";
-import { EmptyState, formatSpan, StatusIcon } from "@/app/components/entity";
+import { EmptyState, formatSpan } from "@/app/components/entity";
+import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
 import { attemptSeconds, attemptTarget, formatFigure } from "@/app/renderers/run/runStory";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
@@ -19,8 +44,150 @@ import { formatParameterValue, parameterUnit, runLabel } from "@/app/runs/runTit
 import { SelectionActions } from "@/app/runs/SelectionActions";
 import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+
+const useLayoutStyles = makeStyles({
+  numericHeading: resultTableLayout.numericHeading,
+  description: resultTableLayout.description,
+  th: {
+    ...resultTableLayout.compact,
+    height: "1.75rem",
+    paddingInline: tokens.spacingHorizontalS,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  column: {
+    display: "flex",
+    height: "100%",
+    minHeight: "0",
+    flexDirection: "column",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  experimentRunsTableRow: {
+    display: "flex",
+    height: "36px",
+    flexShrink: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalXXL,
+  },
+  content: {
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  filterField: {
+    width: "min(24rem, 100%)",
+    minWidth: "0",
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  filterRuns: {
+    minWidth: "0",
+    flex: "1",
+    backgroundColor: "transparent",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
+    "&::placeholder": {
+      fontFamily: tokens.fontFamilyBase,
+      color: tokens.colorNeutralForeground2,
+    },
+  },
+  experimentRunsTableIcon: workbenchLayout.compactIcon,
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  experimentRunsTableRow2: {
+    paddingInline: tokens.spacingHorizontalS,
+    paddingBlock: tokens.spacingVerticalS,
+  },
+  scrollArea: workbenchLayout.panelScroll,
+  runs: {
+    minWidth: "44rem",
+    ...resultTableLayout.table,
+    borderCollapse: "collapse",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  thead: {
+    position: "sticky",
+    top: "0",
+    zIndex: "10",
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  experimentRunsTableTh3: {
+    height: "1.75rem",
+    width: "1%",
+    paddingInline: tokens.spacingHorizontalXS,
+  },
+  td: {
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalL,
+    color: tokens.colorNeutralForeground2,
+  },
+  tr: {
+    cursor: "default",
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+    "&:focus-visible": {
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  experimentRunsTableTr: workbenchLayout.selectedRunRow,
+  experimentRunsTableTr2: {
+    backgroundColor: tokens.colorNeutralBackground1Hover,
+    boxShadow: "inset 2px 0 0 var(--colorBrandStroke1)",
+  },
+  experimentRunsTableTd: {
+    paddingInline: tokens.spacingHorizontalXS,
+  },
+  experimentRunsTableTd2: {
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  experimentRunsTableTd3: {
+    ...resultTableLayout.description,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  experimentRunsTableTd4: {
+    paddingInline: tokens.spacingHorizontalS,
+    ...resultTableLayout.numeric,
+  },
+  experimentRunsTableTd5: {
+    paddingInline: tokens.spacingHorizontalS,
+    ...resultTableLayout.numeric,
+  },
+  experimentRunsTableTd6: {
+    ...resultTableLayout.compact,
+    paddingInline: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground2,
+  },
+  fieldKey: { fontFamily: tokens.fontFamilyMonospace },
+  experimentRunsTableTd7: {
+    ...resultTableLayout.compact,
+    paddingInline: tokens.spacingHorizontalS,
+    paddingRight: tokens.spacingHorizontalXXL,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 /** Key-result columns shown at most. */
 const MAX_RESULT_COLUMNS = 2;
@@ -70,6 +237,7 @@ export interface ExperimentRunsTableProps {
   runs: readonly RunSummary[];
   experimentId: string;
   filter: string;
+  onNewRun: () => void;
   onFilterChange: (next: string) => void;
   onPreview: (run: RunSummary) => void;
   onOpen: (run: RunSummary, background?: boolean) => void;
@@ -82,6 +250,7 @@ export const ExperimentRunsTable = ({
   runs,
   experimentId,
   filter,
+  onNewRun,
   onFilterChange,
   onPreview,
   onOpen,
@@ -89,6 +258,8 @@ export const ExperimentRunsTable = ({
   onCompare,
   onChanged,
 }: ExperimentRunsTableProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { siblings } = useRunSiblings({ id: "", experimentId }, { results: runs.length > 0 });
   const resultsOf = useMemo(
     () => new Map(siblings.map((sibling) => [sibling.id, sibling.results ?? {}])),
@@ -109,14 +280,14 @@ export const ExperimentRunsTable = ({
     [runs, resultsOf],
   );
   // Swept numeric values get columns; words already read in the title.
-  const sweptColumns = useMemo(
+  const parameterKeys = useMemo(
     () =>
       varyingParameterKeys(runs.map((run) => ({ parameters: run.parameters ?? {} })))
         .filter((key) => runs.some((run) => typeof run.parameters?.[key] === "number"))
         .sort(),
     [runs],
   );
-  const resultColumns = useMemo(() => {
+  const resultKeys = useMemo(() => {
     const seen: string[] = [];
     for (const row of rows) {
       for (const [key, value] of Object.entries(row.results)) {
@@ -126,6 +297,14 @@ export const ExperimentRunsTable = ({
     return seen.slice(0, MAX_RESULT_COLUMNS);
   }, [rows]);
 
+  const [compact, setCompact] = useState(false);
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const sweptColumns = parameterKeys.filter((key) => !hiddenColumns.includes("p:" + key));
+  const resultColumns = resultKeys.filter((key) => !hiddenColumns.includes("r:" + key));
+  const columns = [
+    ...parameterKeys.map((key) => ["p:" + key, key]),
+    ...resultKeys.map((key) => ["r:" + key, key]),
+  ];
   // Until a header is clicked, rows sort by the first swept value (the sweep's own order).
   const [sortChoice, setSort] = useState<SortKey | null>(null);
   const sort: SortKey = sortChoice ?? {
@@ -192,44 +371,36 @@ export const ExperimentRunsTable = ({
 
   const header = (column: string, label: string, numeric = false, title?: string) => {
     const active = sort.column === column;
-    const Arrow = sort.dir === 1 ? ChevronUp : ChevronDown;
     return (
-      <th
+      <TableHeaderCell
         key={column}
         scope="col"
-        className={cn("h-list-row px-list-pad-x font-normal", numeric ? "text-right" : "text-left")}
-        aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+        sortable
+        sortDirection={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+        className={mergeClasses(layoutStyles.th, column === "run" && layoutStyles.description)}
+        button={{
+          className: numeric ? layoutStyles.numericHeading : undefined,
+          title,
+          onClick: () => setSort({ column, dir: active && sort.dir === 1 ? -1 : 1 }),
+        }}
       >
-        <button
-          type="button"
-          title={title}
-          onClick={() =>
-            setSort(() => ({
-              column,
-              dir: sort.column === column ? (sort.dir === 1 ? -1 : 1) : 1,
-            }))
-          }
-          className={cn(
-            "inline-flex items-center gap-hairline rounded-hairline hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-            numeric && "flex-row-reverse",
-            active && "text-foreground",
-          )}
-        >
-          {label}
-          {active ? <Arrow aria-hidden className="size-3" /> : null}
-        </button>
-      </th>
+        {column.startsWith("p:") || column.startsWith("r:") ? (
+          <span className={layoutStyles.fieldKey}>{label}</span>
+        ) : (
+          label
+        )}
+      </TableHeaderCell>
     );
   };
 
   const allSelected = shown.length > 0 && shown.every((row) => selection.selected.has(row.run.id));
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className={layoutStyles.column}>
       <div
-        className={cn(
-          "flex h-9 shrink-0 items-center gap-2 px-6",
-          selected.length > 0 && "bg-accent-muted",
+        className={mergeClasses(
+          layoutStyles.experimentRunsTableRow,
+          selected.length > 0 && layoutStyles.content,
         )}
       >
         {selected.length > 0 ? (
@@ -245,40 +416,99 @@ export const ExperimentRunsTable = ({
           />
         ) : (
           <>
-            <label className="flex h-6 w-96 max-w-full items-center gap-1 rounded-hairline border border-border bg-background px-2 focus-within:border-ring">
-              <ListFilter aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Filter runs"
-                placeholder="Filter  status:  driver:  timestep_fs>"
-                value={filter}
-                onChange={(event) => onFilterChange(event.target.value)}
-                className="min-w-0 flex-1 bg-transparent font-mono text-label text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground"
+            <Input
+              appearance="underline"
+              contentBefore={<FilterRegular aria-hidden className={layoutStyles.icon} />}
+              type="search"
+              aria-label="Filter runs"
+              placeholder="Filter"
+              value={filter}
+              onChange={(event) => onFilterChange(event.target.value)}
+              className={layoutStyles.filterField}
+              input={{ className: layoutStyles.filterRuns }}
+              contentAfter={
+                filter ? (
+                  <Tooltip content="Clear filter" relationship="label">
+                    <Button
+                      onClick={() => onFilterChange("")}
+                      appearance="subtle"
+                      size="small"
+                      aria-label="Clear filter"
+                      icon={
+                        <DismissRegular
+                          aria-hidden
+                          className={layoutStyles.experimentRunsTableIcon}
+                        />
+                      }
+                    />
+                  </Tooltip>
+                ) : null
+              }
+            />
+            <Tooltip content="Compact rows" relationship="label">
+              <ToggleButton
+                appearance="subtle"
+                size="small"
+                checked={compact}
+                icon={<TableSimpleRegular />}
+                onClick={() => setCompact((value) => !value)}
               />
-              {filter ? (
-                <WorkbenchIconAction label="Clear filter" onClick={() => onFilterChange("")}>
-                  <X aria-hidden className="size-icon-sm" />
-                </WorkbenchIconAction>
-              ) : null}
-            </label>
-            <span className="text-label tabular-nums text-muted-foreground">
-              {filter ? `${shown.length} of ${runs.length} runs` : `${runs.length} runs`}
-            </span>
+            </Tooltip>
+            <Menu>
+              <Tooltip content="Columns" relationship="label">
+                <MenuTrigger disableButtonEnhancement>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    disabled={!columns.length}
+                    icon={<TableSettingsRegular />}
+                  />
+                </MenuTrigger>
+              </Tooltip>
+              <MenuPopover>
+                <MenuList
+                  checkedValues={{
+                    columns: columns.map(([id]) => id).filter((id) => !hiddenColumns.includes(id)),
+                  }}
+                  onCheckedValueChange={(_, data) =>
+                    setHiddenColumns(
+                      columns.map(([id]) => id).filter((id) => !data.checkedItems.includes(id)),
+                    )
+                  }
+                >
+                  {columns.map(([id, label]) => (
+                    <MenuItemCheckbox key={id} name="columns" value={id}>
+                      {label}
+                    </MenuItemCheckbox>
+                  ))}
+                </MenuList>
+              </MenuPopover>
+            </Menu>
           </>
         )}
       </div>
       {runs.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-6">
-          <EmptyState title="No runs" description="New run or Sweep from the editor actions." />
+        <div className={layoutStyles.experimentRunsTableRow2}>
+          <EmptyState
+            title="No runs"
+            action={
+              <Button appearance="primary" onClick={onNewRun}>
+                New run
+              </Button>
+            }
+          />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table aria-label="Runs" className="w-full min-w-[44rem] border-collapse text-body">
-            <thead className="sticky top-0 z-10 border-b border-border bg-background text-label text-muted-foreground">
-              <tr>
-                <th scope="col" className="h-list-row w-10 pl-6">
-                  <input
-                    type="checkbox"
+        <div className={layoutStyles.scrollArea}>
+          <Table
+            size={compact ? "extra-small" : "small"}
+            aria-label="Runs"
+            className={layoutStyles.runs}
+          >
+            <TableHeader className={layoutStyles.thead}>
+              <TableRow>
+                <TableHeaderCell scope="col" className={layoutStyles.experimentRunsTableTh3}>
+                  <Checkbox
                     aria-label={allSelected ? "Deselect all runs" : "Select all runs"}
                     checked={allSelected}
                     onChange={() =>
@@ -287,34 +517,36 @@ export const ExperimentRunsTable = ({
                         anchor: null,
                       })
                     }
-                    className="size-3.5 accent-accent"
                   />
-                </th>
-                {header("status", "", false, "Sort by status")}
-                {header("run", "run")}
+                </TableHeaderCell>
+                {header("status", "Status", false, "Sort by status")}
+                {header("run", "Run")}
                 {sweptColumns.map((key) => header(`p:${key}`, key, true))}
-                {header("time", "time", true)}
+                {header("time", "Time", true)}
                 {resultColumns.map((key) => header(`r:${key}`, key, true))}
-                {header("target", "target")}
-                {header("id", "id")}
-              </tr>
-            </thead>
-            <tbody>
+                {header("target", "Target")}
+                {header("id", "ID")}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {shown.length === 0 ? (
-                <tr>
-                  <td
+                <TableRow>
+                  <TableCell
                     colSpan={6 + sweptColumns.length + resultColumns.length}
-                    className="px-6 py-4 text-muted-foreground"
+                    className={layoutStyles.td}
                   >
-                    No run matches “{filter}”.
-                  </td>
-                </tr>
+                    <EmptyState
+                      title={`No run matches “${filter}”.`}
+                      action={<Button onClick={() => onFilterChange("")}>Clear filter</Button>}
+                    />
+                  </TableCell>
+                </TableRow>
               ) : null}
               {shown.map((row, index) => {
                 const isSelected = selection.selected.has(row.run.id);
                 const isFocused = focused === row.run.id;
                 return (
-                  <tr
+                  <TableRow
                     key={row.run.id}
                     tabIndex={0}
                     aria-selected={isSelected}
@@ -325,17 +557,14 @@ export const ExperimentRunsTable = ({
                       onOpen(row.run);
                     }}
                     onKeyDown={(event) => onRowKey(event, row, index)}
-                    className={cn(
-                      "h-list-row cursor-default outline-none hover:bg-interactive focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-                      isSelected && "bg-accent-muted hover:bg-accent-muted",
-                      isFocused &&
-                        !isSelected &&
-                        "bg-interactive shadow-[inset_2px_0_0_var(--molab-accent)]",
+                    className={mergeClasses(
+                      layoutStyles.tr,
+                      isSelected && layoutStyles.experimentRunsTableTr,
+                      isFocused && !isSelected && layoutStyles.experimentRunsTableTr2,
                     )}
                   >
-                    <td className="pl-6">
-                      <input
-                        type="checkbox"
+                    <TableCell className={layoutStyles.experimentRunsTableTd}>
+                      <Checkbox
                         aria-label={`${isSelected ? "Deselect" : "Select"} ${row.title}`}
                         checked={isSelected}
                         onClick={(event) => event.stopPropagation()}
@@ -347,57 +576,46 @@ export const ExperimentRunsTable = ({
                             meta: true,
                           })
                         }
-                        className="size-3.5 accent-accent"
                       />
-                    </td>
-                    <td className="w-6 px-list-pad-x">
-                      <StatusIcon status={row.run.status} className="size-icon-sm" />
-                    </td>
-                    <td
-                      className="max-w-[18rem] truncate px-list-pad-x font-mono"
-                      title={row.title}
-                    >
+                    </TableCell>
+                    <TableCell className={layoutStyles.experimentRunsTableTd2}>
+                      <StatusBadge status={row.run.status} />
+                    </TableCell>
+                    <TableCell className={layoutStyles.experimentRunsTableTd3} title={row.title}>
                       {row.title}
-                    </td>
+                    </TableCell>
                     {sweptColumns.map((key) => (
-                      <td key={key} className="px-list-pad-x text-right font-mono tabular-nums">
+                      <TableCell key={key} className={layoutStyles.experimentRunsTableTd4}>
                         {row.run.parameters && key in row.run.parameters
                           ? formatParameterValue(key, row.run.parameters[key]).replace(
                               ` ${parameterUnit(key) ?? "\u0000"}`,
                               "",
                             )
                           : "—"}
-                      </td>
+                      </TableCell>
                     ))}
-                    <td className="px-list-pad-x text-right tabular-nums">
+                    <TableCell className={layoutStyles.experimentRunsTableTd5}>
                       {row.seconds === null ? "—" : formatSpan(row.seconds)}
-                    </td>
+                    </TableCell>
                     {resultColumns.map((key) => {
                       const value = row.results[key];
                       return (
-                        <td key={key} className="px-list-pad-x text-right font-mono tabular-nums">
+                        <TableCell key={key} className={layoutStyles.experimentRunsTableTd4}>
                           {typeof value === "number" ? formatFigure(value) : "—"}
-                        </td>
+                        </TableCell>
                       );
                     })}
-                    <td className="px-list-pad-x text-muted-foreground">
-                      {row.target ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Server aria-hidden className="size-icon-sm" />
-                          {row.target}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-list-pad-x pr-6 font-mono text-label text-muted-foreground">
+                    <TableCell className={layoutStyles.experimentRunsTableTd6}>
+                      {row.target ?? "—"}
+                    </TableCell>
+                    <TableCell className={layoutStyles.experimentRunsTableTd7}>
                       {row.run.id}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>

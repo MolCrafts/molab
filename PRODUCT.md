@@ -28,14 +28,14 @@ Voice is operational and short. Prefer verb + object labels. No marketing cadenc
 ## Design Principles
 
 1. **Hierarchy over decoration** — one clear primary surface per view; secondary panels support, never compete
-2. **One component vocabulary** — reuse shared workbench controls, connected tabs, quiet dashboard sections, and settings rows; avoid card scaffolding around every entity section
-3. **Status is semantic, not colorful chrome** — use status color for state (success / fail / running / pending), with restrained blue for selection and focus
+2. **One component vocabulary** — compose Fluent controls with entity tabs, dashboard sections, and settings fields; avoid card scaffolding around every entity section
+3. **Status is semantic, not colorful chrome** — pair the state word and glyph with its semantic color; use the theme’s focus stroke for keyboard focus
 4. **Same shape at every level** — project, experiment, run, and execution overviews share layout, density, and typography
 5. **Empty states teach the next action** — never a blank void or a shrug
 
 ## Standing Visual Preference
 
-VS Code Compact: light by default with a dark switch, higher information density, borderless icon action buttons, and short operational copy. Dashboard, workspace, and settings share this system. Keep necessary text for navigation, data choices, status, and scientific meaning; action icons retain accessible names and hover titles. See DESIGN.md for the implemented visual system.
+The compact workbench uses quiet chrome, named icon actions and short operational copy. Its theme follows the system until a reader chooses light or dark in Appearance. Dashboard, workspace and settings retain text for navigation, data choices, status and scientific meaning. [Design system](DESIGN.md)
 
 ## Accessibility & Inclusion
 

@@ -1,12 +1,12 @@
 /**
- * Vega-Lite specs for overview instruments. The viewer is
- * `@molcrafts/ui-vega-lite`. This module only builds the spec.
+ * Chart specifications for overview instruments rendered by Molplot.
  *
  * Status is a horizontal bar, one category per row. A duration is a
  * histogram. Neither is an arc.
  */
 
-import type { ChartTheme, VegaLiteSpec } from "@molcrafts/ui-vega-lite";
+import type { VegaLiteSpec } from "@/plugins/molplot";
+import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
 export const INSTRUMENT_MONO =
   '"JetBrains Mono", SFMono-Regular, Consolas, "Liberation Mono", monospace';
@@ -28,7 +28,7 @@ const hoverEncoding = (ink: string) => ({
   tooltip: { field: "tooltip", type: "nominal" as const, title: "tooltip" },
 });
 
-const chartConfig = (theme: ChartTheme): VegaLiteSpec["config"] => ({
+const chartConfig = (theme: ChartTheme) => ({
   font: INSTRUMENT_MONO,
   background: "transparent",
   view: { stroke: "transparent" },

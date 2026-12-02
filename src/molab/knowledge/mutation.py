@@ -70,6 +70,7 @@ def mutation(doc: Concept, event: str, summary: str) -> Generator[Mutation]:
         yield outer
         return
     from molab.workspace.entity_record import record_lock
+    from molab.workspace.fs_local import LocalFS
 
     from .location import enclosing_workspace_root
 
@@ -81,7 +82,7 @@ def mutation(doc: Concept, event: str, summary: str) -> Generator[Mutation]:
             yield change
     finally:
         _ACTIVE.reset(token)
-    if change.root is None:
+    if change.root is None or not isinstance(doc.fs, LocalFS):
         return
     try:
         _commit(doc, change.root, event, summary, (before, str(doc.path), *change.touched))

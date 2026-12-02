@@ -19,6 +19,7 @@ export interface Notification {
   id: string;
   kind: NotificationKind;
   message: string;
+  detail?: string;
   action?: NotificationAction;
 }
 

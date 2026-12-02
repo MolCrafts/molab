@@ -1,7 +1,62 @@
+import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
+import { FailureMessage } from "@/components/FailureMessage";
 import type { FilePreviewContentProps } from "@/plugins/types";
 import { loadMolvisCore } from "./loadMolvisCore";
 import { SCENE_CONFIG } from "./sceneControls";
+import { useSceneGround } from "./sceneGround";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    height: "26.25rem",
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingInline: tokens.spacingHorizontalL,
+    textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  scrollArea: {
+    position: "relative",
+    height: "26.25rem",
+    width: "100%",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  overlay: {
+    position: "absolute",
+    inset: "0",
+  },
+  molvisDatasetPreviewOverlay: {
+    position: "absolute",
+    inset: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  molvisDatasetPreviewOverlay2: {
+    position: "absolute",
+    inset: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingInline: tokens.spacingHorizontalL,
+    textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorStatusDangerForeground1,
+  },
+});
 
 type LoadState =
   | { kind: "idle" }
@@ -10,14 +65,23 @@ type LoadState =
   | { kind: "error"; message: string };
 
 interface MolvisHandle {
+  setBackgroundColor: (color: string) => void;
   destroy?: () => void;
   enableFitContainer?: (enabled: boolean) => void;
   start?: () => Promise<void> | void;
 }
 
 export const MolvisDatasetPreview = ({ assetId }: FilePreviewContentProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<MolvisHandle | null>(null);
+  const ground = useSceneGround();
+  const groundRef = useRef(ground);
+  groundRef.current = ground;
+  useEffect(() => {
+    appRef.current?.setBackgroundColor(ground);
+  }, [ground]);
   const [state, setState] = useState<LoadState>({ kind: "idle" });
 
   useEffect(() => {
@@ -39,6 +103,7 @@ export const MolvisDatasetPreview = ({ assetId }: FilePreviewContentProps): JSX.
 
         const app = mountMolvis(container, SCENE_CONFIG) as unknown as MolvisHandle;
         appRef.current = app;
+        app.setBackgroundColor(groundRef.current);
         if (typeof app.enableFitContainer === "function") {
           app.enableFitContainer(true);
         }
@@ -85,23 +150,21 @@ export const MolvisDatasetPreview = ({ assetId }: FilePreviewContentProps): JSX.
 
   if (!assetId) {
     return (
-      <div className="flex h-chart-lg w-full items-center justify-center px-4 text-center text-label text-muted-foreground">
-        Register this file as a dataset asset to preview it.
-      </div>
+      <div className={layoutStyles.row}>Register this file as a dataset asset to preview it.</div>
     );
   }
 
   return (
-    <div className="relative h-chart-lg w-full overflow-hidden rounded-control border border-border bg-canvas">
-      <div ref={containerRef} className="absolute inset-0" />
+    <div className={layoutStyles.scrollArea}>
+      <div ref={containerRef} className={layoutStyles.overlay} />
       {state.kind === "loading" && (
-        <div className="absolute inset-0 flex items-center justify-center text-label text-muted-foreground">
-          Loading preview…
-        </div>
+        <div className={layoutStyles.molvisDatasetPreviewOverlay}>Loading preview…</div>
       )}
       {state.kind === "error" && (
-        <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-label text-destructive">
-          Failed to render preview: {state.message}
+        <div className={layoutStyles.molvisDatasetPreviewOverlay2}>
+          <FailureMessage title="Could not render the dataset preview">
+            {state.message}
+          </FailureMessage>
         </div>
       )}
     </div>

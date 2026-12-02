@@ -7,5 +7,4 @@ export {
   SettingItem,
   type SettingItemProps,
   SettingsPageHeader,
-  SettingTag,
 } from "./SettingItem";

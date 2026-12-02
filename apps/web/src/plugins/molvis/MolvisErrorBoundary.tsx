@@ -1,6 +1,5 @@
-import { Atom } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { EmptyState } from "@/app/components/entity";
+import { FailureMessage } from "@/components/FailureMessage";
 
 interface Props {
   children: ReactNode;
@@ -31,13 +30,9 @@ export class MolvisErrorBoundary extends Component<Props, State> {
   public render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="flex h-full items-center justify-center p-6">
-          <EmptyState
-            icon={<Atom className="h-6 w-6" />}
-            title="Cannot open in MolVis"
-            description={this.state.error.message}
-          />
-        </div>
+        <FailureMessage title="Could not display the structure.">
+          {this.state.error.message}
+        </FailureMessage>
       );
     }
     return this.props.children;

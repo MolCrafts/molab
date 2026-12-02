@@ -4,7 +4,16 @@ import type { ExecutionAttemptCreateRequest } from "../../src/api/generated/mode
 import type { ExecutionResponse } from "../../src/api/generated/models/ExecutionResponse";
 import type { ManagedAssetResponse } from "../../src/api/generated/models/ManagedAssetResponse";
 import type { RunFileNode } from "../../src/api/generated/models/RunFileNode";
-import { createDirectory, type FileNode, getFile, getRun, setRun, writeFile } from "../db";
+import {
+  createDirectory,
+  type FileNode,
+  getAllAssets,
+  getFile,
+  getRun,
+  setRun,
+  toManagedAsset,
+  writeFile,
+} from "../db";
 import { workspaceRoute } from "./workspaceRoute";
 
 const RUN = "/api/projects/:projectId/experiments/:experimentId/runs/:runId";
@@ -18,47 +27,12 @@ const findRun = (params: PathParams) => {
 };
 const missing = () => HttpResponse.json({ detail: "Run or execution not found" }, { status: 404 });
 
-/** Files the showcase treats as registered. A checkpoint stays a path, not an asset. */
-const assetsFor = (runId: string, executionId: string): ManagedAssetResponse[] => {
-  const run = getRun(runId);
-  if (!run || !(run.executions ?? []).some((e) => e.id === executionId)) return [];
-  return [
-    {
-      suffix: "metrics",
-      path: "out/metrics.json",
-      mediaType: "application/json",
-      task: "analyze",
-    },
-    {
-      suffix: "trajectory",
-      path: "out/trajectory.xyz",
-      mediaType: "chemical/x-xyz",
-      task: "simulate",
-    },
-  ].flatMap((item) => {
-    const file = getFile(`${run.path}/executions/${executionId}/${item.path}`);
-    if (!file) return [];
-    const id = `${executionId}-${item.suffix}`;
-    return [
-      {
-        id,
-        projectId: run.projectId,
-        title: file.name,
-        createdAt: run.created,
-        ref: `molab:asset/${id}`,
-        mediaType: item.mediaType,
-        digest: `sha256:mock-${id}`,
-        size: file.size ?? 0,
-        file: item.path,
-        originKind: "execution",
-        runId,
-        executionId,
-        task: item.task,
-        uri: null,
-      },
-    ];
-  });
-};
+const assetsFor = (runId: string, executionId: string): ManagedAssetResponse[] =>
+  getAllAssets()
+    .filter(
+      (asset) => asset.producer?.run_id === runId && asset.producer.executionId === executionId,
+    )
+    .map(toManagedAsset);
 
 const fileNodes = (node: FileNode, root: string): RunFileNode => ({
   name: node.name,
@@ -258,7 +232,7 @@ export const executionHandlers = [
       (item) => item.id === params.assetId,
     );
     if (!run || !asset) return missing();
-    const file = getFile(`${run.path}/executions/${params.executionId}/${asset.file}`);
+    const file = getFile(`/managed-assets/${asset.id}/payload`);
     return new HttpResponse(file?.content ?? "", {
       headers: {
         "Content-Type": asset.mediaType ?? "application/octet-stream",

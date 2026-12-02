@@ -25,6 +25,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 #: Subprocess preamble: every ``molab.*`` entry-point group discovers nothing;
 #: every other group (e.g. ``molcrafts.metric_readers``) passes through.
 _EMPTY_MOLAB_GROUPS = """\
@@ -100,6 +102,7 @@ class TestTheHarnessIsGone:
             assert ours == [], f"molab still registers {group}: {ours}"
 
 
+@pytest.mark.integration
 class TestMolabBootsWithoutPlugins:
     """Every ``molab.*`` entry-point group is empty; molab keeps its capability."""
 

@@ -1,15 +1,21 @@
 import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  DialogTrigger,
   Input,
   Label,
+  makeStyles,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@molcrafts/ui";
-import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
+import { isValidElement, type ReactNode, useCallback, useEffect, useState } from "react";
 import { runsApi } from "@/api";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
 import { ExperimentsService } from "@/api/generated/services/ExperimentsService";
@@ -22,8 +28,51 @@ import {
   schemaDefaults,
 } from "@/app/runs/SchemaForm";
 import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
-import { AppDialog } from "@/components/dialog/AppDialog";
-import { WorkbenchIconAction } from "@/components/workbench";
+import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { FailureMessage } from "@/components/FailureMessage";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "14px",
+    height: "14px",
+  },
+  grid: {
+    display: "grid",
+    gap: tokens.spacingHorizontalS,
+  },
+  caption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+  },
+  createRunDialogGrid: {
+    display: "grid",
+    gap: "4px",
+  },
+  createRunDialogCaption: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  select: {
+    minWidth: "0",
+    flex: "1",
+  },
+  detail: {
+    fontWeight: tokens.fontWeightMedium,
+  },
+  createRunDialogCaption2: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 const NO_TARGET_VALUE = "__none__";
 
@@ -47,6 +96,8 @@ export function CreateRunDialog({
   onOpenChange,
   trigger,
 }: CreateRunDialogProps) {
+  const layoutStyles = useLayoutStyles();
+
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [parameters, setParameters] = useState<Record<string, unknown>>({});
   const [assetInputs, setAssetInputs] = useState("");
@@ -105,87 +156,127 @@ export function CreateRunDialog({
     }
   };
 
+  const opener =
+    trigger === undefined ? (
+      <Tooltip content="New run" relationship="label">
+        <Button
+          appearance="subtle"
+          size="small"
+          aria-label="New run"
+          icon={<AddRegular className={layoutStyles.icon} />}
+        />
+      </Tooltip>
+    ) : (
+      trigger
+    );
+  const surface = (
+    <DialogSurface key="surface">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!isLoading) void handleSubmit();
+        }}
+        onKeyDown={(event) => handleDialogFormKey(event)}
+      >
+        <DialogBody>
+          <DialogTitle>New run</DialogTitle>
+          <DialogContent>
+            <div className={layoutStyles.grid}>
+              <Label htmlFor="run-workflow">Workflow</Label>
+              <Input appearance="underline" id="run-workflow" value={workflowFile} disabled />
+            </div>
+            <div className={layoutStyles.grid}>
+              <p className={layoutStyles.caption}>{inputSchema ? "Inputs" : "Parameters"}</p>
+              {inputSchema ? (
+                <SchemaForm schema={inputSchema} value={parameters} onChange={setParameters} />
+              ) : (
+                <ParametersForm value={parameters} onChange={setParameters} />
+              )}
+            </div>
+            <div className={layoutStyles.grid}>
+              <Label htmlFor="run-assets">Assets</Label>
+              <div className={layoutStyles.createRunDialogGrid}>
+                <Input
+                  appearance="underline"
+                  id="run-assets"
+                  value={assetInputs}
+                  onChange={(event) => setAssetInputs(event.target.value)}
+                  placeholder="Asset ids, separated by space"
+                />
+                <p className={layoutStyles.createRunDialogCaption}>
+                  Files this run opens. Each id is bound into the root task as a path.
+                </p>
+              </div>
+            </div>
+            <div className={layoutStyles.grid}>
+              <Label htmlFor="run-target">Target</Label>
+              <div className={layoutStyles.row}>
+                <Select
+                  appearance="underline"
+                  value={target}
+                  id="run-target"
+                  className={layoutStyles.select}
+                  onChange={(_, data) => setTarget(data.value)}
+                >
+                  <option value={NO_TARGET_VALUE}>No target (local)</option>
+                  {targets.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      <span className={layoutStyles.row}>
+                        <span className={layoutStyles.detail}>{t.name}</span>
+                        <span className={layoutStyles.createRunDialogCaption2}>
+                          {t.isRemote ? "remote" : "local"}
+                        </span>
+                      </span>
+                    </option>
+                  ))}
+                </Select>
+                <AddTargetDialog
+                  trigger={
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      aria-label="Add new target"
+                      title="Add new target"
+                      icon={<AddRegular className={layoutStyles.icon} />}
+                    />
+                  }
+                  onCreated={(t) => {
+                    void refreshTargets();
+                    setTarget(t.name);
+                  }}
+                />
+              </div>
+            </div>
+            {error && <FailureMessage title="Could not create the run">{error}</FailureMessage>}
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button appearance="primary" type="submit" disabled={isLoading}>
+              {isLoading ? "Creating…" : "Create run"}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </form>
+    </DialogSurface>
+  );
   return (
-    <AppDialog
+    <Dialog
       open={open}
-      onOpenChange={setOpen}
-      title="New run"
-      size="wide"
-      primaryLabel="Create run"
-      busyLabel="Creating…"
-      busy={isLoading}
-      onPrimary={handleSubmit}
-      error={error}
-      trigger={
-        trigger === undefined ? (
-          <WorkbenchIconAction label="New run">
-            <Plus className="size-3.5" />
-          </WorkbenchIconAction>
-        ) : (
-          trigger
-        )
-      }
+      onOpenChange={(_, data) => {
+        if (!isLoading) setOpen(data.open);
+      }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="run-workflow">Workflow</Label>
-        <Input id="run-workflow" value={workflowFile} disabled className="bg-muted" />
-      </div>
-      <div className="grid gap-2">
-        <p className="text-label font-medium">{inputSchema ? "Inputs" : "Parameters"}</p>
-        {inputSchema ? (
-          <SchemaForm schema={inputSchema} value={parameters} onChange={setParameters} />
-        ) : (
-          <ParametersForm value={parameters} onChange={setParameters} />
-        )}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="run-assets">Assets</Label>
-        <div className="grid gap-1">
-          <Input
-            id="run-assets"
-            value={assetInputs}
-            onChange={(event) => setAssetInputs(event.target.value)}
-            placeholder="Asset ids, separated by space"
-          />
-          <p className="text-micro text-muted-foreground">
-            Files this run opens. Each id is bound into the root task as a path.
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="run-target">Target</Label>
-        <div className="flex items-center gap-2">
-          <Select value={target} onValueChange={setTarget}>
-            <SelectTrigger id="run-target" className="min-w-0 flex-1">
-              <SelectValue placeholder="No target — local in-process" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_TARGET_VALUE}>No target (local)</SelectItem>
-              {targets.map((t) => (
-                <SelectItem key={t.name} value={t.name}>
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{t.name}</span>
-                    <span className="text-label font-medium text-muted-foreground">
-                      {t.isRemote ? "remote" : "local"}
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <AddTargetDialog
-            trigger={
-              <WorkbenchIconAction label="Add new target">
-                <Plus className="size-3.5" />
-              </WorkbenchIconAction>
-            }
-            onCreated={(t) => {
-              void refreshTargets();
-              setTarget(t.name);
-            }}
-          />
-        </div>
-      </div>
-    </AppDialog>
+      {isValidElement(opener)
+        ? [
+            <DialogTrigger key="open" disableButtonEnhancement>
+              {opener}
+            </DialogTrigger>,
+            surface,
+          ]
+        : surface}
+    </Dialog>
   );
 }

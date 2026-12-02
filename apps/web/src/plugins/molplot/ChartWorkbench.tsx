@@ -16,12 +16,94 @@
  * card being selected) drives it, and one that does not just says how it
  * starts.
  */
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
 
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftContractRegular, PanelLeftExpandRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useState } from "react";
 
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    overflow: "hidden",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  aside: {
+    display: "flex",
+    width: "240px",
+    flexShrink: "0",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalL,
+    overflowY: "auto",
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalL,
+  },
+  chartWorkbenchRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacingHorizontalS,
+  },
+  label: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground1,
+  },
+  icon: {
+    width: "16px",
+    height: "16px",
+  },
+  column: {
+    marginTop: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingTop: tokens.spacingVerticalM,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  chartWorkbenchColumn: {
+    display: "flex",
+    width: "40px",
+    flexShrink: "0",
+    flexDirection: "column",
+    alignItems: "center",
+    borderRightStyle: "solid",
+    borderRightWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingTop: tokens.spacingVerticalM,
+  },
+  chartWorkbenchColumn2: {
+    display: "flex",
+    minHeight: "0",
+    minWidth: "0",
+    flex: "1",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+});
 
 export interface ChartWorkbenchProps {
   /** Controls for what the plot shows. */
@@ -50,6 +132,8 @@ export const ChartWorkbench = ({
   children,
   className,
 }: ChartWorkbenchProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [uncontrolled, setUncontrolled] = useState(defaultOpen);
   const isOpen = open ?? uncontrolled;
   const setOpen = (next: boolean): void => {
@@ -58,32 +142,38 @@ export const ChartWorkbench = ({
   };
 
   return (
-    <div className={cn("flex min-h-0 flex-1 overflow-hidden bg-background", className)}>
+    <div className={mergeClasses(layoutStyles.row, className)}>
       {isOpen ? (
-        <aside className="mol-motion-enter-from-left flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-background px-4 py-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-body-lg font-medium text-foreground">
-              {settingsTitle}
-            </span>
-            <WorkbenchIconAction label="Hide display settings" onClick={() => setOpen(false)}>
-              <PanelLeftClose className="size-4" />
-            </WorkbenchIconAction>
+        <aside className={layoutStyles.aside}>
+          <div className={layoutStyles.chartWorkbenchRow}>
+            <span className={layoutStyles.label}>{settingsTitle}</span>
+            <Tooltip content="Hide display settings" relationship="label">
+              <Button
+                onClick={() => setOpen(false)}
+                appearance="subtle"
+                size="small"
+                aria-label="Hide display settings"
+                icon={<PanelLeftContractRegular className={layoutStyles.icon} />}
+              />
+            </Tooltip>
           </div>
           {settings}
-          {settingsFooter ? (
-            <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-label text-muted-foreground">
-              {settingsFooter}
-            </div>
-          ) : null}
+          {settingsFooter ? <div className={layoutStyles.column}>{settingsFooter}</div> : null}
         </aside>
       ) : (
-        <div className="flex w-10 shrink-0 flex-col items-center border-r border-border bg-background pt-3">
-          <WorkbenchIconAction label="Show display settings" onClick={() => setOpen(true)}>
-            <PanelLeftOpen className="size-4" />
-          </WorkbenchIconAction>
+        <div className={layoutStyles.chartWorkbenchColumn}>
+          <Tooltip content="Show display settings" relationship="label">
+            <Button
+              onClick={() => setOpen(true)}
+              appearance="subtle"
+              size="small"
+              aria-label="Show display settings"
+              icon={<PanelLeftExpandRegular className={layoutStyles.icon} />}
+            />
+          </Tooltip>
         </div>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <div className={layoutStyles.chartWorkbenchColumn2}>{children}</div>
     </div>
   );
 };

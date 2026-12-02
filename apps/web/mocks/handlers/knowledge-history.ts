@@ -9,25 +9,28 @@ export function showcaseHistoryHandlers(notes: ReadonlyMap<string, { body: strin
     http.get(workspaceRoute("/api/history/document"), ({ request }) => {
       const params = new URL(request.url).searchParams;
       const path = params.get("document") ?? "";
-      const version = params.get("commit");
+      const version = params.get("version");
       const body = saved.get(path);
       if (body === undefined)
         return HttpResponse.json({ detail: "Document not found" }, { status: 404 });
-      if (version && version !== commit)
+      if (version && version !== "1")
         return HttpResponse.json({ detail: "Version not found" }, { status: 404 });
       const current = notes.get(path)?.body ?? "";
       const before = body.split("\n");
       const after = current.split("\n");
       return HttpResponse.json({
         available: true,
-        revisions: [
+        versions: [
           {
+            number: 1,
+            path,
             commit,
             occurred_at: "2026-11-10T09:00:00Z",
             summary: "Mock fixture · initial saved document",
           },
         ],
-        commit: version,
+        version: version ? 1 : null,
+        uncommitted: current !== body,
         body: version ? body : null,
         diff: !version
           ? null

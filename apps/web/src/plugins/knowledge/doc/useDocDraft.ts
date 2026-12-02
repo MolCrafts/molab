@@ -29,13 +29,6 @@ export const useDocDraft = (note: NoteDetailResponse): DocDraft => {
   savedRef.current = note.body;
   const pendingSave = useRef<string | null>(null);
 
-  // A different document starts clean.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on identity only
-  useEffect(() => {
-    setDraft(null);
-    setError(null);
-  }, [note.relPath]);
-
   const persist = useCallback(
     async (body: string): Promise<void> => {
       setSaving(true);

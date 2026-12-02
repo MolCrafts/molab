@@ -1,7 +1,6 @@
 """``molab agents sync`` — the workspace's guide for coding agents, rendered from code.
 
-A coding agent opening a workspace reads the root ``AGENTS.md`` (Claude Code
-reads ``CLAUDE.md``, which imports it with a ``@AGENTS.md`` line). molab owns
+A coding agent opening a workspace reads the root ``AGENTS.md``. molab owns
 one marked block of that file, between :data:`BEGIN_MARKER` and
 :data:`END_MARKER`, and rewrites only that block; everything outside it is the
 user's. The block is rendered from the same constants the writers and the
@@ -11,36 +10,58 @@ does not write. The "to do X, run Y" table lists only commands that exist;
 a test resolves each one in the CLI.
 
 :func:`sync_agent_files` is the whole sync, and it is idempotent: the block,
-the ``@AGENTS.md`` line, the missing managed ``.gitignore`` rules, and the
+the missing managed ``.gitignore`` rules, and the
 validation baseline when there is none (D91).
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
-    from molab.workspace import Workspace
+    from molab.fs import FileSystem
+    from molab.workspace import Project, Workspace
 
 __all__ = [
     "AGENT_COMMANDS",
     "AGENT_CONTEXT",
     "AGENT_PYTHON",
     "BEGIN_MARKER",
-    "CLAUDE_IMPORT_LINE",
     "END_MARKER",
     "AgentSyncResult",
     "render_agent_guide",
     "splice_block",
     "sync_agent_files",
+    "sync_project_files",
 ]
 
 BEGIN_MARKER: Final = "<!-- molab:begin -->"
 END_MARKER: Final = "<!-- molab:end -->"
-CLAUDE_IMPORT_LINE: Final = "@AGENTS.md"
+
+_GOAL_TEMPLATE: Final = """# Project goal
+
+## Outcome
+
+<!-- Describe the result to deliver. Fill this in before starting a goal session. -->
+
+## Acceptance criteria
+
+<!-- List observable conditions that must all be satisfied. -->
+
+## Verification
+
+<!-- Name the checks to run or the evidence to inspect for each criterion. -->
+
+## Constraints
+
+<!-- Record scope, limits and requirements to preserve. -->
+
+## Evidence and blockers
+
+<!-- For each criterion, summarize its status and link the evidence directly. Record missing inputs. -->
+"""
 
 #: ``(what you want to do, the molab command that does it)``. Every command
 #: here resolves in the ``molab`` CLI (pinned by a test).
@@ -48,7 +69,7 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ("See where things are", "molab index show [-p P] [-e E] [--run R] --frontmatter"),
     ("Create a project", "molab project create NAME"),
     ("Create an experiment", "molab experiment create PROJECT --name NAME"),
-    ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}'"),
+    ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}' [--input ASSET]"),
     (
         "Preview what a workflow script would run, writing nothing",
         "molab workflow dry-run workflow.py --json",
@@ -119,9 +140,10 @@ class AgentSyncResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     agents_written: bool
-    claude_written: bool
+    claude_written: bool = False  # Compatibility with earlier sync results.
     ignore_rules_added: tuple[str, ...] = ()
     baseline_written: bool = False
+    projects_updated: int = 0
 
 
 def _md(text: str) -> str:
@@ -137,10 +159,10 @@ def _layout() -> str:
     from molab.workspace.naming import (
         AGENT_GUIDE_FILENAME,
         ASSET_CONTAINER,
-        CLAUDE_GUIDE_FILENAME,
         EXECUTION_CONTAINER,
         EXPERIMENT_CONTAINER,
         PROJECT_CONTAINER,
+        PROJECT_WORK_CONTAINER,
         RUN_CONTAINER,
         SCRATCH_CONTAINER,
         VALUE_CONTAINER,
@@ -152,13 +174,16 @@ def _layout() -> str:
     rows: list[tuple[str, str]] = [
         ("./", ""),
         (f"├── {INDEX_FILENAME}", "workspace record + narrative; start here"),
-        (f"├── {AGENT_GUIDE_FILENAME}, {CLAUDE_GUIDE_FILENAME}", "this guide"),
+        (f"├── {AGENT_GUIDE_FILENAME}", "this guide"),
         (
             f"├── {KNOWLEDGE_CONTAINER}/<slug>.md|.html",
             "knowledge documents (also at every level below)",
         ),
         (f"└── {PROJECT_CONTAINER}/<project>/", "directory name = slug of the project name"),
         (f"    ├── {INDEX_FILENAME}", "project record"),
+        (f"    ├── {AGENT_GUIDE_FILENAME}", "project guide"),
+        (f"    ├── {KNOWLEDGE_CONTAINER}/goal.md", "default project goal"),
+        (f"    ├── {PROJECT_WORK_CONTAINER}/", "working scripts and intermediate files"),
         (f"    ├── {ASSET_CONTAINER}/<title>/", "imported files (molab asset import)"),
         (f"    └── {EXPERIMENT_CONTAINER}/<experiment>/", ""),
         (f"        ├── {INDEX_FILENAME}", "experiment record"),
@@ -225,9 +250,8 @@ def render_agent_guide(ws: Workspace) -> str:
         f"## molab workspace: {name}",
         "",
         "molab writes this block (`molab agents sync`) and rewrites it; keep your own "
-        "notes outside the markers. Every rule below is checked by `molab check`, "
-        "which the molcrafts-harness hooks call before each write and when a session "
-        "ends.",
+        "notes outside the markers. The optional molcrafts-harness hooks call "
+        "`molab check` before writes and when a session ends.",
         "",
         "### Tools",
         "",
@@ -236,6 +260,13 @@ def render_agent_guide(ws: Workspace) -> str:
         "jobs, and molab for this workspace. Reading, searching, editing, git, "
         "interpreters, package managers, and tests stay available. When a MolCrafts "
         "API for a step is missing, report that gap and continue the rest of the task.",
+        "",
+        "### Project goals",
+        "",
+        "When working on a project, read its `AGENTS.md` and follow its Goal link. "
+        "The Goal records the outcome, acceptance criteria, checks and constraints. "
+        "Link each criterion directly to evidence that travels with the project. "
+        "A client with native goals can use the same document as its session objective.",
         "",
         "### Find your way",
         "",
@@ -307,7 +338,8 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         _commands(),
         "",
-        "Before you finish, run `molab validate --new-only` and fix what it reports.",
+        "When molab is available, run `molab validate --new-only` from the workspace "
+        "root before finishing and fix errors you introduced.",
         END_MARKER,
     ]
     return "\n".join(sections) + "\n"
@@ -324,6 +356,8 @@ def splice_block(text: str, block: str) -> str:
         tail = text[end + len(END_MARKER) :]
         if tail.startswith("\n"):
             tail = tail[1:]
+        elif tail.startswith("\r\n"):
+            tail = tail[2:]
         return f"{text[:start]}{block}{tail}"
     if not text:
         return block
@@ -331,66 +365,130 @@ def splice_block(text: str, block: str) -> str:
     return f"{text}{separator}{block}"
 
 
-def _write_if_changed(path: Path, text: str) -> bool:
-    from molab.atomicio import atomic_write_text
-
+def _read_guide(fs: FileSystem, path: str) -> str:
     try:
-        current = path.read_text(encoding="utf-8")
+        with fs.open(path, "rb") as handle:
+            return handle.read().decode("utf-8")
     except FileNotFoundError:
-        current = None
-    if current == text:
+        return ""
+
+
+def _sync_guide(fs: FileSystem, directory: str, block: str) -> bool:
+    from molab.workspace.naming import AGENT_GUIDE_FILENAME
+
+    agents = fs.join(directory, AGENT_GUIDE_FILENAME)
+    current = _read_guide(fs, agents)
+    updated = splice_block(current, block)
+    if updated == current:
         return False
-    atomic_write_text(path, text)
+    fs.atomic_write_text(agents, updated)
     return True
 
 
+def _project_guide(goal_path: str, work: str) -> str:
+    return f"""{BEGIN_MARKER}
+## Working in this project
+
+- Read [the project Goal]({goal_path}) and [the project index](index.md). If the
+  Goal is still a template, follow the user's task. Fill in a Goal for work that
+  needs a persistent objective and verifiable acceptance criteria.
+- In Codex, you can start with `/goal Read {goal_path}, deliver its outcome
+  within its constraints, and verify each acceptance criterion`. Other agents
+  can follow the same document from an ordinary prompt. Use the client to
+  manage any session budget, pause or resume.
+- Edit the Goal with any text editor and preserve record frontmatter. For
+  each criterion, summarize its status and link directly to retrievable
+  evidence, such as a versioned file in the project's `{work}/`, an existing
+  run or an asset. Record any missing inputs.
+{END_MARKER}
+"""
+
+
+def _project_goal(fs: FileSystem, directory: str) -> tuple[str, bool]:
+    """Choose an available Goal name without replacing a pre-existing document."""
+    from molab.knowledge.frontmatter import split_frontmatter
+    from molab.knowledge.naming import knowledge_stem
+
+    names = set(fs.ls(directory, A=True)) if fs.is_dir(directory) else set()
+    reserved = {knowledge_stem(name).casefold() for name in names}
+    for number in range(len(reserved) + 1):
+        name = "goal" if number == 0 else "project-goal"
+        if number > 1:
+            name = f"{name}-{number}"
+        if name not in reserved:
+            return name, True
+        filename = f"{name}.md"
+        path = fs.join(directory, filename)
+        if filename in names and fs.is_file(path):
+            meta, _ = split_frontmatter(fs.read_text(path), path=path)
+            if meta.get("class") == "Goal":
+                return name, False
+    raise AssertionError("no available project Goal name")
+
+
+def sync_project_files(project: Project) -> bool:
+    """Seed a portable project guide and Goal, preserving existing project content."""
+    from molab.knowledge import Goal
+    from molab.knowledge.mutation import mutation
+    from molab.knowledge.naming import KNOWLEDGE_CONTAINER
+    from molab.knowledge.write import write_knowledge
+    from molab.workspace.entity_record import record_lock
+    from molab.workspace.naming import (
+        AGENT_GUIDE_FILENAME,
+        PROJECT_WORK_CONTAINER,
+    )
+
+    fs = project.fs
+    directory = str(project.resolve())
+    with record_lock(fs, fs.join(directory, AGENT_GUIDE_FILENAME), project.workspace.resolve()):
+        goal, missing = _project_goal(fs, fs.join(directory, KNOWLEDGE_CONTAINER))
+        work = fs.join(directory, PROJECT_WORK_CONTAINER)
+        work_missing = not fs.is_dir(work)
+        if work_missing:
+            fs.mkdir(work, parents=True, exist_ok=True)
+        goal_path = f"{KNOWLEDGE_CONTAINER}/{goal}.md"
+        agents = _sync_guide(fs, directory, _project_guide(goal_path, PROJECT_WORK_CONTAINER))
+        if missing:
+            doc = Goal(fs.join(directory, goal_path), fs=fs)
+            with mutation(doc, "knowledge.created", f"scaffold {goal}") as change:
+                if not doc.exists():
+                    write_knowledge(
+                        project, name=goal, of=Goal, created_by="molab", text=_GOAL_TEMPLATE
+                    )
+                if agents:
+                    change.touched.append(fs.join(directory, AGENT_GUIDE_FILENAME))
+    return missing or work_missing or agents
+
+
 def sync_agent_files(ws: Workspace) -> AgentSyncResult:
-    """Bring *ws*'s agent files up to date; idempotent. Local workspaces only.
+    """Bring *ws*'s workspace and project agent files up to date.
 
     * ``AGENTS.md``: the managed block rendered by :func:`render_agent_guide`,
       everything outside the markers preserved.
-    * ``CLAUDE.md``: gains a ``@AGENTS.md`` line when it has none.
     * ``.gitignore``: the managed rules it lacks are appended.
     * ``.molab/validate-baseline.json``: written when absent, so ``molab
       validate --new-only`` holds agents to what they add, not to old debt.
 
-    Raises:
-        NotImplementedError: *ws* is not on the local filesystem.
+    Git ignore rules and the validation baseline apply to local workspaces.
     """
     from molab.workspace.fs_local import LocalFS
     from molab.workspace.history import GitHistory
-    from molab.workspace.naming import AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME
 
     from .workspace_check import baseline_path, write_baseline
 
-    if not isinstance(ws.fs, LocalFS):
-        raise NotImplementedError("molab agents sync writes local files; the workspace is remote")
-    root = Path(str(ws.resolve()))
-    agents = root / AGENT_GUIDE_FILENAME
-    try:
-        current = agents.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        current = ""
-    agents_written = _write_if_changed(agents, splice_block(current, render_agent_guide(ws)))
-
-    claude = root / CLAUDE_GUIDE_FILENAME
-    try:
-        memory = claude.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        memory = ""
-    claude_written = False
-    if CLAUDE_IMPORT_LINE not in {line.strip() for line in memory.splitlines()}:
-        prefix = memory if not memory or memory.endswith("\n") else f"{memory}\n"
-        claude_written = _write_if_changed(claude, f"{prefix}{CLAUDE_IMPORT_LINE}\n")
-
-    added = GitHistory(root).ensure_ignore_rules()
+    root = str(ws.resolve())
+    agents_written = _sync_guide(ws.fs, root, render_agent_guide(ws))
+    projects_updated = sum(sync_project_files(project) for project in ws.projects())
+    added = ()
     baseline_written = False
-    if not baseline_path(ws).exists():
-        write_baseline(ws)
-        baseline_written = True
+    if isinstance(ws.fs, LocalFS):
+        added = GitHistory(root).ensure_ignore_rules()
+        if not baseline_path(ws).exists():
+            write_baseline(ws)
+            baseline_written = True
     return AgentSyncResult(
         agents_written=agents_written,
-        claude_written=claude_written,
         ignore_rules_added=added,
         baseline_written=baseline_written,
+        projects_updated=projects_updated,
     )

@@ -1,10 +1,9 @@
-import type { StatusCounts } from "@/app/status/vocabulary";
+import type { ChartGroupId, StatusCounts } from "@/app/status/vocabulary";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Scale arithmetic for the overview gauges. Pure functions, no React: the part
 // of a chart that can be wrong without looking wrong lives here, under test.
 // ─────────────────────────────────────────────────────────────────────────────
-
-import type { ChartGroupId } from "@/app/status/vocabulary";
 
 /** Seconds per unit — the candidate tick steps a duration axis may land on. */
 const DURATION_STEPS = [

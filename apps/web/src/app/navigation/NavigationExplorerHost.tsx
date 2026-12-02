@@ -1,14 +1,16 @@
 import { type ReactNode, Suspense } from "react";
 import { SurfaceErrorBoundary } from "@/app/layout/SurfaceErrorBoundary";
+import type { TreeNodeAction } from "@/app/panels/TreeView";
+import { FailureMessage } from "@/components/FailureMessage";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
-import { WorkbenchOperationState, WorkbenchRetryAction } from "@/components/workbench";
+import { WorkbenchOperationState } from "@/components/workbench";
 import type { NavigationContribution, NavigationExplorerProps } from "./sections";
 
 export interface NavigationExplorerHostProps {
   contribution: NavigationContribution;
   explorerProps: NavigationExplorerProps;
   actions?: ReactNode;
-  blankMenu?: ReactNode;
+  blankMenu?: TreeNodeAction[];
   children?: ReactNode;
 }
 
@@ -29,18 +31,9 @@ export const NavigationExplorerHost = ({
         resetKey={`explorer:${contribution.id}`}
         fallback={(error) => (
           <LeftExplorer title={contribution.explorerTitle}>
-            <WorkbenchOperationState
-              kind="error"
-              density="compact"
-              title={`Could not load ${contribution.explorerTitle.toLowerCase()}`}
-              detail={error.message}
-              action={
-                <WorkbenchRetryAction
-                  label="Reload application"
-                  onClick={() => window.location.reload()}
-                />
-              }
-            />
+            <FailureMessage title={`Could not load ${contribution.explorerTitle.toLowerCase()}`}>
+              {error.message}
+            </FailureMessage>
           </LeftExplorer>
         )}
       >

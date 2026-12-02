@@ -1,19 +1,63 @@
-import { ChevronRight } from "lucide-react";
-import type { ComponentType, JSX, KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Menu,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  mergeClasses,
+  Tree,
+  TreeItem,
+  TreeItemLayout,
+  tokens,
+  treeItemLevelToken,
+} from "@fluentui/react-components";
+
+import {
+  type ComponentType,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 export interface TreeClickModifiers {
   shift: boolean;
   meta: boolean;
 }
 
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@molcrafts/ui";
 import { EMPTY_COPY, EmptyState } from "@/app/components/entity";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { ContextMenuItems } from "@/components/menu/MenuItems";
-import { WorkbenchAction, WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+
+const useLayoutStyles = makeStyles({
+  branch: {
+    paddingLeft: `min(20%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS}))`,
+  },
+  leaf: {
+    paddingLeft: `min(30%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS} + ${tokens.spacingHorizontalXXL}))`,
+  },
+  main: { display: "flex", alignItems: "center", minWidth: 0, flex: 1 },
+  label: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  identifier: {
+    flex: "none",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  treeRowContent: {
+    backgroundColor: tokens.colorSubtleBackgroundSelected,
+  },
+});
 
 export interface TreeNodeAction {
   id: string;
@@ -33,8 +77,9 @@ export interface TreeNode {
   /** Hover tooltip; defaults to `label` (e.g. a long name that the row truncates). */
   hoverTitle?: string;
   labelClassName?: string;
-  icon?: ComponentType<{ className?: string }>;
+  icon?: ComponentType<{ className?: string; color?: string }>;
   iconClassName?: string;
+  iconColor?: string;
   leadingAccessory?: ReactNode;
   right?: ReactNode;
   meta?: ReactNode;
@@ -62,7 +107,6 @@ interface TreeViewProps {
   activeId?: string;
   expandPath?: string[];
   emptyTitle?: string;
-  emptyDescription?: string;
   emptyIcon?: ReactNode;
   /** Fired when a node is expanded (not collapsed). Used for lazy WorkspaceFs.listdir. */
   onExpand?: (nodeId: string) => void;
@@ -96,224 +140,149 @@ export const visiblePreorder = (
   return out;
 };
 
-/** @deprecated Prefer visiblePreorder. */
-export const flattenVisibleIds = visiblePreorder;
-
-/** Tree row and blank-area menus render through the one menu renderer (L13). */
-export const TreeMenuItems = ({ actions }: { actions: TreeNodeAction[] }): JSX.Element => (
-  <ContextMenuItems actions={actions} />
-);
-
-const INDENT = 16;
-/** Leading space before the first chevron. */
-const ROW_INSET = 8;
-/** Always-reserved gutter so sibling expandability never shifts indent. */
-const CHEVRON_COL = 16 + ROW_INSET;
-
 interface RowProps {
   node: TreeNode;
-  depth: number;
   activeId?: string;
   expanded: Set<string>;
-  onToggle: (id: string) => void;
+
   /** Lazy-load hook — also re-fired when an open node is empty after a refresh. */
   onExpand?: (nodeId: string) => void;
   dataEpoch?: number;
   selectedIds?: ReadonlySet<string>;
-  onRowClick?: (node: TreeNode, event: MouseEvent<HTMLButtonElement>) => void;
-  /** The one row Tab lands on (roving tabindex); arrows move from there. */
-  tabStopId?: string;
+  onRowClick?: (node: TreeNode, event: MouseEvent<HTMLElement>) => void;
 }
 
 const TreeRow = ({
   node,
-  depth,
   activeId,
   expanded,
-  onToggle,
   onExpand,
   dataEpoch = 0,
   selectedIds,
   onRowClick,
-  tabStopId,
 }: RowProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const previewApi = usePreview();
-  // Single click: an italic preview tab. A folder-like row also shows what is inside it.
-  const clickNode = (target: TreeNode): void => {
-    if (target.preview) previewApi.reveal(target.preview);
-    else target.onSelect?.();
-    if (target.children !== undefined && !expanded.has(target.id)) onToggle(target.id);
-  };
   const hasChildren = node.children !== undefined;
   const isExpanded = expanded.has(node.id);
   const isActive = activeId === node.id;
   const isBagSelected = Boolean(node.selectionKey && selectedIds?.has(node.selectionKey));
   const Icon = node.icon;
   const actions = node.actions ?? [];
-  const childCount = node.children?.length ?? 0;
-  // Parent often passes an inline onExpand; keep a live ref so the empty-heal
-  // effect only re-runs when the *node state* changes, not every render.
-  const onExpandRef = useRef(onExpand);
-  onExpandRef.current = onExpand;
-
-  // Self-heal: TreeView keeps folders open across refresh, but refresh clears
-  // lazy entity data. Re-request load while open + empty so we never stick on
-  // "Loading…". Parent expand* is idempotent + in-flight guarded.
-  // `dataEpoch` is read so a refresh (childCount already 0) still re-fires.
+  const needsChildren = isExpanded && node.children?.length === 0;
+  const requestedEpoch = useRef<number | null>(null);
   useEffect(() => {
-    if (!isExpanded || node.children === undefined) return;
-    if (childCount > 0) return;
-    void dataEpoch;
-    onExpandRef.current?.(node.id);
-  }, [isExpanded, childCount, node.id, node.children, dataEpoch]);
+    if (!needsChildren) {
+      requestedEpoch.current = null;
+    } else if (onExpand && requestedEpoch.current !== dataEpoch) {
+      requestedEpoch.current = dataEpoch;
+      onExpand(node.id);
+    }
+  }, [dataEpoch, needsChildren, node.id, onExpand]);
 
-  const rowButton = (
-    <WorkbenchAction
-      kind="ghost"
-      size="content"
-      type="button"
-      role="treeitem"
-      aria-level={depth + 1}
-      aria-expanded={hasChildren ? isExpanded : undefined}
-      aria-selected={isActive}
-      tabIndex={tabStopId === node.id ? 0 : -1}
-      // The row's wash lives on the full-width line below; the button stays clear.
-      className="group flex h-shell-row min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-none bg-transparent px-1 text-left text-body font-normal text-foreground hover:bg-transparent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-      onClick={(event) => {
-        if (onRowClick) {
-          onRowClick(node, event);
-          return;
-        }
-        clickNode(node);
+  const pin = () => {
+    if (node.preview) previewApi.open(node.preview);
+    else node.onSelect?.();
+  };
+  const row = (
+    <TreeItem
+      value={node.id}
+      itemType={hasChildren ? "branch" : "leaf"}
+      aria-selected={isActive || isBagSelected}
+      aria-label={node.label}
+      data-tree-id={node.id}
+      onClick={(event) => onRowClick?.(node, event)}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        pin();
       }}
-      onDoubleClick={() => {
-        // Double click pins a concrete tab.
-        if (node.preview) previewApi.open(node.preview);
-        else node.onSelect?.();
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target === event.currentTarget) {
+          event.preventDefault();
+          event.stopPropagation();
+          pin();
+        }
       }}
       onPointerEnter={() => node.onPrefetch?.()}
       onFocus={() => node.onPrefetch?.()}
-      title={node.hoverTitle ?? node.label}
     >
-      {Icon && (
-        <Icon className={`size-icon flex-none ${node.iconClassName ?? "text-muted-foreground"}`} />
-      )}
-      {node.leadingAccessory && <span className="flex-none">{node.leadingAccessory}</span>}
-      <span className={`min-w-0 flex-1 truncate ${node.labelClassName ?? ""}`}>{node.label}</span>
-      {node.right && <span className="flex-none">{node.right}</span>}
-      {node.meta !== undefined && node.meta !== null && (
-        <span className="flex-none font-mono text-micro text-muted-foreground">{node.meta}</span>
-      )}
-    </WorkbenchAction>
-  );
-
-  const wrappedRow =
-    actions.length > 0 ? (
-      <ContextMenu>
-        <ContextMenuTrigger asChild>{rowButton}</ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          <TreeMenuItems actions={actions} />
-        </ContextMenuContent>
-      </ContextMenu>
-    ) : (
-      rowButton
-    );
-
-  return (
-    // data-tree-row: panel blank-area menu skips rows that own a context menu.
-    // biome-ignore lint/a11y/noStaticElementInteractions: isolates contextmenu, not a click target
-    <div
-      data-tree-row=""
-      data-tree-id={node.id}
-      onContextMenu={
-        actions.length > 0
-          ? (event) => {
-              // Inner row menu owns this event — do not bubble to panel blank menu.
-              event.stopPropagation();
-            }
-          : undefined
-      }
-    >
-      <div
-        className={cn(
-          // VS Code list row: full width, 22px, one selection wash (DS v1.4).
-          "flex h-shell-row items-center pr-2",
-          isActive ? "bg-accent-muted" : isBagSelected ? "bg-muted" : "hover:bg-interactive",
-        )}
-        style={{ paddingLeft: `${depth * INDENT + ROW_INSET}px` }}
-      >
-        {hasChildren ? (
-          <WorkbenchIconAction
-            label={isExpanded ? "Collapse" : "Expand"}
-            className="h-shell-row w-4 flex-none rounded-none text-foreground hover:bg-transparent"
-            tabIndex={-1}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggle(node.id);
-            }}
-          >
-            <ChevronRight
-              className={`size-icon transition-transform ${isExpanded ? "rotate-90" : ""}`}
+      <TreeItemLayout
+        main={{ className: layoutStyles.main }}
+        title={node.hoverTitle ?? node.label}
+        iconBefore={
+          Icon ? (
+            <Icon
+              className={node.iconClassName}
+              color={node.iconColor ?? tokens.colorNeutralForeground2}
             />
-          </WorkbenchIconAction>
-        ) : (
-          <span className="w-4 flex-none" aria-hidden />
+          ) : undefined
+        }
+        aside={
+          node.right || node.meta != null ? (
+            <>
+              {node.right}
+              {node.meta != null && <span className={layoutStyles.identifier}>{node.meta}</span>}
+            </>
+          ) : undefined
+        }
+        className={mergeClasses(
+          hasChildren ? layoutStyles.branch : layoutStyles.leaf,
+          (isActive || isBagSelected) && layoutStyles.treeRowContent,
         )}
-        {wrappedRow}
-      </div>
-      {node.children !== undefined && isExpanded && (
-        // biome-ignore lint/a11y/useSemanticElements: an ARIA tree's child list is a group, not a fieldset
-        <div role="group">
-          {node.children.length === 0 && node.emptyChildLabel ? (
-            <p
-              className="text-label text-muted-foreground"
-              style={{ paddingLeft: `${(depth + 1) * INDENT + CHEVRON_COL}px` }}
-            >
-              {node.emptyChildLabel}
-            </p>
-          ) : (
-            node.children.map((child) => (
-              <TreeRow
-                key={child.id}
-                node={child}
-                depth={depth + 1}
-                activeId={activeId}
-                expanded={expanded}
-                onToggle={onToggle}
-                onExpand={onExpand}
-                dataEpoch={dataEpoch}
-                selectedIds={selectedIds}
-                onRowClick={onRowClick}
-                tabStopId={tabStopId}
-              />
-            ))
-          )}
-        </div>
+      >
+        {node.leadingAccessory}
+        <span className={mergeClasses(layoutStyles.label, node.labelClassName)}>{node.label}</span>
+      </TreeItemLayout>
+      {hasChildren && (
+        <Tree>
+          {isExpanded &&
+            (node.children?.length ? (
+              node.children.map((child) => (
+                <TreeRow
+                  key={child.id}
+                  node={child}
+                  activeId={activeId}
+                  expanded={expanded}
+                  onExpand={onExpand}
+                  dataEpoch={dataEpoch}
+                  selectedIds={selectedIds}
+                  onRowClick={onRowClick}
+                />
+              ))
+            ) : node.emptyChildLabel ? (
+              <TreeItem itemType="leaf" value={`${node.id}:empty`}>
+                <TreeItemLayout
+                  className={layoutStyles.leaf}
+                  main={{ className: layoutStyles.main }}
+                >
+                  <span className={layoutStyles.label}>{node.emptyChildLabel}</span>
+                </TreeItemLayout>
+              </TreeItem>
+            ) : null)}
+        </Tree>
       )}
-    </div>
+    </TreeItem>
+  );
+  return actions.length ? (
+    <Menu openOnContext>
+      <MenuTrigger disableButtonEnhancement>{row}</MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          <ContextMenuItems actions={actions} />
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  ) : (
+    row
   );
 };
-
-/** Whether `id` is on screen: every ancestor of it is expanded. */
-const isRendered = (
-  nodes: readonly TreeNode[],
-  expanded: ReadonlySet<string>,
-  id: string,
-): boolean =>
-  nodes.some(
-    (node) =>
-      node.id === id ||
-      (expanded.has(node.id) &&
-        node.children !== undefined &&
-        isRendered(node.children, expanded, id)),
-  );
 
 export const TreeView = ({
   nodes,
   activeId,
   expandPath,
   emptyTitle,
-  emptyDescription,
   emptyIcon,
   onExpand,
   dataEpoch = 0,
@@ -342,20 +311,7 @@ export const TreeView = ({
     }
   }, [expandPathKey]);
 
-  const toggle = (id: string): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-        onExpandRef.current?.(id);
-      }
-      return next;
-    });
-  };
-
-  const handleRowClick = (node: TreeNode, event: MouseEvent<HTMLButtonElement>): void => {
+  const handleRowClick = (node: TreeNode, event: MouseEvent<HTMLElement>): void => {
     const modifiers: TreeClickModifiers = {
       shift: event.shiftKey,
       meta: event.metaKey || event.ctrlKey,
@@ -383,76 +339,12 @@ export const TreeView = ({
     }
     if (node.preview) previewApi.reveal(node.preview);
     else node.onSelect?.();
-    // A folder-like row also shows what is inside it.
-    if (node.children !== undefined && !expanded.has(node.id)) toggle(node.id);
-  };
-
-  const tabStopId =
-    activeId && isRendered(nodes, expanded, activeId) ? activeId : (nodes[0]?.id ?? undefined);
-
-  // ARIA tree keys (L00): ↑↓ Home End move, → opens / enters, ← closes / climbs.
-  const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
-    const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
-    const index = current ? items.indexOf(current) : -1;
-    if (!current || index < 0) return;
-    const id = current.closest<HTMLElement>("[data-tree-id]")?.dataset.treeId;
-    const level = Number(current.getAttribute("aria-level") ?? "1");
-    const state = current.getAttribute("aria-expanded");
-    const move = (target: number): void => {
-      event.preventDefault();
-      items[Math.max(0, Math.min(items.length - 1, target))]?.focus();
-    };
-    switch (event.key) {
-      case "Enter":
-        // ↵ pins the row, the same as a double click.
-        event.preventDefault();
-        current.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-        return;
-      case "ArrowDown":
-        move(index + 1);
-        return;
-      case "ArrowUp":
-        move(index - 1);
-        return;
-      case "Home":
-        move(0);
-        return;
-      case "End":
-        move(items.length - 1);
-        return;
-      case "ArrowRight":
-        event.preventDefault();
-        if (state === "false" && id) toggle(id);
-        else if (
-          state === "true" &&
-          Number(items[index + 1]?.getAttribute("aria-level")) === level + 1
-        ) {
-          move(index + 1);
-        }
-        return;
-      case "ArrowLeft": {
-        event.preventDefault();
-        if (state === "true" && id) {
-          toggle(id);
-          return;
-        }
-        for (let i = index - 1; i >= 0; i -= 1) {
-          if (Number(items[i]?.getAttribute("aria-level")) === level - 1) {
-            move(i);
-            return;
-          }
-        }
-        return;
-      }
-    }
   };
 
   if (nodes.length === 0) {
     return (
       <EmptyState
         title={emptyTitle ?? EMPTY_COPY.entries.title}
-        description={emptyDescription}
         icon={emptyIcon}
         density="compact"
       />
@@ -460,22 +352,27 @@ export const TreeView = ({
   }
 
   return (
-    <div role="tree" aria-label="Explorer" onKeyDown={onTreeKeyDown}>
+    <Tree
+      aria-label="Explorer"
+      openItems={expanded}
+      onOpenChange={(_, data) => {
+        if (data.type === "Click" && !data.open) return;
+        setExpanded(new Set([...data.openItems].map(String)));
+        if (data.open) onExpandRef.current?.(String(data.value));
+      }}
+    >
       {nodes.map((node) => (
         <TreeRow
           key={node.id}
           node={node}
-          depth={0}
           activeId={activeId}
           expanded={expanded}
-          onToggle={toggle}
           onExpand={onExpand}
           dataEpoch={dataEpoch}
           selectedIds={selectedIds}
-          onRowClick={onModifierSelect ? handleRowClick : undefined}
-          tabStopId={tabStopId}
+          onRowClick={handleRowClick}
         />
       ))}
-    </div>
+    </Tree>
   );
 };

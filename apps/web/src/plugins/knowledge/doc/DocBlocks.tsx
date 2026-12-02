@@ -1,3 +1,6 @@
+import { Button, makeStyles, Tab, TabList, tokens } from "@fluentui/react-components";
+import { FailureMessage } from "@/components/FailureMessage";
+
 /**
  * The non-prose blocks of a knowledge page (L10): MkDocs admonitions (a left
  * rule and a washed title bar in the type's colour; `???` folds), content tabs
@@ -5,49 +8,112 @@
  */
 
 import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  FileText,
-  FlaskConical,
-  Info,
-  Lightbulb,
-  type LucideIcon,
-  Pencil,
-  Quote,
-} from "lucide-react";
+  BeakerRegular,
+  CheckmarkCircleRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
+  DismissCircleRegular,
+  DocumentTextRegular,
+  EditRegular,
+  ErrorCircleRegular,
+  type FluentIcon,
+  InfoRegular,
+  LightbulbRegular,
+  QuestionCircleRegular,
+  TextQuoteRegular,
+} from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useState } from "react";
-import { cn } from "@/lib/utils";
 import { type AdmonitionBlock, type ComponentBlock, parseAttrs, type TabsBlock } from "./blocks";
 import { DocMarkdown } from "./DocMarkdown";
-import { ComponentNotice } from "./frame";
 import { componentSpec } from "./registry";
 
-const ADMONITION_ICON: Record<string, LucideIcon> = {
-  note: Pencil,
-  abstract: FileText,
-  summary: FileText,
-  info: Info,
-  tip: Lightbulb,
-  hint: Lightbulb,
-  success: CircleCheck,
-  check: CircleCheck,
-  done: CircleCheck,
-  question: CircleHelp,
-  warning: CircleAlert,
-  caution: CircleAlert,
-  attention: CircleAlert,
-  failure: CircleX,
-  fail: CircleX,
-  danger: CircleX,
-  error: CircleX,
-  bug: CircleX,
-  example: FlaskConical,
-  quote: Quote,
-  cite: Quote,
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorBrandForeground1,
+  },
+  detail: {
+    flex: "1",
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  chevron: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  aside: {
+    borderLeft: `3px solid ${tokens.colorBrandStroke1}`,
+    '&[data-type="failure"], &[data-type="error"], &[data-type="danger"]': {
+      borderLeftColor: tokens.colorStatusDangerForeground1,
+    },
+    '&[data-type="warning"], &[data-type="caution"]': {
+      borderLeftColor: tokens.colorStatusWarningForeground1,
+    },
+    '&[data-type="success"]': { borderLeftColor: tokens.colorStatusSuccessForeground1 },
+    marginBlock: tokens.spacingVerticalL,
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  row: {
+    display: "flex",
+    height: "32px",
+    width: "100%",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalM,
+    textAlign: "left",
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  admonitionViewRow: {
+    display: "flex",
+    height: "32px",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+  },
+  content: {
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: "4px",
+    "& p": {
+      marginBlock: tokens.spacingVerticalS,
+    },
+  },
+  tabsViewContent: {
+    marginBlock: tokens.spacingVerticalL,
+  },
+  tabsViewContent2: {
+    paddingTop: tokens.spacingVerticalS,
+  },
+});
+
+const ADMONITION_ICON: Record<string, FluentIcon> = {
+  note: EditRegular,
+  abstract: DocumentTextRegular,
+  summary: DocumentTextRegular,
+  info: InfoRegular,
+  tip: LightbulbRegular,
+  hint: LightbulbRegular,
+  success: CheckmarkCircleRegular,
+  check: CheckmarkCircleRegular,
+  done: CheckmarkCircleRegular,
+  question: QuestionCircleRegular,
+  warning: ErrorCircleRegular,
+  caution: ErrorCircleRegular,
+  attention: ErrorCircleRegular,
+  failure: DismissCircleRegular,
+  fail: DismissCircleRegular,
+  danger: DismissCircleRegular,
+  error: DismissCircleRegular,
+  bug: DismissCircleRegular,
+  example: BeakerRegular,
+  quote: TextQuoteRegular,
+  cite: TextQuoteRegular,
 };
 
 const titleCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
@@ -58,39 +124,37 @@ const NestedMarkdown = ({ text }: { text: string }): JSX.Element => (
 );
 
 export const AdmonitionView = ({ block }: { block: AdmonitionBlock }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(block.fold !== "closed");
-  const Icon = ADMONITION_ICON[block.type] ?? Pencil;
+  const Icon = ADMONITION_ICON[block.type] ?? EditRegular;
   const title = block.title ?? titleCase(block.type);
   const folds = block.fold !== "none";
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const Chevron = open ? ChevronDownRegular : ChevronRightRegular;
   const head: ReactNode = (
     <>
-      <Icon aria-hidden className="size-icon-sm flex-none text-[color:var(--adm)]" />
-      <span className="flex-1 font-semibold">{title}</span>
-      {folds ? <Chevron aria-hidden className="size-icon-sm text-muted-foreground" /> : null}
+      <Icon aria-hidden className={layoutStyles.icon} />
+      <span className={layoutStyles.detail}>{title}</span>
+      {folds ? <Chevron aria-hidden className={layoutStyles.chevron} /> : null}
     </>
   );
   return (
-    <aside
-      data-type={block.type}
-      className="doc-admonition my-4 overflow-hidden rounded-control bg-surface"
-    >
+    <aside data-type={block.type} className={layoutStyles.aside}>
       {folds ? (
-        <button
+        <Button
+          appearance="transparent"
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="doc-admonition-title flex h-8 w-full items-center gap-2 px-3 text-left text-body-lg"
+          className={layoutStyles.row}
         >
           {head}
-        </button>
+        </Button>
       ) : (
-        <div className="doc-admonition-title flex h-8 items-center gap-2 px-3 text-body-lg">
-          {head}
-        </div>
+        <div className={layoutStyles.admonitionViewRow}>{head}</div>
       )}
       {open && block.body ? (
-        <div className="px-4 py-1 [&_p]:my-2">
+        <div className={layoutStyles.content}>
           <NestedMarkdown text={block.body} />
         </div>
       ) : null}
@@ -99,30 +163,24 @@ export const AdmonitionView = ({ block }: { block: AdmonitionBlock }): JSX.Eleme
 };
 
 export const TabsView = ({ block }: { block: TabsBlock }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [active, setActive] = useState(0);
   const current = block.tabs[active] ?? block.tabs[0];
   return (
-    <div className="my-4">
-      <div role="tablist" className="flex gap-4 border-b border-border">
+    <div className={layoutStyles.tabsViewContent}>
+      <TabList
+        aria-label="Document sections"
+        selectedValue={active}
+        onTabSelect={(_, data) => setActive(Number(data.value))}
+      >
         {block.tabs.map((tab, index) => (
-          <button
-            key={tab.label}
-            type="button"
-            role="tab"
-            aria-selected={index === active}
-            onClick={() => setActive(index)}
-            className={cn(
-              "h-8 text-body",
-              index === active
-                ? "font-semibold text-doc-accent shadow-[inset_0_-2px_0_var(--doc-accent)]"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
+          <Tab key={tab.label} value={index}>
             {tab.label}
-          </button>
+          </Tab>
         ))}
-      </div>
-      <div role="tabpanel" className="pt-2">
+      </TabList>
+      <div role="tabpanel" className={layoutStyles.tabsViewContent2}>
         {current ? <NestedTabBody body={current.body} /> : null}
       </div>
     </div>
@@ -141,22 +199,32 @@ const NestedTabBody = ({ body }: { body: string }): JSX.Element => {
 const ComponentView = ({ name, attrsText }: { name: string; attrsText: string }): JSX.Element => {
   const spec = componentSpec(name);
   if (!spec)
-    return <ComponentNotice name={name}>is not a component this version knows.</ComponentNotice>;
+    return (
+      <FailureMessage
+        title="Could not display the document component"
+        explanation={`${name} is an unrecognized component.`}
+      />
+    );
   const attrs = parseAttrs(attrsText);
   const { Component } = spec;
   return <Component attrs={attrs} />;
 };
 
 export const ComponentBlockView = ({ block }: { block: ComponentBlock }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const spec = componentSpec(block.name);
   if (!spec) {
     return (
-      <ComponentNotice name={block.name}>is not a component this version knows.</ComponentNotice>
+      <FailureMessage
+        title="Could not display the document component"
+        explanation={`${block.name} is an unrecognized component.`}
+      />
     );
   }
   const { Component } = spec;
   return (
-    <div className="my-4">
+    <div className={layoutStyles.tabsViewContent}>
       <Component attrs={block.attrs} />
     </div>
   );

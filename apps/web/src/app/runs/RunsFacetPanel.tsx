@@ -4,12 +4,10 @@
  * Experiment (once a project is picked), Target and Started. A facet's count
  * is how many runs picking it would show, so a pick and the table agree.
  */
-
-import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
-import { type JSX, type ReactNode, useId, useMemo, useState } from "react";
-import { StatusIcon } from "@/app/components/entity";
-import { WorkbenchIconAction } from "@/components/workbench";
-import { cn } from "@/lib/utils";
+import { Button, Checkbox, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import { ArrowResetRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
+import { type JSX, type ReactNode, useMemo, useState } from "react";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 
 import type { FacetCount, FacetSnapshot } from "./aggregates";
 import {
@@ -19,6 +17,79 @@ import {
   toggleStarted,
 } from "./filterParams";
 import type { RunsStartedWindow, WorkspaceRunsFilters } from "./types";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    height: "1.75rem",
+    width: "100%",
+    justifyContent: "flex-start",
+    alignItems: "center",
+    gap: "4px",
+    paddingInline: "4px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightMedium,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+    "&:focus-visible": {
+      outlineStyle: "solid",
+      outline: "2px solid var(--colorStrokeFocus2)",
+    },
+  },
+  chevron: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  ul: {
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    paddingBottom: tokens.spacingVerticalS,
+  },
+  li: {
+    display: "flex",
+    minHeight: "2rem",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusMedium,
+    paddingRight: tokens.spacingHorizontalS,
+    paddingLeft: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+  },
+  caption: {
+    marginInlineStart: "auto",
+    flexShrink: "0",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  facetSectionCaption: {
+    height: "24px",
+    paddingLeft: "48px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+    "&:hover": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  content: {
+    "& > :not(:last-child)": {
+      marginBlockEnd: tokens.spacingVerticalXS,
+    },
+  },
+  runsFacetPanelContent: {
+    paddingLeft: tokens.spacingHorizontalL,
+  },
+});
 
 interface RunsFacetPanelProps {
   facets: FacetSnapshot;
@@ -36,20 +107,23 @@ const COLLAPSE_THRESHOLD = 8;
 
 /** A section of the filter view. The header is a list row in label type. */
 const Section = ({ title, children }: { title: string; children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const [open, setOpen] = useState(true);
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const Chevron = open ? ChevronDownRegular : ChevronRightRegular;
   return (
     <section aria-label={title}>
-      <button
+      <Button
+        appearance="transparent"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-list-row w-full items-center gap-1 px-1 text-label font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+        className={layoutStyles.row}
       >
-        <Chevron aria-hidden className="size-icon-sm" />
+        <Chevron aria-hidden className={layoutStyles.chevron} />
         {title}
-      </button>
-      {open ? <ul className="pb-2">{children}</ul> : null}
+      </Button>
+      {open ? <ul className={layoutStyles.ul}>{children}</ul> : null}
     </section>
   );
 };
@@ -67,27 +141,17 @@ const Row = ({
   checked: boolean;
   onToggle: () => void;
 }): JSX.Element => {
-  const id = useId();
-  const dimmed = count === 0 && !checked;
+  const layoutStyles = useLayoutStyles();
+
   return (
-    <li
-      className={cn(
-        "flex h-list-row items-center gap-2 rounded-hairline pr-list-pad-x pl-6 text-body hover:bg-interactive",
-        dimmed && "opacity-50",
-      )}
-    >
-      <input
-        id={id}
-        type="checkbox"
+    <li className={layoutStyles.li}>
+      <Checkbox
         checked={checked}
         onChange={onToggle}
-        className="size-3.5 shrink-0 accent-accent"
+        label={{ children: lead ?? label }}
+        aria-label={label}
       />
-      {lead}
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate">
-        {label}
-      </label>
-      <span className="shrink-0 text-label tabular-nums text-muted-foreground">{count}</span>
+      <span className={layoutStyles.caption}>{count}</span>
     </li>
   );
 };
@@ -108,6 +172,8 @@ const FacetSection = ({
   /** Status values: draw each with its glyph. */
   glyphs?: boolean;
 }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const [expanded, setExpanded] = useState(false);
   const selected = useMemo(() => new Set(filters[facetKey] ?? []), [filters, facetKey]);
   // A picked value that no longer has runs stays listed (at 0) so it can be unpicked.
@@ -128,11 +194,7 @@ const FacetSection = ({
         <Row
           key={option.value}
           label={option.label}
-          lead={
-            glyphs ? (
-              <StatusIcon status={option.value} className="size-icon-sm shrink-0" />
-            ) : undefined
-          }
+          lead={glyphs ? <StatusBadge status={option.value} /> : undefined}
           count={option.count}
           checked={selected.has(option.value)}
           onToggle={() => onFiltersChange(toggleArrayFilter(filters, facetKey, option.value))}
@@ -140,13 +202,14 @@ const FacetSection = ({
       ))}
       {merged.length > COLLAPSE_THRESHOLD ? (
         <li>
-          <button
+          <Button
+            appearance="transparent"
             type="button"
             onClick={() => setExpanded((value) => !value)}
-            className="h-6 pl-12 text-label text-muted-foreground hover:text-foreground"
+            className={layoutStyles.facetSectionCaption}
           >
             {expanded ? "Fewer" : `${merged.length - COLLAPSE_THRESHOLD} more`}
-          </button>
+          </Button>
         </li>
       ) : null}
     </Section>
@@ -157,56 +220,65 @@ export const RunsFacetPanel = ({
   facets,
   filters,
   onFiltersChange,
-}: RunsFacetPanelProps): JSX.Element => (
-  <div className="space-y-1">
-    <FacetSection
-      title="Status"
-      facetKey="status"
-      options={facets.status}
-      filters={filters}
-      onFiltersChange={onFiltersChange}
-      glyphs
-    />
-    <FacetSection
-      title="Project"
-      facetKey="projectId"
-      options={facets.projectId}
-      filters={filters}
-      onFiltersChange={onFiltersChange}
-    />
-    {(filters.projectId?.length ?? 0) > 0 ? (
+}: RunsFacetPanelProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <div className={layoutStyles.content}>
       <FacetSection
-        title="Experiment"
-        facetKey="experimentId"
-        options={facets.experimentId}
+        title="Status"
+        facetKey="status"
+        options={facets.status}
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+        glyphs
+      />
+      <FacetSection
+        title="Project"
+        facetKey="projectId"
+        options={facets.projectId}
         filters={filters}
         onFiltersChange={onFiltersChange}
       />
-    ) : null}
-    <FacetSection
-      title="Target"
-      facetKey="target"
-      options={facets.target}
-      filters={filters}
-      onFiltersChange={onFiltersChange}
-    />
-    <Section title="Started">
-      {STARTED.map((window) => (
-        <Row
-          key={window.id}
-          label={window.label}
-          count={facets.started[window.id]}
-          checked={filters.started?.includes(window.id) ?? false}
-          onToggle={() => onFiltersChange(toggleStarted(filters, window.id))}
+      {(filters.projectId?.length ?? 0) > 0 ? (
+        <FacetSection
+          title="Experiment"
+          facetKey="experimentId"
+          options={facets.experimentId}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
         />
-      ))}
-    </Section>
-    {hasActiveFilters(filters) ? (
-      <div className="pl-4">
-        <WorkbenchIconAction label="Clear all filters" onClick={() => onFiltersChange({})}>
-          <RotateCcw aria-hidden className="size-icon-sm" />
-        </WorkbenchIconAction>
-      </div>
-    ) : null}
-  </div>
-);
+      ) : null}
+      <FacetSection
+        title="Target"
+        facetKey="target"
+        options={facets.target}
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+      />
+      <Section title="Started">
+        {STARTED.map((window) => (
+          <Row
+            key={window.id}
+            label={window.label}
+            count={facets.started[window.id]}
+            checked={filters.started?.includes(window.id) ?? false}
+            onToggle={() => onFiltersChange(toggleStarted(filters, window.id))}
+          />
+        ))}
+      </Section>
+      {hasActiveFilters(filters) ? (
+        <div className={layoutStyles.runsFacetPanelContent}>
+          <Tooltip content="Clear all filters" relationship="label">
+            <Button
+              onClick={() => onFiltersChange({})}
+              appearance="subtle"
+              size="small"
+              aria-label="Clear all filters"
+              icon={<ArrowResetRegular aria-hidden className={layoutStyles.chevron} />}
+            />
+          </Tooltip>
+        </div>
+      ) : null}
+    </div>
+  );
+};

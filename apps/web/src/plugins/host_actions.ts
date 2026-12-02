@@ -19,7 +19,7 @@ export interface HostActions {
 
 const noop = (): void => {};
 
-const defaultActions = (): HostActions => ({
+let actions: HostActions = {
   reloadWindow: noop,
   reloadActiveView: noop,
   reconnectRemote: noop,
@@ -30,16 +30,10 @@ const defaultActions = (): HostActions => ({
   closeEditor: noop,
   cycleEditor: noop,
   focusRegion: noop,
-});
-
-let actions: HostActions = defaultActions();
+};
 
 export const setHostActions = (next: Partial<HostActions>): void => {
   actions = { ...actions, ...next };
 };
 
 export const getHostActions = (): HostActions => actions;
-
-export const resetHostActionsForTests = (): void => {
-  actions = defaultActions();
-};

@@ -1,21 +1,27 @@
-/**
- * An asset (L08): a sentence of where it sits, its lineage, and what is
- * inside it — nothing else on the page. A click on a lineage node opens that
- * node's details in a panel at the right (this asset's file facts and
- * citations, a run's attempt and parameters, an input, the import source).
- */
-
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Skeleton,
-} from "@molcrafts/ui";
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  SkeletonItem,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  ArchiveRegular,
+  ArrowDownloadRegular,
+  LinkRegular,
+  MoreHorizontalRegular,
+} from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, Download, Link2, MoreHorizontal } from "lucide-react";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { assetsApi } from "@/api";
+import { apiErrorMessage } from "@/api/errors";
+import { ApiError } from "@/api/generated/core/ApiError";
 import { AssetContent } from "@/app/assets/AssetContent";
 import { AssetLineage, type LineageNodeSpec } from "@/app/assets/AssetLineage";
 import {
@@ -30,21 +36,113 @@ import {
 import { AssetKindIcon, AssetTile } from "@/app/assets/AssetTile";
 import { assetContext, contextSentence, importSource } from "@/app/assets/assetContext";
 import { kindOfAsset } from "@/app/assets/assetKinds";
-import { EntityPage, StatusIcon } from "@/app/components/entity";
+import { EntityPage } from "@/app/components/entity";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { runLabel, withRunTitles } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
+import { mapAssets } from "@/app/state/api";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { AssetSummary, ScopedRendererProps } from "@/app/types";
-import {
-  WorkbenchIconAction,
-  WorkbenchOperationState,
-  WorkbenchRetryAction,
-} from "@/components/workbench";
+import { FailureMessage } from "@/components/FailureMessage";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatRelative } from "@/lib/format-time";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
+
+const useLayoutStyles = makeStyles({
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    flex: "none",
+    color: tokens.colorNeutralForeground2,
+  },
+  assetViewerIcon: {
+    width: "0.875rem",
+    height: "0.875rem",
+    color: tokens.colorNeutralForeground2,
+  },
+  assetViewerIcon2: {
+    width: "1rem",
+    height: "1rem",
+  },
+  menuPopover: {
+    width: "192px",
+  },
+  row: {
+    position: "relative",
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+  },
+  column: {
+    display: "flex",
+    minHeight: "0",
+    minWidth: "0",
+    flex: "1",
+    flexDirection: "column",
+    "@media (width < 48rem)": {
+      overflow: "auto",
+    },
+  },
+  header: {
+    display: "flex",
+    flex: "none",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingTop: tokens.spacingVerticalL,
+    paddingBottom: tokens.spacingVerticalM,
+    "@media (width < 48rem)": {
+      paddingInline: tokens.spacingHorizontalL,
+    },
+  },
+  caption: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  content: {
+    flex: "none",
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBottom: tokens.spacingVerticalL,
+    "@media (width < 48rem)": {
+      paddingInline: tokens.spacingHorizontalL,
+    },
+  },
+  loadingLineage: {
+    height: "40px",
+    width: "100%",
+    borderRadius: tokens.borderRadiusMedium,
+  },
+  assetViewerColumn: {
+    display: "flex",
+    minHeight: "0",
+    flex: "1",
+    flexDirection: "column",
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBottom: tokens.spacingVerticalXXL,
+    "@media (width < 48rem)": {
+      minHeight: "384px",
+      paddingInline: tokens.spacingHorizontalL,
+    },
+  },
+  scrollArea: {
+    minHeight: "0",
+    flex: "1",
+    overflow: "hidden",
+    borderRadius: tokens.borderRadiusMedium,
+    ...shorthands.borderStyle("solid"),
+    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
 
 /** Which lineage node's details are open. */
 type Picked =
@@ -66,16 +164,14 @@ const samePick = (left: Picked | null, right: Picked): boolean =>
 export const AssetViewer = (
   props: ScopedRendererProps<"assets" | "runs" | "experiments" | "workflows">,
 ): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
   const { selection, snapshot } = props;
   const preview = usePreview();
   const { setSelection } = useNavigationState(snapshot);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const summary = snapshot.assets.find((item) => item.id === selection.objectId) ?? null;
-  const projectId = summary?.projectId ?? "";
-  const detail = useQuery({
-    ...assetDetailQueryOptions(projectId, selection.objectId),
-    enabled: Boolean(summary?.projectId),
-  });
+  const detail = useQuery(assetDetailQueryOptions(selection.objectId));
+  const summary = useMemo(() => (detail.data ? mapAssets([detail.data])[0] : null), [detail.data]);
   const inventory = useScopeRuns({}, Boolean(summary));
   const citations = useQuery({
     ...assetCitationsQueryOptions(selection.objectId),
@@ -87,32 +183,28 @@ export const AssetViewer = (
     [summary, snapshot.assets, runs],
   );
 
-  if (!summary || !context) {
+  if (detail.error instanceof ApiError && detail.error.status === 404) {
     return (
-      <WorkbenchOperationState
-        kind="empty"
-        title="Asset not found"
-        detail="This asset is not in the loaded catalog."
-      />
+      <FailureMessage title="Asset not found">
+        {apiErrorMessage(detail.error, selection.objectId)}
+      </FailureMessage>
     );
   }
   if (detail.error) {
     return (
-      <WorkbenchOperationState
-        kind="error"
-        title="Cannot load asset"
-        detail={detail.error instanceof Error ? detail.error.message : "Failed to load asset"}
-        action={<WorkbenchRetryAction onClick={() => void detail.refetch()} />}
-      />
+      <FailureMessage title="Cannot load asset">
+        {detail.error instanceof Error ? detail.error.message : "Failed to load asset"}
+      </FailureMessage>
     );
   }
 
+  if (!summary || !context) return <WorkbenchOperationState kind="loading" title="Loading asset" />;
   const asset = detail.data ?? null;
   const { producer, imported, kind } = context;
   const origin = summary.origin;
   const reference = asset?.ref ?? summary.ref ?? null;
   const file = asset?.path || null;
-  const download = projectId ? assetsApi.downloadUrl(projectId, summary.id) : null;
+
   const toggle = (pick: Picked): void =>
     setPicked((current) => (samePick(current, pick) ? null : pick));
   const openRun = (run: WorkspaceRunRow): void =>
@@ -143,7 +235,7 @@ export const AssetViewer = (
         key: "import",
         label: importSource(origin?.uri ?? null),
         sub: `imported ${formatRelative(summary.updatedAt)}`,
-        icon: <Link2 aria-hidden className="size-icon-sm flex-none text-muted-foreground" />,
+        icon: <LinkRegular aria-hidden className={layoutStyles.icon} />,
         mono: true,
         selected: samePick(picked, { kind: "origin" }),
         onClick: () => toggle({ kind: "origin" }),
@@ -174,7 +266,7 @@ export const AssetViewer = (
       return (
         <DetailsPanel
           title={importSource(origin?.uri ?? null)}
-          icon={<Link2 aria-hidden className="size-icon-sm text-muted-foreground" />}
+          icon={<LinkRegular aria-hidden className={layoutStyles.assetViewerIcon} />}
           onClose={close}
         >
           <ImportDetails asset={summary} />
@@ -190,7 +282,7 @@ export const AssetViewer = (
       return (
         <DetailsPanel
           title={runLabel(run)}
-          icon={<StatusIcon status={latestExecution(run)?.status ?? null} />}
+          icon={<StatusBadge status={latestExecution(run)?.status ?? null} />}
           openLabel="Open run"
           onOpen={() => openRun(run)}
           onClose={close}
@@ -225,54 +317,59 @@ export const AssetViewer = (
 
   const actions = (
     <>
-      {download ? (
-        <WorkbenchIconAction label="Download asset" asChild>
-          <a href={download} download>
-            <Download className="size-icon" />
-          </a>
-        </WorkbenchIconAction>
-      ) : null}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <WorkbenchIconAction label="More actions">
-            <MoreHorizontal className="size-icon" />
-          </WorkbenchIconAction>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          {reference ? (
-            <DropdownMenuItem onSelect={() => copyText(reference, "ref")}>
-              Copy ref
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem onSelect={() => copyText(summary.id, "asset id")}>
-            Copy asset id
-          </DropdownMenuItem>
-          {file ? (
-            <DropdownMenuItem onSelect={() => copyText(file, "file name")}>
-              Copy file name
-            </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Tooltip content="Download asset" relationship="label">
+        <Button
+          appearance="subtle"
+          size="small"
+          as="a"
+          href={assetsApi.downloadUrl(summary.id)}
+          download
+          aria-label="Download asset"
+          icon={<ArrowDownloadRegular className={layoutStyles.assetViewerIcon2} />}
+        />
+      </Tooltip>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular className={layoutStyles.assetViewerIcon2} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            {reference ? (
+              <MenuItem onClick={() => copyText(reference, "ref")}>Copy ref</MenuItem>
+            ) : null}
+            <MenuItem onClick={() => copyText(summary.id, "asset id")}>Copy asset id</MenuItem>
+            {file ? (
+              <MenuItem onClick={() => copyText(file, "file name")}>Copy file name</MenuItem>
+            ) : null}
+          </MenuList>
+        </MenuPopover>
+      </Menu>
     </>
   );
 
   return (
-    <EntityPage icon={Archive} title={summary.name} actions={actions}>
-      <div className="relative flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-auto">
-          <header className="flex flex-none items-center gap-3 px-6 pt-4 pb-3 max-md:px-4">
+    <EntityPage icon={ArchiveRegular} title={summary.name} actions={actions}>
+      <div className={layoutStyles.row}>
+        <div className={layoutStyles.column}>
+          <header className={layoutStyles.header}>
             <AssetTile kind={kind} />
-            <p className="min-w-0 truncate text-label text-muted-foreground">
+            <p className={layoutStyles.caption}>
               {contextSentence(context, runLabel, citations.data?.length ?? null)}
             </p>
           </header>
-          <div className="flex-none px-6 pb-4 max-md:px-4">
+          <div className={layoutStyles.content}>
             {inventory.query.isPending ? (
-              <Skeleton
+              <SkeletonItem
                 role="status"
                 aria-label="Loading lineage"
-                className="h-10 w-full rounded-md"
+                className={layoutStyles.loadingLineage}
               />
             ) : (
               <AssetLineage
@@ -298,8 +395,8 @@ export const AssetViewer = (
               />
             )}
           </div>
-          <div className="flex min-h-0 flex-1 flex-col px-6 pb-6 max-md:min-h-96 max-md:px-4">
-            <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-background">
+          <div className={layoutStyles.assetViewerColumn}>
+            <div className={layoutStyles.scrollArea}>
               <AssetContent asset={summary} kind={kind} mode="full" />
             </div>
           </div>

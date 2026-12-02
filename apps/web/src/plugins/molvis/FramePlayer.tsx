@@ -3,19 +3,64 @@
  * a scrubber and the frame readout. Shown only when there is more than one
  * frame; the stage's own player stays off.
  */
+import {
+  Button,
+  makeStyles,
+  Slider,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
 
-import { RunView } from "@molcrafts/molab-plugin/ui";
+import { NextRegular, PauseRegular, PlayRegular } from "@fluentui/react-icons";
+
 import type { Molvis } from "@molcrafts/molvis-stage";
-import { Slider } from "@molcrafts/ui";
-import { Pause, Play, StepForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { frameIntervalMs, nextFrame } from "./sceneStyle";
 
-/**
- * A slider that fills its row. The library's rail (`bg-input-bottom`) has no
- * token in this app, so the rail takes the border colour.
- */
-export const SLIDER_CLASS = "min-w-0 flex-1 [&_[data-slot=slider-track]]:bg-border";
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    height: "36px",
+    flex: "none",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
+    borderTopStyle: "solid",
+    borderTopWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingInline: tokens.spacingHorizontalL,
+  },
+  icon: {
+    width: "0.875rem",
+    height: "0.875rem",
+  },
+  framePlayerRow: {
+    display: "inline-flex",
+    width: "24px",
+    height: "24px",
+    flex: "none",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorBrandBackground,
+    color: tokens.colorNeutralForegroundOnBrand,
+    "&:hover": {
+      backgroundColor: tokens.colorBrandBackgroundHover,
+    },
+  },
+  frame: {
+    minWidth: "0",
+    flex: "1",
+  },
+  identifier: {
+    flex: "none",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+});
 
 interface FrameState {
   index: number;
@@ -45,6 +90,8 @@ const useFrames = (app: Molvis): FrameState => {
 };
 
 export const FramePlayer = ({ app, speed }: { app: Molvis; speed: number }): JSX.Element | null => {
+  const layoutStyles = useLayoutStyles();
+
   const { index, length } = useFrames(app);
   const [playing, setPlaying] = useState(false);
 
@@ -64,35 +111,39 @@ export const FramePlayer = ({ app, speed }: { app: Molvis; speed: number }): JSX
   };
 
   return (
-    <div className="flex h-9 flex-none items-center gap-3 border-t border-border px-4">
-      <RunView.IconButton label="Next frame" onClick={step}>
-        <StepForward aria-hidden className="size-icon-sm" />
-      </RunView.IconButton>
-      <button
+    <div className={layoutStyles.row}>
+      <Tooltip content={"Next frame"} relationship="label">
+        <Button
+          appearance="subtle"
+          aria-label={"Next frame"}
+          onClick={step}
+          icon={<NextRegular aria-hidden className={layoutStyles.icon} />}
+        />
+      </Tooltip>
+      <Button
+        appearance="transparent"
         type="button"
         aria-label={playing ? "Pause" : "Play"}
         title={playing ? "Pause" : "Play"}
         onClick={() => setPlaying((value) => !value)}
-        className="inline-flex size-6 flex-none items-center justify-center rounded-control bg-accent text-accent-foreground hover:bg-accent-hover"
+        className={layoutStyles.framePlayerRow}
       >
         {playing ? (
-          <Pause aria-hidden className="size-icon-sm" />
+          <PauseRegular aria-hidden className={layoutStyles.icon} />
         ) : (
-          <Play aria-hidden className="size-icon-sm" />
+          <PlayRegular aria-hidden className={layoutStyles.icon} />
         )}
-      </button>
+      </Button>
       <Slider
-        className={SLIDER_CLASS}
+        className={layoutStyles.frame}
         min={0}
         max={length - 1}
-        step={1}
-        value={[index]}
-        thumbLabels={["Frame"]}
-        onValueChange={([next]) => {
-          if (next !== undefined) void app.seekFrame(next);
-        }}
+        input={{ step: 1 }}
+        value={index}
+        onChange={(_, { value }) => void app.seekFrame(value)}
+        aria-label="Frame"
       />
-      <span className="flex-none font-mono text-label tabular-nums text-muted-foreground">
+      <span className={layoutStyles.identifier}>
         {index + 1} / {length}
       </span>
     </div>

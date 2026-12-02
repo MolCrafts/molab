@@ -12,6 +12,8 @@ from molab.workspace import Workspace
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_remote import RemoteFS
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def remote_client(tmp_path, monkeypatch):

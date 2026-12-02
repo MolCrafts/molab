@@ -19,7 +19,10 @@ import molab.cli.history_cmd as history_cmd
 from molab.workspace import Workspace
 from molab.workspace.history import GitHistory
 
-pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not on PATH")
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(shutil.which("git") is None, reason="git not on PATH"),
+]
 
 
 def _workspace(root: Path) -> Path:

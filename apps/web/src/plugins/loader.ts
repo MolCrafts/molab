@@ -12,8 +12,7 @@
  *   4. Resolve the entry URL — `manifest.entry` (default `index.js`)
  *      against the descriptor's `entryUrl` directory — and dynamic-
  *      import it through `state.dynamicImport`.
- *   5. Validate the module's default export shape (`{id, activate}` or
- *      the v1 `{id, register}` shim) and call `activate(api)`.
+ *   5. Validate the module's default export and call its `activate(api)` method.
  *
  * Failures at every step are isolated with `console.warn` so a single
  * broken third-party bundle cannot block other plugins.
@@ -28,25 +27,26 @@ import { registerPluginCatalogEntry } from "@/plugins/catalog";
 import { runWithPluginContext } from "@/plugins/contribution-runtime";
 import type {
   InternalPluginDescriptor,
+  MolabPluginModule,
   PluginManifest,
   UiBundleManifest,
-  UiPluginModule,
 } from "@/plugins/types";
 
 /**
  * UI-plugin contract version frozen into this build. Each third-party
  * `manifest.json` declares its own `api_version`; the loader skips
- * bundles whose value does not match this constant. Re-exported from
- * `runtime.ts` for backwards-compat callers.
+ * bundles whose value does not match this constant.
  */
 export const UI_PLUGIN_API_VERSION = "1";
 
-export type DynamicImport = (specifier: string) => Promise<unknown>;
+type DynamicImport = (specifier: string) => Promise<unknown>;
 
-export type ManifestFetcher = (url: string) => Promise<UiBundleManifest>;
+type ManifestFetcher = (url: string) => Promise<UiBundleManifest>;
 
-const defaultDynamicImport: DynamicImport = (specifier) =>
-  Function("s", "return import(s)")(specifier);
+const defaultDynamicImport: DynamicImport = async (specifier) => {
+  const { importRemotePlugin } = await import("./host_loader");
+  return importRemotePlugin(specifier);
+};
 
 const defaultFetchManifest: ManifestFetcher = async (url) => {
   const response = await fetch(url, { headers: { Accept: "application/json" } });
@@ -56,27 +56,20 @@ const defaultFetchManifest: ManifestFetcher = async (url) => {
   return (await response.json()) as UiBundleManifest;
 };
 
-export type RemoteEntryRewriter = (entryUrl: string) => Promise<string>;
-
 export interface LoaderState {
   installed: Set<string>;
   internalPromises: Map<string, Promise<void>>;
   remotePromises: Map<string, Promise<void>>;
-  disposers: Map<string, () => void>;
   dynamicImport: DynamicImport;
   fetchManifest: ManifestFetcher;
-  /** Identity by default so unit tests can stub `dynamicImport` against the raw URL. */
-  rewriteRemoteEntry: RemoteEntryRewriter;
 }
 
 export const createLoaderState = (): LoaderState => ({
   installed: new Set<string>(),
   internalPromises: new Map<string, Promise<void>>(),
   remotePromises: new Map<string, Promise<void>>(),
-  disposers: new Map(),
   dynamicImport: defaultDynamicImport,
   fetchManifest: defaultFetchManifest,
-  rewriteRemoteEntry: async (url) => url,
 });
 
 export const registerInternalPluginDescriptors = (
@@ -111,11 +104,11 @@ export const loadInternalPlugin = (
       const plugin = pluginFromModule(module);
       if (!plugin || plugin.id !== descriptor.id) {
         console.warn(
-          `[plugins] internal plugin "${descriptor.id}" did not export the matching UiPluginModule`,
+          `[plugins] internal plugin "${descriptor.id}" did not export the matching MolabPluginModule`,
         );
         return;
       }
-      registerPluginInstance(state, plugin);
+      return registerPluginInstance(state, plugin);
     })
     .catch((error) => {
       console.warn(`[plugins] failed to load internal plugin "${descriptor.id}":`, error);
@@ -126,7 +119,10 @@ export const loadInternalPlugin = (
   return promise;
 };
 
-export const registerPluginInstance = (state: LoaderState, plugin: UiPluginModule): void => {
+const registerPluginInstance = async (
+  state: LoaderState,
+  plugin: MolabPluginModule,
+): Promise<void> => {
   if (state.installed.has(plugin.id)) {
     return;
   }
@@ -140,41 +136,13 @@ export const registerPluginInstance = (state: LoaderState, plugin: UiPluginModul
   });
 
   const { api, disposeAll } = createPluginAPI(plugin.id);
-  state.disposers.set(plugin.id, () => {
-    try {
-      void plugin.deactivate?.(api);
-    } catch (error) {
-      console.warn(`[plugins] "${plugin.id}" deactivate() threw:`, error);
-    }
-    disposeAll();
-  });
-
   try {
-    const result = runWithPluginContext(plugin.id, () => {
-      if (plugin.activate) {
-        return plugin.activate(api);
-      }
-      if (plugin.register) {
-        return plugin.register();
-      }
-      console.warn(`[plugins] "${plugin.id}" has neither activate() nor register()`);
-    });
-    if (result instanceof Promise) {
-      result.catch((error) => {
-        console.warn(`[plugins] "${plugin.id}" activate() rejected:`, error);
-      });
-    }
+    await runWithPluginContext(plugin.id, () => plugin.activate(api));
   } catch (error) {
-    console.warn(`[plugins] "${plugin.id}" activate() threw:`, error);
+    state.installed.delete(plugin.id);
+    disposeAll();
+    throw error;
   }
-};
-
-export const disposePluginInstance = (state: LoaderState, pluginId: string): void => {
-  const dispose = state.disposers.get(pluginId);
-  if (!dispose) return;
-  dispose();
-  state.disposers.delete(pluginId);
-  state.installed.delete(pluginId);
 };
 
 const looksLikeUiBundleManifest = (mod: unknown): mod is UiBundleManifest => {
@@ -190,44 +158,23 @@ const looksLikeUiBundleManifest = (mod: unknown): mod is UiBundleManifest => {
   );
 };
 
-const hasPluginShape = (value: unknown): value is UiPluginModule => {
+const hasPluginShape = (value: unknown): value is MolabPluginModule => {
   if (!value || typeof value !== "object") {
     return false;
   }
-  const candidate = value as { id?: unknown; activate?: unknown; register?: unknown };
-  if (typeof candidate.id !== "string") {
-    return false;
-  }
-  return typeof candidate.activate === "function" || typeof candidate.register === "function";
+  return (
+    "id" in value &&
+    typeof value.id === "string" &&
+    "activate" in value &&
+    typeof value.activate === "function"
+  );
 };
 
-const coercePluginModule = (exported: unknown): UiPluginModule | null => {
-  if (typeof exported === "function") {
-    const callable = exported as unknown as {
-      (): unknown;
-      new (): unknown;
-    };
-    let produced: unknown;
-    try {
-      produced = new callable();
-    } catch {
-      try {
-        produced = callable();
-      } catch {
-        return null;
-      }
-    }
-    return coercePluginModule(produced);
-  }
-  return hasPluginShape(exported) ? exported : null;
-};
-
-const pluginFromModule = (mod: unknown): UiPluginModule | null => {
-  if (!mod || typeof mod !== "object") {
-    return null;
-  }
-  const candidate = (mod as { default?: unknown }).default ?? mod;
-  return coercePluginModule(candidate);
+const pluginFromModule = (mod: unknown): MolabPluginModule | null => {
+  if (!mod || typeof mod !== "object" || !("default" in mod)) return null;
+  const entry = mod.default;
+  const plugin: unknown = typeof entry === "function" ? Reflect.construct(entry, []) : entry;
+  return hasPluginShape(plugin) ? plugin : null;
 };
 
 const resolveEntryUrl = (descriptor: PluginManifest, manifest: UiBundleManifest): string => {
@@ -275,16 +222,15 @@ export const loadRemotePlugin = (state: LoaderState, descriptor: PluginManifest)
 
     const entryUrl = resolveEntryUrl(descriptor, manifest);
     try {
-      const specifier = await state.rewriteRemoteEntry(entryUrl);
-      const mod = await state.dynamicImport(specifier);
+      const mod = await state.dynamicImport(entryUrl);
       const plugin = pluginFromModule(mod);
       if (!plugin) {
         console.warn(
-          `[plugins] remote plugin "${descriptor.id}" loaded from ${entryUrl} did not export a UiPluginModule`,
+          `[plugins] remote plugin "${descriptor.id}" loaded from ${entryUrl} did not export a MolabPluginModule`,
         );
         return;
       }
-      registerPluginInstance(state, plugin);
+      await registerPluginInstance(state, plugin);
     } catch (error) {
       console.warn(
         `[plugins] failed to load remote plugin "${descriptor.id}" from ${entryUrl}:`,
@@ -310,21 +256,4 @@ export const discoverAndLoad = async (state: LoaderState): Promise<void> => {
     return;
   }
   await Promise.all(listing.plugins.map((descriptor) => loadRemotePlugin(state, descriptor)));
-};
-
-export const resetLoaderState = (state: LoaderState): void => {
-  for (const dispose of state.disposers.values()) {
-    try {
-      dispose();
-    } catch {
-      /* isolate */
-    }
-  }
-  state.disposers.clear();
-  state.installed.clear();
-  state.internalPromises.clear();
-  state.remotePromises.clear();
-  state.dynamicImport = defaultDynamicImport;
-  state.fetchManifest = defaultFetchManifest;
-  state.rewriteRemoteEntry = async (url) => url;
 };

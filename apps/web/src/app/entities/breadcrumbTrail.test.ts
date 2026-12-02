@@ -31,8 +31,12 @@ describe("buildTrail", () => {
     registerCoreNavigation(createPluginAPI("core").api);
   });
 
-  it("walks a run from its project down to the latest attempt", () => {
-    const trail = buildTrail({ objectType: "run", objectId: "r1" }, "projects", snapshot);
+  it("walks from the project to the explicitly selected attempt", () => {
+    const trail = buildTrail(
+      { objectType: "run", objectId: "r1", attemptId: "e02" },
+      "projects",
+      snapshot,
+    );
     expect(trail.map((item) => [item.kind, item.label])).toEqual([
       ["project", "NVE Drift"],
       ["experiment", "Integrator Benchmark"],
@@ -79,7 +83,11 @@ describe("buildTrail", () => {
         },
       ],
     } as unknown as WorkspaceSnapshot;
-    const trail = buildTrail({ objectType: "run", objectId: "r1" }, "projects", bare);
+    const trail = buildTrail(
+      { objectType: "run", objectId: "r1", attemptId: "e02" },
+      "projects",
+      bare,
+    );
     expect(trail.at(-1)?.label).toBe("#2");
   });
 

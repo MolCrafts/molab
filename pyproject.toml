@@ -91,10 +91,11 @@ molcrafts-molq = { path = "../molq", editable = true }
 molcrafts-molpy = { path = "../molpy/molpy", editable = true }
 
 [tool.pytest.ini_options]
+addopts = '-m "not integration"'
 asyncio_mode = "auto"
 markers = [
     "unit: fast standalone tests for a single function/class",
-    "integration: tests that exercise multi-component flows (FastAPI, workspace)",
+    "integration: real subprocess, RPC, network, or multi-layer application tests",
 ]
 
 [tool.ruff]
@@ -250,5 +251,5 @@ commands_pre = [
   ],
 ]
 commands = [
-  ["{envpython}", "-m", "pytest", "tests/", "-q", "--cov=src/molab", "--cov-report=xml"],
+  ["{envpython}", "-m", "pytest", "tests/", "-q", "-m", "", "--cov=src/molab", "--cov-report=xml"],
 ]
