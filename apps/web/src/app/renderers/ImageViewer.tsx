@@ -13,13 +13,13 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular, FullScreenMaximizeRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { workspaceApi } from "@/api";
 import { EditorActions } from "@/app/shell/editorActions";
 import { workspaceFileBlobQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { formatBytes } from "@/lib/format-bytes";
 
@@ -126,9 +126,10 @@ export const ImageViewer = ({ selection }: RendererProps): JSX.Element => {
         {query.isPending ? (
           <WorkbenchOperationState kind="loading" title="Loading image…" />
         ) : query.isError ? (
-          <FailureMessage title="Could not load image">
-            {query.error instanceof Error ? query.error.message : path}
-          </FailureMessage>
+          <ErrorBar
+            sentence="Could not load image."
+            detail={query.error instanceof Error ? query.error.message : path}
+          />
         ) : url ? (
           <>
             <img

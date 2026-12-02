@@ -3,10 +3,11 @@
  * in the editor. A document workflow is its IR JSON, editable — the view saves
  * it like a graph edit; a code workflow is its `.py`, read only.
  */
+
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense } from "react";
 import { workspaceFileTextQueryOptions } from "@/app/state/entityQueries";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { MonacoEditor } from "@/plugins/editor";
 
@@ -54,9 +55,10 @@ export const CodeSource = ({ path }: { path: string }): JSX.Element => {
   }
   if (query.isError) {
     return (
-      <FailureMessage title="Could not load workflow source">
-        {query.error instanceof Error ? query.error.message : path}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Could not load workflow source."
+        detail={query.error instanceof Error ? query.error.message : path}
+      />
     );
   }
   return (

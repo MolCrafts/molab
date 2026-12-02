@@ -78,7 +78,7 @@ export const MolqRunView = ({ attempt, files }: RunViewProps): JSX.Element => {
       : text.error
         ? {
             kind: "error",
-            title: `Could not read ${file.relPath}`,
+            sentence: `Could not read ${file.relPath}.`,
             detail: text.error,
             onRetry: text.refetch,
           }
@@ -114,7 +114,7 @@ export const MolqRunView = ({ attempt, files }: RunViewProps): JSX.Element => {
     : record.error
       ? {
           kind: "error",
-          title: "Could not read the attempt's record",
+          sentence: "Could not read the attempt's record.",
           detail: message(record.error),
           onRetry: () => void record.refetch(),
         }

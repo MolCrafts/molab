@@ -1,5 +1,5 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * `<molab-metric-chart experiment=… y=… x=… by=… caption=…>` (L10): a metric
  * across a swept parameter, one line per value of `by`, drawn with the
@@ -92,16 +92,16 @@ export const MetricChart = ({ attrs }: DocComponentProps): JSX.Element => {
 
   if (!attrs.experiment || !x || !y) {
     return (
-      <FailureMessage
-        title="Could not display the metric chart"
+      <ErrorBar
+        sentence="Could not display the metric chart."
         explanation="Needs experiment=, x= and y= attributes."
       />
     );
   }
   if (!found) {
     return (
-      <FailureMessage
-        title="Could not display the metric chart"
+      <ErrorBar
+        sentence="Could not display the metric chart."
         explanation={`${attrs.experiment} does not resolve.`}
       />
     );

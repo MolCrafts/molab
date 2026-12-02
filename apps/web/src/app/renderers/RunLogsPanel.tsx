@@ -21,6 +21,7 @@ import {
   ChevronUpRegular,
   SearchRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import {
   type JSX,
   type KeyboardEvent,
@@ -47,7 +48,6 @@ import {
   logFileOf,
   useExecutionLog,
 } from "@/app/state/executionLog";
-import { FailureMessage } from "@/components/FailureMessage";
 
 const useLayoutStyles = makeStyles({
   error: { color: tokens.colorStatusDangerForeground1 },
@@ -575,9 +575,10 @@ export const RunLogsPanel = ({
         </p>
       ) : null}
       {log.error ? (
-        <FailureMessage title="Could not load the attempt log">
-          {apiErrorMessage(log.error, "Log request failed")}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not load the attempt log."
+          detail={apiErrorMessage(log.error, "Log request failed")}
+        />
       ) : !log.data ? (
         <p className={layoutStyles.runLogsPanelText4}>Loading logs…</p>
       ) : lines.length === 0 ? (

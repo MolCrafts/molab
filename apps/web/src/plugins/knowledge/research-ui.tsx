@@ -1,12 +1,12 @@
 import { Badge, Button, Link, mergeClasses, Tooltip } from "@fluentui/react-components";
 import { DismissRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /** Research map UI primitives and floating panels. */
 import { type ReactNode, useMemo, useState } from "react";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGraphResponse";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { RendererSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { resolveDocRef } from "./doc/RefChip";
 import { KnowledgeEvidence } from "./KnowledgeEvidence";
@@ -373,7 +373,7 @@ export function DocumentPanel({
       )}
       <KnowledgeHistory key={`history:${node.id}`} path={node.id} snapshot={snapshot} />
       {error ? (
-        <FailureMessage title="Could not load the document">{error}</FailureMessage>
+        <ErrorBar sentence="Could not load the document." detail={error} />
       ) : body === null ? (
         <p className={mapStyles.muted}>Loading the document…</p>
       ) : (

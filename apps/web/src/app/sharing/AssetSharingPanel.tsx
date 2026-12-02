@@ -1,9 +1,9 @@
 import { Button, Field, makeStyles, Select, shorthands, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, SharedProject } from "@/api/sharing-generated";
-import { FailureMessage } from "@/components/FailureMessage";
 import { formatBytes } from "@/lib/format-bytes";
 import { sharingList } from "./sharingStyles";
 
@@ -156,10 +156,10 @@ export function AssetSharingPanel({
         <AssetPublicationForm principal={principal} project={project} />
       )}
       {revoke.isError && (
-        <FailureMessage title="Could not revoke access">{revoke.error.message}</FailureMessage>
+        <ErrorBar sentence="Could not revoke access." detail={revoke.error.message} />
       )}
       {assets.isError ? (
-        <FailureMessage title="Could not load shared assets">{assets.error.message}</FailureMessage>
+        <ErrorBar sentence="Could not load shared assets." detail={assets.error.message} />
       ) : assets.isPending ? (
         <p role="status">Loading shared files…</p>
       ) : (
@@ -367,19 +367,13 @@ function AssetPublicationForm({
         </Button>
       </fieldset>
       {inventory.isError && (
-        <FailureMessage title="Could not load the asset inventory">
-          {inventory.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not load the asset inventory." detail={inventory.error.message} />
       )}
       {members.isError && (
-        <FailureMessage title="Could not load project members">
-          {members.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not load project members." detail={members.error.message} />
       )}
       {publish.isError && (
-        <FailureMessage title="Could not publish the assets">
-          {publish.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not publish the assets." detail={publish.error.message} />
       )}
       {publish.isSuccess && (
         <p role="status">

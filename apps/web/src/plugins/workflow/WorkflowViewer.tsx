@@ -1,5 +1,6 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
 import { FlowRegular, NumberSymbolRegular, ShapesRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useState } from "react";
 import {
   type CountBar,
@@ -19,7 +20,6 @@ import {
 } from "@/app/components/entity";
 import { countStatuses, type StatusCounts } from "@/app/status/vocabulary";
 import type { RendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import type { TaskNodeJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraphViewer } from "@/plugins/workflow/WorkflowGraphViewer";
 
@@ -174,8 +174,8 @@ export const WorkflowViewer = (props: RendererProps): JSX.Element => {
 
   if (!workflow) {
     return (
-      <FailureMessage
-        title="Workflow not found"
+      <ErrorBar
+        sentence="Workflow not found."
         explanation={`The workspace has no workflow with the identifier ${selection.objectId}.`}
       />
     );

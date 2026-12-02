@@ -15,13 +15,11 @@ export interface NotificationAction {
   onClick: () => void;
 }
 
-export interface Notification {
-  id: string;
-  kind: NotificationKind;
-  message: string;
-  detail?: string;
-  action?: NotificationAction;
-}
+type Notice =
+  | { kind: "default" | "success"; message: string; action?: NotificationAction }
+  | { kind: "error"; message: string; detail: string };
+
+export type Notification = Notice & { id: string };
 
 export const MAX_NOTIFICATIONS = 3;
 export const RESULT_LIFETIME_MS = 6_000;
@@ -52,7 +50,7 @@ export const dismissNotification = (id: string): void => {
 };
 
 export const pushNotification = (
-  notification: Omit<Notification, "id">,
+  notification: Notice,
   lifetimeMs: number = RESULT_LIFETIME_MS,
 ): string => {
   sequence += 1;

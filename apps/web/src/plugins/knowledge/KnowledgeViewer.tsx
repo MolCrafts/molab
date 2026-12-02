@@ -1,5 +1,6 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { ArrowDownloadRegular, DocumentTextRegular, OpenRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useMemo, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
@@ -7,7 +8,6 @@ import type { ReferenceSummary } from "@/api/generated/models/ReferenceSummary";
 import { DashboardCanvas, EntityPage } from "@/app/components/entity";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { KNOWLEDGE_CLASS_ICON } from "@/plugins/knowledge/knowledgeClassIcon";
 import {
@@ -209,7 +209,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
           ) : (
             <div className={layoutStyles.knowledgeViewerContent}>
               {noteError ? (
-                <FailureMessage title="Could not refresh the document">{noteError}</FailureMessage>
+                <ErrorBar sentence="Could not refresh the document." detail={noteError} />
               ) : noteQuery.isPending || !note ? (
                 <p className={layoutStyles.knowledgeViewerText}>Loading…</p>
               ) : (
@@ -233,7 +233,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   // --- Note detail: one doc page (L10) ------------------------------------
   if (relPath && isNotePath) {
     if (noteError) {
-      return <FailureMessage title="Could not load the document">{noteError}</FailureMessage>;
+      return <ErrorBar sentence="Could not load the document." detail={noteError} />;
     }
     if (noteQuery.isPending || !note) {
       return <WorkbenchOperationState kind="loading" title="Loading document…" skeletonRows={6} />;
@@ -297,9 +297,10 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   }
   if (knowledgeFailed) {
     return (
-      <FailureMessage title="Could not load knowledge">
-        {apiErrorMessage(listQuery.error, "Could not load documents")}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Could not load knowledge."
+        detail={apiErrorMessage(listQuery.error, "Could not load documents")}
+      />
     );
   }
   return (

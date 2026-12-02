@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Attempts view (Figma L04-7): one row per attempt, newest first — status · id ·
  * mode · based on · target · started · time · tasks reused / run. A click
@@ -328,7 +328,7 @@ export const RunAttemptsPanel = ({
   const failureSelection = headline
     ? preferredFailureOutput(taskFailure?.id ?? null, outputs)
     : null;
-  const recovery = headline ? failureRecovery(failureSelection) : null;
+
   const row = selected ? executionRow(selected, run.id) : null;
   const columns = listExecutionColumns(row?.backend);
   const details = listExecutionDetails(row?.backend);
@@ -470,9 +470,11 @@ export const RunAttemptsPanel = ({
       {selected ? (
         <div className={layoutStyles.content}>
           {headline ? (
-            <FailureMessage title="The attempt did not finish" explanation={recovery}>
-              {headline}
-            </FailureMessage>
+            <ErrorBar
+              sentence="The attempt did not finish."
+              explanation={failureRecovery(failureSelection)}
+              detail={headline}
+            />
           ) : null}
 
           <TaskProductList
@@ -534,7 +536,7 @@ export const RunAttemptsPanel = ({
                   onNodeClick={(taskId) => onInspectTask(taskId, run.id)}
                 />
               ) : graphError ? (
-                <FailureMessage title="Could not load workflow">{graphError}</FailureMessage>
+                <ErrorBar sentence="Could not load workflow." detail={graphError} />
               ) : graphLoading ? (
                 <WorkbenchOperationState
                   kind="loading"

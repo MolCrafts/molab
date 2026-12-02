@@ -1,5 +1,5 @@
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { EmptyState } from "@/app/components/entity/EmptyState";
-import { FailureMessage } from "@/components/FailureMessage";
 /**
  * What is inside an asset (L08): the image, the first rows of a table, the
  * structure through its file-preview plugin (MolVis), text — or, when nothing
@@ -287,9 +287,10 @@ export const AssetContent = ({ asset, kind, mode }: AssetContentProps): JSX.Elem
     );
   if (reading.error)
     return (
-      <FailureMessage title={`Could not read ${asset.name}.`}>
-        {reading.error instanceof Error ? reading.error.message : String(reading.error)}
-      </FailureMessage>
+      <ErrorBar
+        sentence={`Could not read ${asset.name}.`}
+        detail={reading.error instanceof Error ? reading.error.message : String(reading.error)}
+      />
     );
   const { text: body, partial } = text.data ?? { text: "", partial: false };
   if (kind === "table" && !wantsBytes)

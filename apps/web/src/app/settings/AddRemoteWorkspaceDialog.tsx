@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Modal dialog that registers a remote workspace. Mirrors AddTargetDialog
  * for consistency with the Compute targets flow.
@@ -168,9 +168,7 @@ export function AddRemoteWorkspaceDialog({
                   <option value="strict">Fetch on every read</option>
                 </Select>
               </Field>
-              {error && (
-                <FailureMessage title="Could not add the remote workspace">{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence="Could not add the remote workspace." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button disabled={submitting} onClick={() => changeOpen(false)}>

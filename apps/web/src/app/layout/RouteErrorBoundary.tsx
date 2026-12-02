@@ -1,7 +1,7 @@
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { ReactNode } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router-dom";
 import { ProductMark } from "@/app/shell/ProductMark";
-import { FailureMessage } from "@/components/FailureMessage";
 
 export function RouteErrorBoundary(): ReactNode {
   const error = useRouteError();
@@ -25,9 +25,10 @@ export function RouteErrorBoundary(): ReactNode {
           <ProductMark />
         </a>
       </header>
-      <FailureMessage title={missing ? "Page not found." : "Could not open this page."}>
-        {detail}
-      </FailureMessage>
+      <ErrorBar
+        sentence={missing ? "Page not found." : "Could not open this page."}
+        detail={detail}
+      />
     </main>
   );
 }

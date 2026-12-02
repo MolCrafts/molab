@@ -89,11 +89,12 @@ export const figureState = (input: StateInput): RunViewStateSpec | null => {
   const failures = read?.sources.filter((source) => source.error) ?? [];
   const allFailed =
     read !== undefined && read.sources.length > 0 && failures.length === read.sources.length;
-  if (figures === 0 && (input.error || allFailed)) {
+  const detail = input.error || (allFailed ? failures[0]?.error : undefined);
+  if (figures === 0 && detail) {
     return {
       kind: "error",
-      title: `MolPlot could not read ${attempt.executionId}`,
-      detail: input.error ?? failures[0]?.error,
+      sentence: `MolPlot could not read ${attempt.executionId}.`,
+      detail,
       onRetry: retry,
     };
   }

@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Settings › Users (L11, admin only): each account is a setting — its name
  * (You for the signed-in one, Disabled when it is), "workspaces" as the
@@ -139,9 +139,7 @@ const AddUser = ({ category }: { category?: string }): JSX.Element => {
                     placeholder="* or key1,key2"
                   />
                 </Field>
-                {error && (
-                  <FailureMessage title="Could not create the user">{error}</FailureMessage>
-                )}
+                {error && <ErrorBar sentence="Could not create the user." detail={error} />}
               </DialogContent>
               <DialogActions>
                 <Button disabled={create.isPending} onClick={() => setOpen(false)}>

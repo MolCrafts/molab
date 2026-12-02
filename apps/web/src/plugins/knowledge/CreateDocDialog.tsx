@@ -14,11 +14,11 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useEffect, useRef, useState } from "react";
 import type { DocCreateRequest } from "@/api/generated/models/DocCreateRequest";
 import { ChoiceToggle } from "@/app/components/entity";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import {
   DOC_SKELETON,
@@ -353,9 +353,7 @@ export const CreateDocDialog = ({
                   />
                 </div>
               </div>
-              {error && (
-                <FailureMessage title="Could not create the document">{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence="Could not create the document." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>

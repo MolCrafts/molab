@@ -19,6 +19,7 @@ import {
   Select,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { runsApi } from "@/api";
@@ -36,7 +37,6 @@ import { executionJournalQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 
@@ -394,9 +394,7 @@ export function NewAttemptDialog({
                   </Label>
                 </div>
               </div>
-              {error && (
-                <FailureMessage title="Could not start the attempt">{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence="Could not start the attempt." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>

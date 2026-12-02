@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /** Non-modal sync form anchored to a file-tree row. */
 
 import {
@@ -608,9 +608,7 @@ export const SyncRuleForm = ({
               {last.lastOutput ? ` · ${last.lastOutput}` : ""}
             </p>
           ) : null}
-          {error ? (
-            <FailureMessage title="Could not apply the sync rule">{error}</FailureMessage>
-          ) : null}
+          {error ? <ErrorBar sentence="Could not apply the sync rule." detail={error} /> : null}
           <div className={layoutStyles.syncRuleFormRow3}>
             <Tooltip content="Preview" relationship="label">
               <Button

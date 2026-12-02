@@ -78,7 +78,7 @@ describe("figureState", () => {
     });
     expect(state).toMatchObject({
       kind: "error",
-      title: "MolPlot could not read e02",
+      sentence: "MolPlot could not read e02.",
       detail: "no WASM reader",
     });
   });

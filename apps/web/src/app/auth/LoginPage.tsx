@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Sign in (L15): the molab mark, "Sign in to <host>", two fields, one
  * full-width button that says what it does, the server's message under the
@@ -146,7 +146,7 @@ export function LoginPage(): JSX.Element {
             >
               {submitting ? "Signing in…" : "Sign in"}
             </Button>
-            {error && <FailureMessage title="Could not sign in">{error}</FailureMessage>}
+            {error && <ErrorBar sentence="Could not sign in." detail={error} />}
           </form>
           <p>
             Forgot the password? An admin resets it with{" "}

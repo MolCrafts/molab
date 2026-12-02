@@ -1,5 +1,5 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * `<molab-citation>` (L10, Figma v4_01): a reference — its title, a muted
@@ -100,8 +100,8 @@ export const Citation = ({ attrs }: DocComponentProps): JSX.Element => {
   const title = attrs.title?.trim();
   if (!title)
     return (
-      <FailureMessage
-        title="Could not display the citation"
+      <ErrorBar
+        sentence="Could not display the citation."
         explanation="Set title (and authors, year, venue, doi)."
       />
     );

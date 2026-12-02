@@ -15,6 +15,7 @@ import {
   PulseRegular,
   TableRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { experimentsApi } from "@/api";
@@ -41,7 +42,6 @@ import { useNavigationState } from "@/app/state/useNavigationState";
 import { SweepDialog } from "@/app/sweep/SweepDialog";
 import type { ExperimentView, RunSummary, ScopedRendererProps } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
@@ -195,7 +195,7 @@ export const ExperimentViewer = ({
       onRefresh();
     } catch (error) {
       toast.error(
-        "Could not delete the experiment",
+        "Could not delete the experiment.",
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -203,15 +203,15 @@ export const ExperimentViewer = ({
 
   if (!experiment || !projectId) {
     return (
-      <FailureMessage
-        title="Experiment not found"
+      <ErrorBar
+        sentence="Experiment not found."
         explanation={`The workspace has no experiment with the identifier ${experimentId}.`}
       />
     );
   }
 
   if (experiment.runsError) {
-    return <FailureMessage title="Could not load runs">{experiment.runsError}</FailureMessage>;
+    return <ErrorBar sentence="Could not load runs." detail={experiment.runsError} />;
   }
 
   const workflow = snapshot.workflows.find((item) => item.experimentId === experiment.id);
@@ -250,7 +250,7 @@ export const ExperimentViewer = ({
   };
 
   const overview = overviewError ? (
-    <FailureMessage title="Could not load experiment activity">{overviewError}</FailureMessage>
+    <ErrorBar sentence="Could not load experiment activity." detail={overviewError} />
   ) : !runsComplete && runs.length === 0 ? (
     <WorkbenchOperationState
       kind="loading"

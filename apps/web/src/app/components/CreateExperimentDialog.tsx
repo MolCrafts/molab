@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from "@fluentui/react-components";
 import { AddRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { experimentsApi } from "@/api";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
@@ -21,7 +22,6 @@ import { TargetsService } from "@/api/generated/services/TargetsService";
 import { parseWorkflowDocumentInput } from "@/app/components/workflowDocumentInput";
 import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
 import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 const NO_TARGET_VALUE = "__none__";
 
@@ -202,9 +202,7 @@ export function CreateExperimentDialog({
                 setDefaultTarget(target.name);
               }}
             />
-            {error && (
-              <FailureMessage title="Could not create the experiment">{error}</FailureMessage>
-            )}
+            {error && <ErrorBar sentence="Could not create the experiment." detail={error} />}
           </DialogContent>
           <DialogActions>
             <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>

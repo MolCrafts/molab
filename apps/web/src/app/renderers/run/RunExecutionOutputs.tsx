@@ -6,6 +6,7 @@ import {
   FolderRegular,
   WindowConsoleRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense, useMemo, useState } from "react";
 import { ApiError } from "@/api/generated";
@@ -20,7 +21,6 @@ import {
   runFileBytesQueryOptions,
   runFileTextQueryOptions,
 } from "@/app/state/entityQueries";
-import { FailureMessage } from "@/components/FailureMessage";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { formatBytes } from "@/lib/format-bytes";
@@ -391,7 +391,7 @@ export const RunExecutionOutputs = ({
     );
   }
   if (error) {
-    return <FailureMessage title="Could not load the outputs">{error}</FailureMessage>;
+    return <ErrorBar sentence="Could not load the outputs." detail={error} />;
   }
   if (!outputs) {
     return <p className={layoutStyles.runExecutionOutputsCaption}>Loading outputs…</p>;
@@ -536,7 +536,7 @@ const Preview = ({
 }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
-  if (error) return <FailureMessage title="Could not preview the output">{error}</FailureMessage>;
+  if (error) return <ErrorBar sentence="Could not preview the output." detail={error} />;
   if (value === null) {
     return (
       <div className={layoutStyles.runExecutionOutputsRow}>

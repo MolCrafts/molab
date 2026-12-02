@@ -4,7 +4,7 @@
  * confirmation ("Copied") stays a one-line report in the status bar.
  *
  * Call `toast("Copied")`, `toast.success("Attempt e02 created", { action })`
- * or `toast.error("Could not save the file", detail)` from anywhere.
+ * or `toast.error("Could not save the file.", detail)` from anywhere.
  */
 
 import { createContext, type ReactNode, useContext, useMemo } from "react";

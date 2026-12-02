@@ -32,6 +32,7 @@ import {
   SaveRegular,
   SplitHorizontalRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type JSX, Suspense, useCallback, useMemo, useState } from "react";
 import { workspaceApi } from "@/api";
@@ -46,7 +47,6 @@ import {
   workspaceFileTextQueryOptions,
 } from "@/app/state/entityQueries";
 import type { FileKind, RendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
@@ -326,9 +326,7 @@ const FileEditor = ({
   }
   if (reading.isError) {
     return (
-      <FailureMessage title="Could not load file">
-        {apiErrorMessage(reading.error, path)}
-      </FailureMessage>
+      <ErrorBar sentence="Could not load file." detail={apiErrorMessage(reading.error, path)} />
     );
   }
 
@@ -348,9 +346,11 @@ const FileEditor = ({
     <div className={layoutStyles.column}>
       <EditorActions>{actions}</EditorActions>
       {error ? (
-        <FailureMessage title="Could not save the file" onDismiss={() => setError(null)}>
-          {error}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not save the file."
+          dismiss={() => setError(null)}
+          detail={error}
+        />
       ) : null}
       <div className={layoutStyles.fileEditorRow2}>
         {plugin && (wantsBytes || layout === "preview") ? (

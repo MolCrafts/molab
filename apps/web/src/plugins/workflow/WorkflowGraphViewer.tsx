@@ -15,13 +15,13 @@
  * are {@link WorkflowFileViewer}.
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, type ReactNode, useCallback, useMemo, useState } from "react";
 import { workflowApi } from "@/api";
 import { experimentPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { ScopedRendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import {
   buildFlowgramDocument,
@@ -232,9 +232,11 @@ const WorkflowDocument = ({ selection, snapshot, onRefresh }: WorkflowProps): JS
         onSave={() => void handleSave()}
       />
       {error ? (
-        <FailureMessage title="Could not save the workflow" onDismiss={() => setError(null)}>
-          {error}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not save the workflow."
+          dismiss={() => setError(null)}
+          detail={error}
+        />
       ) : null}
     </>
   );

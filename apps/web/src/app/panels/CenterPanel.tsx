@@ -1,4 +1,5 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { Suspense } from "react";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { SurfaceErrorBoundary } from "@/app/layout/SurfaceErrorBoundary";
@@ -6,7 +7,6 @@ import { getNavigationContribution } from "@/app/navigation/sections";
 import { listEntityTabs, resolveRenderersForSelection } from "@/app/registry";
 import { Watermark } from "@/app/shell/Watermark";
 import type { InspectorTarget, LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
@@ -60,7 +60,7 @@ export const CenterPanel = ({
           resetKey={`landing:${navigation.id}`}
           fallback={(error) => (
             <div className={layoutStyles.row}>
-              <FailureMessage title="Could not load this view">{error.message}</FailureMessage>
+              <ErrorBar sentence="Could not load this view." detail={error.message} />
             </div>
           )}
         >
@@ -102,7 +102,7 @@ export const CenterPanel = ({
           key={`${renderer.id}:${selection.objectId}`}
           resetKey={`renderer:${renderer.id}:${selection.objectId}`}
           loadingTitle={`Loading ${renderer.title}…`}
-          errorTitle={`Could not load ${renderer.title}`}
+          errorTitle={`Could not load ${renderer.title}.`}
         >
           <renderer.Component
             selection={selection}

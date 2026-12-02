@@ -27,6 +27,7 @@ import {
   PlayRegular,
   ProhibitedRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { isValidElement, type JSX, useEffect, useMemo, useState } from "react";
 import { runsApi } from "@/api";
 import type { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
@@ -44,7 +45,6 @@ import {
 } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { toast } from "@/components/ui/toast";
 
@@ -328,7 +328,7 @@ export function RunToolbar({
                 </Select>
               </div>
             </div>
-            {error && <FailureMessage title="Could not update the run">{error}</FailureMessage>}
+            {error && <ErrorBar sentence="Could not update the run." detail={error} />}
           </DialogContent>
           <DialogActions>
             <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>

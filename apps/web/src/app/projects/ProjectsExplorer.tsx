@@ -765,7 +765,7 @@ export const ProjectsExplorer = ({
       onRefresh();
     } catch (error) {
       console.error("Failed to delete project:", error);
-      toast.error("Could not delete the project", errorDetail(error));
+      toast.error("Could not delete the project.", errorDetail(error));
     }
   };
 
@@ -783,7 +783,7 @@ export const ProjectsExplorer = ({
       onRefresh();
     } catch (error) {
       console.error("Failed to delete experiment:", error);
-      toast.error("Could not delete the experiment", errorDetail(error));
+      toast.error("Could not delete the experiment.", errorDetail(error));
     }
   };
 
@@ -847,7 +847,7 @@ export const ProjectsExplorer = ({
       await workspacesApi.removeWorkspace(workspace.key);
       onRefresh();
     } catch (error) {
-      toast.error("Could not remove the workspace", errorDetail(error));
+      toast.error("Could not remove the workspace.", errorDetail(error));
     }
   };
 

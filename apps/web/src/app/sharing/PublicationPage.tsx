@@ -8,12 +8,12 @@ import {
   shorthands,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublicationSelection } from "@/api/sharing-generated";
-import { FailureMessage } from "@/components/FailureMessage";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 const useLayoutStyles = makeStyles({
@@ -166,12 +166,11 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
         before publishing.
       </p>
       {inventory.isError ? (
-        <FailureMessage
-          title="Could not connect to your workspace"
+        <ErrorBar
+          sentence="Could not connect to your workspace."
           explanation="Open this page through your cluster’s MolAb entry point."
-        >
-          {inventory.error.message}
-        </FailureMessage>
+          detail={inventory.error.message}
+        />
       ) : inventory.isPending ? (
         <p role="status">Loading your projects…</p>
       ) : (
@@ -324,9 +323,7 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
         </form>
       )}
       {review.isError && (
-        <FailureMessage title="Could not preview publication">
-          {review.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not preview publication." detail={review.error.message} />
       )}
       {approved && (
         <section aria-label="Publication preview" className={layoutStyles.publicationPreview}>
@@ -350,9 +347,7 @@ export function PublicationPage({ principal }: { principal: Principal }): JSX.El
         </section>
       )}
       {publish.isError && (
-        <FailureMessage title="Could not publish project results">
-          {publish.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not publish project results." detail={publish.error.message} />
       )}
       {publish.isSuccess && (
         <p role="status" className={layoutStyles.p}>

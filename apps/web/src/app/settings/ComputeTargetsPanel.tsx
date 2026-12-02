@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Settings › Compute targets (L11): each target is a setting — its name,
  * "Local / cluster · scratch path · last test" as the description, and Test
@@ -115,9 +115,10 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
           </SettingActions>
           <TestChecks outcome={outcome} />
           {errors[target.name] ? (
-            <FailureMessage title="Could not update the compute target">
-              {errors[target.name]}
-            </FailureMessage>
+            <ErrorBar
+              sentence="Could not update the compute target."
+              detail={errors[target.name]}
+            />
           ) : null}
         </SettingItem>
       ),

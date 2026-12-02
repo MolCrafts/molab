@@ -17,6 +17,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DeleteRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useState } from "react";
 import { runsApi } from "@/api";
 import { apiErrorMessage } from "@/api/errors";
@@ -24,7 +25,6 @@ import type { RunPruneResponse } from "@/api/generated/models/RunPruneResponse";
 import { TERMINAL_STATUSES } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { toast } from "@/components/ui/toast";
 
@@ -209,7 +209,7 @@ export const PruneDialog = ({ run, onPruned }: PruneDialogProps): JSX.Element =>
                     ))}
                   </ul>
                 ) : null}
-                {error && <FailureMessage title="Could not prune the runs">{error}</FailureMessage>}
+                {error && <ErrorBar sentence="Could not prune the runs." detail={error} />}
               </DialogContent>
               <DialogActions>
                 <Button type="button" disabled={busy === "apply"} onClick={() => reset(false)}>

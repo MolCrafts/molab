@@ -1,5 +1,5 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * A structure file's preview: the MolVis stage — the run view's scene (L14),
  * on the page ground, with the frame player when the file has frames.
@@ -47,7 +47,7 @@ export const StructurePreview = ({
   return (
     <div className={layoutStyles.column}>
       {failure ? (
-        <FailureMessage title={`Could not open ${name}`}>{failure}</FailureMessage>
+        <ErrorBar sentence={`Could not open ${name}.`} detail={failure} />
       ) : (
         <MolvisErrorBoundary>
           <TrajectoryViewer

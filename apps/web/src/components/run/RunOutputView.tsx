@@ -10,8 +10,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowClockwiseRegular, DismissRegular, PanelRightRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { isValidElement, type ReactNode, useState } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
 
 export interface RunViewFileItem {
@@ -27,7 +27,7 @@ export interface RunViewFileItem {
 export type RunViewStateSpec =
   | { kind: "loading" }
   | { kind: "empty"; title: string; detail?: string; action?: ReactNode }
-  | { kind: "error"; title: string; detail?: string; onRetry?: () => void };
+  | { kind: "error"; sentence: string; detail: string; onRetry?: () => void };
 
 const useStyles = makeStyles({
   view: {
@@ -189,7 +189,7 @@ export function RunOutputView({
               <Spinner label="Loading output" />
             </div>
           ) : state?.kind === "error" ? (
-            <FailureMessage title={state.title}>{state.detail}</FailureMessage>
+            <ErrorBar sentence={state.sentence} detail={state.detail} />
           ) : state ? (
             <WorkbenchOperationState
               kind={state.kind}

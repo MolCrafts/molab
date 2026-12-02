@@ -1,7 +1,7 @@
 import { ArrowClockwiseRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useNavigate } from "react-router-dom";
 import { EmptyState } from "@/app/components/entity/EmptyState";
-import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Compare (Figma L05-4 … L05-7): an editor tab with views Table · Chart | MolPlot.
  * Table: runs as columns — the first is the baseline until another header is
@@ -552,7 +552,7 @@ export const ComparePane = ({ snapshot, onRefresh }: NavigationLandingProps): JS
         }
       >
         {expanded.error ? (
-          <FailureMessage title="Could not open the selected runs">{expanded.error}</FailureMessage>
+          <ErrorBar sentence="Could not open the selected runs." detail={expanded.error} />
         ) : (
           <EmptyState
             title="Nothing to compare"
@@ -639,9 +639,10 @@ export const ComparePane = ({ snapshot, onRefresh }: NavigationLandingProps): JS
                   onOpenMetric={setOpenMetric}
                 />
                 {metrics.error || metrics.failures.length > 0 ? (
-                  <FailureMessage title="Could not read the run metrics">
-                    {[metrics.error, ...metrics.failures].filter(Boolean).join(" · ")}
-                  </FailureMessage>
+                  <ErrorBar
+                    sentence="Could not read the run metrics."
+                    detail={[metrics.error, ...metrics.failures].filter(Boolean).join(" · ")}
+                  />
                 ) : null}
               </div>
             ),

@@ -1,5 +1,5 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * `<molab-params run=…>` (L10): a parameter set, as code. With `run` it is that
@@ -80,8 +80,8 @@ const RunParams = ({ refText }: { refText: string }): JSX.Element => {
   const run = useDocRun(refText);
   if (!run)
     return (
-      <FailureMessage
-        title="Could not display the parameters"
+      <ErrorBar
+        sentence="Could not display the parameters."
         explanation={`${refText} does not resolve.`}
       />
     );
@@ -100,8 +100,8 @@ export const Params = ({ attrs }: DocComponentProps): JSX.Element => {
   const rows = Object.entries(attrs).map(([key, value]) => ({ key, value }));
   if (rows.length === 0) {
     return (
-      <FailureMessage
-        title="Could not display the parameters"
+      <ErrorBar
+        sentence="Could not display the parameters."
         explanation="Needs run=molab:run/… or one attribute per parameter."
       />
     );

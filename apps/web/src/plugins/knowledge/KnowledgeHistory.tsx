@@ -1,4 +1,5 @@
 import { Button } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * A document's git versions in the research panel. Each opens the document
  * page at that version, where it is read and compared (`DocVersions`); there
@@ -7,7 +8,6 @@ import { Button } from "@fluentui/react-components";
 import { useState } from "react";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { versionAgent, versionEvent, versionToOpen } from "./knowledgeVersions";
 import { useKnowledgeVersionsQuery } from "./queries";
 import { useResearchStyles } from "./researchStyles";
@@ -43,9 +43,12 @@ export function KnowledgeHistory({ path, snapshot }: { path: string; snapshot: R
         <div className={mapStyles.history}>
           {query.isPending && <p className={mapStyles.muted}>Reading document versions…</p>}
           {query.error && (
-            <FailureMessage title="Could not load document versions">
-              {query.error instanceof Error ? query.error.message : "Versions are unavailable."}
-            </FailureMessage>
+            <ErrorBar
+              sentence="Could not load document versions."
+              detail={
+                query.error instanceof Error ? query.error.message : "Versions are unavailable."
+              }
+            />
           )}
           {history &&
             (!history.available ? (

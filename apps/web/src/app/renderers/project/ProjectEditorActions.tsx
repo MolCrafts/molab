@@ -19,10 +19,10 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { MoreHorizontalRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useState } from "react";
 import { usePermissions } from "@/app/auth";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { toast } from "@/components/ui/toast";
 
@@ -143,9 +143,7 @@ const DeleteProjectDialog = ({
                   onChange={(event) => setTyped(event.target.value)}
                 />
               </div>
-              {error && (
-                <FailureMessage title="Could not update the project">{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence="Could not update the project." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button type="button" disabled={busy} onClick={() => close(false)}>

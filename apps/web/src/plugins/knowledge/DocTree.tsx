@@ -23,6 +23,7 @@ import {
   PlayCircleRegular,
   SearchRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentType, type JSX, useEffect, useState } from "react";
 import { knowledgeApi } from "@/api";
@@ -31,7 +32,6 @@ import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeV
 import { runLabel } from "@/app/runs/runTitle";
 import type { Selection, WorkspaceSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { FailureMessage } from "@/components/FailureMessage";
 import { usePrompt } from "@/components/PromptDialog";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
@@ -675,15 +675,17 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
         />
       )}
       {filtering && facetsError && (
-        <FailureMessage title="Knowledge filters unavailable">{facetsError}</FailureMessage>
+        <ErrorBar sentence="Knowledge filters unavailable." detail={facetsError} />
       )}
       {operationLabel && (
         <WorkbenchOperationState kind="running" density="compact" title={operationLabel} />
       )}
       {operationError && (
-        <FailureMessage title="Document operation failed" onDismiss={() => setOperationError(null)}>
-          {operationError}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Document operation failed."
+          dismiss={() => setOperationError(null)}
+          detail={operationError}
+        />
       )}
       {operationSuccess && (
         <WorkbenchOperationState kind="success" density="compact" title={operationSuccess} />
@@ -698,7 +700,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
               skeletonRows={3}
             />
           ) : searchError ? (
-            <FailureMessage title="Knowledge search failed">{searchError}</FailureMessage>
+            <ErrorBar sentence="Knowledge search failed." detail={searchError} />
           ) : searchHits.length === 0 ? (
             <WorkbenchOperationState
               kind="empty"
@@ -744,12 +746,10 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
           skeletonRows={5}
         />
       ) : error && notes.length === 0 ? (
-        <FailureMessage title="Could not load knowledge documents">{error}</FailureMessage>
+        <ErrorBar sentence="Could not load knowledge documents." detail={error} />
       ) : (
         <>
-          {error && (
-            <FailureMessage title="Could not refresh knowledge documents">{error}</FailureMessage>
-          )}
+          {error && <ErrorBar sentence="Could not refresh knowledge documents." detail={error} />}
           {loading ? (
             <WorkbenchOperationState
               kind="running"

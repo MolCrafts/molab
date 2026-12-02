@@ -124,10 +124,10 @@ for (const scheme of ['light', 'dark']) {
     await row.press('Enter')
     await expect(row).toHaveAttribute('aria-expanded', 'true')
     const failure = page.getByRole('alert')
-    await expect(failure.getByRole('button')).toHaveText(['Details'])
-    await failure.getByRole('button').press('Enter')
-    await expect(failure.getByRole('region', { name: 'Error details' })).toContainText('Open the run log')
-    await failure.getByRole('button', { name: 'Details' }).press('Enter')
+    await expect(failure.getByText('Task scan failed.', { exact: true })).toBeVisible()
+    await expect(failure.getByRole('button', { name: 'Dismiss' })).toHaveCount(0)
+    await failure.getByRole('button', { name: 'Details' }).click()
+    await expect(failure.getByText('Open the run log in MolAb to inspect the attempt.', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Open in molab' })).toHaveAttribute(
       'href',
       run.href,

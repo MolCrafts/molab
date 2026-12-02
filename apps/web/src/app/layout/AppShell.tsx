@@ -10,6 +10,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DismissRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -52,7 +53,6 @@ import type {
   ServedWorkspaceSummary,
   WorkspaceSnapshot,
 } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { NotificationHost } from "@/components/notifications/NotificationHost";
 import { WorkbenchStatusStrip } from "@/components/workbench";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -379,9 +379,10 @@ export const AppShell = ({
         fetching: isRefreshing,
         needsAuth: activeNeedsAuth(snapshot.workspaces),
       }) && loadError ? (
-        <FailureMessage title="Could not load workspace">
-          {apiErrorMessage(loadError, "Workspace request failed")}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not load workspace."
+          detail={apiErrorMessage(loadError, "Workspace request failed")}
+        />
       ) : (
         <CenterPanel
           selection={selection}

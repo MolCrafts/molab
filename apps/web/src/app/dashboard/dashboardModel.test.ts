@@ -192,14 +192,14 @@ describe("buildDashboardModel", () => {
     ]);
     expect(model.operational[0]?.detail).toBe("Failed to fetch");
     expect(model.operational[1]).toMatchObject({
-      title: "Down lab is unreachable",
+      title: "Down lab is unreachable.",
       detail: "Check the connection in Settings.",
     });
     expect(model.operational.some((item) => item.title.includes("needs authentication"))).toBe(
       false,
     );
     expect(model.operational[2]).toMatchObject({
-      title: "bench did not return runs",
+      title: "bench did not return runs.",
       detail: "This workspace was left out of the run list.",
     });
     expect(model.operationalOverflow).toBeNull();

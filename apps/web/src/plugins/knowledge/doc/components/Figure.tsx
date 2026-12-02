@@ -1,5 +1,5 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * `<molab-figure src=… caption=…>` (L10): an image with a caption bar. `src` is
@@ -84,7 +84,7 @@ const Picture = ({
   const [broken, setBroken] = useState(false);
   if (broken)
     return (
-      <FailureMessage title="Could not display the figure" explanation={`Cannot show ${alt}.`} />
+      <ErrorBar sentence="Could not display the figure." explanation={`Cannot show ${alt}.`} />
     );
   return (
     <ComponentFrame label={caption || alt}>
@@ -104,13 +104,13 @@ export const Figure = ({ attrs }: DocComponentProps): JSX.Element => {
   const src = attrs.src?.trim();
   if (!src)
     return (
-      <FailureMessage title="Could not display the figure" explanation="Needs a src= attribute." />
+      <ErrorBar sentence="Could not display the figure." explanation="Needs a src= attribute." />
     );
   const source: Source = isMolabRef(src)
     ? assetSource(src, doc.refIndex, doc.snapshot)
     : { url: proxyKnowledgeImageUrl(doc.relPath, src) };
   if ("problem" in source)
-    return <FailureMessage title="Could not display the figure">{source.problem}</FailureMessage>;
+    return <ErrorBar sentence="Could not display the figure." explanation={source.problem} />;
   // Keyed by the URL so a new src starts unbroken.
   return (
     <Picture

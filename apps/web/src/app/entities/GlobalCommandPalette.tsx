@@ -9,6 +9,7 @@ import {
   SearchBox,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { buildCatalog, type CatalogEntry, searchCatalog } from "@/app/entities/catalog";
@@ -19,7 +20,6 @@ import type { PreviewTarget } from "@/app/preview/target";
 import { shortcut } from "@/app/shell/keys";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 
@@ -443,7 +443,7 @@ export const GlobalCommandPalette = ({
             </Listbox>
           )}
           {!commandMode && knowledgeError && (
-            <FailureMessage title="Documents unavailable">{knowledgeError}</FailureMessage>
+            <ErrorBar sentence="Documents unavailable." detail={knowledgeError} />
           )}
           {noResults && (
             <WorkbenchOperationState

@@ -12,9 +12,9 @@ import {
 } from "@fluentui/react-components";
 import { FullScreenMaximizeRegular } from "@fluentui/react-icons";
 import { useAttemptText } from "@molcrafts/molab-plugin";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
-import { FailureMessage } from "@/components/FailureMessage";
 import { molplotDisplayName } from "./display-name";
 import type { LegendEntry, PanelModel } from "./figure-model";
 import {
@@ -229,7 +229,7 @@ export const FigurePanel = ({
       {authored ? (
         <FigureChart label={title} authored={authored} color={color} height={height} />
       ) : failure ? (
-        <FailureMessage title="Could not read the figure">{failure}</FailureMessage>
+        <ErrorBar sentence="Could not read the figure." detail={failure} />
       ) : (
         <p className={layoutStyles.caption}>Reading the figure…</p>
       )}

@@ -1,5 +1,5 @@
 import { Button, makeStyles, Tab, TabList, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * The non-prose blocks of a knowledge page (L10): MkDocs admonitions (a left
@@ -200,8 +200,8 @@ const ComponentView = ({ name, attrsText }: { name: string; attrsText: string })
   const spec = componentSpec(name);
   if (!spec)
     return (
-      <FailureMessage
-        title="Could not display the document component"
+      <ErrorBar
+        sentence="Could not display the document component."
         explanation={`${name} is an unrecognized component.`}
       />
     );
@@ -216,8 +216,8 @@ export const ComponentBlockView = ({ block }: { block: ComponentBlock }): JSX.El
   const spec = componentSpec(block.name);
   if (!spec) {
     return (
-      <FailureMessage
-        title="Could not display the document component"
+      <ErrorBar
+        sentence="Could not display the document component."
         explanation={`${block.name} is an unrecognized component.`}
       />
     );

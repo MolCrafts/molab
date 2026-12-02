@@ -1,5 +1,5 @@
 import { Button, makeStyles, mergeClasses, Tooltip, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * `<molab-log run=… attempt=e01 file=run.log lines=1182-1185>` (L10): an
@@ -225,9 +225,10 @@ const Excerpt = ({
   if (source.loading) return <ComponentLoading name={NAME} />;
   if (source.error || source.text === null) {
     return (
-      <FailureMessage title="Could not display the log excerpt">
-        {source.error?.message ?? `No log text is available for ${file} of ${executionId}.`}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Could not display the log excerpt."
+        detail={source.error?.message ?? `No log text is available for ${file} of ${executionId}.`}
+      />
     );
   }
   if (source.truncated) {
@@ -261,22 +262,22 @@ export const Log = ({ attrs }: DocComponentProps): JSX.Element => {
   const range = parseLineRange(attrs.lines);
   if (!attrs.run)
     return (
-      <FailureMessage
-        title="Could not display the log excerpt"
+      <ErrorBar
+        sentence="Could not display the log excerpt."
         explanation="Needs a run=molab:run/… attribute."
       />
     );
   if (!run)
     return (
-      <FailureMessage
-        title="Could not display the log excerpt"
+      <ErrorBar
+        sentence="Could not display the log excerpt."
         explanation={`${attrs.run} does not resolve.`}
       />
     );
   if (attrs.lines && !range) {
     return (
-      <FailureMessage
-        title="Could not display the log excerpt"
+      <ErrorBar
+        sentence="Could not display the log excerpt."
         explanation={`Cannot read lines=${attrs.lines} (write 1182-1185).`}
       />
     );

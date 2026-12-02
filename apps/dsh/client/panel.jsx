@@ -1,5 +1,5 @@
 import { ProductMark } from '../../web/src/app/shell/ProductMark'
-import { FailureMessage } from '../../web/src/components/FailureMessage'
+import { ErrorBar } from '@molcrafts/ui/react-error'
 import { dark, light } from "../../web/src/lib/brand";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -235,7 +235,7 @@ function Overview({ data, error, onExperiment, onLink }) {
   const styles = useStyles()
   if (error || !data)
     return error ? (
-      <FailureMessage title="Could not load the MolAb workspace">{error}</FailureMessage>
+      <ErrorBar sentence="Could not load the MolAb workspace." detail={error} />
     ) : (
       <p role="status">Loading overview…</p>
     )
@@ -399,10 +399,13 @@ function RunDetail({ item }) {
         {item.attempt && <span className={styles.muted}>attempt {item.attempt}</span>}
       </div>
       {item.error && (
-        <FailureMessage title={`Could not load ${item.name || item.run}`}>{item.error}</FailureMessage>
+        <ErrorBar sentence={`Could not load ${item.name || item.run}.`} detail={item.error} />
       )}
       {!item.error && ATTENTION.has(item.status) && (
-        <FailureMessage title={failedTask ? `Task ${failedTask.name} ${failedTask.status}` : 'The attempt did not finish'} explanation="Open the run log in MolAb to inspect the attempt." />
+        <ErrorBar
+          sentence={failedTask ? `Task ${failedTask.name} ${failedTask.status}.` : 'The attempt did not finish.'}
+          explanation="Open the run log in MolAb to inspect the attempt."
+        />
       )}
       {tasks.length > 0 && (
         <div className={styles.row}>
@@ -525,7 +528,7 @@ function Runs({ data, error, hideFinished, clearFilter, focus, onLink, onSwitch 
   }, [focus])
   if (error || !data)
     return error ? (
-      <FailureMessage title="Could not load the MolAb workspace">{error}</FailureMessage>
+      <ErrorBar sentence="Could not load the MolAb workspace." detail={error} />
     ) : (
       <p role="status">Loading runs…</p>
     )
@@ -541,7 +544,7 @@ function Runs({ data, error, hideFinished, clearFilter, focus, onLink, onSwitch 
   return (
     <div>
       {data.discoveryError && (
-        <FailureMessage title="Could not discover runs from this conversation">{data.discoveryError}</FailureMessage>
+        <ErrorBar sentence="Could not discover runs from this conversation." detail={data.discoveryError} />
       )}
       {!data.items.length ? (
         <EmptyState
@@ -650,7 +653,7 @@ function ProjectMenu({ session, current, other, onSwitch }) {
           <MenuDivider />
           <MenuGroupHeader>Other projects</MenuGroupHeader>
           {error ? (
-            <FailureMessage title="Could not list projects">{error}</FailureMessage>
+            <ErrorBar sentence="Could not list projects." detail={error} />
           ) : !projects ? (
             <MenuItem disabled>Loading…</MenuItem>
           ) : (
@@ -712,7 +715,7 @@ function LinkForm({ session, onDone }) {
           placeholder="Paste a molab run link"
         />
       </Field>
-      {error && <FailureMessage title="Could not link the run">{error}</FailureMessage>}
+      {error && <ErrorBar sentence="Could not link the run." detail={error} />}
       <Button appearance="primary" type="submit" disabled={!link || busy}>
         Link
       </Button>
@@ -806,7 +809,7 @@ function Panel({ session, visible }) {
         />
       )}
       {switchError && (
-        <FailureMessage title="Could not switch projects">{switchError}</FailureMessage>
+        <ErrorBar sentence="Could not switch projects." detail={switchError} />
       )}
       <TabList
         aria-label="molab views"

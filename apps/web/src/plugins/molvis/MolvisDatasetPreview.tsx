@@ -1,6 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useEffect, useRef, useState } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 import type { FilePreviewContentProps } from "@/plugins/types";
 import { loadMolvisCore } from "./loadMolvisCore";
 import { SCENE_CONFIG } from "./sceneControls";
@@ -162,9 +162,7 @@ export const MolvisDatasetPreview = ({ assetId }: FilePreviewContentProps): JSX.
       )}
       {state.kind === "error" && (
         <div className={layoutStyles.molvisDatasetPreviewOverlay2}>
-          <FailureMessage title="Could not render the dataset preview">
-            {state.message}
-          </FailureMessage>
+          <ErrorBar sentence="Could not render the dataset preview." detail={state.message} />
         </div>
       )}
     </div>

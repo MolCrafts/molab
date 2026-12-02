@@ -1,7 +1,7 @@
 import { Badge } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
 import type { TargetTestResponse } from "@/api/generated/models/TargetTestResponse";
-import { FailureMessage } from "@/components/FailureMessage";
 
 export interface TestOutcome {
   result: TargetTestResponse;
@@ -37,7 +37,7 @@ export function TestChecks({ outcome }: { outcome: TestOutcome | null }): JSX.El
         ))}
       </ul>
       {outcome.result.error && (
-        <FailureMessage title="The connection test failed">{outcome.result.error}</FailureMessage>
+        <ErrorBar sentence="The connection test failed." detail={outcome.result.error} />
       )}
     </div>
   );

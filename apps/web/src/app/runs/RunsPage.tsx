@@ -22,6 +22,7 @@ import {
   FilterRegular,
   VideoClipRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isSoftRemoteWait } from "@/api/errors";
@@ -35,7 +36,6 @@ import { runLabel } from "@/app/runs/runTitle";
 import { SelectionActions } from "@/app/runs/SelectionActions";
 import { CHART_GROUPS } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { applyFilters } from "./aggregates";
 import {
   type ArrayFilterKey,
@@ -424,7 +424,7 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
         </div>
         {error && !isSoftRemoteWait(error) ? (
           <div className={layoutStyles.runsPageContent3}>
-            <FailureMessage title="Could not load runs">{error}</FailureMessage>
+            <ErrorBar sentence="Could not load runs." detail={error} />
           </div>
         ) : null}
         <div className={layoutStyles.scrollArea}>

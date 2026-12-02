@@ -15,6 +15,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { AddRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { isValidElement, type ReactNode, useCallback, useEffect, useState } from "react";
 import { runsApi } from "@/api";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
@@ -29,7 +30,6 @@ import {
 } from "@/app/runs/SchemaForm";
 import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 const useLayoutStyles = makeStyles({
   icon: {
@@ -248,7 +248,7 @@ export function CreateRunDialog({
                 />
               </div>
             </div>
-            {error && <FailureMessage title="Could not create the run">{error}</FailureMessage>}
+            {error && <ErrorBar sentence="Could not create the run." detail={error} />}
           </DialogContent>
           <DialogActions>
             <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>

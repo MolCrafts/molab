@@ -186,7 +186,7 @@ export const WorkbenchStatusStrip = ({
         onRemoteIndexReady?.();
       } else if (body?.phase === "error") {
         toast.error(
-          "Remote indexing stopped",
+          "Remote indexing stopped.",
           body.message || "The remote file index could not be completed.",
         );
       }
