@@ -1,0 +1,23 @@
+.doc-inline-editor .milkdown {
+  --crepe-font-title: var(--fontFamilyBase);
+  --crepe-font-default: var(--fontFamilyBase);
+  --crepe-font-code: var(--fontFamilyMonospace);
+  --crepe-color-background: var(--colorNeutralBackground1);
+  --crepe-color-on-background: var(--colorNeutralForeground1);
+  --crepe-color-surface: var(--colorNeutralBackground2);
+  --crepe-color-surface-low: var(--colorNeutralBackground3);
+  --crepe-color-on-surface: var(--colorNeutralForeground1);
+  --crepe-color-on-surface-variant: var(--colorNeutralForeground2);
+  --crepe-color-outline: var(--colorNeutralStroke1);
+  --crepe-color-primary: var(--colorBrandForeground1);
+  --crepe-color-secondary: var(--colorBrandBackground2);
+  --crepe-color-on-secondary: var(--colorBrandForeground2);
+  --crepe-color-error: var(--colorStatusDangerForeground1);
+  --crepe-color-hover: var(--colorNeutralBackground1Hover);
+  --crepe-color-selected: var(--colorBrandBackground2);
+}
+.doc-inline-editor .milkdown .ProseMirror { padding: var(--spacingVerticalS); min-height: 3em; font-size: var(--fontSizeBase400); line-height: var(--lineHeightBase400); }
+.doc-inline-editor .milkdown .ProseMirror:focus-visible {
+  outline: var(--strokeWidthThin) solid var(--colorBrandStroke1);
+}
+.doc-inline-editor .katex-display { overflow-x: auto; }
