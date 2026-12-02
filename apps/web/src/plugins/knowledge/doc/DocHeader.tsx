@@ -1,5 +1,5 @@
 import { Button, Input, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 
 /**
  * The head of a knowledge page (L10), as MkDocs Material draws it: tag pills
@@ -248,9 +248,12 @@ export const DocHeader = ({
         </p>
       </div>
       {setTags.isError ? (
-        <FailureMessage title="Could not save the document tags">
-          {setTags.error instanceof Error ? setTags.error.message : "Couldn't save the tags."}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not save the document tags."
+          detail={
+            setTags.error instanceof Error ? setTags.error.message : "Couldn't save the tags."
+          }
+        />
       ) : null}
     </header>
   );

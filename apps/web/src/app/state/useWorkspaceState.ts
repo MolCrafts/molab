@@ -453,7 +453,7 @@ export const useWorkspaceState = (activeView?: LeftPanelView): WorkspaceState =>
     } catch (error) {
       if (isSoftRemoteWait(error)) return;
       toast.error(
-        "Could not read the directory",
+        "Could not read the directory.",
         error instanceof Error ? error.message : String(error),
       );
     }

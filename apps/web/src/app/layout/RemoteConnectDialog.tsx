@@ -10,8 +10,8 @@ import {
   Input,
   Spinner,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { apiErrorMessage } from "@/api/errors";
-import { FailureMessage } from "@/components/FailureMessage";
 
 /**
  * VS Code quick-input style: top-centered, one line of chrome, enter to submit.
@@ -114,9 +114,7 @@ export const RemoteConnectDialog = ({
                   }}
                 />
               </Field>
-              {error && (
-                <FailureMessage title={`Could not connect to ${host}`}>{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence={`Could not connect to ${host}.`} detail={error} />}
               {busy && <Spinner size="tiny" label="Working…" />}
             </DialogContent>
             <DialogActions>

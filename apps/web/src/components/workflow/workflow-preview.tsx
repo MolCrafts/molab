@@ -1,6 +1,6 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useMemo, useState } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
 import { WorkflowNodeDetails } from "@/components/workflow/workflow-node-details";
@@ -41,8 +41,8 @@ export const WorkflowPreview = ({
 
   if (!graph) {
     return (
-      <FailureMessage
-        title="Could not display this workflow"
+      <ErrorBar
+        sentence="Could not display this workflow."
         explanation="The document does not contain a workflow definition."
       />
     );

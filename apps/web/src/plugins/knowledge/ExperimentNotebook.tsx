@@ -5,11 +5,11 @@ import {
   ArrowDownloadRegular,
   EditRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useState } from "react";
 import { knowledgeApi } from "@/api";
 import { EmptyState } from "@/app/components/entity";
 import type { RunSummary, Selection } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { usePrompt } from "@/components/PromptDialog";
 
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
@@ -183,7 +183,7 @@ export const ExperimentNotebook = ({
         </Tooltip>
       </div>
       {error ? (
-        <FailureMessage title="Could not load notebook documents">{error}</FailureMessage>
+        <ErrorBar sentence="Could not load notebook documents." detail={error} />
       ) : loading && docs.length === 0 ? (
         <p className={layoutStyles.experimentNotebookCaption}>Loading documents…</p>
       ) : docs.length === 0 ? (

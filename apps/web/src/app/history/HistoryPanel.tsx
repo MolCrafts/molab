@@ -4,6 +4,7 @@
  * attempts named by their run title).
  */
 import { Button, Input, makeStyles, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { apiErrorMessage } from "@/api/errors";
@@ -11,7 +12,6 @@ import { historyApi } from "@/api/history";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { withRunTitles } from "@/app/runs/runTitle";
 import type { SettingEntry } from "@/app/settings/settingsModel";
-import { FailureMessage } from "@/components/FailureMessage";
 import { SettingActions, SettingItem } from "@/components/settings";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
@@ -121,9 +121,7 @@ const Record = ({ category }: { category?: string }): JSX.Element => {
           {busy ? "Committing…" : "Commit pending changes"}
         </Button>
       </SettingActions>
-      {error ? (
-        <FailureMessage title="Could not record workspace changes">{error}</FailureMessage>
-      ) : null}
+      {error ? <ErrorBar sentence="Could not record workspace changes." detail={error} /> : null}
     </SettingItem>
   );
 };
@@ -173,9 +171,7 @@ const Backup = ({ category }: { category?: string }): JSX.Element => {
           {busy ? "Pushing…" : "Push"}
         </Button>
       </SettingActions>
-      {error ? (
-        <FailureMessage title="Could not back up the workspace">{error}</FailureMessage>
-      ) : null}
+      {error ? <ErrorBar sentence="Could not back up the workspace." detail={error} /> : null}
     </SettingItem>
   );
 };
@@ -203,9 +199,10 @@ const RecordedFacts = ({ category }: { category?: string }): JSX.Element => {
       {history.isPending ? (
         <WorkbenchOperationState kind="loading" density="compact" title="Loading history…" />
       ) : history.isError ? (
-        <FailureMessage title="Could not load history">
-          {apiErrorMessage(history.error, "History is unavailable.")}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not load history."
+          detail={apiErrorMessage(history.error, "History is unavailable.")}
+        />
       ) : facts.length === 0 ? (
         <p className={layoutStyles.recordedFactsCaption}>No recorded facts.</p>
       ) : (

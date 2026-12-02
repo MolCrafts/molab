@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Settings › Remote workspaces (L11): each workspace is a setting — its name
  * (Active when it is the one shown), "cluster · path · last test" as the
@@ -153,9 +153,10 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
           </SettingActions>
           <TestChecks outcome={outcome} />
           {errors[target.name] ? (
-            <FailureMessage title="Could not update the remote workspace">
-              {errors[target.name]}
-            </FailureMessage>
+            <ErrorBar
+              sentence="Could not update the remote workspace."
+              detail={errors[target.name]}
+            />
           ) : null}
           {active && cacheNote ? <p role="status">{cacheNote}</p> : null}
           {active && warnings.length ? <Warnings warnings={warnings} /> : null}
@@ -206,9 +207,10 @@ export const useRemoteWorkspaceEntries = (): SettingEntry[] => {
   if (list.isError)
     return [
       statusEntry(
-        <FailureMessage title="Could not list remote workspaces">
-          {message(list.error, "The request failed.")}
-        </FailureMessage>,
+        <ErrorBar
+          sentence="Could not list remote workspaces."
+          detail={message(list.error, "The request failed.")}
+        />,
       ),
       add,
     ];

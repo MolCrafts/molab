@@ -1,6 +1,6 @@
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { ProductMark } from "@/app/shell/ProductMark";
-import { FailureMessage } from "@/components/FailureMessage";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -33,9 +33,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <header>
           <ProductMark />
         </header>
-        <FailureMessage title="Could not display the workspace.">
-          {this.state.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not display the workspace." detail={this.state.error.message} />
       </>
     );
   }

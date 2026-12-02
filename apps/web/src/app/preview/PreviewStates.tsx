@@ -3,10 +3,10 @@
  * the kind's icon, never a status glyph: a loading run has no verdict yet.
  */
 import { Button, makeStyles, ProgressBar, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
 import { entityMeta } from "@/app/entities/kinds";
 import type { SemanticObjectType } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { KindIcon, PreviewFrame } from "./PreviewFrame";
 
@@ -64,8 +64,8 @@ export const PreviewLoading = ({ kindLabel, ...frame }: StateProps): JSX.Element
 export const PreviewGone = ({ kindLabel, ...frame }: StateProps): JSX.Element => {
   return (
     <PreviewFrame {...frame} lead={lead(kindLabel)} context={kindLabel}>
-      <FailureMessage
-        title={`This ${kindLabel} no longer exists`}
+      <ErrorBar
+        sentence={`This ${kindLabel} no longer exists.`}
         explanation="It was removed after the list was read. The list refreshes on its own."
       />
     </PreviewFrame>
@@ -95,7 +95,7 @@ export const PreviewError = ({
         </Button>
       }
     >
-      <FailureMessage title={`Could not load this ${kindLabel}`}>{message}</FailureMessage>
+      <ErrorBar sentence={`Could not load this ${kindLabel}.`} detail={message} />
     </PreviewFrame>
   );
 };

@@ -1,10 +1,10 @@
 import { Button, Field, Input, mergeClasses, Select, Tooltip } from "@fluentui/react-components";
 import { DeleteRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError } from "@/api/generated/core/ApiError";
 import { type DocRelationUpdate, type EmbedRole, knowledgeApi } from "@/api/knowledge";
-import { FailureMessage } from "@/components/FailureMessage";
 import { knowledgeKeys, knowledgeListQueryOptions } from "./queries";
 import { useResearchStyles } from "./researchStyles";
 
@@ -88,11 +88,14 @@ export function KnowledgeRelationEditor({
           {readOnly && <p className={mapStyles.hint}>This workspace is read-only.</p>}
           {relations.isLoading && <p className={mapStyles.muted}>Loading relations…</p>}
           {relations.error && (
-            <FailureMessage title="Could not load relations">
-              {relations.error instanceof Error
-                ? relations.error.message
-                : "The document relations are unavailable."}
-            </FailureMessage>
+            <ErrorBar
+              sentence="Could not load relations."
+              detail={
+                relations.error instanceof Error
+                  ? relations.error.message
+                  : "The document relations are unavailable."
+              }
+            />
           )}
           {relations.data?.relations.map((link) => (
             <div className={mapStyles.relationRow} key={link.id}>
@@ -243,9 +246,7 @@ export function KnowledgeRelationEditor({
               {notice}
             </p>
           )}
-          {failure && (
-            <FailureMessage title="Could not save the relation">{failure}</FailureMessage>
-          )}
+          {failure && <ErrorBar sentence="Could not save the relation." detail={failure} />}
           {conflict && (
             <Button
               type="button"

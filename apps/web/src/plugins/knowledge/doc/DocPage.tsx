@@ -6,6 +6,7 @@
  */
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { ArrowLeftRegular, ArrowRightRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useMemo, useRef, useState } from "react";
 import type { NoteDetailResponse } from "@/api/generated/models/NoteDetailResponse";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
@@ -13,7 +14,6 @@ import { knowledgePath } from "@/app/entities/paths";
 import { EditorActions } from "@/app/shell/editorActions";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { RendererSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { type KnowledgeClass, knowledgeClassOf } from "../knowledgeClass";
@@ -326,9 +326,11 @@ export const DocPage = ({
       {leave}
       <div className={layoutStyles.docPageColumn}>
         {draft.error ? (
-          <FailureMessage title="Could not save the document" onDismiss={draft.clearError}>
-            {draft.error}
-          </FailureMessage>
+          <ErrorBar
+            sentence="Could not save the document."
+            dismiss={draft.clearError}
+            detail={draft.error}
+          />
         ) : null}
         <div ref={scrollRef} data-class={cls.toLowerCase()} className={layoutStyles.scrollArea}>
           <div className={layoutStyles.docPageRow2}>

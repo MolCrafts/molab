@@ -10,7 +10,7 @@ import {
   TableRow,
   tokens,
 } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 
 /**
@@ -254,24 +254,24 @@ export const RunTable = ({ attrs }: DocComponentProps): JSX.Element => {
 
   if (!attrs.experiment) {
     return (
-      <FailureMessage
-        title="Could not display the run table"
+      <ErrorBar
+        sentence="Could not display the run table."
         explanation="Needs an experiment=molab:experiment/… attribute."
       />
     );
   }
   if (!found) {
     return (
-      <FailureMessage
-        title="Could not display the run table"
+      <ErrorBar
+        sentence="Could not display the run table."
         explanation={`${attrs.experiment} does not resolve.`}
       />
     );
   }
   if (where.invalid.length > 0) {
     return (
-      <FailureMessage
-        title="Could not display the run table"
+      <ErrorBar
+        sentence="Could not display the run table."
         explanation={`Cannot read where: ${where.invalid.join(", ")}`}
       />
     );

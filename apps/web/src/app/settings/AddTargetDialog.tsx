@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Modal dialog that registers a compute target — used from Settings and as the
  * inline "+ Add target..." shortcut inside Create Experiment / Create Run flows
@@ -152,9 +152,7 @@ export function AddTargetDialog({ trigger, onCreated }: AddTargetDialogProps): J
                 />
               </Field>
 
-              {error && (
-                <FailureMessage title="Could not add the compute target">{error}</FailureMessage>
-              )}
+              {error && <ErrorBar sentence="Could not add the compute target." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button disabled={submitting} onClick={() => changeOpen(false)}>

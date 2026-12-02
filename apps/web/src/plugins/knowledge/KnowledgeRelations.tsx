@@ -18,9 +18,9 @@ import {
   mergeClasses,
   Tooltip,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { apiErrorMessage } from "@/api/errors";
 import { EmptyState } from "@/app/components/entity/EmptyState";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
 import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
 import { useResearchStyles } from "./researchStyles";
@@ -637,9 +637,10 @@ export const KnowledgeRelations = ({ selection: target, snapshot }: RendererProp
           {pending ? (
             <WorkbenchOperationState kind="loading" title="Loading the knowledge map" />
           ) : graph.isError ? (
-            <FailureMessage title="Could not load the knowledge map">
-              {apiErrorMessage(graph.error, "Graph request failed")}
-            </FailureMessage>
+            <ErrorBar
+              sentence="Could not load the knowledge map."
+              detail={apiErrorMessage(graph.error, "Graph request failed")}
+            />
           ) : map.nodes.length === 0 ? (
             <EmptyState
               title="No documents in the knowledge map"

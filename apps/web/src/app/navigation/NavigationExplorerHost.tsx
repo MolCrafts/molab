@@ -1,7 +1,7 @@
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type ReactNode, Suspense } from "react";
 import { SurfaceErrorBoundary } from "@/app/layout/SurfaceErrorBoundary";
 import type { TreeNodeAction } from "@/app/panels/TreeView";
-import { FailureMessage } from "@/components/FailureMessage";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { WorkbenchOperationState } from "@/components/workbench";
 import type { NavigationContribution, NavigationExplorerProps } from "./sections";
@@ -31,9 +31,10 @@ export const NavigationExplorerHost = ({
         resetKey={`explorer:${contribution.id}`}
         fallback={(error) => (
           <LeftExplorer title={contribution.explorerTitle}>
-            <FailureMessage title={`Could not load ${contribution.explorerTitle.toLowerCase()}`}>
-              {error.message}
-            </FailureMessage>
+            <ErrorBar
+              sentence={`Could not load ${contribution.explorerTitle.toLowerCase()}.`}
+              detail={error.message}
+            />
           </LeftExplorer>
         )}
       >

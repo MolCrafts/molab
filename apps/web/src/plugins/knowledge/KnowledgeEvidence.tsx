@@ -3,6 +3,7 @@ import { DismissRegular } from "@fluentui/react-icons";
 /** Evidence stays beside the claim; bytes and plots use the existing asset/run hosts. */
 import type { RunAttempt } from "@molcrafts/molab-plugin";
 import { RunViewHostProvider } from "@molcrafts/molab-plugin";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
@@ -16,7 +17,6 @@ import type { WorkspaceRunRow } from "@/app/runs/types";
 import { mapAssets } from "@/app/state/api";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import type { RendererSnapshot } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { formatBytes } from "@/lib/format-bytes";
 import { knowledgeEvidenceSource } from "./knowledge-evidence";
 import { useResearchStyles } from "./researchStyles";
@@ -53,7 +53,7 @@ function EvidencePlots({ run, executionId }: { run: WorkspaceRunRow; executionId
   const plot = views.tabs.find((tab) => tab.contribution.id === "molplot");
   const Component = plot?.contribution.Component;
   return views.error ? (
-    <FailureMessage title="Could not read the attempt files">{views.error}</FailureMessage>
+    <ErrorBar sentence="Could not read the attempt files." detail={views.error} />
   ) : views.loading ? (
     <p className={mapStyles.muted}>Loading attempt files…</p>
   ) : Component && plot && host ? (
@@ -132,9 +132,10 @@ export function KnowledgeEvidence({
       {card.ref && <p className={mapStyles.path}>{card.ref}</p>}
       {card.missing ? <p className={mapStyles.amber}>The referenced source is missing.</p> : null}
       {detail.error && (
-        <FailureMessage title="Could not read the source">
-          {detail.error instanceof Error ? detail.error.message : "Could not read source"}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not read the source."
+          detail={detail.error instanceof Error ? detail.error.message : "Could not read source"}
+        />
       )}
       {card.kind === "asset" && detail.isFetching && !asset && (
         <p className={mapStyles.muted}>Loading source…</p>
@@ -171,11 +172,14 @@ export function KnowledgeEvidence({
         <p className={mapStyles.muted}>Loading producing run…</p>
       )}
       {inventory.query.error && (
-        <FailureMessage title="Could not load the producing run">
-          {inventory.query.error instanceof Error
-            ? inventory.query.error.message
-            : "The run inventory is unavailable."}
-        </FailureMessage>
+        <ErrorBar
+          sentence="Could not load the producing run."
+          detail={
+            inventory.query.error instanceof Error
+              ? inventory.query.error.message
+              : "The run inventory is unavailable."
+          }
+        />
       )}
       {source.kind === "ready" && run && (
         <>

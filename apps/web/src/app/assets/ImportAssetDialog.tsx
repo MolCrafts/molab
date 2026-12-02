@@ -17,13 +17,13 @@ import {
   Select,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useEffect, useState } from "react";
 import { assetsApi } from "@/api";
 import { projectKeys } from "@/app/state/entityQueries";
 import type { ProjectSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { toast } from "@/components/ui/toast";
 
@@ -161,7 +161,7 @@ export const ImportAssetDialog = ({
                   />
                 </div>
               </div>
-              {error && <FailureMessage title="Could not import the asset">{error}</FailureMessage>}
+              {error && <ErrorBar sentence="Could not import the asset." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>

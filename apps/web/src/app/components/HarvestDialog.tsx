@@ -18,9 +18,9 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { BookStarRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { isValidElement, type JSX, useState } from "react";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { toast } from "@/components/ui/toast";
 
@@ -171,12 +171,10 @@ export function HarvestDialog({
                 aria-invalid={narrativeError ? true : undefined}
               />
               {narrativeError ? (
-                <FailureMessage title="Could not generate the narrative">
-                  {narrativeError}
-                </FailureMessage>
+                <ErrorBar sentence="Could not generate the narrative." detail={narrativeError} />
               ) : null}
             </div>
-            {error && <FailureMessage title="Could not harvest the run">{error}</FailureMessage>}
+            {error && <ErrorBar sentence="Could not harvest the run." detail={error} />}
           </DialogContent>
           <DialogActions>
             <Button type="button" disabled={busy} onClick={() => changeOpen(false)}>

@@ -1,4 +1,5 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense, useMemo, useState } from "react";
 import { EmptyState, InventoryCanvas, OverviewSurface } from "@/app/components/entity";
@@ -10,7 +11,6 @@ import {
   executionOutputsQueryOptions,
 } from "@/app/state/entityQueries";
 import type { RunSummary } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 
@@ -225,9 +225,7 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
             </ul>
             <div className={layoutStyles.scrollArea}>
               {previewError ? (
-                <FailureMessage title="Could not preview the structure">
-                  {previewError}
-                </FailureMessage>
+                <ErrorBar sentence="Could not preview the structure." detail={previewError} />
               ) : Preview && ready && active ? (
                 <Suspense
                   fallback={<p className={layoutStyles.experimentStructuresCaption2}>Loading…</p>}

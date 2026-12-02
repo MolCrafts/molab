@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * A knowledge page's git versions (L10): the switcher in the header's class
  * line, the banner over an old version, and that version's diff against the
@@ -317,9 +317,10 @@ export const VersionDiff = ({
   }
   if (query.error) {
     return (
-      <FailureMessage title="Could not compare document versions">
-        {query.error instanceof Error ? query.error.message : "Couldn't read the diff."}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Could not compare document versions."
+        detail={query.error instanceof Error ? query.error.message : "Couldn't read the diff."}
+      />
     );
   }
   const diff = query.data.diff ?? "";

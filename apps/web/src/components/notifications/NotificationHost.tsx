@@ -1,8 +1,8 @@
 /** Bottom-right notifications above the status bar (L13-8). */
 import { Button, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
 import { CheckmarkCircleRegular, DismissRegular, InfoRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 
 import { dismissNotification, type Notification, useNotifications } from "./notificationStore";
 
@@ -85,13 +85,12 @@ export const NotificationHost = (): JSX.Element | null => {
     <section aria-label="Notifications" className={layoutStyles.notifications}>
       {notifications.map((item) =>
         item.kind === "error" ? (
-          <FailureMessage
+          <ErrorBar
             key={item.id}
-            title={item.message}
-            onDismiss={() => dismissNotification(item.id)}
-          >
-            {item.detail}
-          </FailureMessage>
+            sentence={item.message}
+            dismiss={() => dismissNotification(item.id)}
+            detail={item.detail}
+          />
         ) : (
           <div key={item.id} role="status" className={layoutStyles.content}>
             <div className={layoutStyles.row}>

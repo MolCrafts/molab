@@ -17,6 +17,7 @@ import {
   OpenRegular,
   PulseRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -54,7 +55,6 @@ import type {
   ScopedRendererProps,
 } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { FailureMessage } from "@/components/FailureMessage";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
@@ -279,7 +279,7 @@ export const ProjectViewer = ({
       onRefresh();
     } catch (error) {
       toast.error(
-        "Could not delete the experiment",
+        "Could not delete the experiment.",
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -292,8 +292,8 @@ export const ProjectViewer = ({
 
   if (!project) {
     return (
-      <FailureMessage
-        title="Project not found"
+      <ErrorBar
+        sentence="Project not found."
         explanation={`The workspace has no project with the identifier ${projectId}.`}
       />
     );
@@ -481,12 +481,11 @@ export const ProjectViewer = ({
     !project.experimentsError &&
     (activeTab === "experiments" || activeTab === "overview");
   const projectFailure = project.experimentsError ? (
-    <FailureMessage
-      title={`Could not load ${project.name}.`}
+    <ErrorBar
+      sentence={`Could not load ${project.name}.`}
       explanation="The server could not return this project’s experiments."
-    >
-      {project.experimentsError}
-    </FailureMessage>
+      detail={project.experimentsError}
+    />
   ) : null;
   const experimentsView =
     !completeness.experimentsComplete &&
@@ -519,7 +518,7 @@ export const ProjectViewer = ({
     assetsQuery.isPending || (needsAuth && assetsQuery.data === undefined) ? (
       <WorkbenchOperationState kind="loading" title="Loading project assets…" skeletonRows={5} />
     ) : assetsError ? (
-      <FailureMessage title="Could not load project assets">{assetsError}</FailureMessage>
+      <ErrorBar sentence="Could not load project assets." detail={assetsError} />
     ) : (
       <DataTable
         columns={assetColumns}

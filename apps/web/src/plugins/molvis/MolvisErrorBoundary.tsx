@@ -1,5 +1,5 @@
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 
 interface Props {
   children: ReactNode;
@@ -30,9 +30,7 @@ export class MolvisErrorBoundary extends Component<Props, State> {
   public render(): ReactNode {
     if (this.state.error) {
       return (
-        <FailureMessage title="Could not display the structure.">
-          {this.state.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not display the structure." detail={this.state.error.message} />
       );
     }
     return this.props.children;

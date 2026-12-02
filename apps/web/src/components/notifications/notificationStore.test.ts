@@ -6,9 +6,10 @@ import {
   routeOf,
 } from "./notificationStore";
 
-const n = (id: string, kind: Notification["kind"] = "error"): Notification => ({
+const n = (id: string): Notification => ({
   id,
-  kind,
+  kind: "error",
+  detail: "Offline",
   message: id,
 });
 

@@ -36,6 +36,9 @@
     "@molcrafts/molvis-sketch": "file:../../../molvis/sketch",
     "@molcrafts/molvis-stage": "file:../../../molvis/stage",
     "@molcrafts/molwasm": "^0.20.0",
+    "@molcrafts/ui": "file:../../vendor/molcrafts-ui/molcrafts-ui-0.2.0-alpha.0.tgz",
+    "@molcrafts/ui-vega": "file:../../vendor/molcrafts-ui/molcrafts-ui-vega-0.2.0-alpha.0.tgz",
+    "@molcrafts/ui-vega-lite": "file:../../vendor/molcrafts-ui/molcrafts-ui-vega-lite-0.2.0-alpha.0.tgz",
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-query": "^5.102.8",
     "ajv": "^8.20.0",
@@ -51,9 +54,7 @@
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "texlyre-busytex": "1.4.0",
-    "zustand": "^5.0.15",
-    "@molcrafts/ui-vega": "file:../../vendor/molcrafts-ui/molcrafts-ui-vega-0.2.0-alpha.0.tgz",
-    "@molcrafts/ui-vega-lite": "file:../../vendor/molcrafts-ui/molcrafts-ui-vega-lite-0.2.0-alpha.0.tgz"
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",

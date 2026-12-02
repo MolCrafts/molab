@@ -17,6 +17,7 @@ import {
   LinkRegular,
   MoreHorizontalRegular,
 } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { assetsApi } from "@/api";
@@ -45,7 +46,6 @@ import { mapAssets } from "@/app/state/api";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { AssetSummary, ScopedRendererProps } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatRelative } from "@/lib/format-time";
@@ -185,16 +185,18 @@ export const AssetViewer = (
 
   if (detail.error instanceof ApiError && detail.error.status === 404) {
     return (
-      <FailureMessage title="Asset not found">
-        {apiErrorMessage(detail.error, selection.objectId)}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Asset not found."
+        detail={apiErrorMessage(detail.error, selection.objectId)}
+      />
     );
   }
   if (detail.error) {
     return (
-      <FailureMessage title="Cannot load asset">
-        {detail.error instanceof Error ? detail.error.message : "Failed to load asset"}
-      </FailureMessage>
+      <ErrorBar
+        sentence="Cannot load asset."
+        detail={detail.error instanceof Error ? detail.error.message : "Failed to load asset"}
+      />
     );
   }
 

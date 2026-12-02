@@ -10,8 +10,8 @@ import {
   Input,
   Spinner,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { apiErrorMessage } from "@/api/errors";
-import { FailureMessage } from "@/components/FailureMessage";
 
 /**
  * VS Code "Add Folder to Workspace" quick-input.
@@ -150,7 +150,7 @@ export const AddWorkspaceDialog = ({
                   }}
                 />
               </Field>
-              {error && <FailureMessage title="Could not add the folder">{error}</FailureMessage>}
+              {error && <ErrorBar sentence="Could not add the folder." detail={error} />}
               {busy && <Spinner size="tiny" label="Working…" />}
             </DialogContent>
             <DialogActions>

@@ -1,6 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import type { FilePreviewContentProps } from "@/lib/file-preview-plugins";
 import { type CompileResult, compileTex } from "./engine";
@@ -159,9 +159,7 @@ export const TexPreview = ({ content, name, path }: FilePreviewContentProps): JS
           className={layoutStyles.workbenchOperationState}
         />
       ) : null}
-      {phase === "error" ? (
-        <FailureMessage title="Could not compile TeX">{detail}</FailureMessage>
-      ) : null}
+      {phase === "error" ? <ErrorBar sentence="Could not compile TeX." detail={detail} /> : null}
       {phase === "error" ? <pre className={layoutStyles.pre}>{content}</pre> : null}
       {phase === "ready" && pdfUrl ? (
         <iframe title={`TeX preview of ${name}`} src={pdfUrl} className={layoutStyles.iframe} />

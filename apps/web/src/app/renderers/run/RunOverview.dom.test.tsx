@@ -241,7 +241,7 @@ describe("RunAttemptsPanel", () => {
     expect(html.getByRole("alert").textContent).toContain("The attempt did not finish.");
     expect(html.queryByText("WorkflowError: scheduler died")).toBeNull();
     fireEvent.click(html.getByRole("button", { name: "Details" }));
-    const details = html.getByRole("region", { name: "Error details" });
+    const details = html.getByRole("alert");
     expect(details.textContent).toContain("WorkflowError: scheduler died");
     expect(details.textContent).toContain("Read stderr in Files.");
     expect(html.container.textContent).toContain("traceback line");

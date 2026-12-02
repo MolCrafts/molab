@@ -169,7 +169,7 @@ export const buildDashboardModel = (
       {
         id: "runs-unavailable",
         kind: "data",
-        title: "Runs are unavailable",
+        title: "Runs are unavailable.",
         detail: options.runsError,
         tone: "critical",
       },
@@ -185,7 +185,7 @@ export const buildDashboardModel = (
       {
         id: `workspace-${workspace.key}`,
         kind: "workspace",
-        title: `${workspace.label} is unreachable`,
+        title: `${workspace.label} is unreachable.`,
         detail: "Check the connection in Settings.",
         tone: "critical",
       },
@@ -207,7 +207,7 @@ export const buildDashboardModel = (
       {
         id: `runs-unreachable-${key || "active"}`,
         kind: "workspace",
-        title: `${label} did not return runs`,
+        title: `${label} did not return runs.`,
         detail: "This workspace was left out of the run list.",
         tone: "critical",
       },

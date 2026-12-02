@@ -48,7 +48,7 @@ const useOpenTarget = (
       };
       void go().catch((error) =>
         toast.error(
-          "Could not open the workspace",
+          "Could not open the workspace.",
           error instanceof Error ? error.message : String(error),
         ),
       );

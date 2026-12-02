@@ -74,7 +74,7 @@ export const applyPlanned = async (
     }
   }
   if (failures.length > 0) {
-    toast.error(`${failures.length} of ${items.length} operations failed`, failures.join("\n"));
+    toast.error(`${failures.length} of ${items.length} operations failed.`, failures.join("\n"));
   } else {
     toast.success(done);
   }

@@ -1,6 +1,6 @@
 import { Spinner } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type ReactNode, Suspense } from "react";
-import { FailureMessage } from "@/components/FailureMessage";
 import { SurfaceErrorBoundary } from "./SurfaceErrorBoundary";
 
 interface LazySurfaceProps {
@@ -17,7 +17,7 @@ interface LazySurfaceProps {
 export const LazySurface = ({
   resetKey,
   loadingTitle = "Loading view…",
-  errorTitle = "Could not load this view",
+  errorTitle = "Could not load this view.",
   className,
   children,
   suspense = true,
@@ -26,7 +26,7 @@ export const LazySurface = ({
     resetKey={resetKey}
     fallback={(error) => (
       <div className={className}>
-        <FailureMessage title={errorTitle}>{error.message}</FailureMessage>
+        <ErrorBar sentence={errorTitle} detail={error.message} />
       </div>
     )}
   >

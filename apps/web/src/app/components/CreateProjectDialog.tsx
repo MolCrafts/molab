@@ -12,10 +12,10 @@ import {
   Tooltip,
 } from "@fluentui/react-components";
 import { AddRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useState } from "react";
 import { projectsApi } from "@/api";
 import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 
 interface CreateProjectDialogProps {
   onProjectCreated: () => void;
@@ -109,7 +109,7 @@ export function CreateProjectDialog({
                 }}
               />
             </Field>
-            {error && <FailureMessage title="Could not create the project">{error}</FailureMessage>}
+            {error && <ErrorBar sentence="Could not create the project." detail={error} />}
           </DialogContent>
           <DialogActions>
             <Button type="button" disabled={isLoading} onClick={() => setOpen(false)}>

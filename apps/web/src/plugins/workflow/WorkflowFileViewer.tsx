@@ -4,10 +4,10 @@
  * per-link status, then lowers the IR via {@link buildFlowgramDocument}.
  */
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { workspaceFileTextQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps, SemanticStatus } from "@/app/types";
-import { FailureMessage } from "@/components/FailureMessage";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { FlowgramCanvas } from "@/components/workflow/flowgram-canvas";
 import { buildFlowgramDocument, normalizeTaskGraph } from "@/components/workflow/flowgram-document";
@@ -120,7 +120,7 @@ export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element =>
             skeletonRows={4}
           />
         ) : error ? (
-          <FailureMessage title="Could not load workflow preview">{error.message}</FailureMessage>
+          <ErrorBar sentence="Could not load workflow preview." detail={error.message} />
         ) : document && document.nodes.length > 0 ? (
           <FlowgramCanvas document={document} className={layoutStyles.flowgramCanvas} />
         ) : (

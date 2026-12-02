@@ -1,5 +1,5 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { occurrences } from "@/lib/occurrences";
 /**
  * `<molab-run-ref ref=… label=…>` (L10): one `molab:` reference — or several,
@@ -31,8 +31,8 @@ export const RunRef = ({ attrs }: DocComponentProps): JSX.Element => {
   const refs = refsOf(attrs);
   if (refs.length === 0) {
     return (
-      <FailureMessage
-        title="Could not resolve the run reference"
+      <ErrorBar
+        sentence="Could not resolve the run reference."
         explanation="Needs a ref=molab:… attribute."
       />
     );

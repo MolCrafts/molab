@@ -220,7 +220,7 @@ const copyValue = (copy: PreviewCopy): void => {
   void navigator.clipboard
     .writeText(copy.value)
     .then(() => toast.success(`${copy.label} copied`))
-    .catch((reason) => toast.error(`Could not copy ${copy.label.toLowerCase()}`, String(reason)));
+    .catch((reason) => toast.error(`Could not copy ${copy.label.toLowerCase()}.`, String(reason)));
 };
 
 export const KindIcon = ({

@@ -5,13 +5,13 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
 import { Link } from "react-router-dom";
 import type {
   DashboardAttentionItem,
   DashboardAttentionOverflow,
 } from "@/app/dashboard/dashboardModel";
-import { FailureMessage } from "@/components/FailureMessage";
 
 const useStyles = makeStyles({
   warning: { maxWidth: "45rem", margin: tokens.spacingHorizontalL },
@@ -45,17 +45,15 @@ export const DashboardAttention = ({
             </MessageBar>
           );
         }
-        const failedPoll = item.kind === "data";
-        return (
-          <FailureMessage
-            title={item.title}
+        return item.kind === "data" ? (
+          <ErrorBar
             key={item.id}
-            explanation={
-              failedPoll ? "The server could not return the workspace’s runs." : undefined
-            }
-          >
-            {item.detail}
-          </FailureMessage>
+            sentence={item.title}
+            explanation="The server could not return the workspace’s runs."
+            detail={item.detail}
+          />
+        ) : (
+          <ErrorBar key={item.id} sentence={item.title} explanation={item.detail} />
         );
       })}
       {overflow && (

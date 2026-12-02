@@ -7,8 +7,8 @@ import {
   DialogSurface,
   DialogTitle,
 } from "@fluentui/react-components";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-import { FailureMessage } from "@/components/FailureMessage";
 /**
  * Seed one pending run per cell of a parameter grid.
  *
@@ -112,7 +112,7 @@ export const SweepDialog = ({
                   : `${cells} ${cells === 1 ? "combination" : "combinations"} · ${cells - fresh} already run · ${fresh} new`}
               </p>
               <SweepAxesEditor drafts={drafts} disabled={busy} onChange={setDrafts} />
-              {error && <FailureMessage title="Could not create the sweep">{error}</FailureMessage>}
+              {error && <ErrorBar sentence="Could not create the sweep." detail={error} />}
             </DialogContent>
             <DialogActions>
               <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>

@@ -1,7 +1,7 @@
 import { Badge, Button, mergeClasses, Subtitle2, Tooltip } from "@fluentui/react-components";
 import { DismissRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGraphResponse";
-import { FailureMessage } from "@/components/FailureMessage";
 import type { auditKnowledge } from "./knowledge-audit";
 import { useResearchStyles } from "./researchStyles";
 
@@ -74,7 +74,7 @@ export function KnowledgeAudit({
               <Button type="button" appearance="transparent" onClick={() => onSelect(path)}>
                 {labels.get(path) ?? path} ›
               </Button>
-              <FailureMessage title="Could not load the knowledge audit">{error}</FailureMessage>
+              <ErrorBar sentence="Could not load the knowledge audit." detail={error} />
             </div>
           ))}
           {onRetry && <Button onClick={onRetry}>Retry source checks</Button>}

@@ -8,6 +8,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DeleteRegular, FolderRegular, ShareRegular } from "@fluentui/react-icons";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type QueryFilters, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -16,7 +17,6 @@ import type { Principal, PublishedRun, SharedProject } from "@/api/sharing-gener
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { ProductMark } from "@/app/shell/ProductMark";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { FailureMessage } from "@/components/FailureMessage";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
@@ -336,9 +336,7 @@ function SharingContent(): JSX.Element {
     );
   if (session.isError)
     return (
-      <FailureMessage title="Could not verify your sharing identity">
-        {session.error.message}
-      </FailureMessage>
+      <ErrorBar sentence="Could not verify your sharing identity." detail={session.error.message} />
     );
   return <SharedSession key={session.data.id} principal={session.data} />;
 }
@@ -441,14 +439,10 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
         Review experiments and published results from your collaborators.
       </p>
       {respond.isError && (
-        <FailureMessage title="Could not update the invitation">
-          {respond.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not update the invitation." detail={respond.error.message} />
       )}
       {invitations.isError ? (
-        <FailureMessage title="Could not load invitations">
-          {invitations.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not load invitations." detail={invitations.error.message} />
       ) : (
         invitations.data
           ?.filter((i) => i.status === "pending")
@@ -482,9 +476,7 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
           ))
       )}
       {projects.isError ? (
-        <FailureMessage title="Could not load shared projects">
-          {projects.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not load shared projects." detail={projects.error.message} />
       ) : projects.isPending ? (
         <p role="status">Loading shared projects…</p>
       ) : (
@@ -551,9 +543,7 @@ function SharedProjectPage({
   });
   if (project.isError)
     return (
-      <FailureMessage title="Could not open the shared project">
-        {project.error.message}
-      </FailureMessage>
+      <ErrorBar sentence="Could not open the shared project." detail={project.error.message} />
     );
   if (project.isPending) return <p role="status">Loading published results…</p>;
   const data = project.data;
@@ -603,7 +593,7 @@ function SharedProjectPage({
         <p className={layoutStyles.sharedProjectPageP2}>{data.project.description}</p>
       )}
       {leave.isError && (
-        <FailureMessage title="Could not leave the project">{leave.error.message}</FailureMessage>
+        <ErrorBar sentence="Could not leave the project." detail={leave.error.message} />
       )}
       {data.version_id && (
         <>
@@ -640,9 +630,7 @@ function PublishedExperiments({
   });
   if (experiments.isError)
     return (
-      <FailureMessage title="Could not load shared experiments">
-        {experiments.error.message}
-      </FailureMessage>
+      <ErrorBar sentence="Could not load shared experiments." detail={experiments.error.message} />
     );
   if (experiments.isPending) return <p role="status">Loading experiments…</p>;
   return (
@@ -680,7 +668,7 @@ function PublishedRuns({
     gcTime: 0,
   });
   if (runs.isError)
-    return <FailureMessage title="Could not load shared runs">{runs.error.message}</FailureMessage>;
+    return <ErrorBar sentence="Could not load shared runs." detail={runs.error.message} />;
   if (runs.isPending) return <p role="status">Loading runs…</p>;
   return (
     <section aria-label="Published runs" className={layoutStyles.publishedExperiments}>
@@ -810,14 +798,10 @@ function SharingMembers({
         </Button>
       </form>
       {action.isError && (
-        <FailureMessage title="Could not update project members">
-          {action.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not update project members." detail={action.error.message} />
       )}
       {members.isError ? (
-        <FailureMessage title="Could not load project members">
-          {members.error.message}
-        </FailureMessage>
+        <ErrorBar sentence="Could not load project members." detail={members.error.message} />
       ) : (
         <ul className={layoutStyles.sharingMembersUl}>
           {members.data?.members.map((member) => (

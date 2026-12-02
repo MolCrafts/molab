@@ -450,11 +450,11 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
         try {
           await fileSystem.onOpenWorkspace(path, { createIfMissing: true });
         } catch (retryError) {
-          toast.error("Could not open the folder", errorDetail(retryError));
+          toast.error("Could not open the folder.", errorDetail(retryError));
         }
         return;
       }
-      toast.error("Could not open the folder", errorDetail(error));
+      toast.error("Could not open the folder.", errorDetail(error));
     }
   };
 
@@ -476,7 +476,7 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
         await workspaceApi.uploadFile(path, file, activeWorkspace?.key);
         props.onRefresh();
       } catch (error) {
-        toast.error("Could not upload the file", errorDetail(error));
+        toast.error("Could not upload the file.", errorDetail(error));
       } finally {
         setUploading(false);
       }

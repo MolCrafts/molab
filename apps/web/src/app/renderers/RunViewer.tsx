@@ -8,6 +8,7 @@ import {
 } from "@fluentui/react-icons";
 import type { RunAttempt } from "@molcrafts/molab-plugin";
 import { RunViewHostProvider } from "@molcrafts/molab-plugin";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -29,7 +30,6 @@ import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { journalRefetchInterval } from "@/app/state/entityQueries";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { FailureMessage } from "@/components/FailureMessage";
 import { matchesMatcher } from "@/lib/file-type-discovery";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
 
@@ -142,8 +142,8 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
 
   if (!run) {
     return (
-      <FailureMessage
-        title="Run not found"
+      <ErrorBar
+        sentence="Run not found."
         explanation={`The workspace has no run with the identifier ${props.selection.objectId}.`}
       />
     );

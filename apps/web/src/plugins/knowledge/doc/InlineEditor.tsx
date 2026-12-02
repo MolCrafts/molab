@@ -1,4 +1,4 @@
-import { FailureMessage } from "@/components/FailureMessage";
+import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * WYSIWYG editing of one prose block in place (L10): Milkdown Crepe on the
  * block's markdown. Every change flows to the page draft (● and ⌘S save the
@@ -163,7 +163,7 @@ export const InlineEditor = ({
 
   return (
     <div className="doc-inline-editor">
-      {error ? <FailureMessage title="Could not upload the image">{error}</FailureMessage> : null}
+      {error ? <ErrorBar sentence="Could not upload the image." detail={error} /> : null}
       <div ref={hostRef} className="crepe" />
     </div>
   );

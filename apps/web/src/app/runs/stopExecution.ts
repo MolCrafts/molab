@@ -34,7 +34,7 @@ export const confirmAndStopExecution = async ({
     onStopped();
   } catch (error) {
     toast.error(
-      `Could not stop ${execution.executionId}`,
+      `Could not stop ${execution.executionId}.`,
       error instanceof Error ? error.message : String(error),
     );
   }

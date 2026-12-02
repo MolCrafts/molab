@@ -67,7 +67,7 @@ const useSceneSource = (
         source: null,
         state: {
           kind: "error",
-          title: `Cannot open ${file.name}`,
+          sentence: `Cannot open ${file.name}.`,
           detail: "The attempt has no directory.",
         },
       };
@@ -83,7 +83,7 @@ const useSceneSource = (
         source: null,
         state: {
           kind: "error",
-          title: `Cannot read ${file.name}`,
+          sentence: `Cannot read ${file.name}.`,
           detail: readError(bytes.error),
           onRetry: () => void bytes.refetch(),
         },
@@ -103,7 +103,7 @@ const useSceneSource = (
       source: null,
       state: {
         kind: "error",
-        title: `Cannot read ${file.name}`,
+        sentence: `Cannot read ${file.name}.`,
         detail: text.error,
         onRetry: text.refetch,
       },
@@ -140,7 +140,7 @@ export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => 
 
   const failedState: RunViewStateSpec | null =
     failure && file
-      ? { kind: "error", title: `Cannot open ${file.name}`, detail: failure, onRetry: retry }
+      ? { kind: "error", sentence: `Cannot open ${file.name}.`, detail: failure, onRetry: retry }
       : null;
 
   const items = openable.map((candidate) => ({

@@ -125,7 +125,7 @@ const PluginSections = ({
           <LazySurface
             resetKey={`preview:${renderer.id}:${selection.objectId}`}
             loadingTitle={`Loading ${renderer.title}…`}
-            errorTitle={`Could not load ${renderer.title}`}
+            errorTitle={`Could not load ${renderer.title}.`}
           >
             <renderer.Component
               selection={selection}
