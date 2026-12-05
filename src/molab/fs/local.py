@@ -14,6 +14,25 @@ from typing import IO, Any, Literal, overload
 from .base import DirEntry, FileSystem, PathArg, StatResult, select_ls_entries, select_ls_names
 
 
+def _is_normal_posix(raw: str) -> bool:
+    """Whether ``str(pathlib.Path(raw)) == raw`` without building the Path.
+
+    A conservative check: ``False`` sends the path through pathlib, so only
+    a false ``True`` could change a result, and the cases it accepts (no
+    ``//``, no ``.`` segment, no trailing ``/``) are the ones pathlib leaves
+    as they are.
+    """
+    return (
+        os.sep == "/"
+        and raw not in ("", ".", "/")
+        and not raw.endswith("/")
+        and "//" not in raw
+        and "/./" not in raw
+        and not raw.startswith("./")
+        and not raw.endswith("/.")
+    )
+
+
 class LocalFS:
     """Concrete FileSystem backed by the local filesystem via stdlib.
 
@@ -26,7 +45,14 @@ class LocalFS:
 
     @staticmethod
     def join(*parts: PathArg) -> str:
-        return str(Path(*(os.fspath(p) for p in parts)))
+        # ``str(Path(...))`` normalizes; ``os.path.join`` is three times
+        # faster and already normal unless the result has an empty, ``.`` or
+        # trailing segment. Joins are on every hot path (each Folder path,
+        # each attempt record), so the common case skips pathlib.
+        raw = os.path.join(*(os.fspath(p) for p in parts))  # noqa: PTH118 - the point
+        if _is_normal_posix(raw):
+            return raw
+        return str(Path(raw))
 
     @staticmethod
     def dirname(path: PathArg) -> str:

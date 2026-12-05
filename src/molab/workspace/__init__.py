@@ -44,8 +44,7 @@ from .errors import (
     RefNotFoundError,
     RunExistsError,
     RunNotFoundError,
-    UnmigratedAssetError,
-    UnmigratedLayoutError,
+    WorkspaceFormatError,
 )
 from .experiment import Experiment
 from .file_store import FileStore
@@ -57,11 +56,11 @@ from .folder import (
     Folder,
 )
 from .history import AgentRef, EntityRef, GitHistory
-from .models import ComputeTarget, WorkflowKind
+from .models import ComputeTarget, RunStatus, WorkflowKind
 from .project import Project
 from .prune import ExecutionPruneEntry, ExecutionPrunePlan, LivePruneRefusedError
 from .refs import InvalidRefError
-from .run import RETRYABLE_STATUSES, TERMINAL_STATUSES, Run, RunContext, RunStatus
+from .run import RETRYABLE_STATUSES, TERMINAL_STATUSES, Run, RunContext
 from .runset import RunRecord, RunSet, RunSetResult
 from .target import LocalTarget, RemoteTarget, Target, TargetNotFound
 from .targets import LOCAL_TARGET_NAME
@@ -137,14 +136,13 @@ __all__ = [
     "Target",
     "TargetNotFound",
     "UniformSpace",
-    "UnmigratedAssetError",
-    "UnmigratedLayoutError",
     "ValidationReport",
     "Violation",
     "WorkflowKind",
     "WorkflowRef",
     "Workspace",
     "WorkspaceContext",
+    "WorkspaceFormatError",
     "WorkspacePaths",
     "WorkspaceRef",
     "atomic_write_json",

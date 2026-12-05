@@ -1,4 +1,4 @@
-"""``molab agents sync`` — the workspace's guide for coding agents, rendered from code.
+"""``molab workspace agents sync`` — the workspace's guide for coding agents, rendered from code.
 
 A coding agent opening a workspace reads the root ``AGENTS.md``. molab owns
 one marked block of that file, between :data:`BEGIN_MARKER` and
@@ -66,13 +66,13 @@ _GOAL_TEMPLATE: Final = """# Project goal
 #: ``(what you want to do, the molab command that does it)``. Every command
 #: here resolves in the ``molab`` CLI (pinned by a test).
 AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
-    ("See where things are", "molab index show [-p P] [-e E] [--run R] --frontmatter"),
+    ("See where things are", "molab workspace index show [-p P] [-e E] [--run R] --frontmatter"),
     ("Create a project", "molab project create NAME"),
     ("Create an experiment", "molab experiment create PROJECT --name NAME"),
     ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}' [--input ASSET]"),
     (
         "Preview what a workflow script would run, writing nothing",
-        "molab workflow dry-run workflow.py --json",
+        "molab run workflow.py --dry-run --json",
     ),
     ("Execute a workflow", "molab run workflow.py"),
     (
@@ -82,7 +82,7 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ),
     (
         "Write the narrative of a record",
-        "molab index write [-p P] [-e E] [--run R] --from FILE",
+        "molab workspace index write [-p P] [-e E] [--run R] --from FILE",
     ),
     (
         "Write a knowledge document",
@@ -105,14 +105,14 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
         "Replace an asset's bytes and keep its id",
         "molab asset replace SPEC PATH",
     ),
-    ("Empty old scratch entries", "molab scratch clean --older-than 7d"),
-    ("Rebuild every derived index block", "molab index sync"),
+    ("Empty old scratch entries", "molab experiment scratch clean --older-than 7d"),
+    ("Rebuild every derived index block", "molab workspace index sync"),
     ("Ask whether a write is legal", "molab check path PATH --op write --json"),
     (
         "Ask whether a shell command's writes are legal",
         "molab check command --command COMMAND --cwd DIR --json",
     ),
-    ("Check your changes before finishing", "molab validate --new-only"),
+    ("Check your changes before finishing", "molab check tree --new-only"),
 )
 
 #: ``(what you want to do, the Python line that does it)``, rendered in the
@@ -155,7 +155,7 @@ def _layout() -> str:
     from molab.knowledge.naming import KNOWLEDGE_CONTAINER
     from molab.workspace.entity_record import INDEX_FILENAME
     from molab.workspace.execution_dirs import list_execution_dirs
-    from molab.workspace.execution_repository import EXECUTION_RECORD_FILENAME
+    from molab.workspace.execution_fields import EXECUTION_RECORD_FILENAME
     from molab.workspace.naming import (
         AGENT_GUIDE_FILENAME,
         ASSET_CONTAINER,
@@ -249,7 +249,7 @@ def render_agent_guide(ws: Workspace) -> str:
         BEGIN_MARKER,
         f"## molab workspace: {name}",
         "",
-        "molab writes this block (`molab agents sync`) and rewrites it; keep your own "
+        "molab writes this block (`molab workspace agents sync`) and rewrites it; keep your own "
         "notes outside the markers. The optional molcrafts-harness hooks call "
         "`molab check` before writes and when a session ends.",
         "",
@@ -280,7 +280,7 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         "The frontmatter of each `index.md` is that level's record plus the derived "
         "`index:` block. molab writes both; edit only the body below the closing "
-        "`---` (or use `molab index write`). Never write `index.md` to create a "
+        "`---` (or use `molab workspace index write`). Never write `index.md` to create a "
         "record, a `<kind>.json` / `meta.json` record, or anything an attempt owns "
         "(`execution.json`, logs, `metrics.mlp.jsonl`, `source/`, `jobs/`, `checkpoints/`); "
         "use the command in the table below.",
@@ -291,14 +291,14 @@ def render_agent_guide(ws: Workspace) -> str:
         _layout(),
         "```",
         "",
-        "Anything else at a level is a stray, and `molab validate` reports it.",
+        "Anything else at a level is a stray, and `molab check tree` reports it.",
         "",
         f"### `{SCRATCH_CONTAINER}/`",
         "",
         f"Each experiment may have a `{SCRATCH_CONTAINER}/` for quick tests: a smoke run, "
         "a throwaway plot. Nothing in it is cited and it is not in git. A long job, "
         "or anything a result depends on, becomes a run: execute it through molab, "
-        "or record a finished job with `molab runs adopt`. `molab scratch clean` "
+        "or record a finished job with `molab runs adopt`. `molab experiment scratch clean` "
         "empties old entries.",
         "",
         "### Keep the workspace tidy",
@@ -338,7 +338,7 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         _commands(),
         "",
-        "When molab is available, run `molab validate --new-only` from the workspace "
+        "When molab is available, run `molab check tree --new-only` from the workspace "
         "root before finishing and fix errors you introduced.",
         END_MARKER,
     ]

@@ -78,22 +78,24 @@ def _kinds() -> tuple[str, str, str, str]:
     )
 
 
+def _subdir_names(fs: FileSystem, directory: str) -> list[str]:
+    try:
+        entries = fs.ls(directory, A=True, l=True)
+    except OSError:
+        return []
+    return sorted(e.name for e in entries if e.is_dir and not e.name.startswith("."))
+
+
 def _child_heads(
     fs: FileSystem, directory: PathArg, container: str, kind: str
 ) -> list[tuple[str, dict[str, object]]]:
     """``(dir name, frontmatter head)`` of each child record of *kind*, by name."""
     parent = fs.join(directory, container)
-    try:
-        entries = fs.ls(parent, A=True, l=True)
-    except OSError:
-        return []
     found: list[tuple[str, dict[str, object]]] = []
-    for entry in sorted(entries, key=lambda item: item.name):
-        if not entry.is_dir or entry.name.startswith("."):
-            continue
-        head = frontmatter.read_head(fs, fs.join(parent, entry.name, ENTITY_FILENAME))
+    for name in _subdir_names(fs, parent):
+        head = frontmatter.read_head(fs, fs.join(parent, name, ENTITY_FILENAME))
         if head and head.get("type") == kind:
-            found.append((entry.name, head))
+            found.append((name, head))
     return found
 
 
@@ -159,21 +161,88 @@ def _project_keys(fs: FileSystem, directory: PathArg) -> dict[str, JSONValue]:
     return {"parent": PARENT_INDEX, "children": rows}
 
 
-def _experiment_keys(
-    fs: FileSystem, directory: PathArg, canonical: Mapping[str, object]
+def _run_row(name: str, head: Mapping[str, object]) -> JSONValue:
+    params = head.get("parameters")
+    return {
+        "name": name,
+        "path": _row_path(RUN_CONTAINER, name),
+        "id": _text(head.get("id")),
+        "params": cast("JSONValue", params if isinstance(params, dict) else {}),
+    }
+
+
+def _known_run_rows(index: Mapping[str, object]) -> dict[str, JSONValue]:
+    """The run rows an experiment's ``index:`` already holds, by directory name."""
+    rows = index.get("children")
+    if not isinstance(rows, list):
+        return {}
+    return {
+        row["name"]: row
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("name"), str) and row.get("id")
+    }
+
+
+def _fresh_rows(
+    fs: FileSystem, directory: PathArg, known: dict[str, JSONValue]
 ) -> dict[str, JSONValue]:
+    """The rows of *known* whose run directory has not changed since the last write.
+
+    A row is reused by directory name, and a name says nothing about which
+    run holds it now: a run directory removed and recreated (``rm -rf``, a
+    checkout, then ``add_run`` with the same parameters), or one whose
+    ``index.md`` was replaced, would keep the old run's row. Each of those
+    touches the directory, so a row is kept only while its directory is
+    older than the record that carries it (one listing, no record reads).
+    A rename inside ``runs/`` keeps the directory's mtime and is not seen
+    here: ``index sync`` and ``check tree`` (``index.drift``) rebuild and
+    report from the records.
+    """
+    if not known:
+        return known
+    try:
+        written = fs.stat(fs.join(directory, ENTITY_FILENAME)).mtime
+        entries = fs.ls(fs.join(directory, RUN_CONTAINER), A=True, l=True)
+    except OSError:
+        return {}
+    unchanged = {e.name for e in entries if e.is_dir and e.mtime < written}
+    return {name: row for name, row in known.items() if name in unchanged}
+
+
+def _run_rows(
+    fs: FileSystem, directory: PathArg, known: Mapping[str, JSONValue] | None
+) -> list[JSONValue]:
+    """One row per run directory, in name order.
+
+    With *known*, a directory that already has a row keeps it and only a new
+    directory's record is read: a row is the run's name, id and parameters,
+    which never change, while membership still comes from the listing, so a
+    removed run loses its row. Without it every record is read (``index
+    sync`` and the validator's drift check). G9: this keeps a loop of
+    ``add_run`` from re-reading every sibling each time.
+    """
     _root, _project, _exp, run_kind = _kinds()
+    if known is None:
+        return [_run_row(n, h) for n, h in _child_heads(fs, directory, RUN_CONTAINER, run_kind)]
+    parent = fs.join(directory, RUN_CONTAINER)
     rows: list[JSONValue] = []
-    for name, head in _child_heads(fs, directory, RUN_CONTAINER, run_kind):
-        params = head.get("parameters")
-        rows.append(
-            {
-                "name": name,
-                "path": _row_path(RUN_CONTAINER, name),
-                "id": _text(head.get("id")),
-                "params": cast("JSONValue", params if isinstance(params, dict) else {}),
-            }
-        )
+    for name in _subdir_names(fs, parent):
+        if name in known:
+            rows.append(known[name])
+            continue
+        head = frontmatter.read_head(fs, fs.join(parent, name, ENTITY_FILENAME))
+        if head and head.get("type") == run_kind:
+            rows.append(_run_row(name, head))
+    return rows
+
+
+def _experiment_keys(
+    fs: FileSystem,
+    directory: PathArg,
+    canonical: Mapping[str, object],
+    known: Mapping[str, JSONValue] | None = None,
+) -> dict[str, JSONValue]:
+    rows = _run_rows(fs, directory, known)
     return {
         "parent": PARENT_INDEX,
         "entrypoint": entrypoint_of(directory, canonical),
@@ -182,14 +251,6 @@ def _experiment_keys(
         "scratch": fs.is_dir(fs.join(directory, SCRATCH_CONTAINER)),
         "children": rows,
     }
-
-
-def _subdir_names(fs: FileSystem, directory: str) -> list[str]:
-    try:
-        entries = fs.ls(directory, A=True, l=True)
-    except OSError:
-        return []
-    return sorted(e.name for e in entries if e.is_dir and not e.name.startswith("."))
 
 
 def _job_ids(executor: dict[str, JSONValue]) -> list[JSONValue]:
@@ -238,6 +299,7 @@ def project_index_at(
     kind: str,
     *,
     canonical: Mapping[str, object] | None = None,
+    known_runs: Mapping[str, JSONValue] | None = None,
 ) -> dict[str, JSONValue]:
     """The reserved ``index:`` keys of the *kind* level at *directory*.
 
@@ -247,6 +309,9 @@ def project_index_at(
         kind: Its record ``type``; any other kind has no reserved keys.
         canonical: The level's own canonical zone, when the caller has it
             (an experiment's ``entrypoint`` is read from it).
+        known_runs: An experiment's current run rows by name, reused for
+            directories still present (see :func:`_run_rows`); ``None``
+            reads every run record.
     """
     root_kind, project_kind, experiment_kind, run_kind = _kinds()
     if kind == root_kind:
@@ -257,7 +322,7 @@ def project_index_at(
         own = canonical
         if own is None:
             own = frontmatter.read_head(fs, fs.join(directory, ENTITY_FILENAME)) or {}
-        return _experiment_keys(fs, directory, own)
+        return _experiment_keys(fs, directory, own, known_runs)
     if kind == run_kind:
         return _run_keys(fs, directory)
     return {}
@@ -282,18 +347,24 @@ def refresh_index_at(
     directory: PathArg,
     *,
     lock_root: PathArg | None = None,
+    reuse_rows: bool = False,
 ) -> None:
     """Rewrite the reserved keys of the record at *directory*, in place.
 
     The projection runs inside the record's lock, so two writers refreshing
     the same parent cannot leave a stale row behind. A directory with no
-    record is left alone; nothing is written when nothing changed.
+    record is left alone; nothing is written when nothing changed. With
+    *reuse_rows* an experiment keeps the run rows it has (the owner's
+    refresh after a write); ``index sync`` rebuilds every row.
     """
 
     def change(current: EntityRecord) -> EntityRecord:
         if not current.type:
             return current
-        reserved = project_index_at(fs, directory, current.type, canonical=current.canonical)
+        known = _fresh_rows(fs, directory, _known_run_rows(current.index)) if reuse_rows else None
+        reserved = project_index_at(
+            fs, directory, current.type, canonical=current.canonical, known_runs=known
+        )
         merged = merge_reserved(current.index, reserved)
         if merged == current.index:
             return current
@@ -312,10 +383,12 @@ def refresh_index(folder: Folder, *, parent: bool = True) -> None:
     Never raises: a failure is logged and the caller carries on.
     """
     try:
-        refresh_index_at(folder._disk(), folder.resolve(), lock_root=_lock_root(folder))
+        refresh_index_at(
+            folder._disk(), folder.resolve(), lock_root=_lock_root(folder), reuse_rows=True
+        )
         up = folder.parent
         if parent and up is not None:
-            refresh_index_at(up._disk(), up.resolve(), lock_root=_lock_root(up))
+            refresh_index_at(up._disk(), up.resolve(), lock_root=_lock_root(up), reuse_rows=True)
     except Exception as exc:
         _logger.warning(f"index refresh failed for {folder.kind} {folder.name!r}: {exc}")
 
@@ -335,7 +408,7 @@ def refresh_run_index(fs: FileSystem, run_dir: PathArg, *, lock_root: PathArg | 
 def sync_index(folder: Folder) -> int:
     """Rebuild every reserved key under *folder*, bottom-up. Returns records visited.
 
-    The full rebuild ``molab index sync`` runs.
+    The full rebuild ``molab workspace index sync`` runs.
     Children are refreshed before their parent, so a parent row reads the
     child's final head.
     """

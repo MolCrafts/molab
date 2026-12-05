@@ -128,7 +128,7 @@ def _import_pdf(
     from molab.knowledge.concepts import _open_document
     from molab.knowledge.write import _landed_path, write_knowledge
     from molab.workspace.asset_repository import content_ref
-    from molab.workspace.errors import UnmigratedAssetError
+    from molab.workspace.errors import WorkspaceFormatError
 
     with pdf.open("rb") as handle:
         if handle.read(5) != b"%PDF-":
@@ -158,7 +158,7 @@ def _import_pdf(
             tags={"role": "literature", "import_action": action.value},
         )
         workspace.assets_at(asset.scope).payload_path(asset.id)
-    except (OSError, UnmigratedAssetError, ValueError) as exc:
+    except (OSError, ValueError, WorkspaceFormatError) as exc:
         _fail(str(exc))
 
     fields = {**bib, "pdf_asset_id": asset.id}

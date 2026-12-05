@@ -15,7 +15,7 @@ import pytest
 from molab.knowledge.validate import RULE_HINTS, validate_knowledge
 
 PLAN = "---\nclass: Plan\nname: Plan\n---\n# Plan\n"
-#: The rules that read more than the document they report on: ``molab validate``
+#: The rules that read more than the document they report on: ``molab check tree``
 #: reports them, and a write is never refused for one.
 REPORTED_ONLY_RULES = frozenset(
     {

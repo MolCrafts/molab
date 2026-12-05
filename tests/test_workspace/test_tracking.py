@@ -20,9 +20,10 @@ from pathlib import Path
 import pytest
 
 import molab
-from molab.workspace import tracking
+from molab.workspace import tracking, tracking_state
 from molab.workspace.domain import ExecutionStatus
-from molab.workspace.tracking import current, print
+from molab.workspace.tracking import print
+from molab.workspace.tracking_state import current
 
 _PRINT_CASES: list[tuple[tuple[object, ...], dict[str, object]]] = [
     (("a", 1, 2.5), {}),
@@ -47,12 +48,12 @@ def _stderr_log(ctx) -> Path:
 class TestPublicSurface:
     def test_top_level_exports(self) -> None:
         assert molab.print is tracking.print
-        assert molab.current is tracking.current
+        assert molab.current is tracking_state.current
         assert {"print", "current"} <= set(molab.__all__)
 
     def test_execution_context_is_a_tracker(self, run) -> None:
         with run.start() as ctx:
-            assert isinstance(ctx, tracking.Tracker)
+            assert isinstance(ctx, tracking_state.Tracker)
             assert current() is ctx
         assert current() is None
 
@@ -232,11 +233,16 @@ class TestCtxLog:
             print("printed again")
             assert ctx.log("stdout").tail() == ["printed", "appended", "printed again"]
 
-    def test_log_stdout_after_exit_still_appends(self, run) -> None:
+    @pytest.mark.parametrize("name", ["stdout", "run"])
+    def test_a_log_line_after_the_seal_is_refused(self, run, name) -> None:
         with run.start() as ctx:
             print("inside")
-        ctx.log("stdout").append("late")
-        assert _stdout_log(ctx).read_text(encoding="utf-8") == "inside\nlate\n"
+        path = ctx.log(name).path
+        before = path.read_bytes()
+        with pytest.warns(RuntimeWarning, match="is sealed"):
+            ctx.log(name).append("late")
+        assert path.read_bytes() == before
+        assert {check.state for check in run.check_evidence(ctx.id)} == {"intact"}
 
     def test_run_log_keeps_its_own_file(self, run) -> None:
         with run.start() as ctx:

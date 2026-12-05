@@ -1,4 +1,4 @@
-"""``molab workflow dry-run`` (``cli/workflow_cmd.py``).
+"""``molab run SCRIPT --dry-run`` (``cli/workspace/dry_run.py``).
 
 The command imports a script exactly as ``molab run`` does, under a scratch
 root, and reports each bound workflow's plan. Nothing is written to the real
@@ -141,7 +141,7 @@ class TestWorkflowDryRun:
         script = _script(tmp_path / "lab")
         before = _snapshot(tmp_path)
 
-        exit_code, output = _molab("workflow", "dry-run", str(script))
+        exit_code, output = _molab("run", str(script), "--dry-run")
 
         assert exit_code == 0, output
         assert "Workflow:  pbix" in output
@@ -157,7 +157,7 @@ class TestWorkflowDryRun:
         script = _script(tmp_path / "lab")
         before = _snapshot(tmp_path)
 
-        exit_code, output = _molab("workflow", "dry-run", str(script), "--json")
+        exit_code, output = _molab("run", str(script), "--dry-run", "--json")
 
         assert exit_code == 0, output
         [report] = _json_lines(output)
@@ -181,7 +181,7 @@ class TestWorkflowDryRun:
     def test_branches_are_listed_and_none_is_taken(self, tmp_path: Path) -> None:
         script = _script(tmp_path / "lab", _BRANCHY)
 
-        exit_code, output = _molab("workflow", "dry-run", str(script), "--json")
+        exit_code, output = _molab("run", str(script), "--dry-run", "--json")
 
         assert exit_code == 0, output
         [report] = _json_lines(output)
@@ -200,7 +200,7 @@ class TestWorkflowDryRun:
         script = _script(tmp_path / "elsewhere")
         before = _snapshot(root)
 
-        exit_code, output = _molab("workflow", "dry-run", str(script), "--json", "-ws", str(root))
+        exit_code, output = _molab("run", str(script), "--dry-run", "--json", "-ws", str(root))
 
         assert exit_code == 0, output
         [report] = _json_lines(output)
@@ -219,7 +219,7 @@ class TestWorkflowDryRun:
         script = _script(tmp_path / "lab", _BROKEN)
         before = _snapshot(tmp_path)
 
-        exit_code, output = _molab("workflow", "dry-run", str(script))
+        exit_code, output = _molab("run", str(script), "--dry-run")
 
         assert exit_code == 1
         assert "ghost" in output

@@ -1,4 +1,4 @@
-"""``molab agents sync`` — write the workspace's guide for coding agents.
+"""``molab workspace agents sync`` — write the workspace's guide for coding agents.
 
 The managed block of the root ``AGENTS.md`` is rendered from code
 (:mod:`molab.services.agent_guide`);

@@ -101,7 +101,7 @@ def test_manifest_family_is_gone() -> None:
 
     assert assets.__all__ == ["lineage"]
     assert workspace.Asset is workspace.domain.Asset
-    assert "UnmigratedAssetError" in workspace.__all__
+    assert "WorkspaceFormatError" in workspace.__all__
     for name in _DELETED_ASSET_SYMBOLS:
         assert not hasattr(workspace, name), name
     for module in _DELETED_ASSET_MODULES:

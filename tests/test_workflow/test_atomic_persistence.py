@@ -2,7 +2,7 @@
 
 The byte exit is :class:`~molab.workspace.file_store.FileStore` (atomic via
 :mod:`molab.atomicio`). This source scan pins that wiring: every journal
-writer in ``_engine.persistence`` goes through ``_put_journal``, and
+writer in ``_engine.journal_writer`` goes through ``_put_journal``, and
 ``_put_journal`` is a ``FileStore(journal_dir).put`` of ``JOURNAL_NAME``.
 """
 
@@ -17,7 +17,7 @@ PERSISTENCE_FILE = (
     / "molab"
     / "workflow"
     / "_engine"
-    / "persistence.py"
+    / "journal_writer.py"
 )
 
 

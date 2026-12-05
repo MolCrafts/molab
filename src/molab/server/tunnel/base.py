@@ -18,6 +18,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from mollog import get_logger
+
+_logger = get_logger(__name__)
+
 
 class TunnelError(RuntimeError):
     """Tunnel binary missing, failed to start, or misconfigured."""
@@ -229,5 +233,5 @@ class ChildProcessTunnel:
                         self._public_url = url
                         if self._on_url is not None:
                             self._on_url(url)
-        except Exception:
-            pass
+        except (OSError, ValueError):  # the pipe closed under the reader at stop
+            _logger.debug("tunnel output reader stopped", exc_info=True)

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import molab
 from molab.workflow import CommandTask, Workflow, WorkflowResult
-from molab.workspace import tracking
+from molab.workspace import tracking_staging
 
 _CHILD = textwrap.dedent(
     """
@@ -94,7 +94,7 @@ def test_child_metrics_print_and_asset_reach_the_sealed_parent(tmp_path: Path) -
 
 
 def test_a_user_env_wins_and_still_attaches(tmp_path: Path) -> None:
-    env = {**os.environ, "KEEP": "yes", tracking.TASK_ENV: "mine"}
+    env = {**os.environ, "KEEP": "yes", tracking_staging.TASK_ENV: "mine"}
     run = _run(tmp_path, env=env)
     report = _report(run.execution_dir("e01"))
     assert report["env"]["KEEP"] == "yes"

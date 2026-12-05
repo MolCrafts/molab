@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from molab.workspace import tracking
+from molab.workspace import tracking_state
 
 from ..context import TaskContext
 from ..outputs import RegisterAsset, RegisterMetric
@@ -64,8 +64,6 @@ SUB_INDEX: contextvars.ContextVar[int | None] = contextvars.ContextVar(
 _UNRESOLVED_CONFIG: Any = object()
 
 if TYPE_CHECKING:
-    from molab.workspace.metrics_seam import MetricRecord
-
     from .._graph_decl import TaskRegistration
     from ..compiled import CompiledWorkflow
     from ..protocols import JSONMapping
@@ -219,7 +217,6 @@ async def run_task_body(
     element: TaskInput = NO_OUTPUT,
     delivered: TaskInput = NO_OUTPUT,
     effective_config: JSONMapping | None = _UNRESOLVED_CONFIG,
-    keep_metrics: bool = False,
 ) -> TaskOutput:
     """Invoke one task's body against a freshly-built context.
 
@@ -241,10 +238,9 @@ async def run_task_body(
     resolved here. A ``wf.parallel`` element always uses ``deps.config``.
 
     The body and the promotion of its deferred markers run in the task's
-    scope (``tracking.task_scope``), so every metric record and artifact
-    they produce names this task. The execution keeps the task's metric
-    records for the node cache; *keep_metrics* leaves them for the cached
-    path to take (:func:`take_task_metrics`), otherwise they are dropped here.
+    scope (``tracking_state.task_scope``), so every metric record and artifact
+    they produce names this task (``tags.task``); the cached path reads a
+    task's records back from the attempt's WAL (:mod:`.node_cache`).
     """
     registration = deps.registration_by_name.get(name)
     if registration is None:
@@ -316,63 +312,33 @@ async def run_task_body(
     # asyncio task (or ``to_thread`` call, which copies the context), so the
     # task scope is per body even when same-level tasks run in parallel. It
     # covers ``_promote_outputs`` too, so deferred markers name this task.
-    try:
-        with tracking.task_scope(name):
-            if deps.executor_of(name) == "process":
-                from .process_dispatch import run_in_worker
+    with tracking_state.task_scope(name):
+        if deps.executor_of(name) == "process":
+            from .process_dispatch import run_in_worker
 
-                raw = await run_in_worker(
-                    name,
-                    deps,
-                    state,
-                    task_ctx,
-                    inputs,
-                    effective_config or {},
-                    element=element,
-                    delivered=delivered,
-                )
-            else:
-                from .persistence import mark_task_status
+            raw = await run_in_worker(
+                name,
+                deps,
+                state,
+                task_ctx,
+                inputs,
+                effective_config or {},
+                element=element,
+                delivered=delivered,
+            )
+        else:
+            from .journal_writer import mark_task_status
 
-                raw = await _invoke_body_with_ctx(
-                    registration,
-                    task_ctx,
-                    inputs,
-                    effective_config or {},
-                    runner=deps.runners.get(deps.executor_of(name)),
-                    on_start=lambda: mark_task_status(
-                        deps.journal_dir, name, "running", started=True
-                    ),
-                    on_end=lambda: mark_task_status(deps.journal_dir, name, "running", ended=True),
-                )
-            return _promote_outputs(raw, deps.run_context, task_ctx)
-    finally:
-        if not keep_metrics:
-            take_task_metrics(deps.run_context, name)
-
-
-def take_task_metrics(run_context: object, name: str) -> list[MetricRecord] | None:
-    """Pop the metric records task *name* wrote in *run_context*'s execution.
-
-    Returns:
-        The records, or ``None`` when there is no execution, it keeps no
-        records, or the task went past the capture cap.
-    """
-    if run_context is None:
-        return None
-    try:
-        metrics = getattr(run_context, "metrics", None)
-    except Exception:
-        return None
-    take = getattr(metrics, "take_task_records", None)
-    if not callable(take):
-        return None
-    try:
-        records = take(name)
-    except Exception:
-        # Called from ``finally``; must never mask the body's own exception.
-        return None
-    return records if isinstance(records, list) else None
+            raw = await _invoke_body_with_ctx(
+                registration,
+                task_ctx,
+                inputs,
+                effective_config or {},
+                runner=deps.runners.get(deps.executor_of(name)),
+                on_start=lambda: mark_task_status(deps.journal_dir, name, "running", started=True),
+                on_end=lambda: mark_task_status(deps.journal_dir, name, "running", ended=True),
+            )
+        return _promote_outputs(raw, deps.run_context, task_ctx)
 
 
 def _promote_outputs(
@@ -460,7 +426,7 @@ def _resolve_asset_value(value: object) -> object:
             return value
         if ref.asset_id is None:
             return value
-        tracker = tracking.current()
+        tracker = tracking_state.current()
         run = getattr(tracker, "run", None) if tracker is not None else None
         if run is None:
             return value
@@ -521,6 +487,17 @@ def _binding_source(inputs: TaskInput, depends_on: list[str]) -> Any:  # noqa: A
     return inputs
 
 
+def _upstream_outputs(inputs: TaskInput, depends_on: list[str]) -> dict[str, Any]:
+    """Each upstream task's whole output, by task name; ``{}`` for a root task."""
+    if not depends_on:
+        return {}
+    if len(depends_on) == 1:
+        return {} if inputs is None else {depends_on[0]: inputs}
+    if not isinstance(inputs, dict):
+        return {}
+    return {dep: inputs[dep] for dep in depends_on if inputs.get(dep) is not None}
+
+
 def _is_ctx_param(p: inspect.Parameter) -> bool:
     """True if *p* is the optional leading ``ctx`` (TaskContext) parameter."""
     if p.name == "ctx":
@@ -547,8 +524,8 @@ def _bind_call_args(
     parameter with no matching input and no default raises
     :class:`MissingTaskInputError`.
 
-    A body whose only parameter is ``ctx`` reduces to ``func(ctx)`` — the legacy
-    contract — so existing ``execute(self, ctx)`` tasks are unchanged.
+    A body whose only parameter is ``ctx`` reduces to ``func(ctx)``, the
+    ``execute(self, ctx)`` shape of a :class:`Task` subclass.
     """
     params = [
         p
@@ -583,6 +560,16 @@ def _bind_call_args(
         if p.name in name_source:
             kwargs[p.name] = name_source[p.name]
             bound.add(p.name)
+    # A required parameter named after an upstream task, which nothing above
+    # bound, receives that task's whole output: a scalar beside other
+    # parameters, or a dict with no key of that name. Only a call that would
+    # otherwise fail binds differently.
+    whole = _upstream_outputs(inputs, depends_on)
+    for p in named:
+        if p.name not in bound and p.default is inspect.Parameter.empty and p.name in whole:
+            kwargs[p.name] = _resolve_asset_value(whole[p.name])
+            bound.add(p.name)
+            single = None  # the one upstream value is taken
     # A single non-dict value binds positionally to the sole still-unbound param.
     if single is not None:
         remaining = [p for p in named if p.name not in bound]
@@ -594,9 +581,15 @@ def _bind_call_args(
             bound.add(remaining[0].name)
     for p in named:
         if p.name not in bound and p.default is inspect.Parameter.empty:
+            hint = (
+                f"; a run parameter reaches only a task with no upstream, so have "
+                f"{' or '.join(repr(d) for d in depends_on)} return it"
+                if depends_on
+                else ""
+            )
             raise MissingTaskInputError(
                 f"task body {getattr(func, '__qualname__', func)!r} requires "
-                f"{p.name!r} but it was not delivered (have: {sorted(name_source)})"
+                f"{p.name!r} but it was not delivered (have: {sorted(name_source)}){hint}"
             )
     # ``**kwargs`` soaks up everything not already bound (the task(**upstream) shape).
     if has_var_kw:

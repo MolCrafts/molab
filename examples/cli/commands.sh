@@ -24,8 +24,8 @@ molab init "$WS" 2>&1
 
 # ── Info ──────────────────────────────────────────────────────────────────────
 echo ""
-echo "── molab info ────────────────────────────────────────────"
-molab info --workspace "$WS" 2>&1 || true
+echo "── molab workspace info ────────────────────────────────────────────"
+molab workspace info --workspace "$WS" 2>&1 || true
 
 # ── Project create + list ─────────────────────────────────────────────────────
 echo ""
@@ -57,8 +57,8 @@ molab asset list --workspace "$WS" 2>&1 || true
 
 # ── Final info ────────────────────────────────────────────────────────────────
 echo ""
-echo "── molab info (summary) ──────────────────────────────────"
-molab info --workspace "$WS" 2>&1 || true
+echo "── molab workspace info (summary) ──────────────────────────────────"
+molab workspace info --workspace "$WS" 2>&1 || true
 
 echo ""
 echo "Done — all CLI commands completed."

@@ -28,8 +28,7 @@ class RunStatus(StrEnum):
 
     Lives here (the workspace schema source of truth) rather than in
     ``run.py`` so the run-lifecycle collaborators can import it without a
-    circular ``run.py`` dependency. Re-exported from ``run.py`` for
-    backward compatibility (``from molab.workspace.run import RunStatus``).
+    circular ``run.py`` dependency.
     """
 
     PENDING = "pending"
@@ -56,8 +55,8 @@ class RunStatus(StrEnum):
 #      unify-folder-abstraction chain) carries an explicit ``updated_at``
 #      because filesystem ``mtime`` is unreliable across rsync / git
 #      checkout / cross-host copy and can't anchor the global folder
-#      index. The deviation is scoped to the new ``FolderMetadata`` model;
-#      legacy entity metadata above keeps the mtime-based design.
+#      index. The deviation is scoped to ``FolderMetadata``; the entity
+#      metadata above keeps the mtime-based design.
 
 
 class FolderMetadata(BaseModel, frozen=True):
@@ -169,8 +168,7 @@ class ExperimentMetadata(BaseModel, frozen=True):
     revision_created_at: UtcDatetime = Field(default_factory=utc_now)
     definition_hash: str
 
-    # Association record. ``None`` is unbound, or a legacy experiment
-    # written before the kind existed. The IR itself stays opaque.
+    # Association record. ``None`` is unbound. The IR itself stays opaque.
     workflow_kind: WorkflowKind | None = None
     # THE workflow locator for every Run of this experiment: the
     # ``"<file>:<qualname>"`` coordinate a worker re-imports to rebuild the

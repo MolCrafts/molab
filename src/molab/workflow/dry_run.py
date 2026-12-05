@@ -3,7 +3,7 @@
 A dry run reports the order the engine would consider and every declared
 branch. It does not choose a branch, and it does not read or write a cache.
 
-:func:`report_from_compiled` is the document ``molab workflow dry-run`` prints
+:func:`report_from_compiled` is the document ``molab run --dry-run`` prints
 and ``GET …/workflow/dry-run`` returns. :func:`compiled_for_simulation` builds
 the compiled workflow that document needs from a stored IR, so the server can
 walk a code experiment's stored graph without importing its script: a graph

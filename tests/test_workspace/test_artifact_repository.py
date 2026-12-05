@@ -21,7 +21,7 @@ from molab.workspace.asset_repository import (
     scan_asset_repositories,
 )
 from molab.workspace.domain import ExecutionMode, ExecutionOrigin, ImportOrigin
-from molab.workspace.errors import UnmigratedAssetError
+from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.history import AgentRef
 
 _ACTOR = AgentRef(id="t", type="system")
@@ -204,19 +204,7 @@ class TestScan:
         assert all(isinstance(repo, AssetRepository) for repo in scan_asset_repositories(ws))
 
 
-class TestUnmigrated:
-    def test_versions_directory_blocks_the_scope(self, tmp_path: Path) -> None:
-        ws = _ws(tmp_path)
-        asset = ws.assets.import_asset("greeting", _src(tmp_path))
-        record = Path(ws.assets.payload_path(asset.id)).parent
-        (record / "versions").mkdir()
-        with pytest.raises(UnmigratedAssetError) as exc_info:
-            ws.assets.list()
-        assert exc_info.value.reason == "versioned asset record"
-        assert exc_info.value.workspace_root == str(ws.root)
-        with pytest.raises(UnmigratedAssetError):
-            ws.assets.get(asset.id)
-
+class TestFormat:
     def test_missing_origin_blocks_the_record(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
         asset = ws.assets.import_asset("greeting", _src(tmp_path))
@@ -224,55 +212,11 @@ class TestUnmigrated:
         raw = json.loads(path.read_text(encoding="utf-8"))
         raw.pop("origin")
         path.write_text(json.dumps(raw), encoding="utf-8")
-        with pytest.raises(UnmigratedAssetError) as exc_info:
+        with pytest.raises(WorkspaceFormatError) as exc_info:
             ws.assets.get(asset.id)
-        assert exc_info.value.reason == "versioned asset record"
-
-    def test_migrate_legacy_restores_a_versioned_import(self, tmp_path: Path) -> None:
-        ws = _ws(tmp_path)
-        asset = ws.assets.import_asset("greeting", _src(tmp_path))
-        record = Path(ws.assets.payload_path(asset.id)).parent
-        current = json.loads((record / "asset.json").read_text(encoding="utf-8"))
-        version = {
-            "asset_id": asset.id,
-            "content": current["content"],
-            "origin": {
-                "action": "copy",
-                "input_ids": [],
-                "kind": "import",
-                "location": "assets/greeting/payload.txt",
-                "uri": current["origin"]["uri"],
-            },
-            "media_type": None,
-            "version": 1,
-        }
-        (record / "versions").mkdir()
-        (record / "versions" / "v001.json").write_text(json.dumps(version), encoding="utf-8")
-        stub = {
-            "created_at": current["created_at"],
-            "created_by": current["created_by"],
-            "id": asset.id,
-            "schema_version": 6,
-            "tags": current.get("tags", {}),
-            "title": current["title"],
-        }
-        (record / "asset.json").write_text(json.dumps(stub), encoding="utf-8")
-        other_scope = ws.add_project("other")
-        other_source = tmp_path / "independent.txt"
-        other_source.write_text("independent", encoding="utf-8")
-        other = other_scope.import_asset("other", other_source)
-        assert ws.find(other.ref) == other
-        with pytest.raises(UnmigratedAssetError):
-            other_scope.import_asset("same legacy bytes", _src(tmp_path))
-        migrated = ws.assets.migrate_legacy()
-        assert [item.id for item in migrated] == [asset.id]
-        assert not (record / "versions").exists()
-        loaded = ws.assets.get(asset.id)
-        assert loaded.origin.uri == current["origin"]["uri"]
-        assert loaded.content.digest == current["content"]["digest"]
-        assert loaded.file == asset.file
-        assert ws.assets.migrate_legacy() == []
-        assert ws.assets.list()
+        assert exc_info.value.path == str(path)
+        with pytest.raises(WorkspaceFormatError):
+            ws.assets.list()
 
     def test_schema_version_alone_still_loads(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)

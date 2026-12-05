@@ -1,4 +1,4 @@
-"""``molab scratch clean`` — empty old entries of experiment ``scratch/`` dirs (D90).
+"""``molab experiment scratch clean`` — empty old entries of experiment ``scratch/`` dirs (D90).
 
 ``scratch/`` holds quick tests only, so it is emptied by age. The clean is a
 plan/apply pair (:mod:`molab.workspace.scratch`): the plan lists what would go,

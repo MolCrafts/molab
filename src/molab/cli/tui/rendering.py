@@ -1,4 +1,4 @@
-"""Rich rendering for the ``molab explore`` TUI.
+"""Rich rendering for the ``molab workspace explore`` TUI.
 
 Pure presentation: every function here maps tree-model state (plus the
 small dialog dataclass) to a Rich renderable. No terminal input, no
@@ -147,7 +147,7 @@ def _fmt_iso(value: JSONValue | datetime) -> str:
         return ""
     try:
         dt = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
-    except Exception:
+    except ValueError:
         return str(value)
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -162,7 +162,7 @@ def _kv_table() -> Table:
 def _json_snippet(obj: JSONValue, *, max_lines: int = 12) -> RenderableType:
     try:
         text = json.dumps(obj, indent=2, default=str, sort_keys=True)
-    except Exception:
+    except (TypeError, ValueError):  # unsortable keys, a cycle
         return Text(str(obj))
     lines = text.splitlines()
     total = len(lines)

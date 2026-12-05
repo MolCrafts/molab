@@ -1,4 +1,4 @@
-"""molab: Scientific-workflow platform for FAIR research.
+"""molab: git-native experiment workspace for computational simulation.
 
 Core packages:
     - ``molab.workspace``: File-system-backed experiment management
@@ -47,11 +47,12 @@ from molab.path import Path
 from molab.workspace.experiment import Experiment
 from molab.workspace.project import Project, _set_project_scaffold
 from molab.workspace.run import Run, RunContext, RunWorkflowExecutor, set_run_executor
+from molab.workspace.tracking import print, track
 
 # The current execution and its stdio (D92). ``from molab import print``
 # shadows the builtin in the importing module on purpose (so does
 # ``from molab import *``); outside an execution it is the builtin.
-from molab.workspace.tracking import current, print, track
+from molab.workspace.tracking_state import current
 from molab.workspace.workspace import Workspace
 
 if TYPE_CHECKING:

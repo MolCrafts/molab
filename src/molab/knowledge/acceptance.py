@@ -10,7 +10,7 @@ molab ran itself, in a run that molab ran to success, and not swapped since by
 of a run that never succeeded measure nothing.
 
 :func:`evidence_problems` asks the same of a document on disk, so
-``molab validate`` reports a measurement typed by hand, and one whose asset
+``molab check tree`` reports a measurement typed by hand, and one whose asset
 was replaced after it was read.
 
 ``molab.workspace`` is imported only inside function bodies.
@@ -260,7 +260,7 @@ def _found(workspace: Workspace, ref: MolabRef, missing: str) -> object:
     except RefNotFoundError as exc:
         raise AcceptanceError(missing) from exc
     except (LookupError, RuntimeError, ValueError, OSError) as exc:
-        # An id in two scopes, an unmigrated store, a record that does not read.
+        # An id in two scopes, a record in an older format, a record that does not read.
         raise AcceptanceError(f"{ref} cannot be resolved: {exc}") from exc
 
 

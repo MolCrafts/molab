@@ -525,8 +525,8 @@ class RunLogsResponse(ApiModel):
     defaults to the most recent attempt when no specific execution is
     requested.  Each value is the full content of
     ``executions/<execution_id>/{stdout,stderr}.log`` (written by
-    ``molab.print`` and ``ctx.log``, D92), falling back to a legacy
-    scheduler file under ``jobs/`` when the attempt has none, or ``None``.
+    ``molab.print`` and ``ctx.log``, D92), falling back to the
+    scheduler's job file under ``jobs/`` when the attempt has none, or ``None``.
     An empty ``stdout`` falls back to the attempt's ``run.log``.
     """
 

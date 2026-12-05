@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from molab.services.asset_replace import replace_asset
-from molab.services.workspace_check import check_path, check_workspace
+from molab.services.path_check import check_path
+from molab.services.workspace_check import check_workspace
 from molab.workspace import Workspace
 from molab.workspace.domain import Asset
 from molab.workspace.history import GitHistory

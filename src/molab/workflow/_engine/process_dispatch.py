@@ -25,8 +25,8 @@ import pickle
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from .journal_writer import mark_task_status
 from .node import NO_OUTPUT
-from .persistence import mark_task_status
 from .process_pool import ProcessExecutorError, locate_task, raise_remote_failure
 from .values import UnrecordableValueError, decode, encode
 
@@ -78,13 +78,6 @@ def _workspace_root(deps: WorkflowDeps) -> str | None:
     except AttributeError:
         return None
     return str(root) if root is not None else None
-
-
-def _keep_metrics(deps: WorkflowDeps, name: str, records: object) -> None:
-    metrics = getattr(deps.run_context, "metrics", None)
-    keep = getattr(metrics, "keep_task_records", None)
-    if callable(keep) and isinstance(records, list) and records:
-        keep(name, records)
 
 
 async def run_in_worker(
@@ -146,7 +139,6 @@ async def run_in_worker(
     mark_task_status(deps.journal_dir, name, "running", ended=True)
     if not result.get("ok"):
         raise_remote_failure(result)
-    _keep_metrics(deps, name, result.get("metrics"))
     kind, extra, pending = pickle.loads(result["rest"])
     task_ctx._pending.extend(pending)
     if kind == "raw":

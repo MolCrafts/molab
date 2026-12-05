@@ -227,13 +227,15 @@ def _seal(run: Run, execution_id: str, status: ExecutionStatus) -> None:
 
 
 def _capture_prints(monkeypatch: pytest.MonkeyPatch) -> object:
-    """Record ``rprint`` from the run command as plain text."""
+    """Record ``rprint`` from the run command and its dispatcher as plain text."""
     from rich.console import Console
 
+    from molab.cli.workspace import dispatch
     from molab.cli.workspace import run as run_cli
 
     recording = Console(record=True, width=200)
-    monkeypatch.setattr(run_cli, "rprint", recording.print)
+    for module in (run_cli, dispatch):
+        monkeypatch.setattr(module, "rprint", recording.print)
     return recording
 
 
@@ -363,8 +365,8 @@ class TestCreateDispatchExecution:
     def test_plain_verb_creates_a_queued_initial_record_with_provenance(
         self, tmp_path: Path
     ) -> None:
-        from molab.cli.workspace.run import _create_dispatch_execution
-        from molab.workspace.execution_context import profile_config_hash
+        from molab.cli.workspace.dispatch import _create_dispatch_execution
+        from molab.workspace.execution_environment import profile_config_hash
 
         _ws, _project, exp, [run] = _declared(tmp_path)
         script = _plain_script(tmp_path)
@@ -394,7 +396,7 @@ class TestCreateDispatchExecution:
     def test_rerun_fresh_creates_a_rerun_record_that_bypasses_the_cache(
         self, tmp_path: Path
     ) -> None:
-        from molab.cli.workspace.run import _create_dispatch_execution
+        from molab.cli.workspace.dispatch import _create_dispatch_execution
 
         _ws, _project, _exp, [run] = _declared(tmp_path)
         script = _plain_script(tmp_path)
@@ -419,7 +421,7 @@ class TestCreateDispatchExecution:
     def test_resume_creates_a_queued_record_based_on_the_latest_attempt(
         self, tmp_path: Path
     ) -> None:
-        from molab.cli.workspace.run import _create_dispatch_execution
+        from molab.cli.workspace.dispatch import _create_dispatch_execution
 
         _ws, _project, _exp, [run] = _declared(tmp_path)
         script = _plain_script(tmp_path)
@@ -444,7 +446,7 @@ class TestCreateDispatchExecution:
         assert record.environment["script"] == str(script.resolve())
 
     def test_resume_based_on_a_succeeded_attempt_raises(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _create_dispatch_execution
+        from molab.cli.workspace.dispatch import _create_dispatch_execution
 
         _ws, _project, _exp, [run] = _declared(tmp_path)
         _fail_then_succeed(run)
@@ -506,7 +508,7 @@ class TestExecuteSelected:
     def test_handler_receives_the_queued_record_created_just_before_it(
         self, tmp_path: Path, show_progress: bool
     ) -> None:
-        from molab.cli.workspace.run import _execute_selected
+        from molab.cli.workspace.dispatch import _execute_selected
 
         _ws, project, exp, [run] = _declared(tmp_path)
         handler = _SpyHandler()
@@ -530,7 +532,7 @@ class TestExecuteSelected:
         assert call.latest.status.value == "queued"
 
     def test_interrupted_batch_leaves_no_record_on_later_runs(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _execute_selected
+        from molab.cli.workspace.dispatch import _execute_selected
 
         _ws, project, exp, [first, second] = _declared(tmp_path, n_runs=2)
         handler = _SpyHandler(raise_on_first=True)
@@ -554,7 +556,7 @@ class TestExecuteSelected:
     def test_creation_value_error_is_a_skip(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, show_progress: bool
     ) -> None:
-        from molab.cli.workspace.run import _execute_selected
+        from molab.cli.workspace.dispatch import _execute_selected
 
         _ws, project, exp, [run] = _declared(tmp_path)
         _bind_one(exp)
@@ -579,7 +581,7 @@ class TestExecuteSelected:
         assert "skipped" in _printed(printed)
 
     def test_failed_run_beside_a_skip_is_dispatched(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _execute_selected
+        from molab.cli.workspace.dispatch import _execute_selected
 
         _ws, project, exp, [skipped, failed] = _declared(tmp_path, n_runs=2)
         _bind_one(exp)
@@ -609,45 +611,10 @@ class TestExecuteSelected:
 
 
 class TestDispatchRuns:
-    def test_dry_run_creates_no_execution(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        from molab.cli.workspace.run import _dispatch_runs
-
-        ws, _project, exp, runs = _declared(tmp_path, n_runs=2)
-        wf = Workflow(name="one")
-
-        @wf.task
-        def only(seed: int) -> int:
-            return seed
-
-        default_binding_registry.bind(exp, (wf).compile())
-        monkeypatch.setattr(
-            "molab.cli.workspace.run._load_script_workspaces", lambda *_a, **_k: ([ws], None)
-        )
-        handler = _SpyHandler()
-
-        n, selected = _dispatch_runs(
-            script=_plain_script(tmp_path),
-            profile_cfg=ProfileConfig({}, name=None),
-            continue_verb=None,
-            workspace=ws.root,
-            explicit_workspace=True,
-            run_handler=handler,
-            mode_label="dry-run",
-            dry_run=True,
-        )
-
-        assert n == 2
-        assert sorted(r.id for r in selected) == sorted(r.id for r in runs)
-        assert handler.calls == []
-        for run in runs:
-            assert run.executions == []
-
     def test_skipped_resume_is_not_counted(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        from molab.cli.workspace.run import _dispatch_runs
+        from molab.cli.workspace.dispatch import _dispatch_runs
 
         ws, _project, exp, [run] = _declared(tmp_path)
         _fail_then_succeed(run)
@@ -659,7 +626,7 @@ class TestDispatchRuns:
 
         default_binding_registry.bind(exp, (wf).compile())
         monkeypatch.setattr(
-            "molab.cli.workspace.run._load_script_workspaces", lambda *_a, **_k: ([ws], None)
+            "molab.cli.workspace.dispatch._load_script_workspaces", lambda *_a, **_k: ([ws], None)
         )
         handler = _SpyHandler()
 
@@ -671,7 +638,6 @@ class TestDispatchRuns:
             explicit_workspace=True,
             run_handler=handler,
             mode_label="local",
-            dry_run=False,
         )
 
         assert (n, selected) == (0, [])
@@ -684,7 +650,7 @@ class TestDispatchRuns:
 
 class TestMakeLocalInprocessHandler:
     def test_resume_seeds_completed_nodes_from_the_predecessor(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _make_local_inprocess_handler
+        from molab.cli.workspace.dispatch import _make_local_inprocess_handler
 
         project, exp, run, flag, result = _bind_healing(tmp_path)
         handler = _make_local_inprocess_handler()
@@ -706,7 +672,7 @@ class TestMakeLocalInprocessHandler:
         assert len(run.executions) == 2
 
     def test_failed_initial_returns_without_raising(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _make_local_inprocess_handler
+        from molab.cli.workspace.dispatch import _make_local_inprocess_handler
 
         project, exp, run, _flag, _result = _bind_healing(tmp_path)
         queued = run.create_execution()
@@ -721,7 +687,7 @@ class TestMakeLocalInprocessHandler:
         assert run.execution("e01").status.value == "failed"
 
     def test_document_experiment_runs_the_queued_record(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _make_local_inprocess_handler
+        from molab.cli.workspace.dispatch import _make_local_inprocess_handler
 
         default_binding_registry.clear()
         ws = Workspace(tmp_path / "ws", name="ws")
@@ -765,7 +731,7 @@ class TestMakeLocalInprocessHandler:
         assert run.execution("e01").status.value == "succeeded"
 
     def test_unbound_experiment_leaves_the_record_queued(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _make_local_inprocess_handler
+        from molab.cli.workspace.dispatch import _make_local_inprocess_handler
 
         default_binding_registry.clear()
         ws = Workspace(tmp_path / "ws", name="ws")
@@ -1345,7 +1311,7 @@ def scheduler_fixture(
         document=compiled.to_graph_ir().model_dump(mode="json"),
     )
     monkeypatch.setattr(
-        "molab.cli.workspace.run._load_script_workspaces", lambda *_a, **_k: ([ws], None)
+        "molab.cli.workspace.dispatch._load_script_workspaces", lambda *_a, **_k: ([ws], None)
     )
     monkeypatch.setattr(
         "molab.plugins.submit_molq.metadata.supported_schedulers", lambda: ("local",)
@@ -1510,7 +1476,7 @@ class TestSubmitToScheduler:
 
 class TestOpenRun:
     def test_opens_run_and_experiment_from_the_run_directory(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _open_run
+        from molab.cli.workspace.execute_cmd import _open_run
 
         _ws, _project, exp, [run] = _declared(tmp_path)
         assert Path(run.run_dir).name != run.id
@@ -1521,7 +1487,7 @@ class TestOpenRun:
         assert opened_exp.id == exp.id
 
     def test_no_workspace_above_exits_1(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _open_run
+        from molab.cli.workspace.execute_cmd import _open_run
 
         run_dir = tmp_path / "stray" / "runs" / "seed=1"
         run_dir.mkdir(parents=True)
@@ -1533,7 +1499,7 @@ class TestOpenRun:
         assert excinfo.value.exit_code == 1
 
     def test_run_record_without_id_exits_1(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _open_run
+        from molab.cli.workspace.execute_cmd import _open_run
 
         _ws, _project, _exp, [run] = _declared(tmp_path)
         data = read_record(run.run_dir)
@@ -1557,7 +1523,7 @@ def _replica_experiment(tmp_path: Path) -> Experiment:
 
 class TestExperimentCandidates:
     def test_empty_unnamed_profile_has_no_config_hash(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _experiment_candidates
+        from molab.cli.workspace.dispatch import _experiment_candidates
 
         exp = _replica_experiment(tmp_path)
 
@@ -1568,7 +1534,7 @@ class TestExperimentCandidates:
         assert config_hash is None
 
     def test_unnamed_nonempty_profile_folds_its_content_hash(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _experiment_candidates
+        from molab.cli.workspace.dispatch import _experiment_candidates
 
         exp = _replica_experiment(tmp_path)
         cfg = ProfileConfig({"n": 1}, name=None)
@@ -1584,7 +1550,7 @@ class TestExperimentCandidates:
 
 
 def _select_round(exp: Experiment, cfg: ProfileConfig, continue_verb: str | None) -> list[Run]:
-    from molab.cli.workspace.run import _experiment_candidates, _select_candidate_runs
+    from molab.cli.workspace.dispatch import _experiment_candidates, _select_candidate_runs
 
     candidates, _declared_runs, _total = _experiment_candidates(exp, cfg)
     selected = _select_candidate_runs(candidates, exp=exp, continue_verb=continue_verb)
@@ -1593,7 +1559,7 @@ def _select_round(exp: Experiment, cfg: ProfileConfig, continue_verb: str | None
 
 class TestSelectCandidateRuns:
     def test_replica_run_is_created_once_by_definition(self, tmp_path: Path) -> None:
-        from molab.workspace.execution_context import profile_config_hash
+        from molab.workspace.execution_environment import profile_config_hash
         from molab.workspace.run import compute_run_definition_hash
 
         exp = _replica_experiment(tmp_path)
@@ -1723,6 +1689,7 @@ class TestExec:
         spy = _fake_exec_client(monkeypatch)
 
         exit_code, output = _molab(
+            "target",
             "exec",
             "-t",
             "@hpc",
@@ -1749,7 +1716,7 @@ class TestExec:
         _workspace_with_remote_target(tmp_path, monkeypatch)
         _fake_exec_client(monkeypatch, reject="sbatch: error: Invalid account")
 
-        exit_code, output = _molab("exec", "-t", "@hpc", "--", "hostname")
+        exit_code, output = _molab("target", "exec", "-t", "@hpc", "--", "hostname")
 
         assert exit_code == 1
         assert "sbatch: error: Invalid account" in output

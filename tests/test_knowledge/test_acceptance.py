@@ -3,11 +3,12 @@
 A check is a number with its tolerance and the place it sits in a registered
 file. ``evaluate_milestone`` reads that place and writes the status; a
 status a person typed must still agree with the measurements beside it, and
-``molab validate`` re-reads the cited bytes.
+``molab check tree`` re-reads the cited bytes.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -406,8 +407,10 @@ class TestWhoseBytes:
     def test_a_record_that_cannot_be_read_is_reported_not_raised(self, lab: Any, run: Any) -> None:
         asset = _register(run, {"ffv": 0.288})
         evaluate_milestone(_milestone(lab), {"ffv": asset.ref})
-        record = Path(lab.assets_at(asset.scope).payload_path(asset.id)).parent
-        (record / "versions").mkdir()
+        record = Path(lab.assets_at(asset.scope).payload_path(asset.id)).parent / "asset.json"
+        raw = json.loads(record.read_text(encoding="utf-8"))
+        del raw["origin"]
+        record.write_text(json.dumps(raw), encoding="utf-8")
 
         assert _errors(lab) == {"knowledge.milestone_evidence"}
 

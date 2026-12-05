@@ -32,8 +32,8 @@ from .entity_record import (
     INDEX_FILENAME,
     RESERVED_INDEX_KEYS,
     EntityRecord,
-    UnmigratedLayoutError,
     read_body,
+    read_canonical,
     read_record,
     read_type,
     update_record,
@@ -88,7 +88,7 @@ def _folder_metadata_from_marker(
 ) -> FolderMetadata:
     """Build in-memory :class:`FolderMetadata` from a generic record + dir name.
 
-    Path basename is identity — a record ``id`` is ignored when present (legacy).
+    Path basename is identity — a record ``id`` is ignored when present.
     """
     slug = PurePosixPath(str(child_dir)).name
     kind = str(marker.get("type") or "").strip() or "concept"
@@ -360,10 +360,15 @@ class Folder:
         Creates the directory if missing (lazy, idempotent). Pure path math
         without mkdir is :meth:`resolve`.
         """
-        target = self.resolve()
-        if not self._disk().is_dir(target):
-            self._disk().mkdir(target, parents=True, exist_ok=True)
-        return _StdPath(str(target))
+        target = str(self.resolve())
+        # Checked once per path: a hot read (every attempt record of every
+        # run) must not stat the directory each time. A rename changes the
+        # path, so the new one is checked again.
+        if getattr(self, "_ensured_path", None) != target:
+            if not self._disk().is_dir(target):
+                self._disk().mkdir(target, parents=True, exist_ok=True)
+            self._ensured_path = target
+        return _StdPath(target)
 
     def resolve(self) -> Path:
         """Walk the parent chain without triggering lazy mkdir."""
@@ -699,21 +704,22 @@ class Folder:
         }
 
     @classmethod
-    def _require_record(cls, child_dir: PathArg, parent: Folder) -> EntityRecord:
-        """*child_dir*'s record, which must carry this class's ``type``.
+    def _require_record(cls, child_dir: PathArg, parent: Folder) -> dict[str, JSONValue]:
+        """*child_dir*'s canonical zone, which must carry this class's ``type``.
 
         Raises:
             FileNotFoundError: No ``index.md`` record.
             ValueError: The record names another type.
-            UnmigratedLayoutError: Only a legacy JSON record is present.
+            WorkspaceFormatError: Only a record file an older molab wrote is present.
         """
         fs = parent._disk()
-        record = read_record(fs, child_dir)
-        if record is None:
+        canonical = read_canonical(fs, child_dir)
+        if canonical is None:
             raise FileNotFoundError(fs.join(child_dir, INDEX_FILENAME))
-        if cls._entity_kind and record.type != cls._entity_kind:
-            raise ValueError(f"{child_dir} is a {record.type!r} record, not {cls._entity_kind!r}")
-        return record
+        found = canonical.get("type")
+        if cls._entity_kind and found != cls._entity_kind:
+            raise ValueError(f"{child_dir} is a {found!r} record, not {cls._entity_kind!r}")
+        return canonical
 
     @classmethod
     def from_disk(cls, child_dir: PathArg, parent: Folder) -> Folder:
@@ -722,8 +728,7 @@ class Folder:
         Concept identity is the record's ``type`` (→ kind; dir name → id).
         A dir with no record is not a Folder: ``FileNotFoundError``.
         """
-        record = cls._require_record(child_dir, parent)
-        child_meta = _folder_metadata_from_marker(child_dir, record.canonical)
+        child_meta = _folder_metadata_from_marker(child_dir, cls._require_record(child_dir, parent))
         return _reconstruct(
             cls,
             cls.base_from_disk_attrs(parent, child_meta, slug=parent._disk().basename(child_dir)),
@@ -907,8 +912,6 @@ class Folder:
             entry_path = self._disk().join(container, entry_name)
             try:
                 loaded = cls.from_disk(entry_path, self)
-            except UnmigratedLayoutError:
-                raise
             except ValidationError:
                 # A record that does not match its model is the same failure
                 # ``list_runs`` raises. Skipping it here made the two scans
@@ -1044,7 +1047,7 @@ def concept_from_dir(child_dir: PathArg, parent: Folder) -> Folder:
     fs = parent._disk()
     kind = read_type(fs, child_dir)
     if kind is None:
-        read_record(fs, child_dir)  # raises UnmigratedLayoutError on a legacy dir
+        read_record(fs, child_dir)  # refuses a directory an older molab wrote
         raise TypeError(f"{child_dir} is not a Folder: no {INDEX_FILENAME} record")
     mapped = class_for_entity_type(kind)
     if mapped is not None:

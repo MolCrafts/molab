@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from molab.workspace.entity_record import UnmigratedLayoutError
+from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.fs import FileSystem
 from molab.workspace.target import (
     Target,
@@ -59,7 +59,7 @@ def resolve_workspace_target(target_str: str = ".") -> tuple[Target, FileSystem]
 
         try:
             ws = Workspace.load(".")
-        except Exception:
+        except FileNotFoundError:  # not inside a workspace: no named targets of its own
             ws = None
 
     try:
@@ -113,7 +113,7 @@ def open_workspace(
         try:
             record = read_record(fs, root_str)
             present = record is not None and record.type == WORKSPACE_ROOT_KIND
-        except UnmigratedLayoutError:
+        except WorkspaceFormatError:
             raise
         except Exception as exc:
             # Surface auth-ish transport errors with a connect hint.
@@ -123,7 +123,7 @@ def open_workspace(
             if isinstance(target, RemoteTarget):
                 rprint(
                     f"[dim]If the host needs a verification code (2FA), run: "
-                    f"[bold]molab connect -ws {target_str}[/bold], then retry.[/dim]"
+                    f"[bold]molab target connect -ws {target_str}[/bold], then retry.[/dim]"
                 )
             raise typer.Exit(1) from exc
         if not present:

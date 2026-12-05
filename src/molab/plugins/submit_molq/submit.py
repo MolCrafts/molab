@@ -766,7 +766,7 @@ def make_submit_handler(
 ) -> SubmitHandler:
     """Return a :class:`SubmitHandler` configured for the given scheduler.
 
-    The handler satisfies :class:`molab.cli.workspace.run.RunHandler`: it is
+    The handler satisfies :class:`molab.cli.workspace.dispatch.RunHandler`: it is
     called as ``(script, mol_run, experiment, project, *, execution_id=...)``.
     ``None`` values in *resources* and *scheduling* are stripped.
 

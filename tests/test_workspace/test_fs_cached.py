@@ -449,7 +449,7 @@ class TestCachedRemoteFS:
     @pytest.mark.unit
     def test_force_fetch_propagates_to_parallel_workers(self, fake: _FakeRemoteFS, tmp_path: Path):
         """ThreadPool workers must inherit force_fetch (TLS is not shared)."""
-        from molab.workspace.fs_cached import _parallel_map
+        from molab.workspace.fs_prefetch import _parallel_map
 
         cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="pinned")
         cached.connect("/scratch/me")

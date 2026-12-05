@@ -607,7 +607,7 @@ class Hypothesis(_SourcedKnowledge):
 
     ``verdict`` is its one field: ``open``, ``supported``, ``refuted``, or
     ``unsettled`` (the evidence cannot tell). A value outside the vocabulary
-    is refused on write and reported by ``molab validate``; it is never read
+    is refused on write and reported by ``molab check tree``; it is never read
     as the default. The evidence itself is a :class:`Finding` that links here
     with role ``supports`` or ``contradicts``.
     """
@@ -682,7 +682,7 @@ class Manuscript(_SourcedKnowledge):
         backlinks), so the key follows it even when a Literature of the old
         name sits in a host above. A key is a file name, so only a new name
         changes it; a Literature moved to a host this manuscript no longer
-        looks in stays unresolved, and ``molab validate`` reports it
+        looks in stays unresolved, and ``molab check tree`` reports it
         (``knowledge.citation``).
         """
         from pathlib import PurePosixPath

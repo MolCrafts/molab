@@ -153,7 +153,7 @@ class TestValidateKnowledge:
                 "warning",
             )
         ]
-        assert "molab index sync" in drift[0]["hint"]
+        assert "molab workspace index sync" in drift[0]["hint"]
 
     def test_every_rule_has_a_hint_naming_a_command(self) -> None:
         for rule in ("knowledge.class", "knowledge.stray", "knowledge.section_drift"):

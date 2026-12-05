@@ -396,7 +396,7 @@ def run_adopt(
     """
     from molab.workspace import ExperimentNotFoundError, ProjectNotFoundError
     from molab.workspace.domain import ExecutionMode, ExecutionStatus
-    from molab.workspace.tracking import TrackedDirectory, read_tracked
+    from molab.workspace.tracking_staging import TrackedDirectory, read_tracked
 
     try:
         state = ExecutionStatus(status)
@@ -1216,30 +1216,6 @@ def asset_delete(
         raise typer.Exit(1) from None
     rel = Path(deleted.path).relative_to(Path(str(ws.root))).as_posix()
     print(f"deleted\t{deleted.asset.title}\t{deleted.asset.id}\t{rel}")
-
-
-@asset_app.command("migrate")
-def asset_migrate(
-    target_spec: TargetOption = ".",
-) -> None:
-    """Rewrite versioned asset records into the current schema.
-
-    Keeps each asset id and its payload. A record that already loads is left
-    as it is. Removes ``versions/`` only after the payload digest matches.
-    """
-    from molab.workspace.asset_repository import migrate_legacy_assets
-
-    ws = _open_ws(target_spec)
-    try:
-        migrated = migrate_legacy_assets(ws)
-    except (OSError, ValueError, RuntimeError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
-    if not migrated:
-        print("migrated\t0")
-        return
-    for asset in migrated:
-        print(f"migrated\t{asset.title}\t{asset.id}")
 
 
 @asset_app.command("import")

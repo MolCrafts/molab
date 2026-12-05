@@ -124,7 +124,7 @@ class Concept:
     FILE_DOCUMENT: ClassVar[bool] = False
     #: The storage formats this class's documents may take, the default first
     #: (:data:`~molab.knowledge.naming.KnowledgeFormat`). A write in another
-    #: format is refused, and ``molab validate`` reports a file in one.
+    #: format is refused, and ``molab check tree`` reports a file in one.
     FORMATS: ClassVar[tuple[KnowledgeFormat, ...]] = ("md", "html")
     #: The frontmatter fields this class owns beyond the keys every document
     #: carries (:data:`~molab.knowledge.fields.COMMON_KEYS`): a pydantic model
@@ -389,7 +389,7 @@ class Concept:
     def fields(self) -> BaseModel | None:
         """This document's :attr:`FIELDS`, read from its frontmatter; ``None`` without.
 
-        A key the class does not declare is not read (``molab validate``
+        A key the class does not declare is not read (``molab check tree``
         reports it); a declared value the model rejects raises ``ValueError``.
         """
         model = type(self).FIELDS

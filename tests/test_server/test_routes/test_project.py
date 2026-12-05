@@ -110,9 +110,9 @@ class TestLegacyProjectAsset:
         assert listed.status_code == 409, listed.text
         assert got.status_code == 409, got.text
         assert downloaded.status_code == 409, downloaded.text
-        assert listed.json()["error"]["code"] == "MIGRATION_REQUIRED"
-        assert got.json()["error"]["code"] == "MIGRATION_REQUIRED"
-        assert downloaded.json()["error"]["code"] == "MIGRATION_REQUIRED"
+        assert listed.json()["error"]["code"] == "WORKSPACE_FORMAT"
+        assert got.json()["error"]["code"] == "WORKSPACE_FORMAT"
+        assert downloaded.json()["error"]["code"] == "WORKSPACE_FORMAT"
         assert "molab migrate" not in listed.json()["error"]["message"]
 
 

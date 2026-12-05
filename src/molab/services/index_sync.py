@@ -1,4 +1,4 @@
-"""``molab index sync`` — rebuild every derived block of every ``index.md``.
+"""``molab workspace index sync`` — rebuild every derived block of every ``index.md``.
 
 Two layers write into a Folder's ``index.md`` frontmatter, and neither may
 name the other: workspace derives the reserved ``index:`` keys from the tree

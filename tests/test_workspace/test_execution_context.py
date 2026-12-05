@@ -90,7 +90,7 @@ class TestExecutionContextHeartbeat:
     def test_heartbeat_loop_survives_touch_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from molab.workspace import execution_context as ctx_mod
+        from molab.workspace import run_heartbeat
 
         ws = Workspace(tmp_path)
         experiment = ws.add_project("p").add_experiment("e", params={})
@@ -105,10 +105,11 @@ class TestExecutionContextHeartbeat:
         with run.start() as ctx:
             # Patched after entry: the context's own heartbeat thread is
             # already parked on the real 30 s interval; drive a second loop.
-            monkeypatch.setattr(ctx_mod, "touch_alive", flaky_touch)
-            monkeypatch.setattr(ctx_mod, "HEARTBEAT_INTERVAL_SECONDS", 0.001)
+            monkeypatch.setattr(run_heartbeat, "touch_alive", flaky_touch)
+            monkeypatch.setattr(run_heartbeat, "HEARTBEAT_INTERVAL_SECONDS", 0.001)
             stop = threading.Event()
-            worker = threading.Thread(target=ctx._heartbeat_loop, args=(stop,), daemon=True)
+            beat = run_heartbeat.Heartbeat(run, ctx.id)
+            worker = threading.Thread(target=beat.loop, args=(stop,), daemon=True)
             worker.start()
             deadline = time.monotonic() + 5
             while len(calls) < 3 and time.monotonic() < deadline:
@@ -370,7 +371,7 @@ class TestExecutionContextWorkflowDigest:
 
 def _profile_config_hash() -> Callable[[ProfileConfig | None], str | None]:
     """Import ``profile_config_hash`` lazily so a missing symbol fails per test."""
-    from molab.workspace.execution_context import profile_config_hash
+    from molab.workspace.execution_environment import profile_config_hash
 
     return profile_config_hash
 
@@ -631,15 +632,16 @@ class TestExecutionContextResults:
         assert len(results) == 1
         assert json.loads(_payload(run, results[0])) == {"k": None}
 
-    def test_externally_sealed_records_no_results(self, run: Run) -> None:
+    def test_externally_sealed_records_no_results(self, run: Run, capsys) -> None:
         with run.start() as ctx:
             execution_id = ctx.id
             ctx.set_result("k", 1)
             run.cancel(ctx.id)
         assert run.execution(execution_id).status is ExecutionStatus.CANCELLED
         assert [asset for asset in _produced(run, execution_id) if asset.title == "results"] == []
-        log = (run.execution_dir(execution_id) / "run.log").read_text(encoding="utf-8")
-        assert "results not recorded" in log
+        # The sealed evidence is left as sealed; the drop is reported on this process's log.
+        assert {check.state for check in run.check_evidence(execution_id)} == {"intact"}
+        assert "not recorded: results" in capsys.readouterr().err
 
     def test_set_result_docstring_states_exit_persistence(self) -> None:
         doc = ExecutionContext.set_result.__doc__

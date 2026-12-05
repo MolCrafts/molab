@@ -24,11 +24,13 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
 from molab.ids import generate_uuid7
 
 from ._file_lock import file_lock
 from .domain import Asset, AssetOrigin, AssetScope, ContentRef, ExecutionOrigin, ImportOrigin
-from .errors import UnmigratedAssetError
+from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 from .history import MOLAB_DIR, AgentRef
@@ -182,31 +184,6 @@ def scan_asset_repositories(workspace: Workspace) -> builtins.list[AssetReposito
     return repos
 
 
-def _legacy_origin(raw: dict) -> ImportOrigin | ExecutionOrigin:
-    kind = raw.get("kind")
-    if kind == "import":
-        uri = raw.get("uri")
-        if not isinstance(uri, str) or not uri:
-            raise ValueError("legacy import origin has no uri")
-        return ImportOrigin(uri=uri)
-    if kind == "execution":
-        return ExecutionOrigin.model_validate(
-            {
-                key: raw.get(key)
-                for key in ("project_id", "experiment_id", "run_id", "execution_id", "task")
-            }
-        )
-    raise ValueError(f"legacy origin kind {kind!r} is not import or execution")
-
-
-def migrate_legacy_assets(workspace: Workspace) -> builtins.list[Asset]:
-    """Rewrite every versioned asset record in *workspace*. See :meth:`AssetRepository.migrate_legacy`."""
-    migrated: list[Asset] = []
-    for repository in scan_asset_repositories(workspace):
-        migrated.extend(repository.migrate_legacy())
-    return migrated
-
-
 def _asset_record(asset: Asset) -> dict[str, Any]:
     """*asset* as ``asset.json`` stores it: ``replaced_at`` only when set."""
     record = asset.model_dump(mode="json")
@@ -215,11 +192,11 @@ def _asset_record(asset: Asset) -> dict[str, Any]:
     return versioned_payload(record)
 
 
-def asset_by_digest(workspace: Workspace, digest: str, *, size: int | None = None) -> Asset | None:
+def asset_by_digest(workspace: Workspace, digest: str) -> Asset | None:
     """The one asset in *workspace* whose content digest is *digest*."""
     found: list[Asset] = []
     for repository in scan_asset_repositories(workspace):
-        found.extend(repository.matching_digest(digest, size))
+        found.extend(repository.matching_digest(digest))
     if not found:
         return None
     if len(found) > 1:
@@ -316,7 +293,8 @@ class AssetRepository:
         Raises:
             FileNotFoundError: *source* does not exist.
             ValueError: *source* is a log, or another slot already owns the slug.
-            UnmigratedAssetError: This scope still holds a versioned record.
+            WorkspaceFormatError: An asset record in this scope is not in the
+                current format.
         """
         asset, _ = self._register(
             source,
@@ -357,7 +335,7 @@ class AssetRepository:
                 if occupant.content.digest != content.digest:
                     raise ValueError(f"asset {title!r} already holds other bytes ({occupant.id}).")
                 return occupant, False
-            existing = asset_by_digest(self.workspace, content.digest, size=content.size)
+            existing = asset_by_digest(self.workspace, content.digest)
             if existing is not None:
                 if occupant is not None and occupant.id != existing.id:
                     self.remove(occupant.id)
@@ -468,58 +446,17 @@ class AssetRepository:
             found.append(self._read_asset(self.fs.dirname(path)))
         return found
 
-    def matching_digest(self, digest: str, size: int | None) -> builtins.list[Asset]:
-        """Find matching current bytes without requiring migration of unrelated assets."""
+    def matching_digest(self, digest: str) -> builtins.list[Asset]:
+        """The assets in this scope whose bytes have *digest*."""
         if not self.fs.exists(self.assets_dir):
             return []
         found = []
         for path in self.fs.glob(self.assets_dir, "*/asset.json"):
             directory = self.fs.dirname(path)
-            try:
-                asset = self._read_asset(directory)
-            except UnmigratedAssetError:
-                versions = sorted(self.fs.glob(directory, "versions/v*.json"))
-                record = json.loads(self.fs.read_text(versions[-1] if versions else path))
-                content = record.get("content") or {}
-                recorded = content.get("digest")
-                if recorded is None:
-                    payloads = list(self.fs.glob(directory, "payload*"))
-                    if len(payloads) != 1:
-                        raise
-                    payload = payloads[0]
-                    stat = self.fs.stat(payload)
-                    if stat.is_file and size is not None and stat.size != size:
-                        continue
-                    recorded = content_ref(self.fs, payload).digest
-                if recorded == digest:
-                    raise
-                continue
+            asset = self._read_asset(directory)
             if asset.content.digest == digest:
                 found.append(asset)
         return found
-
-    def migrate_legacy(self) -> builtins.list[Asset]:
-        """Rewrite versioned asset records into the current schema.
-
-        Keeps the asset id and the payload bytes. Removes ``versions/`` only
-        after the current record is on disk and the payload digest matches
-        the legacy version. A record that already loads is left as it is.
-
-        Raises:
-            UnmigratedAssetError: The legacy version has no recoverable origin.
-            ValueError: The payload is missing or its digest does not match.
-            RuntimeError: The workspace filesystem is not a local disk.
-        """
-        if not self.fs.exists(self.assets_dir):
-            return []
-        migrated: list[Asset] = []
-        for path in sorted(self.fs.glob(self.assets_dir, "*/asset.json")):
-            directory = self.fs.dirname(path)
-            try:
-                self._read_asset(directory)
-            except UnmigratedAssetError:
-                migrated.append(self._migrate_one(directory))
-        return migrated
 
     def get(self, asset_id: str) -> Asset:
         slug = self.find_slug(asset_id)
@@ -612,7 +549,7 @@ class AssetRepository:
             asset = self.get(asset_id)
             if content.digest == asset.content.digest:
                 return asset
-            other = asset_by_digest(self.workspace, content.digest, size=content.size)
+            other = asset_by_digest(self.workspace, content.digest)
             if other is not None and other.id != asset.id:
                 raise ValueError(
                     f"these bytes are already {other.ref} ({other.title}); "
@@ -707,7 +644,7 @@ class AssetRepository:
                     f"asset slug {slug!r} in {self.scope.urn} belongs to another asset; "
                     f"{asset.id} cannot take it"
                 )
-            other = asset_by_digest(self.workspace, asset.content.digest, size=asset.content.size)
+            other = asset_by_digest(self.workspace, asset.content.digest)
             if other is not None and other.id != asset.id:
                 raise ValueError(f"the bytes of {asset.id} are already {other.ref} ({other.title})")
             if current is not None:
@@ -794,82 +731,14 @@ class AssetRepository:
         locks.mkdir(parents=True, exist_ok=True)
         return file_lock(locks / f"{self.scope.scope_id}.assets.lock")
 
-    def _migrate_one(self, directory: str) -> Asset:
-        if not isinstance(self.fs, LocalFS):
-            raise RuntimeError("legacy asset migration is local-disk only")
-        record_path = self.fs.join(directory, "asset.json")
-        stub = json.loads(self.fs.read_text(record_path))
-        versions = Path(directory) / "versions"
-        legacy = stub
-        if versions.is_dir():
-            version_files = sorted(versions.glob("v*.json"))
-            if not version_files:
-                raise UnmigratedAssetError(
-                    record_path,
-                    "versions/ has no vNNN.json to migrate",
-                    workspace_root=self.root,
-                )
-            legacy = json.loads(version_files[-1].read_text(encoding="utf-8"))
-        origin_raw = legacy.get("origin")
-        if not isinstance(origin_raw, dict):
-            raise UnmigratedAssetError(
-                record_path,
-                "legacy record has no origin",
-                workspace_root=self.root,
-            )
-        origin = _legacy_origin(origin_raw)
-        content_raw = legacy.get("content")
-        if not isinstance(content_raw, dict):
-            raise UnmigratedAssetError(
-                record_path,
-                "legacy record has no content",
-                workspace_root=self.root,
-            )
-        payloads = [
-            path
-            for path in Path(directory).iterdir()
-            if path.name not in {"asset.json", "versions"} and not path.name.startswith(".")
-        ]
-        if len(payloads) != 1:
-            names = ", ".join(path.name for path in payloads) or "(none)"
-            raise ValueError(f"asset {directory} needs one payload file, found {names}")
-        payload = payloads[0]
-        content = content_ref(self.fs, str(payload))
-        recorded = ContentRef.model_validate(content_raw)
-        if content.digest != recorded.digest or content.size != recorded.size:
-            raise ValueError(
-                f"asset {directory} payload is {content.digest} ({content.size} bytes), "
-                f"legacy record has {recorded.digest} ({recorded.size} bytes)"
-            )
-        created_by = AgentRef.model_validate(stub.get("created_by") or legacy.get("created_by"))
-        asset = Asset(
-            id=str(stub.get("id") or legacy.get("asset_id")),
-            scope=self.scope,
-            title=str(stub.get("title") or legacy.get("title") or payload.stem),
-            content=content,
-            media_type=legacy.get("media_type") or stub.get("media_type"),
-            origin=origin,
-            file=payload.name,
-            created_at=stub.get("created_at") or legacy.get("created_at"),
-            created_by=created_by,
-            tags=dict(stub.get("tags") or {}),
-        )
-        self.fs.atomic_write_json(record_path, _asset_record(asset))
-        if versions.is_dir():
-            shutil.rmtree(versions)
-        return self._read_asset(directory)
-
     def _read_asset(self, directory: str) -> Asset:
         path = self.fs.join(directory, "asset.json")
         raw = json.loads(self.fs.read_text(path))
         raw.pop("schema_version", None)
-        if self.fs.exists(self.fs.join(directory, "versions")) or "origin" not in raw:
-            raise UnmigratedAssetError(
-                path,
-                "versioned asset record",
-                workspace_root=self.root,
-            )
-        return Asset.model_validate({**raw, "scope": self.scope})
+        try:
+            return Asset.model_validate({**raw, "scope": self.scope})
+        except ValidationError as exc:
+            raise WorkspaceFormatError(path, f"{exc.error_count()} invalid field(s)") from exc
 
     def _slugs(self) -> set[str]:
         if not self.fs.exists(self.assets_dir):

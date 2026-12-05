@@ -1,7 +1,7 @@
 """Destination paths of a shell command.
 
 A hook forwards the command string. This module names the files that command
-would write, so the layout rules stay in :func:`molab.services.workspace_check.check_command`.
+would write, so the layout rules stay in :func:`molab.services.path_check.check_command`.
 A command this grammar cannot read returns ``None`` and is allowed; what it
 writes is then not checked before it runs. ``cd`` changes the base for the following
 segment. A command that writes no file returns an empty list.

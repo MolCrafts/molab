@@ -25,7 +25,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pydantic
 import pytest
 
 from molab.workspace import Run
@@ -35,6 +34,7 @@ from molab.workspace.domain import (
     ExecutionMode,
     ExecutionStatus,
 )
+from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import AgentRef
 from molab.workspace.schema_version import MOLAB_SCHEMA_VERSION
@@ -178,7 +178,7 @@ class TestExecutionRepositoryMarkPruned:
         assert repo.get(sealed.id).pruned_dirs == ("checkpoints", "out", "work")
 
     def test_only_post_seal_fields_change(self, tmp_path: Path) -> None:
-        from molab.workspace.execution_repository import _POST_SEAL_FIELDS
+        from molab.workspace.execution_fields import _POST_SEAL_FIELDS
 
         assert frozenset({"pruned_at", "pruned_dirs"}) == _POST_SEAL_FIELDS
         repo = _repo(tmp_path)
@@ -317,7 +317,7 @@ class TestExecutionRepositoryCreateModes:
         raw["mode"] = "retry"
         path.write_text(json.dumps(raw), encoding="utf-8")
 
-        with pytest.raises(pydantic.ValidationError):
+        with pytest.raises(WorkspaceFormatError, match="invalid field"):
             repo.get("e01")
 
     # --- the predecessor defaults to the latest attempt -------------------
@@ -641,7 +641,7 @@ class TestExecutionRepositoryUpdateOperational:
         assert _raw_state(repo, state.id)["schema_version"] == MOLAB_SCHEMA_VERSION
 
     def test_immutable_fields_compose_named_sets(self) -> None:
-        from molab.workspace.execution_repository import (
+        from molab.workspace.execution_fields import (
             _IDENTITY_FIELDS,
             _IMMUTABLE_FIELDS,
             _POST_SEAL_FIELDS,
@@ -652,7 +652,7 @@ class TestExecutionRepositoryUpdateOperational:
         assert _IMMUTABLE_FIELDS == _IDENTITY_FIELDS | _POST_SEAL_FIELDS | _PROVENANCE_FIELDS
 
     def test_creation_fields_compose_named_sets(self) -> None:
-        from molab.workspace.execution_repository import (
+        from molab.workspace.execution_fields import (
             _CREATION_FIELDS,
             _CREATION_PROVENANCE_FIELDS,
             _IDENTITY_FIELDS,

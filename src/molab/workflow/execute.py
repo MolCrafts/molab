@@ -69,7 +69,7 @@ from typing import TYPE_CHECKING
 from mollog import get_logger
 
 from molab.workspace.domain import Execution, ExecutionMode, ExecutionStatus
-from molab.workspace.execution_context import profile_config_hash
+from molab.workspace.execution_environment import profile_config_hash
 
 from ._engine.executors import check_executor, check_max_workers
 from ._engine.persistence import AttemptSeeds, RecordedInputError, read_attempt_seeds

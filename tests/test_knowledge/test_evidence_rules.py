@@ -1,6 +1,6 @@
 """The rules that hold a settled status to the documents and bytes behind it.
 
-``molab validate`` reads more than one document for these, so none of them
+``molab check tree`` reads more than one document for these, so none of them
 refuses a write: a Milestone judged by reading rests on a Finding, a met
 Milestone does not close a stage ahead of the stages it depends on, a
 Hypothesis verdict rests on a Finding that supports or contradicts it, and a

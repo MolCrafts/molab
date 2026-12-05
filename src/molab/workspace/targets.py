@@ -169,7 +169,7 @@ def target_run_dir(target: ComputeTarget, ws: Workspace, run: Run) -> str:
     For **local targets**, the run dir is already an absolute path on this
     machine — we just return it.  ``scratch_root`` is informational for local
     targets (e.g. shown in `molab target list`) but doesn't relocate the
-    workspace's own directory tree, which would only confuse `molab explore`
+    workspace's own directory tree, which would only confuse `molab workspace explore`
     and break asset paths.
 
     For **remote targets**, return an absolute path under

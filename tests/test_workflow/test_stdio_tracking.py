@@ -2,7 +2,7 @@
 
 The engine runs inside an ``ExecutionContext``, so ``molab.print`` in a task
 body — sync (``asyncio.to_thread``) or async — lands in that execution's
-``stdout.log``, and ``tracking.current_task()`` names the task even when
+``stdout.log``, and ``tracking_state.current_task()`` names the task even when
 same-level tasks run in parallel. ``CommandTask`` appends its child's
 captured streams to the same files.
 """
@@ -18,7 +18,7 @@ import pytest
 import molab
 from molab import print
 from molab.workflow import CommandError, CommandTask, Workflow, WorkflowResult
-from molab.workspace import tracking
+from molab.workspace import tracking_state
 from molab.workspace.run import Run
 
 _LINES = 200
@@ -35,18 +35,18 @@ def _parallel_printers() -> Workflow:
     wf = Workflow(name="printers")
 
     def _sync_body(name: str) -> dict[str, str | None]:
-        seen = tracking.current_task()
+        seen = tracking_state.current_task()
         for n in range(_LINES):
             print(f"{name} line {n} " + "z" * 40)
-        return {"task": seen, "after": tracking.current_task()}
+        return {"task": seen, "after": tracking_state.current_task()}
 
     async def _async_body(name: str) -> dict[str, str | None]:
-        seen = tracking.current_task()
+        seen = tracking_state.current_task()
         for n in range(_LINES):
             print(f"{name} line {n} " + "z" * 40)
             if n % 20 == 0:
                 await asyncio.sleep(0)
-        return {"task": seen, "after": tracking.current_task()}
+        return {"task": seen, "after": tracking_state.current_task()}
 
     @wf.task
     def sync_a(i: int) -> dict[str, str | None]:
@@ -89,8 +89,8 @@ class TestParallelTasks:
         capsys.readouterr()
         for task in _TASKS:
             assert result.outputs[task] == {"task": task, "after": task}
-        assert tracking.current_task() is None
-        assert tracking.current() is None
+        assert tracking_state.current_task() is None
+        assert tracking_state.current() is None
         _assert_complete_lines(run.execution_dir("e01") / "stdout.log")
 
     def test_two_executions_in_one_loop_stay_apart(self, tmp_path: Path, capsys) -> None:
@@ -137,4 +137,4 @@ class TestCommandTask:
     async def test_outside_an_execution_writes_nothing(self, tmp_path: Path) -> None:
         out = await CommandTask([sys.executable, "-c", "print('x')"]).execute(None)  # ty: ignore[invalid-argument-type]
         assert out.stdout == "x\n"
-        assert tracking.current() is None
+        assert tracking_state.current() is None

@@ -1,6 +1,6 @@
 """Terminal UI components for the molab CLI.
 
-Hosts the ``molab explore`` tree explorer, split into:
+Hosts the ``molab workspace explore`` tree explorer, split into:
 
 - :mod:`~molab.cli.tui.tree_model` — workspace tree data model
   (:class:`TreeNode`, :func:`build_tree`, :func:`flatten`).

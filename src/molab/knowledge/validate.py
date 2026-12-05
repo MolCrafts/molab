@@ -19,7 +19,7 @@ experiment and run):
 * ``knowledge.section_drift`` (warning) — the host's ``index.knowledges``
   section differs from a rebuild from the files. Like the derived ``index:``
   keys it is navigation sugar: a legal direct write of a document leaves it
-  stale, and ``molab index sync`` rebuilds it.
+  stale, and ``molab workspace index sync`` rebuilds it.
 
 Issues are plain dicts shaped like the workspace report's violations
 (``path`` / ``rule`` / ``detail`` / ``severity`` / ``hint``), so the service
@@ -39,7 +39,7 @@ from .content_rules import CONTENT_RULE_HINTS, content_issues
 from .naming import KNOWLEDGE_CONTAINER, KNOWLEDGE_MEDIA_DIR, is_knowledge_file, knowledge_stem
 
 if TYPE_CHECKING:
-    from molab.workspace import Workspace
+    from molab.workspace import Folder, Workspace
 
 __all__ = [
     "RULE_HINTS",
@@ -64,7 +64,7 @@ RULE_HINTS: dict[str, str] = {
         "delete the other (`molab knowledge delete`)."
     ),
     "knowledge.section_drift": (
-        "The index.knowledges section disagrees with the documents; run `molab index sync`."
+        "The index.knowledges section disagrees with the documents; run `molab workspace index sync`."
     ),
     **CONTENT_RULE_HINTS,
 }
@@ -128,11 +128,11 @@ def class_problem(text: str, *, path: object = None) -> str | None:
 
 
 def _check_section(
-    workspace: Workspace, host: str, fs: FileSystem, root: str
+    workspace: Workspace, host: str, fs: FileSystem, root: str, memo: dict[str, Folder]
 ) -> dict[str, str] | None:
     from .index_section import SECTION_KEY, section_rows
 
-    folder = workspace.folder_at(host)
+    folder = workspace.folder_at(host, memo=memo)
     if folder is None:
         return None
     found = folder.index_section(SECTION_KEY) or []
@@ -201,6 +201,7 @@ def validate_knowledge(
     wanted = None if scope is None else frozenset(scope)
     issues: list[dict[str, str]] = []
     documents: list[str] = []
+    folders: dict[str, Folder] = {}
     for host_path in Workspace.list_hosts(base, fs=disk):
         host = str(host_path)
         prefix = base.rstrip("/") + "/"
@@ -235,7 +236,7 @@ def validate_knowledge(
                 documents.append(path)
         if errors_only:
             continue
-        drift = _check_section(workspace, host, disk, base)
+        drift = _check_section(workspace, host, disk, base, folders)
         if drift is not None:
             issues.append(drift)
     for found in content_issues(documents, root=base, fs=disk, errors_only=errors_only):

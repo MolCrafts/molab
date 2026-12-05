@@ -11,7 +11,7 @@ from pydantic import Field
 
 from molab._typing import JSONValue
 from molab.workspace import Run
-from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution
+from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution, RunStatusSummary
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
 
 from ._wire import ApiModel
@@ -70,12 +70,15 @@ class WorkspaceRunRow(ApiModel):
         project_name: str,
         experiment_name: str,
     ) -> WorkspaceRunRow:
-        executions = [_build_execution_row(run.id, record) for record in run.executions]
-        summary = run.status_summary
+        # One read of the attempts serves both the rows and the counts (G9:
+        # ``run.status_summary`` would list and parse them a second time).
+        records = run.executions
+        executions = [_build_execution_row(run.id, record) for record in records]
+        summary = RunStatusSummary.from_executions(records)
         return cls(
             id=run.id,
             name=run.name,
-            path=workspace_relative(run.scope_root_path(), run.run_dir),
+            path=workspace_relative(run.scope_root_path(), run.resolve()),
             projectId=run.ancestor_id(WORKSPACE_PROJECT_KIND),
             projectName=project_name,
             experimentId=run.ancestor_id(WORKSPACE_EXPERIMENT_KIND),

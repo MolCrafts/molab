@@ -1,8 +1,9 @@
-"""Shared top-level Typer app instance.
+"""The shared Typer app, and the ``workspace`` group commands register on.
 
-Defined in its own module so command modules can register on it via
-``@app.command(...)`` without importing :mod:`molab.cli` (which imports them
-back — a cycle). :mod:`molab.cli` assembles the final flat command tree.
+Defined in its own module so command modules can register on them via
+``@app.command(...)`` / ``@workspace_app.command(...)`` without importing
+:mod:`molab.cli` (which imports them back — a cycle). :mod:`molab.cli`
+assembles the tree.
 """
 
 from __future__ import annotations
@@ -11,7 +12,15 @@ import typer
 
 app = typer.Typer(
     name="molab",
-    help="Scientific-workflow platform for FAIR research",
+    help="Git-native experiment workspace for computational simulation",
+    no_args_is_help=True,
+)
+
+
+#: ``molab workspace …``: the workspace as a whole — statistics, structure,
+#: the explorer and the run dashboard, each record's ``index.md``, the agent guide.
+workspace_app = typer.Typer(
+    help="The workspace as a whole: statistics, structure, records, the agent guide.",
     no_args_is_help=True,
 )
 
@@ -34,4 +43,4 @@ def _main(
         help="Show the molab version and exit.",
     ),
 ) -> None:
-    """Scientific-workflow platform for FAIR research."""
+    """Git-native experiment workspace for computational simulation."""

@@ -39,7 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from molab.services import workspace_check
+from molab.services import path_check, workspace_check
 from molab.services.workspace_check import CheckIssue, Verdict
 
 __all__ = [
@@ -138,7 +138,7 @@ def written(session: str) -> dict[str, tuple[str, ...]]:
 def check_path(
     session: str, path: str | os.PathLike[str], op: str = "write", content: str | None = None
 ) -> Verdict:
-    """:func:`workspace_check.check_path`, and an allowed write joins the session's write set.
+    """:func:`path_check.check_path`, and an allowed write joins the session's write set.
 
     Args:
         session: The agent session's name.
@@ -147,9 +147,9 @@ def check_path(
         content: The file's full content after the change, when known.
 
     Returns:
-        The verdict of :func:`molab.services.workspace_check.check_path`, unchanged.
+        The verdict of :func:`molab.services.path_check.check_path`, unchanged.
     """
-    verdict = workspace_check.check_path(path, op, content)
+    verdict = path_check.check_path(path, op, content)
     if verdict.allowed and verdict.in_workspace:
         where = _locate(_absolute(path))
         if where is not None:
@@ -158,7 +158,7 @@ def check_path(
 
 
 def check_command(session: str, command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
-    """:func:`workspace_check.check_command`, and the files an allowed command names join the write set.
+    """:func:`path_check.check_command`, and the files an allowed command names join the write set.
 
     A command the grammar cannot read adds nothing: what it writes is not
     known before it runs.
@@ -169,11 +169,11 @@ def check_command(session: str, command: str, cwd: str | os.PathLike[str] = ".")
         cwd: The directory the command would run in.
 
     Returns:
-        The verdict of :func:`molab.services.workspace_check.check_command`, unchanged.
+        The verdict of :func:`molab.services.path_check.check_command`, unchanged.
     """
     from molab.services.command_paths import destinations
 
-    verdict = workspace_check.check_command(command, cwd)
+    verdict = path_check.check_command(command, cwd)
     if verdict.allowed:
         directory = os.fspath(cwd)
         rows = [

@@ -8,15 +8,14 @@ Behavior:
 - ``molab init <path>`` — create or adopt the workspace at *path*
 - ``molab init host:/remote/path`` — same, over SSH transport
 - ``molab init`` — same, on the current working directory
-- An existing directory is adopted. A legacy meta file (``workspace.json``,
-  ``project.json``, ``experiment.json``, ``run.json``, ``meta.json``) or an
-  ``index.md`` that does not match the current record is rewritten, and the
-  meta file is removed. A record that already matches is kept, id included.
-  The narrative body is kept. The derived ``index:`` block is rebuilt.
+- An existing directory is adopted: a plain ``index.md`` keeps its text as
+  the narrative body, and a record that already exists keeps its id. A tree
+  an older molab wrote is refused (``WorkspaceFormatError``), never upgraded.
+  The derived ``index:`` block is rebuilt.
 - Idempotent: re-running leaves child state (e.g. ``projects/``) intact.
 - A ``Workspace`` handle writes nothing on its own, so init materializes it
   (the root ``index.md`` record, id minted once) and, on a local disk, starts the git
-  history with its ignore rules and, last, runs ``molab agents sync`` (the
+  history with its ignore rules and, last, runs ``molab workspace agents sync`` (the
   ``AGENTS.md`` guide block and validation baseline).
 """
 
@@ -43,32 +42,19 @@ def init(
 ) -> None:
     """Initialize a new workspace, or adopt an existing directory, at PATH.
 
-    Defaults to the current directory. A legacy meta file or an ``index.md``
-    that is not the current record is rewritten and the meta file is removed.
-    A versioned asset record is rewritten by ``AssetRepository.migrate_legacy``
-    (the same path as ``molab asset migrate``), which keeps its id. Knowledge an
-    older molab wrote is rewritten by ``migrate_knowledge``: a ``Delegation`` is a
-    ``Plan``, a frontmatter key its class does not declare moves to the end of
-    the narrative, and a link labelled with a retired role (``@records``,
-    ``@supersedes``) is relabelled ``@derived_from``.
+    Defaults to the current directory. A tree an older molab wrote is not
+    upgraded: before 1.0 the on-disk format changes without a migration path.
     """
-    from molab.cli._target import open_workspace, resolve_workspace_target
-    from molab.knowledge.migration import migrate_knowledge
+    from molab.cli._target import open_workspace
     from molab.services.agent_guide import sync_agent_files
-    from molab.workspace.asset_repository import migrate_legacy_assets
     from molab.workspace.fs_local import LocalFS
     from molab.workspace.history import GitHistory
-    from molab.workspace.rewrite import rewrite_records
 
     spec = path if path is not None else "."
     rprint(f"[bold]Initializing workspace at:[/bold] {spec}")
     try:
-        target, fs = resolve_workspace_target(spec)
-        rewrite_records(target.path, fs=fs, name=name)
         _target, _fs, ws = open_workspace(spec, require_existing=False, name=name)
         ws.materialize()
-        migrate_legacy_assets(ws)
-        migrate_knowledge(ws)
         if isinstance(ws.fs, LocalFS):
             GitHistory(ws.root).init()
             # Last: the agent guide, ignore rules, validation baseline, and the

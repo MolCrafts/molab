@@ -81,11 +81,13 @@ class TestRunsAdopt:
         assert record["created_by"] == {"id": "claude", "type": "software", "name": "claude"}
         assert not (job / "md.py").exists()
 
-        validate = runner.invoke(app, ["validate", "-ws", str(lab)])
-        assert validate.exit_code == 0, validate.output
+        checked = runner.invoke(app, ["check", "tree", str(lab)])
+        assert checked.exit_code == 0, checked.output
         # No error; the one warning says the result came from a job molab did not see run.
-        assert "0 error(s), 1 warning(s)" in validate.output
-        assert "experiment.adopted_results" in validate.output
+        assert "0 error(s), 1 warning(s)" in checked.output
+        assert "experiment.adopted_results" in checked.output
+        strict = runner.invoke(app, ["check", "tree", str(lab), "--strict"])
+        assert strict.exit_code == 1
 
     def test_params_create_the_run_first(self, lab: Path, job: Path) -> None:
         result = _invoke(
@@ -224,17 +226,28 @@ class TestIndexShowWrite:
         meta_before, _ = frontmatter.split(index.read_text())
 
         _invoke(
-            "index", "write", "-p", "alpha", "-e", "sweep", "--from", "-", "-ws", str(lab),
+            "workspace", "index", "write", "-p", "alpha", "-e", "sweep", "--from", "-", "-ws", str(lab),
             stdin="# Sweep\n\nWhy we ran it.\n",
         )  # fmt: skip
 
         meta_after, body = frontmatter.split(index.read_text())
         assert meta_after == meta_before
         assert body == "# Sweep\n\nWhy we ran it.\n"
-        shown = _invoke("index", "show", "-p", "alpha", "-e", "sweep", "--body", "-ws", str(lab))
+        shown = _invoke(
+            "workspace", "index", "show", "-p", "alpha", "-e", "sweep", "--body", "-ws", str(lab)
+        )
         assert shown.stdout == "# Sweep\n\nWhy we ran it.\n"
         head = _invoke(
-            "index", "show", "-p", "alpha", "-e", "sweep", "--frontmatter", "-ws", str(lab)
+            "workspace",
+            "index",
+            "show",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--frontmatter",
+            "-ws",
+            str(lab),
         )
         assert frontmatter.split(head.stdout)[0] == meta_before
         assert "Why we ran it" not in head.stdout
@@ -247,13 +260,15 @@ class TestIndexShowWrite:
         source.write_text(frontmatter.dump(meta, "body\n"))
         before = index.read_text()
 
-        result = runner.invoke(app, ["index", "write", "--from", str(source), "-ws", str(lab)])
+        result = runner.invoke(
+            app, ["workspace", "index", "write", "--from", str(source), "-ws", str(lab)]
+        )
 
         assert result.exit_code == 1
         assert index.read_text() == before
 
     def test_show_with_no_flags_is_the_root(self, lab: Path) -> None:
-        shown = _invoke("index", "show", "-ws", str(lab))
+        shown = _invoke("workspace", "index", "show", "-ws", str(lab))
         assert shown.stdout == (lab / "index.md").read_text()
 
     def test_sync_rebuilds_the_knowledge_sections(self, lab: Path) -> None:
@@ -261,7 +276,7 @@ class TestIndexShowWrite:
         container.mkdir()
         (container / "hand.md").write_text("---\nclass: Note\n---\n# Hand\n")
 
-        result = _invoke("index", "sync", "-ws", str(lab))
+        result = _invoke("workspace", "index", "sync", "-ws", str(lab))
 
         assert "1 knowledge section(s)" in " ".join(result.output.split())
         meta, _ = frontmatter.split((lab / "index.md").read_text())
@@ -280,25 +295,31 @@ class TestScratchClean:
         os.utime(old, (stamp, stamp))
         before = sorted(str(p) for p in lab.rglob("*"))
 
-        result = _invoke("scratch", "clean", "--older-than", "7d", "--dry-run", "-ws", str(lab))
+        result = _invoke(
+            "experiment", "scratch", "clean", "--older-than", "7d", "--dry-run", "-ws", str(lab)
+        )
 
         assert "probe.py" in result.output
         assert sorted(str(p) for p in lab.rglob("*")) == before
 
-        _invoke("scratch", "clean", "--older-than", "7d", "-p", "alpha", "-ws", str(lab))
+        _invoke(
+            "experiment", "scratch", "clean", "--older-than", "7d", "-p", "alpha", "-ws", str(lab)
+        )
         assert not old.exists()
 
     def test_a_bad_duration_is_a_usage_error(self, lab: Path) -> None:
-        result = runner.invoke(app, ["scratch", "clean", "--older-than", "soon", "-ws", str(lab)])
+        result = runner.invoke(
+            app, ["experiment", "scratch", "clean", "--older-than", "soon", "-ws", str(lab)]
+        )
         assert result.exit_code == 2
 
 
 class TestAgentsSync:
     def test_agents_sync_is_idempotent_and_keeps_outside_content(self, lab: Path) -> None:
         (lab / "AGENTS.md").write_text("# House rules\n")
-        _invoke("agents", "sync", "-ws", str(lab))
+        _invoke("workspace", "agents", "sync", "-ws", str(lab))
         first = (lab / "AGENTS.md").read_text()
-        second = _invoke("agents", "sync", "-ws", str(lab))
+        second = _invoke("workspace", "agents", "sync", "-ws", str(lab))
 
         assert first.startswith("# House rules\n")
         assert "<!-- molab:begin -->" in first
@@ -342,9 +363,9 @@ class TestCheckJson:
         assert set(verdict) == self.KEYS
         assert verdict["root"] == os.path.realpath(lab)
         assert verdict["allowed"] is False
-        assert verdict["rule"] == "layout.legacy_record"
-        assert "run.json is not a file in molab" in verdict["reason"]
-        assert verdict["command"].startswith("molab runs create alpha sweep --params")
+        assert verdict["rule"] == "layout.stray"
+        assert "'run.json' is not a legal file at the run level" in verdict["reason"]
+        assert verdict["command"].startswith("molab runs adopt")
 
     def test_check_path_allows_with_exit_zero(self, lab: Path) -> None:
         target = lab / "projects" / "alpha" / "experiments" / "sweep" / "scratch" / "t.py"
@@ -461,13 +482,17 @@ class TestCheckJson:
         assert taken["root"] == os.path.realpath(lab)
 
         (lab / "projects" / "alpha" / "x.py").write_text("x")
-        since = json.loads(_invoke("check", "tree", str(lab), "--since", "s1", "--json").stdout)
+        refused = runner.invoke(app, ["check", "tree", str(lab), "--since", "s1", "--json"])
+        since = json.loads(refused.stdout)
 
+        assert refused.exit_code == 1
         assert since["allowed"] is False
         assert [(i["rule"], i["path"]) for i in since["issues"]] == [
             ("layout.stray", "projects/alpha/x.py")
         ]
-        assert all(set(i) == {"rule", "severity", "path", "hint"} for i in since["issues"])
+        assert all(
+            set(i) == {"rule", "severity", "path", "hint", "detail"} for i in since["issues"]
+        )
 
     def test_check_tree_takes_one_mode(self, lab: Path) -> None:
         result = runner.invoke(
@@ -476,19 +501,19 @@ class TestCheckJson:
         assert result.exit_code == 2
 
 
-class TestValidateBaseline:
+class TestCheckTreeBaseline:
     def test_new_only_reports_what_the_baseline_lacks(self, lab: Path) -> None:
         (lab / "projects" / "alpha" / "old.txt").write_text("debt")
-        before = runner.invoke(app, ["validate", "--json", "-ws", str(lab)])
+        before = runner.invoke(app, ["check", "tree", str(lab), "--json"])
         assert before.exit_code == 1
-        _invoke("validate", "--update-baseline", "--new-only", "--json", "-ws", str(lab))
+        _invoke("check", "tree", str(lab), "--update-baseline", "--json")
 
         (lab / "projects" / "alpha" / "new.txt").write_text("fresh")
-        result = runner.invoke(app, ["validate", "--new-only", "--json", "-ws", str(lab)])
+        result = runner.invoke(app, ["check", "tree", str(lab), "--new-only", "--json"])
 
-        report = json.loads(result.stdout)
+        verdict = json.loads(result.stdout)
         assert result.exit_code == 1
-        assert [v["path"] for v in report["violations"]] == ["projects/alpha/new.txt"]
+        assert [issue["path"] for issue in verdict["issues"]] == ["projects/alpha/new.txt"]
 
 
 class TestKnowledgeCreatedBy:

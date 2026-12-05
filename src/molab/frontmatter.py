@@ -18,6 +18,7 @@ Layer 0: stdlib, pyyaml and :mod:`molab.fs` only.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -36,7 +37,14 @@ _HEAD_CHUNK = 4096
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
 
 
-class _Loader(yaml.SafeLoader):
+#: libyaml's parser when PyYAML was built with it, else the pure-Python one.
+#: Same documents, same values: tag resolution stays in Python either way, so
+#: the timestamp rule below applies to both. The C parser is what keeps a
+#: workspace of thousands of records readable in seconds (G9).
+_SafeLoader: type[yaml.SafeLoader] = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _Loader(_SafeLoader):
     """Safe loader that leaves ISO timestamps as strings."""
 
 
@@ -46,12 +54,15 @@ _Loader.yaml_implicit_resolvers = {
 }
 
 
-class _Dumper(yaml.SafeDumper):
-    """Safe dumper; block style, sequences indented under their key, no anchors."""
+#: libyaml's emitter when available (G9: a 10k-row ``index:`` block in 0.37 s,
+#: not 2.5 s). It writes a block sequence at its key's indentation
+#: (``tags:\n- a``), which is plain YAML and what the pure-Python fallback
+#: writes too, so the text does not depend on how PyYAML was built.
+_SafeDumper: type[yaml.SafeDumper] = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
-    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
-        del indentless
-        super().increase_indent(flow, False)
+
+class _Dumper(_SafeDumper):
+    """Safe dumper; block style, no anchors."""
 
     def ignore_aliases(self, data: object) -> bool:  # noqa: ARG002
         # Two rows sharing one params dict must not come out as ``&id001``.
@@ -59,6 +70,13 @@ class _Dumper(yaml.SafeDumper):
 
 
 _Dumper.add_representer(tuple, lambda dumper, data: dumper.represent_list(list(data)))
+
+
+#: A line that is exactly the fence (``\r`` tolerated), from a line start.
+_CLOSING_FENCE = re.compile(rf"(?m)^{re.escape(FENCE)}\r?$")
+#: The top-level ``index:`` key line, and any later top-level key line.
+_LAST_KEY_LINE = re.compile(rf"(?m)^{_LAST_KEY}[ \t]*:.*$\n?")
+_TOP_LEVEL_KEY = re.compile(r"(?m)^[^\s#\-]")
 
 
 def _close(text: str) -> tuple[int, int, int] | None:
@@ -72,15 +90,16 @@ def _close(text: str) -> tuple[int, int, int] | None:
     first = text.find("\n")
     if first < 0 or text[:first].rstrip("\r") != FENCE:
         return None
-    head_start = pos = first + 1
-    while True:
-        nl = text.find("\n", pos)
-        line_end = len(text) if nl < 0 else nl
-        if text[pos:line_end].rstrip("\r") == FENCE:
-            return head_start, pos, len(text) if nl < 0 else nl + 1
-        if nl < 0:
-            return None
-        pos = nl + 1
+    head_start = first + 1
+    # One C-speed scan for the closing line (G9: a Python loop over every line
+    # of a 1000-row head dominated a walk of a large workspace).
+    found = _CLOSING_FENCE.search(text, head_start)
+    if found is None:
+        return None
+    end = found.end()
+    if end < len(text) and text[end] == "\n":
+        return head_start, found.start(), end + 1
+    return head_start, found.start(), end
 
 
 def _parse(raw: str) -> dict[str, object] | None:
@@ -134,12 +153,36 @@ def dump(meta: Mapping[str, object], body: str) -> str:
     return f"{FENCE}\n{head}{FENCE}\n{body}"
 
 
+def _without_last_key(head: str) -> str:
+    """*head* with its top-level ``index:`` block cut out, text otherwise untouched.
+
+    The block runs from the ``index:`` line to the next top-level key (a line
+    that starts with neither a space, a ``-`` nor a ``#``) or to the end.
+    """
+    kept: list[str] = []
+    pos = 0
+    while (start := _LAST_KEY_LINE.search(head, pos)) is not None:
+        kept.append(head[pos : start.start()])
+        after = _TOP_LEVEL_KEY.search(head, start.end())
+        if after is None:
+            return "".join(kept)
+        pos = after.start()
+    kept.append(head[pos:])
+    return "".join(kept)
+
+
 def read_head(fs: FileSystem, path: PathArg) -> dict[str, object] | None:
-    """Read the frontmatter of *path* without reading its body.
+    """Read the frontmatter of *path* without its body or its ``index:`` block.
 
     Reads growing windows from the start of the file until the closing fence
     is in hand. A missing file, a file that does not open with a fence, or an
     unterminated head returns ``None``; broken YAML returns ``{}``.
+
+    The ``index:`` block is the derived navigation an owner rewrites (one row
+    per child, so thousands of lines under a big experiment) and nothing
+    decides on it; the head is what a reader looks up. Skipping it before the
+    parse is what keeps a walk of a large workspace linear (G9). A reader that
+    needs the block reads the whole file (:func:`split`).
     """
     chunk = _HEAD_CHUNK
     data = b""
@@ -159,7 +202,7 @@ def read_head(fs: FileSystem, path: PathArg) -> dict[str, object] | None:
         # A fence line cut at the window edge may be ``---`` + more; wait for
         # its newline unless the file has ended.
         if bounds is not None and (eof or bounds[2] < len(text)):
-            return _parse(text[bounds[0] : bounds[1]]) or {}
+            return _parse(_without_last_key(text[bounds[0] : bounds[1]])) or {}
         if eof:
             return None
         chunk *= 2

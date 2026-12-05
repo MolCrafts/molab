@@ -80,16 +80,16 @@ class TestWriteSet:
         assert session_check.written("s1") == {}
 
     def test_the_verdict_is_the_plain_checks_verdict(self, lab: dict[str, Any]) -> None:
-        from molab.services import workspace_check
+        from molab.services import path_check
 
         target = lab["exp"] / "analysis.py"
-        assert session_check.check_path("s1", target, "write", "x") == workspace_check.check_path(
+        assert session_check.check_path("s1", target, "write", "x") == path_check.check_path(
             target, "write", "x"
         )
         command = "cp /tmp/x.py plot.py"
-        assert session_check.check_command(
-            "s1", command, lab["exp"]
-        ) == workspace_check.check_command(command, lab["exp"])
+        assert session_check.check_command("s1", command, lab["exp"]) == path_check.check_command(
+            command, lab["exp"]
+        )
 
     def test_sessions_do_not_share_a_write_set(self, lab: dict[str, Any]) -> None:
         session_check.check_path("s1", lab["exp"] / "scratch" / "a.py", "write", "x")

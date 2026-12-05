@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
 
-from molab.services import session_check, workspace_check
+from molab.services import path_check, session_check
 from molab.services.workspace_check import Verdict
 
 __all__ = ["answer"]
@@ -127,7 +127,7 @@ def _before(event: Mapping[str, Any], session: str | None) -> dict[str, Any] | N
             return _deny("This command was truncated, so molab cannot check its paths.")
         cwd = _cwd(event, data)
         if session is None:
-            verdict = workspace_check.check_command(command, cwd)
+            verdict = path_check.check_command(command, cwd)
         else:
             verdict = session_check.check_command(session, command, cwd)
             session_check.mark(session, str(_get(event, "tool_use_id", "toolUseId", "")), cwd)
@@ -141,7 +141,7 @@ def _before(event: Mapping[str, Any], session: str | None) -> dict[str, Any] | N
         op = "write" if tool in _WRITE_TOOLS else "edit"
         content = _proposed(tool, data, path)
         if session is None:
-            verdict = workspace_check.check_path(path, op, content)
+            verdict = path_check.check_path(path, op, content)
         else:
             verdict = session_check.check_path(session, path, op, content)
         return None if verdict.allowed else _deny(_words(verdict))

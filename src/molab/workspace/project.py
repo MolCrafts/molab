@@ -138,7 +138,7 @@ class Project(Folder):
     @classmethod
     def from_disk(cls, child_dir: PathArg, parent: Folder) -> Project:
         """Load the ``index.md`` record and rebuild entity state. See Folder.from_disk hook docs."""
-        meta = _load_metadata(ProjectMetadata, cls._require_record(child_dir, parent).canonical)
+        meta = _load_metadata(ProjectMetadata, cls._require_record(child_dir, parent))
         folder_meta = FolderMetadata(
             id=meta.id,
             name=meta.name,

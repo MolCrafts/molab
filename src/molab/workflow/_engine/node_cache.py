@@ -19,8 +19,10 @@ attempts of one run executed in different places share their entries.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
-from typing import cast
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from mollog import get_logger
 
@@ -31,10 +33,13 @@ from .node import (
     NO_OUTPUT,
     _collect_upstream_outputs,
     run_task_body,
-    take_task_metrics,
 )
 from .node_params import _resolve_dependent_params
 from .state import WorkflowDeps, WorkflowState
+
+if TYPE_CHECKING:
+    from molab.fs import FileSystem
+    from molab.workspace.metrics_seam import MetricsLog
 
 logger = get_logger(__name__)
 
@@ -46,6 +51,14 @@ logger = get_logger(__name__)
 # once per task. Bounded so a long-lived process never grows it unboundedly.
 _PUT_FAILURE_WARNED: set[tuple[int, str]] = set()
 _PUT_FAILURE_WARNED_MAX = 4096
+
+#: The most metric records one cache entry carries. A task past it is cached
+#: without them, so a hit replays nothing; the attempt's WAL keeps them all.
+TASK_RECORD_CAP = 50_000
+
+#: Where a task's records start in its attempt's WAL: the reader, the disk
+#: the attempt is written on, its directory and the byte offset at the start.
+_WalMark = tuple["MetricsLog", "FileSystem", Path, int]
 
 
 def _is_json_safe(value: object) -> bool:
@@ -137,8 +150,8 @@ def _replay_cached_metrics(deps: WorkflowDeps, name: str, payload: Mapping[str, 
 
     Each record keeps its ``w`` / ``s`` / tags and gains
     ``tags.replayed_from`` (the attempt that produced the entry). An entry
-    without ``metrics`` (written before D93, or by a task past the capture
-    cap) replays nothing. A failure is logged and never fails the hit.
+    without ``metrics`` (a task past :data:`TASK_RECORD_CAP`, or one that
+    wrote none) replays nothing. A failure is logged and never fails the hit.
     """
     records = payload.get("metrics")
     producer = payload.get("producer_execution")
@@ -151,6 +164,58 @@ def _replay_cached_metrics(deps: WorkflowDeps, name: str, payload: Mapping[str, 
             replay(records, replayed_from=producer)
     except Exception:
         logger.warning(f"cache: metric replay for task {name!r} skipped", exc_info=True)
+
+
+def _mark_wal(deps: WorkflowDeps) -> _WalMark | None:
+    """The WAL's end before a body runs, or ``None`` with no attempt or reader."""
+    from molab.workspace.metrics_seam import get_metrics_log
+
+    log = get_metrics_log()
+    if log is None or deps.execution_id is None:
+        return None
+    try:
+        directory = getattr(deps.run_context, "execution_dir", None)
+    except Exception:  # broad-ok: an unentered context raises; nothing to mark
+        return None
+    fs = getattr(getattr(deps.run_context, "run", None), "fs", None)
+    if not isinstance(directory, Path) or fs is None:
+        return None
+    try:
+        return (log, fs, directory, log.end(directory, fs=fs))
+    except OSError as exc:
+        logger.warning(f"cache: the metrics WAL of {directory} cannot be read ({exc})")
+        return None
+
+
+def _task_records(mark: _WalMark | None, name: str) -> list[JSONValue] | None:
+    """The records task *name* added to the WAL since *mark* (D94).
+
+    Whoever wrote them: the body, a process worker, or a child the body
+    started with ``molab.track()`` — each tags its records ``tags.task``.
+    A record tagged for another task, and one replayed from a cache entry,
+    is not this task's. ``None`` past :data:`TASK_RECORD_CAP`, or when the
+    WAL cannot be read (logged; the entry is then stored without records).
+    """
+    if mark is None:
+        return None
+    log, fs, directory, start = mark
+    kept: list[JSONValue] = []
+    try:
+        for record in log.records_since(directory, start, task=name, fs=fs):
+            tags = record.get("tags")
+            if isinstance(tags, dict) and "replayed_from" in tags:
+                continue
+            if len(kept) >= TASK_RECORD_CAP:
+                logger.info(
+                    f"task {name!r} wrote more than {TASK_RECORD_CAP} metric records; "
+                    "a node-cache hit will not replay them"
+                )
+                return None
+            kept.append(cast("JSONValue", record))
+    except OSError as exc:
+        logger.warning(f"cache: metric records of task {name!r} not read back ({exc})")
+        return None
+    return kept
 
 
 async def run_task_body_cached(
@@ -180,7 +245,8 @@ async def run_task_body_cached(
       may be an asset ref; the bytes stay with the asset.
     * on MISS, run the body and ``cache.put({"result": raw})``, plus
       ``"metrics"`` and ``"producer_execution"`` when the task wrote metric
-      records under the capture cap. Non-JSON-safe inputs / results degrade
+      records under :data:`TASK_RECORD_CAP`: what the attempt's WAL gained,
+      tagged with this task, while the body ran (a child's records included). Non-JSON-safe inputs / results degrade
       gracefully — the body still runs and the put is skipped.
 
     The returned raw value is routed by the caller through the SAME
@@ -220,21 +286,20 @@ async def run_task_body_cached(
             _replay_cached_metrics(deps, name, payload)
             return payload.get("result")
 
-    try:
-        raw = await run_task_body(
-            name,
-            deps,
-            state,
-            delivered=delivered,
-            effective_config=effective_config,
-            keep_metrics=True,
-        )
-    finally:
-        # Always popped, so a failed body leaves nothing behind.
-        records = take_task_metrics(deps.run_context, name)
+    mark = _mark_wal(deps) if cacheable else None
+    raw = await run_task_body(
+        name,
+        deps,
+        state,
+        delivered=delivered,
+        effective_config=effective_config,
+    )
 
     if cacheable and _is_json_safe(raw):
         result_payload = cast("dict[str, JSONValue]", {"result": raw})
+        # Off the event loop: the read is file I/O, sized by what the attempt
+        # wrote while the body ran.
+        records = await asyncio.to_thread(_task_records, mark, name)
         if records and deps.execution_id is not None:
             result_payload["metrics"] = cast("JSONValue", records)
             result_payload["producer_execution"] = deps.execution_id

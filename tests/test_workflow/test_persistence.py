@@ -26,16 +26,17 @@ from molab.workflow import (
     read_journal,
     read_outputs,
 )
-from molab.workflow._engine import persistence
-from molab.workflow._engine.persistence import (
-    JOURNAL_SCHEMA_VERSION,
+from molab.workflow._engine import journal_writer, persistence
+from molab.workflow._engine.journal_writer import (
     close_execution_document,
     mark_task_status,
     mark_workflow_finished,
     open_execution_document,
 )
+from molab.workflow._engine.persistence import JOURNAL_SCHEMA_VERSION
 from molab.workflow._engine.values import ValueStore
 from molab.workspace import Workspace
+from molab.workspace.errors import WorkspaceFormatError
 from tests.support.counting_fs import CountingFileSystem
 from tests.support.journal import poison_node_output
 
@@ -218,7 +219,7 @@ class TestMarkTaskStatus:
     def test_completion_flushes_synchronously_with_identity(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(persistence, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
+        monkeypatch.setattr(journal_writer, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
         run = _run(tmp_path)
         compiled = _ab()
         with run.start() as ctx:
@@ -251,7 +252,7 @@ class TestMarkTaskStatus:
     def test_failure_flushes_synchronously(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(persistence, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
+        monkeypatch.setattr(journal_writer, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
         run = _run(tmp_path)
         with run.start() as ctx:
             journal_dir = run.execution_dir(ctx.id)
@@ -418,15 +419,15 @@ class TestReadOutputs:
         # resume seeding: its warning must not speak of resume (arch-own-03d).
         assert not any("resume" in m or "recomputed" in m for m in messages), messages
 
-    def test_legacy_inline_journal_is_ignored_with_warning(self, tmp_path: Path) -> None:
+    def test_a_journal_of_another_schema_is_refused(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
         eid = _hand_journal(
             run, [{"task_id": "a", "status": "completed", "outputs": 1}], schema_version=3
         )
-        outputs, messages = _collect_warnings(lambda: read_outputs(run, eid))
-        assert outputs == {}
-        assert any("legacy" in m for m in messages), messages
-        assert read_journal(run, eid)["task_configs"][0]["outputs"] == 1
+        with pytest.raises(WorkspaceFormatError, match="journal schema 3"):
+            read_outputs(run, eid)
+        with pytest.raises(WorkspaceFormatError, match="journal schema 3"):
+            read_journal(run, eid)
 
     def test_returns_poisoned_value(self, tmp_path: Path) -> None:
         run = _run(tmp_path)

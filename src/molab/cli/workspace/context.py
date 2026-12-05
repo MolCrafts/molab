@@ -1,4 +1,4 @@
-"""``molab context`` — print the canonical WorkspaceContext read-model.
+"""``molab workspace context`` — print the canonical WorkspaceContext read-model.
 
 The CLI consumes the **same** projection the server ``GET /context`` route
 does — ``molab.services.knowledge_context.context_with_knowledge`` assembles the
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from molab.cli._app import app
+from molab.cli._app import workspace_app
 from molab.cli._common import rprint
 from molab.cli._target import TargetOption, open_workspace
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from molab.services.knowledge_context import KnowledgeContext
 
 
-@app.command()
+@workspace_app.command()
 def context(
     project: Annotated[
         str | None, typer.Option("--project", "-p", help="Focus project id.")

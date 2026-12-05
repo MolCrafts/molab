@@ -126,7 +126,7 @@ def find_bundled_webapp() -> Path | None:
         webapp = pkg_path / "dist"
         if webapp.is_dir() and (webapp / "index.html").exists():
             return webapp
-    except Exception:
+    except OSError:
         pass
     return None
 

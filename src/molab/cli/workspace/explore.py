@@ -1,4 +1,4 @@
-"""``molab explore`` — interactive workspace explorer (TUI)."""
+"""``molab workspace explore`` — interactive workspace explorer (TUI)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from typing import Annotated
 
 import typer
 
-from molab.cli._app import app
+from molab.cli._app import workspace_app
 from molab.cli._common import rprint
 from molab.cli._target import TargetOption, open_workspace
 
 
-@app.command()
+@workspace_app.command()
 def explore(
     project: Annotated[
         str | None,

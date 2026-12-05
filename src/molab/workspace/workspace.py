@@ -151,8 +151,7 @@ class Workspace(Folder):
         # Workspace bypasses ``Folder.__init__`` because the human-readable
         # ``name`` may contain characters (e.g. spaces, uppercase) that the
         # ``_KIND_PATTERN`` validator rejects. The id is an owner-minted
-        # UUIDv7 (a legacy workspace keeps the slug already on disk); ``name``
-        # may contain any character.
+        # UUIDv7; ``name`` may contain any character.
         self._parent = None
         self._name = entity_meta.id
         self._kind = WORKSPACE_ROOT_KIND
@@ -583,7 +582,7 @@ class Workspace(Folder):
             )
         return resolve_below_experiment(experiments[0], parsed)
 
-    def folder_at(self, path: PathArg) -> Folder | None:
+    def folder_at(self, path: PathArg, *, memo: dict[str, Folder] | None = None) -> Folder | None:
         """The workspace, project, experiment or run whose directory is *path*.
 
         Workspace owns its layout, so this is where a directory is turned back
@@ -596,6 +595,10 @@ class Workspace(Folder):
 
         Args:
             path: A directory, absolute or as this workspace spells it.
+            memo: Folders already resolved in this walk, by directory; filled
+                as the walk goes. A caller resolving many hosts passes one
+                dict so each ancestor's record is read once (G9: otherwise
+                every run re-reads its experiment's record).
 
         Returns:
             The Folder, or ``None`` when *path* is outside this workspace or is
@@ -628,9 +631,15 @@ class Workspace(Folder):
             if parts[index] != container:
                 return None
             child_dir = disk.join(current.resolve(), container, parts[index + 1])
+            known = memo.get(child_dir) if memo is not None else None
+            if known is not None:
+                current = known
+                continue
             if read_type(disk, child_dir) != kind:
                 return None
             current = concept_from_dir(child_dir, current)
+            if memo is not None:
+                memo[child_dir] = current
         return current
 
     def write_meta(self) -> str:
@@ -646,7 +655,7 @@ class Workspace(Folder):
 
         Raises:
             FileNotFoundError: *root* has no workspace ``index.md`` record.
-            UnmigratedLayoutError: *root* still holds a legacy JSON record.
+            WorkspaceFormatError: *root* holds a record file an older molab wrote.
         """
         _fs = fs or LocalFS()
         root_str = str(_LocalPath(root).resolve()) if isinstance(_fs, LocalFS) else str(root)

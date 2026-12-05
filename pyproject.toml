@@ -7,7 +7,7 @@ backend-path = ["."]
 name = "molcrafts-molab"
 # Keep in sync with src/molab/__init__.py::__version__ (one bump, two sites).
 version = "0.1.0"
-description = "Scientific-workflow platform for FAIR research"
+description = "Git-native experiment workspace for computational simulation"
 authors = [{name = "molcrafts"}]
 license = {text = "BSD-3-Clause"}
 requires-python = ">=3.12"

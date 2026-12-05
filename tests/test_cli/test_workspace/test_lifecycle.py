@@ -1,4 +1,4 @@
-"""Unit tests for ``molab info`` (``molab.cli.workspace.lifecycle.info``).
+"""Unit tests for ``molab workspace info`` (``molab.cli.workspace.lifecycle.info``).
 
 Spec arch-own-02e-readers: run status counts come from ``Run.status_label``
 (keys ``pending`` + every ``ExecutionStatus`` value) and profile counts from
@@ -38,7 +38,7 @@ class TestInfo:
     def test_counts_queued_run_and_its_profile(self, tmp_path: Path) -> None:
         ws = _workspace_with_record(tmp_path)
 
-        result = CliRunner().invoke(app, ["info", "--workspace", str(ws.root)])
+        result = CliRunner().invoke(app, ["workspace", "info", "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
         assert "Queued: 1" in result.output

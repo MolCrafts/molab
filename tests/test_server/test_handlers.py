@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from molab.server.handlers import register_exception_handlers
-from molab.workspace.errors import AmbiguousRefError, RefNotFoundError, UnmigratedAssetError
+from molab.workspace.errors import AmbiguousRefError, RefNotFoundError, WorkspaceFormatError
 from molab.workspace.refs import InvalidRefError, MolabRef
 
 
@@ -40,11 +40,9 @@ def client() -> Iterator[TestClient]:
     def value() -> None:
         raise ValueError("nope")
 
-    @app.get("/unmigrated")
-    def unmigrated() -> None:
-        raise UnmigratedAssetError(
-            "/w/assets/x/asset.json", "data-import record", workspace_root="/w"
-        )
+    @app.get("/format")
+    def former_format() -> None:
+        raise WorkspaceFormatError("/w/assets/x/asset.json", "2 invalid field(s)")
 
     @app.get("/ambiguous-locations")
     def ambiguous_locations() -> None:
@@ -92,11 +90,10 @@ class TestRegisterExceptionHandlers:
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    def test_unmigrated_asset_maps_to_409(self, client: TestClient) -> None:
-        response = client.get("/unmigrated")
+    def test_workspace_format_maps_to_409(self, client: TestClient) -> None:
+        response = client.get("/format")
         assert response.status_code == 409
         error = response.json()["error"]
-        assert error["code"] == "MIGRATION_REQUIRED"
-        assert "data-import record" in error["message"]
+        assert error["code"] == "WORKSPACE_FORMAT"
+        assert "2 invalid field(s)" in error["message"]
         assert "/w/assets/x/asset.json" in error["message"]
-        assert "molab migrate" not in error["message"]

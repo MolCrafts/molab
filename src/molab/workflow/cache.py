@@ -103,8 +103,8 @@ class Caching:
 
     - ``Caching(store=<CacheStore>)`` — supply any store directly. The
       execute default is ``FileCacheStore(run.machine_dir() / "cache")``.
-    - ``Caching(store_dir=<Path>)`` — backward-compat shorthand that
-      builds a :class:`FileCacheStore` rooted at *store_dir*.
+    - ``Caching(store_dir=<Path>)`` — shorthand that builds a
+      :class:`FileCacheStore` rooted at *store_dir*.
 
     Args:
         store: Pluggable :class:`CacheStore` impl. Mutually exclusive

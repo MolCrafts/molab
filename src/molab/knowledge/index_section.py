@@ -14,7 +14,7 @@ document name. Rows are sorted by path.
 
 The section is rebuilt from the files, never edited: after ``write_knowledge``,
 ``rename``, ``move_to`` and ``delete`` (:func:`refresh_section`), and whole by
-``molab index sync`` (:func:`rebuild_sections`). Like the derived ``index:``
+``molab workspace index sync`` (:func:`rebuild_sections`). Like the derived ``index:``
 keys it is navigation sugar: a refresh that fails is logged, never raised,
 and a host that is not a workspace Folder (a plain directory) is skipped.
 
@@ -188,8 +188,9 @@ def rebuild_sections(workspace: Workspace) -> int:
 
     fs = workspace.fs
     written = 0
+    folders: dict[str, Folder] = {}
     for host in Workspace.list_hosts(workspace.resolve(), fs=fs):
-        folder = workspace.folder_at(host)
+        folder = workspace.folder_at(host, memo=folders)
         if folder is None:
             continue
         if _write_section(folder, section_rows(str(host), fs=fs)):

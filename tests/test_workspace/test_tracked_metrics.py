@@ -15,9 +15,10 @@ from pathlib import Path
 import pytest
 
 from molab.plugins.metrics import read_run_metrics
-from molab.workspace import tracking
+from molab.workspace import tracking_state
 from molab.workspace.metrics_seam import MetricRecord
-from molab.workspace.tracking import BufferedMetrics, TrackedMetrics, current_task
+from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
+from molab.workspace.tracking_state import current_task
 
 _PNG = b"\x89PNG\r\n\x1a\nfake"
 
@@ -137,36 +138,18 @@ class TestImage:
 
 
 class TestTaskTag:
-    def test_task_scope_tags_and_captures(self, run) -> None:
+    def test_task_scope_tags(self, run) -> None:
         with run.start() as ctx:
-            with tracking.task_scope("train"):
+            with tracking_state.task_scope("train"):
                 ctx.metrics.scalar("loss", 1.0, 0)
                 ctx.metrics.text("note", "hi", tags={"task": "explicit", "x": 1})
             ctx.metrics.scalar("loss", 2.0, 1)
-            captured = ctx.metrics.take_task_records("train")
-            assert ctx.metrics.take_task_records("train") == []
             execution_dir = ctx.execution_dir
         records = read_run_metrics(execution_dir).records
         assert records[0]["tags"] == {"task": "train"}
         # An explicit ``tags["task"]`` wins over the scope.
         assert records[1]["tags"] == {"task": "explicit", "x": 1}
         assert "tags" not in records[2]
-        assert captured == records[:2]
-
-    def test_cap_drops_the_task_and_marks_it_incomplete(self, run, monkeypatch) -> None:
-        monkeypatch.setattr(tracking, "TASK_RECORD_CAP", 3)
-        with run.start() as ctx:
-            with tracking.task_scope("big"):
-                for step in range(5):
-                    ctx.metrics.scalar("loss", float(step), step)
-            with tracking.task_scope("small"):
-                ctx.metrics.scalar("loss", 1.0)
-            assert ctx.metrics.take_task_records("big") is None
-            assert ctx.metrics.take_task_records("big") == []
-            assert len(ctx.metrics.take_task_records("small") or []) == 1
-            execution_dir = ctx.execution_dir
-        # The WAL itself keeps every record.
-        assert len(read_run_metrics(execution_dir).records) == 6
 
     def test_replay_keeps_w_and_s_and_adds_replayed_from(self, run) -> None:
         recorded: MetricRecord = {
@@ -179,7 +162,6 @@ class TestTaskTag:
         }
         with run.start() as ctx:
             assert ctx.metrics.replay([recorded], replayed_from="e01") == 1
-            assert ctx.metrics.take_task_records("train") == []
             execution_dir = ctx.execution_dir
         (record,) = read_run_metrics(execution_dir).records
         assert record == {**recorded, "tags": {"task": "train", "replayed_from": "e01"}}
@@ -196,7 +178,7 @@ class TestTaskTag:
     def test_a_nested_execution_starts_with_no_task(self, experiment) -> None:
         outer_run = experiment.add_run(params={"n": 1})
         inner_run = experiment.add_run(params={"n": 2})
-        with outer_run.start(), tracking.task_scope("outer_task"):
+        with outer_run.start(), tracking_state.task_scope("outer_task"):
             with inner_run.start() as inner:
                 assert current_task() is None
                 record = inner.metrics.scalar("x", 1.0)
@@ -208,7 +190,7 @@ class TestBufferedMetrics:
     def test_collects_records_in_memory(self) -> None:
         metrics = BufferedMetrics()
         _write_all_types(metrics)
-        with tracking.task_scope("fit"):
+        with tracking_state.task_scope("fit"):
             metrics.image("snap", b"bytes", 2, name="snap.png", caption="c")
         metrics.flush()
         types = [record["t"] for record in metrics.records]

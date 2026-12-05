@@ -27,7 +27,7 @@ from typing import Final, NamedTuple, cast
 from molab import frontmatter
 from molab._typing import JSONValue
 
-from .errors import UnmigratedLayoutError
+from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 
@@ -45,10 +45,9 @@ RESERVED_INDEX_KEYS: Final = frozenset(
     {"parent", "children", "entrypoint", "scratch", "executions", "latest_status"}
 )
 
-#: Record files of the JSON layout this replaced. Readers only detect them
-#: (:class:`UnmigratedLayoutError`) and do not parse them. ``molab init``
-#: rewrites a wrong record into ``index.md`` and deletes these files.
-LEGACY_RECORD_FILES: Final = (
+#: Record files an older molab wrote instead of ``index.md``. A directory with
+#: one of them and no record is refused (:class:`WorkspaceFormatError`).
+_FORMER_RECORD_FILES: Final = (
     "workspace.json",
     "project.json",
     "experiment.json",
@@ -87,19 +86,14 @@ def _record_path(fs: FileSystem, directory: PathArg) -> str:
     return fs.join(directory, ENTITY_FILENAME)
 
 
-def legacy_record_files(fs: FileSystem, directory: PathArg) -> tuple[str, ...]:
-    """The legacy JSON record files present in *directory* (one listing)."""
+def _refuse_a_former_record(fs: FileSystem, directory: PathArg) -> None:
     try:
-        names = {entry.name for entry in fs.ls(directory, A=True, l=True)}
+        names = set(fs.ls(directory, A=True))
     except OSError:
-        return ()
-    return tuple(name for name in LEGACY_RECORD_FILES if name in names)
-
-
-def _raise_if_legacy(fs: FileSystem, directory: PathArg) -> None:
-    legacy = legacy_record_files(fs, directory)
-    if legacy:
-        raise UnmigratedLayoutError(str(directory), legacy)
+        return
+    former = [name for name in _FORMER_RECORD_FILES if name in names]
+    if former:
+        raise WorkspaceFormatError(str(directory), f"{', '.join(former)} and no index.md record")
 
 
 def _from_meta(meta: dict[str, object], body: str) -> EntityRecord:
@@ -127,23 +121,40 @@ def read_record(fs: FileSystem, directory: PathArg) -> EntityRecord | None:
     ``type`` (a plain narrative file is not a record).
 
     Raises:
-        UnmigratedLayoutError: There is no record but a legacy JSON record
-            file is still in *directory*.
+        WorkspaceFormatError: There is no record, and *directory* holds a
+            record file an older molab wrote.
     """
     text = _read_text(fs, directory)
     if text is not None:
         meta, body = frontmatter.split(text)
         if meta.get("type"):
             return _from_meta(meta, body)
-    _raise_if_legacy(fs, directory)
+    _refuse_a_former_record(fs, directory)
+    return None
+
+
+def read_canonical(fs: FileSystem, directory: PathArg) -> dict[str, JSONValue] | None:
+    """*directory*'s canonical zone, from the head alone; ``None`` when it has no record.
+
+    What a loader needs to rebuild a Folder: neither the derived ``index:``
+    block nor the narrative is parsed (:func:`read_record` reads both).
+
+    Raises:
+        WorkspaceFormatError: There is no record, and *directory* holds a
+            record file an older molab wrote.
+    """
+    head = frontmatter.read_head(fs, _record_path(fs, directory))
+    if head and head.get("type"):
+        return _from_meta(head, "").canonical
+    _refuse_a_former_record(fs, directory)
     return None
 
 
 def read_type(fs: FileSystem, directory: PathArg) -> str | None:
     """The record's ``type``, from the head only; ``None`` when there is no record.
 
-    The discovery probe: it does not read the body and never raises for a
-    legacy directory (the validator reports that instead).
+    The discovery probe: it does not read the body, and it does not refuse a
+    directory an older molab wrote (:func:`read_record` does).
     """
     head = frontmatter.read_head(fs, _record_path(fs, directory))
     if not head:
@@ -271,12 +282,10 @@ __all__ = [
     "INDEX_FILENAME",
     "INDEX_KEY",
     "KEEP",
-    "LEGACY_RECORD_FILES",
     "RESERVED_INDEX_KEYS",
     "EntityRecord",
-    "UnmigratedLayoutError",
-    "legacy_record_files",
     "read_body",
+    "read_canonical",
     "read_record",
     "read_type",
     "record_lock",

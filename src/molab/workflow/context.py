@@ -30,8 +30,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from molab.workspace import tracking
-from molab.workspace.tracking import BufferedMetrics, TrackedMetrics
+from molab.workspace import tracking_state
+from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
 
 from .outputs import RegisterAsset, RegisterMetric
 from .protocols import JSONMapping
@@ -102,7 +102,7 @@ class TaskContext[StateT, InputT]:
         a :class:`~molab.workspace.tracking.BufferedMetrics` that keeps the
         records in memory (``.records``), so the same body runs anywhere.
         """
-        tracker = tracking.current()
+        tracker = tracking_state.current()
         if tracker is not None:
             return tracker.metrics
         buffered = self._buffered

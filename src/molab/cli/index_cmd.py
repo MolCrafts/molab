@@ -1,4 +1,4 @@
-"""``molab index {show,write,sync}`` — read and write a record's ``index.md``.
+"""``molab workspace index {show,write,sync}`` — read and write a record's ``index.md``.
 
 Each Folder's ``index.md`` is its record: the frontmatter is molab's (the
 canonical fields, and the ``index:`` block the owner derives from the tree,

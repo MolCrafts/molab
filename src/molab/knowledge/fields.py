@@ -4,7 +4,7 @@ Every document carries :data:`COMMON_KEYS`. Any other frontmatter key belongs
 to the class: :attr:`~molab.knowledge.concept.Concept.FIELDS` declares them
 (a pydantic model that refuses an unknown key), and ``None`` declares none.
 There is no second schema. A write is checked against the class
-(:func:`check_fields`), ``molab validate`` reports a file that breaks it, and
+(:func:`check_fields`), ``molab check tree`` reports a file that breaks it, and
 :func:`replace_fields` swaps a document's own fields whole. The caller passes
 the digest it read; a changed file is a conflict, not a silent overwrite.
 """

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from molab.workflow import Workflow, WorkflowRuntime
 
 
@@ -37,6 +39,58 @@ class TestByNameBinding:
         result = _run(wf)
         assert result.status == "succeeded"
         assert result.outputs["analyze"] == 10
+
+    def test_a_scalar_binds_to_its_task_name_beside_other_parameters(self) -> None:
+        wf = Workflow(name="scalar-by-name")
+
+        @wf.task
+        async def simulate() -> float:
+            return 2.0
+
+        @wf.task(depends_on=["simulate"])
+        async def compare(simulate: float, exact: float = 3.0) -> float:
+            return exact - simulate
+
+        result = _run(wf)
+        assert result.status == "succeeded", result
+        assert result.outputs["compare"] == 1.0
+
+    def test_a_dict_binds_whole_to_its_task_name_when_no_key_matches(self) -> None:
+        wf = Workflow(name="dict-whole")
+
+        @wf.task
+        async def simulate() -> dict:
+            return {"energy": -1.0}
+
+        @wf.task
+        async def analyse(simulate: dict) -> float:
+            return simulate["energy"]
+
+        result = _run(wf)
+        assert result.status == "succeeded", result
+        assert result.outputs["analyse"] == -1.0
+
+    def test_a_key_still_wins_over_the_whole_output(self) -> None:
+        wf = Workflow(name="key-wins")
+
+        @wf.task
+        async def produce() -> dict:
+            return {"produce": 5, "other": 6}
+
+        @wf.task(depends_on=["produce"])
+        async def consume(produce: int, unset: int = 0) -> int:
+            return produce + unset
+
+        assert _run(wf).outputs["consume"] == 5
+
+    def test_a_missing_run_parameter_downstream_names_the_remedy(self) -> None:
+        from molab.workflow._engine.node import MissingTaskInputError, _bind_call_args
+
+        def compare(simulate: float, temperature: float) -> float:
+            return simulate * temperature
+
+        with pytest.raises(MissingTaskInputError, match=r"'simulate' return it"):
+            _bind_call_args(compare, None, 1.0, {}, ["simulate"])  # type: ignore[arg-type]
 
     def test_single_upstream_dict_binds_present_keys_by_name(self) -> None:
         wf = Workflow(name="byname")

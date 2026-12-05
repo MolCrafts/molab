@@ -26,11 +26,8 @@ from molab.workspace import (
 from molab.workspace.domain import ExecutionMode, ExecutionStatus
 from molab.workspace.entity_record import record_lock
 from molab.workspace.execution_dirs import JOBS, product_dirs
-from molab.workspace.execution_repository import (
-    RUN_LOG_FILENAME,
-    STDIO_FILES,
-    ExecutionRepository,
-)
+from molab.workspace.execution_fields import RUN_LOG_FILENAME, STDIO_FILES
+from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_tree import list_tree_children, tree_to_run_file_dicts
 from molab.workspace.history import AgentRef
@@ -912,7 +909,7 @@ def harvest_run_route(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         rel = Path(item.path).relative_to(workspace.resolve()).as_posix()
-    except Exception:
+    except ValueError:  # outside the workspace: show its name only
         rel = item.name
     return {"name": item.name, "path": rel}
 

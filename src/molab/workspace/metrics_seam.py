@@ -5,18 +5,20 @@ The mlp host-metrics surface (filename contract + JSONL WAL) is owned by the
 not import plugins, so the writer reaches
 :class:`~molab.workspace.execution_context.ExecutionContext` through this seam — the same pattern as
 :func:`molab.workspace.run.set_run_executor`. Importing
-:mod:`molab.plugins.metrics` registers its factory here; ``molab/__init__``
+:mod:`molab.plugins.metrics` registers its factory here, and the reader the
+node cache reads a task's records back with (:class:`MetricsLog`); ``molab/__init__``
 performs that import, so any ``import molab`` process is wired.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from molab._typing import JSONValue
+from molab.fs import FileSystem
 
 #: One compact WAL event (``t`` / ``k`` / ``s`` / ``w`` / ``v`` / ``tags``).
 MetricRecord = dict[str, JSONValue]
@@ -113,6 +115,52 @@ def set_metrics_writer_factory(factory: MetricsWriterFactory | None) -> None:
     _factory = factory
 
 
+class MetricsLog(Protocol):
+    """What the node cache needs to read an attempt's WAL back (D94).
+
+    A task's records are whatever the attempt's WAL gained, tagged with the
+    task, while its body ran: the owner's, a process worker's, and those of
+    a child the body started (``molab.track()``) alike. The cache marks the
+    WAL's end before the body and reads from that mark after it.
+    """
+
+    def end(self, execution_dir: Path, *, fs: FileSystem) -> int:
+        """The WAL's size in bytes; ``0`` when it does not exist yet."""
+        ...
+
+    def records_since(
+        self, execution_dir: Path, offset: int, *, task: str, fs: FileSystem
+    ) -> Iterator[MetricRecord]:
+        """Each whole, valid record tagged ``tags.task == task``, from byte *offset* on.
+
+        Read through *fs*, the disk the attempt is written on. A line that
+        names another task is skipped before it is parsed, so the cost is the
+        bytes written since the mark plus this task's own records. A line that
+        does not parse, and a last line still being written, are skipped.
+
+        Raises:
+            OSError: The WAL exists and cannot be read.
+        """
+        ...
+
+
+_log: MetricsLog | None = None
+
+
+def get_metrics_log() -> MetricsLog | None:
+    """Return the registered WAL reader, or ``None`` if the seam is unwired."""
+    return _log
+
+
+def set_metrics_log(log: MetricsLog | None) -> None:
+    """Register the WAL reader, or ``None`` to unwind it.
+
+    Called by ``molab.plugins.metrics`` on import, beside the writer.
+    """
+    global _log
+    _log = log
+
+
 def create_metrics_writer(run_dir: Path, append: MetricsAppend) -> MetricsSink:
     """Build a metrics writer through the registered factory.
 
@@ -131,9 +179,12 @@ def create_metrics_writer(run_dir: Path, append: MetricsAppend) -> MetricsSink:
 __all__ = [
     "MetricRecord",
     "MetricsAppend",
+    "MetricsLog",
     "MetricsSink",
     "MetricsWriterFactory",
     "create_metrics_writer",
+    "get_metrics_log",
     "get_metrics_writer_factory",
+    "set_metrics_log",
     "set_metrics_writer_factory",
 ]

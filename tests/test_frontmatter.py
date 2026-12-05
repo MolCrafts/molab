@@ -134,14 +134,36 @@ class TestReadHead:
 
     def test_a_head_larger_than_one_window_is_read_whole(self, tmp_path: Path) -> None:
         path = tmp_path / "index.md"
-        rows = [{"name": f"run-{i}", "path": f"runs/run-{i}/index.md"} for i in range(500)]
-        path.write_text(frontmatter.dump({"type": "t", "index": {"children": rows}}, "body"))
+        tags = [f"tag-{i}" for i in range(2000)]
+        path.write_text(frontmatter.dump({"type": "t", "tags": tags}, "body"))
 
         head = frontmatter.read_head(LocalFS(), path)
 
-        assert head is not None
-        index = cast("dict[str, list[object]]", head["index"])
-        assert len(index["children"]) == 500
+        assert head is not None and head["tags"] == tags
+
+    def test_the_derived_index_block_is_not_part_of_the_head(self, tmp_path: Path) -> None:
+        """G9: a 10k-row ``index:`` is navigation; a head lookup never parses it."""
+        path = tmp_path / "index.md"
+        rows = [{"name": f"run-{i}", "params": {"i": i}} for i in range(500)]
+        path.write_text(
+            frontmatter.dump({"type": "t", "id": "x", "index": {"children": rows}}, "b")
+        )
+
+        assert frontmatter.read_head(LocalFS(), path) == {"type": "t", "id": "x"}
+        meta, _body = frontmatter.split(path.read_text())
+        assert len(cast("dict[str, list[object]]", meta["index"])["children"]) == 500
+
+    def test_a_key_after_the_index_block_is_kept(self, tmp_path: Path) -> None:
+        path = tmp_path / "index.md"
+        path.write_text("---\ntype: t\nindex:\n  children:\n  - name: a\nid: x\n---\n")
+
+        assert frontmatter.read_head(LocalFS(), path) == {"type": "t", "id": "x"}
+
+    def test_a_broken_index_block_does_not_break_the_head(self, tmp_path: Path) -> None:
+        path = tmp_path / "index.md"
+        path.write_text("---\ntype: t\nid: x\nindex:\n  children: [unterminated\n---\n")
+
+        assert frontmatter.read_head(LocalFS(), path) == {"type": "t", "id": "x"}
 
     def test_missing_unfenced_and_unterminated_files_have_no_head(self, tmp_path: Path) -> None:
         fs = LocalFS()

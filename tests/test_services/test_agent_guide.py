@@ -73,7 +73,7 @@ class TestRender:
     def test_every_context_call_resolves_on_both_contexts(self, ws: Workspace) -> None:
         from molab.workflow import TaskContext
         from molab.workspace.execution_context import ExecutionContext
-        from molab.workspace.tracking import BufferedMetrics, TrackedMetrics
+        from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
 
         assert isinstance(ExecutionContext.metrics, property)
         assert isinstance(TaskContext.metrics, property)
@@ -110,7 +110,7 @@ class TestRender:
         for directory in list_execution_dirs():
             assert f"{directory.name}/" in block
         assert "index.children[].path" in block
-        assert "molab validate --new-only" in block
+        assert "molab check tree --new-only" in block
         assert "### Tools" in block
         assert "molplot for figures" in block
         assert "report that gap and continue" in block
@@ -250,7 +250,7 @@ class TestSync:
     def test_portable_work_and_goal_edits_pass_workspace_checks(self, ws: Workspace) -> None:
         from molab.knowledge import Goal
         from molab.knowledge.validate import validate_knowledge
-        from molab.services.workspace_check import check_path
+        from molab.services.path_check import check_path
 
         project = ws.add_project("p")
         root = project.resolve()

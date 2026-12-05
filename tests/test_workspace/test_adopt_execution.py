@@ -115,7 +115,7 @@ def test_a_second_adoption_follows_the_mode_rules(run, arm, tmp_path):
 
 
 def test_a_destination_outside_a_declared_directory_is_refused(run, tmp_path):
-    from molab.workspace.execution_repository import _adopted_destination
+    from molab.workspace.execution_fields import _adopted_destination
 
     assert _adopted_destination("out/nve") == "out/nve"
     assert _adopted_destination("run.log") == "run.log"
@@ -273,15 +273,3 @@ class TestObserved:
         (attempt,) = run.executions
         assert attempt.observed is True
         assert "observed" not in self._record(run, attempt.id)
-
-    def test_a_record_adopted_before_the_field_reads_as_not_observed(self, run, arm) -> None:
-        # ``--log`` alone leaves no adopted evidence: only the record's shape says it.
-        adopted = run.adopt_execution(started_at=T0, finished_at=T1, log=arm / "run.log")
-        path = Path(str(run.resolve())) / "executions" / adopted.id / "execution.json"
-        record = json.loads(path.read_text(encoding="utf-8"))
-        assert not any(item["kind"] == "adopted" for item in record["evidence"])
-        del record["observed"]
-        path.write_text(json.dumps(record), encoding="utf-8")
-
-        (attempt,) = run.executions
-        assert attempt.observed is False

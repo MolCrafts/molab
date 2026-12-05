@@ -52,7 +52,7 @@ SCRATCH_CONTAINER = "scratch"
 
 It sits beside ``runs/`` and holds nothing that is cited: a long job or a
 result becomes a run (``molab runs adopt`` records one that ran outside
-molab). It is gitignored, never listed as a child, and ``molab scratch
+molab). It is gitignored, never listed as a child, and ``molab experiment scratch
 clean`` empties it by age.
 """
 

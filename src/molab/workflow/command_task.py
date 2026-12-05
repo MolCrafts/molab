@@ -30,7 +30,7 @@ from mollog import get_logger
 
 from molab.workflow.task import Task
 from molab.workflow.types import CommandError
-from molab.workspace import tracking
+from molab.workspace import tracking_staging, tracking_state
 
 if TYPE_CHECKING:
     from molab.workflow.context import TaskContext
@@ -54,7 +54,7 @@ def _archive_stdio(stdout: str, stderr: str) -> None:
     newline. Outside an execution nothing is written. A failure is logged and
     never fails the task.
     """
-    tracker = tracking.current()
+    tracker = tracking_state.current()
     if tracker is None:
         return
     for stream, text in (("stdout", stdout), ("stderr", stderr)):
@@ -157,10 +157,10 @@ class CommandTask(Task):
 
     def _child_env(self) -> dict[str, str] | None:
         """The argv subprocess's environment: *env* over the attach variables."""
-        tracker = tracking.current()
+        tracker = tracking_state.current()
         if tracker is None:
             return self._env
-        attach = {**tracker.child_env(), tracking.STDIO_CAPTURED_ENV: "1"}
+        attach = {**tracker.child_env(), tracking_staging.STDIO_CAPTURED_ENV: "1"}
         if self._env is None:
             return {**os.environ, **attach}
         return {**attach, **self._env}

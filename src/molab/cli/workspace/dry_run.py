@@ -1,4 +1,4 @@
-"""``molab workflow dry-run`` — what a script would run, without writing anything.
+"""``molab run SCRIPT --dry-run`` — what a script would run, without writing anything.
 
 ``molab run`` imports a script to discover its workspaces, and the script's
 ``exp.define(wf, params=...)`` seeds runs and binds the workflow as it goes.
@@ -19,17 +19,15 @@ from __future__ import annotations
 import json
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
 import typer
 
 from molab.cli._common import rprint
-from molab.cli._target import TargetOption, resolve_workspace_target
+from molab.cli._target import resolve_workspace_target
 
 if TYPE_CHECKING:
     from molab._typing import JSONValue
-
-workflow_app = typer.Typer(help="Workflow previews", no_args_is_help=True)
 
 
 def _root_for(script: Path, target_spec: str) -> Path:
@@ -39,7 +37,7 @@ def _root_for(script: Path, target_spec: str) -> Path:
 
     target, _fs = resolve_workspace_target(target_spec)
     if not isinstance(target, LocalTarget):
-        rprint("[red]Error:[/red] `molab workflow dry-run` previews a local workspace root.")
+        rprint("[red]Error:[/red] `molab run --dry-run` previews a local workspace root.")
         raise typer.Exit(1)
     if target_spec != ".":
         return Path(target.path).resolve()
@@ -103,26 +101,8 @@ def _print_report(report: dict[str, JSONValue]) -> None:
         rprint(f"    {json.dumps(run['params'], ensure_ascii=False, sort_keys=True)}")
 
 
-@workflow_app.command("dry-run")
-def workflow_dry_run(
-    script: Annotated[
-        Path,
-        typer.Argument(
-            help="Python script with me.entry(ws) call.",
-            exists=True,
-            file_okay=True,
-            dir_okay=False,
-            readable=True,
-            resolve_path=True,
-        ),
-    ],
-    json_out: Annotated[
-        bool,
-        typer.Option("--json", help="Print one JSON object per bound experiment, one per line."),
-    ] = False,
-    target_spec: TargetOption = ".",
-) -> None:
-    """Preview what `molab run SCRIPT` would do, writing nothing.
+def dry_run(script: Path, *, json_out: bool, target_spec: str) -> None:
+    """Preview what ``molab run SCRIPT`` would do, writing nothing.
 
     Imports the script as `molab run` does, under a throwaway root, and
     prints per bound experiment: the workflow, its tasks and their

@@ -1,4 +1,4 @@
-"""``molab monitor`` — job monitoring dashboard (TUI)."""
+"""``molab workspace monitor`` — job monitoring dashboard (TUI)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from typing import Annotated, Any
 
 import typer
 
-from molab.cli._app import app
+from molab.cli._app import workspace_app
 from molab.cli._common import rprint
 from molab.cli._target import TargetOption, open_workspace
 
 
-@app.command()
+@workspace_app.command()
 def monitor(
     project: Annotated[
         str | None,

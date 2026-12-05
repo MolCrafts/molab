@@ -51,7 +51,7 @@ from .base import (
     _record_payload,
 )
 from .domain import AssetScope
-from .entity_record import INDEX_FILENAME, read_record
+from .entity_record import INDEX_FILENAME, read_canonical
 from .errors import ExperimentExistsError, ExperimentNotFoundError
 from .folder import (
     WORKSPACE_EXPERIMENT_KIND,
@@ -286,7 +286,7 @@ class Experiment(Folder):
         ``workflow.ir.json`` stays on disk. :attr:`workflow_document` reads it;
         this loader does not copy it into metadata.
         """
-        meta = _load_metadata(ExperimentMetadata, cls._require_record(child_dir, parent).canonical)
+        meta = _load_metadata(ExperimentMetadata, cls._require_record(child_dir, parent))
         folder_meta = FolderMetadata(
             id=meta.id,
             name=meta.name,
@@ -508,7 +508,7 @@ class Experiment(Folder):
         )
 
     def declared_runs(self) -> list[Run]:
-        """Runs whose parameters are the cell, not a legacy replica expansion.
+        """Runs whose parameters are the cell, not a replica expansion.
 
         A replica run written by ``molab run`` carries ``replica`` in its
         parameters. Any other run is one a person or ``sweep`` added, and it
@@ -521,7 +521,7 @@ class Experiment(Folder):
         """One parameter cell per seed, for an experiment that has no declared runs.
 
         Each cell is the experiment's parameters plus ``seed`` and ``replica``.
-        ``molab run`` looks these up with :meth:`find_run` (and the legacy id)
+        ``molab run`` looks these up with :meth:`find_run`
         and creates a missing one with :meth:`ensure_run`. It does not invent
         a second parameter shape.
         """
@@ -740,15 +740,14 @@ class Experiment(Folder):
         resolved_id = id if id is not None else generate_uuid7()
         resolved_target = target if target is not None else self._entity_metadata.default_target
         _validate_target_registered(self, resolved_target)
-        siblings = self.list_runs()
         if id is not None:
-            for sibling in siblings:
+            for sibling in self.list_runs():
                 if sibling.id == id:
                     return self.get_folder(sibling._name, cls=Run)
-        slug = disambiguate(
-            run_slug(params, fallback=definition_hash),
-            {run._name for run in siblings},
-        )
+        # A name is taken by any entry of ``runs/``, run or not: one listing,
+        # never a parse of every sibling's record (G9: that made a loop of
+        # ``add_run`` quadratic in the experiment's size).
+        slug = disambiguate(run_slug(params, fallback=definition_hash), self._taken_run_names())
         child = self._construct_child(
             Run,
             slug,
@@ -1141,6 +1140,14 @@ class Experiment(Folder):
 
     # ── Internal helpers ────────────────────────────────────────────────
 
+    def _taken_run_names(self) -> set[str]:
+        """Every name already in ``runs/``, from one directory listing."""
+        disk = self._disk()
+        runs_dir = disk.join(self.experiment_dir, RUN_CONTAINER)
+        if not disk.is_dir(runs_dir):
+            return set()
+        return set(disk.ls(runs_dir, A=True))
+
     def list_runs(self) -> list[Run]:
         """List all runs by scanning the ``runs/`` directory.
 
@@ -1169,9 +1176,9 @@ class Experiment(Folder):
         for entry in sorted(entries, key=lambda e: e.name):
             if not entry.is_dir:
                 continue
-            record = read_record(disk, disk.join(runs_dir, entry.name))
-            if record is not None and record.type == WORKSPACE_RUN_KIND:
-                result.append(Run.from_record(disk.join(runs_dir, entry.name), self, record))
+            canonical = read_canonical(disk, disk.join(runs_dir, entry.name))
+            if canonical is not None and canonical.get("type") == WORKSPACE_RUN_KIND:
+                result.append(Run.from_record(disk.join(runs_dir, entry.name), self, canonical))
         if isinstance(disk, CachedRemoteFS) and result:
             from .execution_repository import prime_execution_records
 

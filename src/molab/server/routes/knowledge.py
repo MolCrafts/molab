@@ -734,7 +734,7 @@ def _document_card(workspace: Workspace, document: Concept) -> EntityCard:
 
 
 def _path_card(workspace: Workspace, target: str) -> EntityCard | None:
-    """A path edge: a document, a missing document, a legacy directory, or nothing."""
+    """A path edge: a document, a missing document, or nothing (a path that is not a document)."""
     from molab.knowledge.concepts import _open_document
     from molab.knowledge.errors import KnowledgeNotFoundError
 

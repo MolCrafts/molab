@@ -47,8 +47,7 @@ __all__ = [
 GITIGNORE_FILENAME = ".gitignore"
 
 # Safety floor — always applied, even with no on-disk .gitignore; this is the
-# single server/workspace source of truth. ``agent/.scratch/`` is a legacy
-# directory written before D86 removed the agent layer; tolerated, never written.
+# single server/workspace source of truth.
 DEFAULT_IGNORE_LINES: tuple[str, ...] = (
     ".git/",
     ".hg/",
@@ -62,7 +61,6 @@ DEFAULT_IGNORE_LINES: tuple[str, ...] = (
     ".pytest_cache/",
     ".tox/",
     ".eggs/",
-    "agent/.scratch/",
     ".benchmarks/",
     "*.egg-info/",
 )

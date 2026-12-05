@@ -29,9 +29,12 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from mollog import get_logger
 from pydantic import BaseModel, ConfigDict
 
 from .naming import SCRATCH_CONTAINER
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from .experiment import Experiment
@@ -201,5 +204,6 @@ def apply_scratch_clean(workspace: Workspace, plan: ScratchCleanPlan) -> int:
         try:
             refresh_index_at(fs, fs.join(root, experiment), lock_root=root)
         except Exception:  # navigation sugar never fails the clean
+            _logger.warning(f"index of {experiment} not refreshed", exc_info=True)
             continue
     return removed

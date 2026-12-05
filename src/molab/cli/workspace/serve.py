@@ -227,12 +227,9 @@ def _find_web_dir() -> Path | None:
         return None
 
     seeds: list[Path] = [Path(__file__).resolve()]
-    try:
-        from importlib import resources
+    from importlib import resources
 
-        seeds.append(Path(str(resources.files("molab"))).resolve())
-    except Exception:
-        pass
+    seeds.append(Path(str(resources.files("molab"))).resolve())
 
     seen: set[Path] = set()
     for seed in seeds:
@@ -848,8 +845,10 @@ def _stop_tunnel(tunnel: TunnelBackend | None) -> None:
         return
     stop = getattr(tunnel, "stop", None)
     if callable(stop):
-        with contextlib.suppress(Exception):
+        try:
             stop()
+        except Exception:  # shutting down: report and carry on
+            _log.warning("the tunnel did not stop cleanly", exc_info=True)
 
 
 def _install_sse_wakeup_on_exit(
@@ -872,7 +871,7 @@ def _install_sse_wakeup_on_exit(
 
             signal_shutdown_server_plugins()
         except Exception:  # never block signal handling on a soft failure
-            pass
+            _log.warning("a server plugin failed to signal shutdown", exc_info=True)
         _stop_tunnel(tunnel)
         _stop_web_dev_server(web_proc)
         original(sig, frame)

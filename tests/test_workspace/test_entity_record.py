@@ -19,13 +19,12 @@ from molab.fs import LocalFS
 from molab.workspace import Workspace
 from molab.workspace.entity_record import (
     KEEP,
-    UnmigratedLayoutError,
     read_body,
     read_record,
     read_type,
     write_record,
 )
-from molab.workspace.errors import UnmigratedLayoutError as ExportedError
+from molab.workspace.errors import WorkspaceFormatError
 
 _FS = LocalFS()
 _CANONICAL: dict[str, JSONValue] = {"type": "workspace.project", "id": "p1", "name": "alpha"}
@@ -129,27 +128,24 @@ class TestConcurrency:
         assert (tmp_path / ".molab" / "locks").is_dir()
 
 
-class TestUnmigratedLayout:
+class TestFormerLayout:
     @pytest.mark.parametrize(
-        "legacy", ["workspace.json", "project.json", "experiment.json", "run.json", "meta.json"]
+        "former", ["workspace.json", "project.json", "experiment.json", "run.json", "meta.json"]
     )
-    def test_a_legacy_record_without_index_md_is_refused(self, tmp_path: Path, legacy: str) -> None:
-        (tmp_path / legacy).write_text('{"id": "x"}', encoding="utf-8")
+    def test_a_former_record_without_index_md_is_refused(self, tmp_path: Path, former: str) -> None:
+        (tmp_path / former).write_text('{"id": "x"}', encoding="utf-8")
 
-        with pytest.raises(UnmigratedLayoutError) as caught:
+        with pytest.raises(WorkspaceFormatError) as caught:
             read_record(_FS, tmp_path)
 
-        assert caught.value.legacy == (legacy,)
-        assert "index.md" in str(caught.value)
-        assert "molab migrate" not in str(caught.value)
+        assert caught.value.path == str(tmp_path)
+        assert former in str(caught.value)
+        assert "no migration path" in str(caught.value)
 
-    def test_the_error_is_the_workspace_error(self) -> None:
-        assert UnmigratedLayoutError is ExportedError
-
-    def test_a_legacy_workspace_root_refuses_to_open(self, tmp_path: Path) -> None:
+    def test_a_former_workspace_root_refuses_to_open(self, tmp_path: Path) -> None:
         (tmp_path / "workspace.json").write_text('{"id": "lab", "name": "lab"}', encoding="utf-8")
 
-        with pytest.raises(UnmigratedLayoutError):
+        with pytest.raises(WorkspaceFormatError):
             Workspace(tmp_path)
 
     def test_a_legacy_child_refuses_to_list(self, tmp_path: Path) -> None:
@@ -159,5 +155,5 @@ class TestUnmigratedLayout:
         legacy.mkdir(parents=True)
         (legacy / "project.json").write_text('{"id": "old", "name": "old"}', encoding="utf-8")
 
-        with pytest.raises(UnmigratedLayoutError):
+        with pytest.raises(WorkspaceFormatError):
             ws.list_projects()

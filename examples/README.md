@@ -15,6 +15,8 @@ You can delete these freely; none of them touch `~/` or any system path.
 | [quick-start](../docs/getting-started/quick-start.md) | `getting_started/01_quick_start.py` | End-to-end: workspace + experiment + run + result |
 | [first-workflow](../docs/getting-started/first-workflow.md) | `getting_started/02_first_workflow.py` | A `Workflow` with no workspace attached |
 | [tracked-runs](../docs/getting-started/tracked-runs.md) | `getting_started/03_tracked_run.py` | What appears on disk when a run is tracked |
+| [golden-path](../docs/getting-started/tracked-runs.md#the-golden-path) | `getting_started/04_golden_path.py` | Sweep → registered evidence → a Finding pinned to it → a tree that conforms (tested: `tests/test_examples/`) |
+| [golden-path](../docs/getting-started/tracked-runs.md#the-golden-path) | `getting_started/05_golden_path_lammps.py` | The same loop with LAMMPS: an LJ liquid swept over temperature, `log.lammps` registered, a Finding pinned to `#/pe` (needs `lmp`; integration test) |
 | [cli-and-profiles](../docs/getting-started/cli-and-profiles.md) | `getting_started/04_cli_and_profiles/` | `molab run` + `molcfg.yaml` + `--profile` |
 
 ## Workflow Authoring

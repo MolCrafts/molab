@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from molab.workspace import Workspace
-from molab.workspace.validate import HOST_LEVELS, classify_entry, validate_workspace
+from molab.workspace.layout_names import HOST_LEVELS, classify_entry
+from molab.workspace.validate import validate_workspace
 from tests.support.records import read_record, write_record
 
 
@@ -94,7 +95,7 @@ class TestValidateWorkspace:
         report = ws.validate()
         drift = [v for v in report.warnings if v.rule == "index.drift"]
         assert [v.path for v in drift] == [f"projects/{proj._name}"]
-        assert "molab index sync" in drift[0].hint
+        assert "molab workspace index sync" in drift[0].hint
         assert not [v for v in report.errors if v.rule == "index.drift"]
 
     def test_a_section_outside_the_reserved_keys_is_not_drift(self, tmp_path: Path) -> None:
@@ -103,16 +104,14 @@ class TestValidateWorkspace:
 
         assert ws.validate().ok
 
-    def test_a_leftover_legacy_record_is_an_error(self, tmp_path: Path) -> None:
+    def test_a_former_record_file_is_a_stray(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         proj = ws.get_project("alpha")
         (Path(proj.resolve()) / "project.json").write_text("{}")
 
         report = ws.validate()
-        legacy = [v for v in report.errors if v.rule == "layout.legacy_record"]
-        assert [v.path for v in legacy] == [f"projects/{proj._name}"]
-        assert "index.md" in legacy[0].hint
-        assert "molab migrate" not in legacy[0].hint
+        strays = [v for v in report.errors if v.rule == "layout.stray"]
+        assert [v.path for v in strays] == [f"projects/{proj._name}/project.json"]
 
     def test_every_rule_has_a_hint(self) -> None:
         from molab.workspace.validate import _RULE_HINTS
@@ -132,10 +131,6 @@ class TestValidateWorkspace:
         ):
             assert rule in _RULE_HINTS
             assert "`molab " in _RULE_HINTS[rule], rule
-        # A leftover <kind>.json is not upgraded. The hint says to remove it.
-        legacy = _RULE_HINTS["layout.legacy_record"]
-        assert "index.md" in legacy
-        assert "molab migrate" not in legacy
         assert "concept.marker" not in _RULE_HINTS
 
     def test_a_stray_at_every_level_is_an_error(self, tmp_path: Path) -> None:
@@ -218,7 +213,7 @@ class TestValidateWorkspace:
         report = ws.validate()
         slug = [v for v in report.violations if v.rule == "run.slug"]
         assert [(v.path.rsplit("/", 1)[-1], v.severity) for v in slug] == [("renamed", "warning")]
-        assert "molab index sync" in slug[0].hint
+        assert "molab workspace index sync" in slug[0].hint
 
     def test_an_attempt_dir_not_named_after_its_id_is_an_error(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -249,7 +244,7 @@ class TestValidateWorkspace:
         report = ws.validate()
         stale = [v for v in report.violations if v.rule == "scratch.stale"]
         assert [(v.path.rsplit("/", 1)[-1], v.severity) for v in stale] == [("old.py", "warning")]
-        assert "molab scratch clean" in stale[0].hint
+        assert "molab experiment scratch clean" in stale[0].hint
         assert report.ok
 
     def test_a_scratch_flag_alone_out_of_date_is_a_warning(self, tmp_path: Path) -> None:
@@ -275,7 +270,7 @@ class TestValidateWorkspace:
         assert classify_entry("executions", "e03", True) is None
         assert (
             classify_entry("executions", "0190f0e2-7c1a-7d4e-9b2a-3c4d5e6f7a8b", True)
-            == "execution.legacy_name"
+            == "execution.name"
         )
         assert classify_entry("executions", "attempt-1", True) == "execution.name"
         assert classify_entry("execution", "out", True) is None
@@ -313,25 +308,6 @@ class TestValidateWorkspace:
         assert len(stray) == 1
         assert stray[0].path.endswith("executions/e01/leftover")
 
-    def test_legacy_uuid_attempt_dir_is_a_warning(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        run = next(Path(ws.resolve()).glob("projects/alpha/experiments/sweep/runs/*"))
-        name = "0190f0e2-7c1a-7d4e-9b2a-3c4d5e6f7a8b"
-        (run / "executions" / name).mkdir(parents=True)
-
-        report = ws.validate()
-        legacy = [item for item in report.violations if item.rule == "execution.legacy_name"]
-        named = [item for item in report.violations if item.rule == "execution.name"]
-
-        assert named == []
-        assert len(legacy) == 1
-        assert legacy[0].severity == "warning"
-        assert "e01" in legacy[0].detail
-        assert "molab runs adopt" in legacy[0].hint
-        assert "molab migrate" not in legacy[0].detail
-        assert "molab migrate" not in legacy[0].hint
-        assert report.ok is True
-
     def test_non_attempt_name_is_flagged(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         run = next(Path(ws.resolve()).glob("projects/alpha/experiments/sweep/runs/*"))
@@ -341,7 +317,7 @@ class TestValidateWorkspace:
         named = [item for item in report.errors if item.rule == "execution.name"]
 
         assert len(named) == 1
-        assert "legacy attempt UUID" in named[0].detail
+        assert "is not an attempt number" in named[0].detail
 
     def test_stray_inside_an_execution_dir_is_flagged(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -377,7 +353,7 @@ class TestValidateWorkspace:
         assert "conforms" in report.summary() or "warning" in report.summary()
 
     def test_report_to_dict_is_agent_tool_shaped(self, tmp_path: Path) -> None:
-        # MCP validate_workspace / molab validate --json share this wire shape.
+        # MCP validate_workspace / molab check tree --json share this wire shape.
         report = _workspace(tmp_path).validate()
         payload = report.to_dict()
         assert payload["ok"] is True

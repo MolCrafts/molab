@@ -20,7 +20,7 @@ Inside the job the body runs on this process's main thread (the ``inline``
 runner) under an :class:`~molab.workspace.tracking.AttachedTracker` for the
 parent's execution, so ``from molab import print`` reaches the attempt's
 ``stdout.log`` / ``stderr.log``, ``ctx.metrics`` writes the attempt's metrics
-WAL (tagged with the task), and the records are returned for the node cache.
+WAL (tagged with the task), where the parent's node cache reads them back.
 The output is encoded once, here, in the value store's encoding
 (:func:`.values.encode`); the parent stores those bytes as they are.
 """
@@ -186,7 +186,7 @@ def _split(raw: Any) -> tuple[str, Any, Any]:  # noqa: ANN401
 
 def run_job(job: dict) -> dict:
     """Run one task body and describe the outcome (never raises)."""
-    from molab.workspace import tracking
+    from molab.workspace import tracking_staging, tracking_state
 
     from .._graph_decl import TaskRegistration
     from ..context import TaskContext
@@ -217,36 +217,30 @@ def run_job(job: dict) -> dict:
         workdir = Path(job["workdir"]) if job.get("workdir") else None
         task_ctx: TaskContext[Any, Any] = TaskContext(inputs=inputs, config=config, workdir=workdir)
         if job.get("execution_dir"):
-            tracker = tracking.AttachedTracker(job["execution_dir"], task=name)
-            token = tracking.bind(tracker)
-        with tracking.task_scope(name):
+            tracker = tracking_staging.AttachedTracker(job["execution_dir"], task=name)
+            token = tracking_state.bind(tracker)
+        with tracking_state.task_scope(name):
             raw = asyncio.run(
                 _invoke_body_with_ctx(
                     registration, task_ctx, inputs, config or {}, runner=SyncCaller("inline")
                 )
             )
-        records = (
-            tracker.metrics.take_task_records(name)
-            if tracker is not None and tracker._metrics is not None
-            else []
-        )
         shape, value, sentinel = _split(raw)
         pending = list(task_ctx._pending)
         if shape == "raw":
             rest = pickle.dumps(("raw", raw, pending))
-            return {"ok": True, "value": None, "rest": rest, "metrics": records}
+            return {"ok": True, "value": None, "rest": rest}
         data, encoding = encode(value)
         return {
             "ok": True,
             "value": (data, encoding),
             "rest": pickle.dumps((shape, sentinel, pending)),
-            "metrics": records,
         }
     except BaseException as exc:  # every failure goes back to the parent
         return _failure(exc)
     finally:
         if token is not None:
-            tracking.unbind(token)
+            tracking_state.unbind(token)
         if tracker is not None:
             tracker.close()
 
@@ -256,7 +250,7 @@ def _failure(exc: BaseException) -> dict:
     try:
         payload = pickle.dumps(exc)
         pickle.loads(payload)
-    except Exception:
+    except Exception:  # broad-ok: not round-trippable; the parent gets type, message and traceback
         payload = None
     return {
         "ok": False,

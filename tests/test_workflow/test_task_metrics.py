@@ -11,17 +11,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from molab.plugins.metrics import read_run_metrics
-from molab.workflow import TaskContext, Workflow, WorkflowRuntime
+from molab.workflow import Next, TaskContext, Workflow, WorkflowRuntime
+from molab.workflow._engine import node_cache
 from molab.workflow.cache import Caching
-from molab.workspace import Workspace, tracking
+from molab.workspace import Workspace, tracking_state
 from molab.workspace.asset_repository import assets_produced_by
 from molab.workspace.domain import ExecutionMode, ExecutionOrigin
-from molab.workspace.tracking import BufferedMetrics, TrackedMetrics
+from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
 
 
 def _new_run(tmp_path: Path):
@@ -102,7 +106,7 @@ class TestFromATask:
         @wf.task
         def watch(ctx: TaskContext) -> int:
             ctx.metrics.scalar("loss", 0.75, 0)
-            current = tracking.current()
+            current = tracking_state.current()
             assert current is not None
             wal = current.execution_dir / "metrics.mlp.jsonl"
             lines = wal.read_text(encoding="utf-8").splitlines()
@@ -213,7 +217,7 @@ class TestNodeCacheReplay:
 
     @pytest.mark.asyncio
     async def test_over_the_cap_nothing_is_replayed(self, tmp_path: Path, monkeypatch) -> None:
-        monkeypatch.setattr(tracking, "TASK_RECORD_CAP", 2)
+        monkeypatch.setattr(node_cache, "TASK_RECORD_CAP", 2)
         counter = {"train": 0}
         compiled = (_metric_workflow(counter)).compile()
         cache = _SpyCache(tmp_path / "cache")
@@ -257,6 +261,118 @@ class TestNodeCacheReplay:
         replayed = _records(run, "e02")
         assert len(replayed) == 4
         assert {r["tags"]["replayed_from"] for r in replayed} == {"e01"}
+
+
+#: A child a task body starts: it attaches to the task's attempt through the
+#: environment (``child_env``) and writes one record of its own.
+_CHILD = "import molab, sys\nmolab.track().metrics.scalar(sys.argv[1], 0.5, 1)\n"
+
+
+def _start_child(key: str) -> None:
+    current = tracking_state.current()
+    assert current is not None
+    env = {**os.environ, **current.child_env()}
+    subprocess.run([sys.executable, "-c", _CHILD, key], env=env, check=True)
+
+
+class TestChildRecords:
+    """D94: a record a child writes counts as its task's, on a hit too."""
+
+    @pytest.mark.asyncio
+    async def test_a_hit_replays_what_a_child_of_the_task_wrote(self, tmp_path: Path) -> None:
+        counter = {"simulate": 0}
+        wf = Workflow(name="child-metrics")
+
+        @wf.task
+        def simulate(ctx: TaskContext) -> int:
+            counter["simulate"] += 1
+            ctx.metrics.scalar("own", 1.0, 0)
+            _start_child("from_child")
+            return 1
+
+        compiled = wf.compile()
+        cache = _SpyCache(tmp_path / "cache")
+        run = _new_run(tmp_path)
+        with run.start() as ctx:
+            await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
+        with run.start(mode=ExecutionMode.RERUN) as ctx:
+            await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
+
+        assert counter["simulate"] == 1
+        (payload,) = cache.puts
+        assert [r["k"] for r in payload["metrics"]] == ["own", "from_child"]
+        replayed = _records(run, "e02")
+        assert [r["k"] for r in replayed] == ["own", "from_child"]
+        assert all(r["tags"] == {"task": "simulate", "replayed_from": "e01"} for r in replayed)
+
+    @pytest.mark.asyncio
+    async def test_parallel_tasks_each_cache_only_their_own_child_records(
+        self, tmp_path: Path
+    ) -> None:
+        wf = Workflow(name="two-children")
+
+        @wf.task
+        async def left(ctx: TaskContext) -> str:
+            await asyncio.to_thread(_start_child, "left_child")
+            return "l"
+
+        @wf.task
+        async def right(ctx: TaskContext) -> str:
+            await asyncio.to_thread(_start_child, "right_child")
+            return "r"
+
+        cache = _SpyCache(tmp_path / "cache")
+        run = _new_run(tmp_path)
+        with run.start() as ctx:
+            await WorkflowRuntime().execute(wf.compile(), run_context=ctx, cache=cache)
+
+        keys = sorted([r["k"] for r in payload["metrics"]] for payload in cache.puts)
+        assert keys == [["left_child"], ["right_child"]]
+
+    @pytest.mark.asyncio
+    async def test_each_loop_iteration_caches_its_own_records(self, tmp_path: Path) -> None:
+        wf = Workflow(name="loop-metrics", entry="acc")
+
+        def acc(ctx: TaskContext, n: int | None = None) -> int:
+            value = (n or 0) + 1
+            ctx.metrics.scalar("iteration", float(value), value)
+            return value
+
+        def check(acc: int) -> tuple[int, Next]:
+            return acc, Next("exit" if acc >= 3 else "continue")
+
+        wf.add(acc, name="acc")
+        wf.add(check, name="check", depends_on=["acc"])
+        wf.loop(body=["acc"], until="check", max_iters=5)
+        cache = _SpyCache(tmp_path / "cache")
+        run = _new_run(tmp_path)
+        with run.start() as ctx:
+            await WorkflowRuntime().execute(wf.compile(), run_context=ctx, cache=cache)
+
+        per_entry = [
+            [r["v"] for r in payload["metrics"]] for payload in cache.puts if "metrics" in payload
+        ]
+        assert per_entry == [[1.0], [2.0], [3.0]]
+
+    @pytest.mark.asyncio
+    async def test_without_a_reader_a_hit_replays_nothing_and_does_not_fail(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        from molab.workspace import metrics_seam
+
+        monkeypatch.setattr(metrics_seam, "_log", None)
+        counter = {"train": 0}
+        compiled = _metric_workflow(counter).compile()
+        cache = _SpyCache(tmp_path / "cache")
+        run = _new_run(tmp_path)
+        with run.start() as ctx:
+            await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
+        with run.start(mode=ExecutionMode.RERUN) as ctx:
+            result = await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
+        assert counter["train"] == 1
+        assert result.outputs["train"] == 3
+        assert "metrics" not in cache.puts[0]
+        assert _records(run, "e02") == []
 
 
 class TestProducerTask:

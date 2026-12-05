@@ -104,7 +104,7 @@ class TestRemoteValidatorImportCheck:
         self, molq_destination, tmp_path: Path
     ) -> None:
         from molab.workspace.entity_record import read_record
-        from molab.workspace.validate import experiment_source_names
+        from molab.workspace.layout_names import experiment_source_names
 
         run = _remote_run(molq_destination, tmp_path)
         experiment = run.experiment

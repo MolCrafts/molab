@@ -19,11 +19,9 @@ from molab.fs import DirEntry
 from molab.fs.base import select_ls_entries, select_ls_names
 from molab.workspace import Workspace
 from molab.workspace.fs import StatResult
-from molab.workspace.fs_cached import (
-    CachedRemoteFS,
-    prefetch_workspace_indices,
-)
+from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_local import LocalFS
+from molab.workspace.fs_prefetch import prefetch_workspace_indices
 
 
 class _ScriptedFS:
@@ -221,17 +219,17 @@ class TestPrefetchWorkspaceIndices:
         """The helper serves ``index.md`` Concept mounts, so it is named for
         them — the knowledge-shaped names are gone, built from
         ``execution_dir_names`` as before."""
-        from molab.workspace import fs_cached
+        from molab.workspace import fs_prefetch
 
-        assert not hasattr(fs_cached, "_prefetch_knowledge_children")
-        assert "_KNOWLEDGE_SKIP_DEFAULT" not in vars(fs_cached)
-        assert hasattr(fs_cached, "_prefetch_meta_mounts")
-        assert not hasattr(fs_cached, "_META_MOUNT_SKIP")
-        assert "execution_dir_names" in vars(fs_cached)
+        assert not hasattr(fs_prefetch, "_prefetch_knowledge_children")
+        assert "_KNOWLEDGE_SKIP_DEFAULT" not in vars(fs_prefetch)
+        assert hasattr(fs_prefetch, "_prefetch_meta_mounts")
+        assert not hasattr(fs_prefetch, "_META_MOUNT_SKIP")
+        assert "execution_dir_names" in vars(fs_prefetch)
 
     @pytest.mark.unit
     def test_meta_mount_skip_is_derived_at_call_time(self) -> None:
-        from molab.workspace import fs_cached
+        from molab.workspace import fs_prefetch
         from molab.workspace.execution_dirs import ExecutionDir, register_execution_dir
 
         register_execution_dir(
@@ -239,12 +237,12 @@ class TestPrefetchWorkspaceIndices:
                 name="late", purpose="registered after import", versioned=False, products=False
             )
         )
-        skip = fs_cached._meta_mount_skip()
+        skip = fs_prefetch._meta_mount_skip()
 
         assert "late" in skip
         assert {"projects", "experiments", "runs", "executions"} <= skip
         assert "zz-unregistered" not in skip
-        assert not hasattr(fs_cached, "_META_MOUNT_SKIP")
+        assert not hasattr(fs_prefetch, "_META_MOUNT_SKIP")
 
     def test_index_file_names_are_entity_and_attempt_records(self) -> None:
         from molab.workspace.fs_cached import INDEX_FILE_NAMES

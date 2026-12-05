@@ -247,7 +247,7 @@ def raise_remote_failure(result: dict) -> None:
     if payload is not None:
         try:
             exc: Any = pickle.loads(payload)
-        except Exception:
+        except Exception:  # broad-ok: if it won't unpickle, its type + message travel
             exc = None
         if isinstance(exc, BaseException):
             raise exc from remote

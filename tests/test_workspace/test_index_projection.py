@@ -252,6 +252,65 @@ class TestRefreshPoints:
         assert _reserved(run)["executions"][0]["out"] == ["task"]
 
 
+class TestScale:
+    """G9: the owner's refresh keeps run rows; ``index sync`` rebuilds them."""
+
+    def test_adding_a_run_reads_no_sibling_record(self, tree, monkeypatch) -> None:
+        from molab import frontmatter
+
+        _ws, _project, experiment, _run = tree
+        for seed in range(1, 20):
+            experiment.add_run(params={"seed": seed})
+        read: list[str] = []
+        real = frontmatter.read_head
+
+        def counting(fs, path):  # type: ignore[no-untyped-def]
+            read.append(str(path))
+            return real(fs, path)
+
+        monkeypatch.setattr(frontmatter, "read_head", counting)
+        experiment.add_run(params={"seed": 99})
+        siblings = [p for p in read if "/runs/" in p and "seed=99" not in p]
+        assert siblings == []
+        monkeypatch.undo()
+        _in_sync(experiment)
+
+    def test_a_run_removed_outside_molab_loses_its_row_on_the_next_write(self, tree) -> None:
+        import shutil
+
+        _ws, _project, experiment, run = tree
+        shutil.rmtree(str(run.resolve()))
+        experiment.add_run(params={"seed": 1})
+        names = [row["name"] for row in _reserved(experiment)["children"]]
+        assert names == ["seed=1"]
+
+    def test_a_run_recreated_under_the_same_name_gets_its_own_row(self, tree) -> None:
+        """A run deleted outside molab and added again with the same parameters
+        takes the same directory name; its row must name the new run, not the
+        one that was deleted (the owner reuses rows by name)."""
+        import shutil
+
+        _ws, _project, experiment, run = tree
+        shutil.rmtree(str(run.resolve()))
+        again = experiment.add_run(params={"seed": 0, "v": "ar"})
+        assert again.id != run.id
+        rows = _reserved(experiment)["children"]
+        assert [(row["name"], row["id"]) for row in rows] == [("seed=0_v=ar", again.id)]
+        _in_sync(experiment)
+
+    def test_sync_rebuilds_a_row_the_owner_kept(self, tree) -> None:
+        ws, _project, experiment, run = tree
+        path = Path(str(experiment.resolve())) / "index.md"
+        path.write_text(path.read_text().replace(run.id, "not-the-id"))
+        experiment.add_run(params={"seed": 1})  # the owner keeps the row it has
+        assert "not-the-id" in path.read_text()
+
+        sync_index(ws)
+
+        assert "not-the-id" not in path.read_text()
+        _in_sync(experiment)
+
+
 class TestSections:
     def test_refresh_keeps_a_non_reserved_section(self, tree) -> None:
         _ws, project, experiment, _run = tree

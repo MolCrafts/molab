@@ -29,7 +29,7 @@ from .base import (
     _reconstruct,
     _record_payload,
 )
-from .entity_record import EntityRecord, read_record
+from .entity_record import read_record
 from .errors import RunExistsError, RunNotFoundError
 from .folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_RUN_KIND, Folder, register_entity_class
 from .fs import PathArg
@@ -41,26 +41,21 @@ if TYPE_CHECKING:
     from .domain import Asset
     from .experiment import Experiment
 
-# Re-exported for backward compatibility — the canonical definition now
-# lives in ``.models`` so the run-lifecycle collaborators can import it
-# without a circular ``run.py`` dependency.
 from .domain import (
     ACTIVE_EXECUTION_STATUSES,
     FAILED_EXECUTION_STATUSES,
     TERMINAL_EXECUTION_STATUSES,
+    EvidenceCheck,
     Execution,
     ExecutionMode,
     ExecutionStatus,
     RunStatusSummary,
 )
-from .execution_context import (
-    _PROFILE_KEYS,
-    RunContext,
-    _creation_environment,
-    _system_agent,
-)
+from .execution_context import RunContext
 from .execution_dirs import JOBS, OUT, SOURCE
-from .execution_repository import _START_TIME_KEYS, ExecutionRepository
+from .execution_environment import _PROFILE_KEYS, _creation_environment, _system_agent
+from .execution_fields import _START_TIME_KEYS
+from .execution_repository import ExecutionRepository
 from .history import MOLAB_DIR, AgentRef
 from .source_snapshot import SourceCaptureError, copy_sources, source_manifest
 
@@ -71,7 +66,6 @@ __all__ = [
     "TERMINAL_STATUSES",
     "Run",
     "RunContext",
-    "RunStatus",
     "RunWorkflowExecutor",
     "set_run_executor",
 ]
@@ -367,9 +361,11 @@ class Run(Folder):
         return cls.from_record(child_dir, parent, cls._require_record(child_dir, parent))
 
     @classmethod
-    def from_record(cls, child_dir: PathArg, parent: Folder, record: EntityRecord) -> Run:
-        """Rebuild a Run from a record its caller already read (one read per run)."""
-        meta = _load_metadata(RunMetadata, record.canonical)
+    def from_record(
+        cls, child_dir: PathArg, parent: Folder, canonical: Mapping[str, JSONValue]
+    ) -> Run:
+        """Rebuild a Run from the canonical zone its caller already read (one read per run)."""
+        meta = _load_metadata(RunMetadata, canonical)
         # Runs have no separate human name — ``RunMetadata`` only carries ``id``.
         folder_meta = FolderMetadata(
             id=meta.id,
@@ -679,7 +675,7 @@ class Run(Folder):
         Raises:
             FileNotFoundError: No workspace root above *run_dir*, or no run
                 record in it.
-            UnmigratedLayoutError: *run_dir* still holds a legacy JSON record.
+            WorkspaceFormatError: *run_dir* holds a record file an older molab wrote.
             RunNotFoundError: No experiment in that workspace owns this run,
                 or the loaded run's directory is not *run_dir*.
         """
@@ -922,8 +918,8 @@ class Run(Folder):
             moves.append((log, "run.log"))
         moves.extend((item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source)
         from .domain import ExecutionOrigin
-        from .execution_repository import STDIO_FILES
-        from .tracking import read_tracked
+        from .execution_fields import STDIO_FILES
+        from .tracking_staging import read_tracked
 
         staged: list[tuple[str, str, str | None, dict[str, str]]] = []
         if tracked is not None:
@@ -1137,12 +1133,23 @@ class Run(Folder):
         """
         return self._bound(self._execution_repository().get(execution_id))
 
+    def check_evidence(self, execution_id: str) -> list[EvidenceCheck]:
+        """Check one sealed attempt's evidence files against its seal.
+
+        See :meth:`ExecutionRepository.check_evidence`: ``intact``,
+        ``late_output`` (written after the seal; the sealed prefix is
+        unchanged), ``changed`` or ``missing`` per file.
+
+        Raises:
+            KeyError: No attempt ``execution_id`` exists under this run.
+        """
+        return self._execution_repository().check_evidence(execution_id)
+
     def execution_dir(self, execution_id: str) -> Path:
         """The directory of one attempt of this run: ``executions/<id>``.
 
         Pure path arithmetic delegated to the repository's layout, so the
-        layout is defined once; nothing is created. A legacy UUID-shaped id
-        is accepted as an opaque id.
+        layout is defined once; nothing is created.
 
         Args:
             execution_id: The attempt id (``e01``).
@@ -1230,10 +1237,8 @@ class Run(Folder):
         Contract: only *content-addressed* state may live here, i.e. state
         whose key is a content digest so that one key always means one
         computed result (e.g. the workflow node cache keyed by
-        ``snapshot.key`` + ``inputs_hash``). Legacy 16-hex run ids can repeat
-        across experiments and such runs share this directory; the sharing is
-        harmless only for content-addressed state. Identity-sensitive state
-        must not live here: no locks, no owner / heartbeat, no per-run
+        ``snapshot.key`` + ``inputs_hash``). Identity-sensitive state must not
+        live here: no locks, no owner / heartbeat, no per-run
         counters or markers, nothing that belongs to *this run* rather than
         to the content. Locks stay under ``.molab/locks/`` and attempt facts
         in ``executions/eNN/execution.json``.
@@ -1365,9 +1370,12 @@ class Run(Folder):
 
     def _execution_repository(self) -> ExecutionRepository:
         host = self.asset_host()
+        # ``resolve``, not ``run_dir``: path math only. ``run_dir`` stats (and
+        # lazily creates) the directory on every call, and the repository
+        # creates ``executions/`` itself before it writes.
         return ExecutionRepository(
             host.resolve(),
-            self.run_dir,
+            self.resolve(),
             run_id=self.id,
             project_id=self.experiment.project.id,
             fs=self._disk(),

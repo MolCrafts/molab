@@ -7,8 +7,10 @@ no state. ``check path`` / ``check command`` / ``check session`` are the
 questions that answer is built from, for a person or another agent to ask
 directly; ``--session`` makes molab remember what a session wrote, and
 ``check session`` holds the session to those files only. ``check tree``
-checks a whole workspace. Except for ``hook``, these print a verdict and exit
-0 whenever molab itself worked; the verdict's ``allowed`` decides. The rules
+checks a whole workspace, and is the one front door a person or CI uses: it
+exits 1 when the tree is refused (``--strict``: also on a warning). The
+others print a verdict and exit 0 whenever molab itself worked; the
+verdict's ``allowed`` decides. The rules
 live in :mod:`molab.services.workspace_check`, the session's write set in
 :mod:`molab.services.session_check`.
 """
@@ -45,8 +47,12 @@ def _emit(verdict: object, json_out: bool) -> None:
         rprint(f"  {verdict.reason}")
     if verdict.command:
         rprint(f"  use: {verdict.command}")
+    # Rule ids are printed bare: rich would eat a bracketed ``[layout.stray]``.
     for issue in verdict.issues:
-        rprint(f"  {issue.severity} {issue.rule} — {issue.path}")
+        detail = f": {issue.detail}" if issue.detail else ""
+        rprint(f"  {issue.severity} {issue.rule} — {issue.path}{detail}")
+        if issue.hint:
+            rprint(f"      [dim]hint:[/dim] {issue.hint}")
 
 
 @check_app.command("path")
@@ -65,7 +71,7 @@ def check_path(
 ) -> None:
     """Would this write keep the workspace legal? Refusals name the molab command to use."""
     from molab.services import session_check
-    from molab.services.workspace_check import check_path as _check
+    from molab.services.path_check import check_path as _check
 
     if op not in ("write", "edit"):
         rprint(f"[red]Error:[/red] --op must be write or edit, got {op!r}")
@@ -101,7 +107,7 @@ def check_command_cmd(
 ) -> None:
     """Would the files this command writes keep the workspace legal?"""
     from molab.services import session_check
-    from molab.services.workspace_check import check_command as _check
+    from molab.services.path_check import check_command as _check
 
     if session is not None:
         _emit(session_check.check_command(session, command, cwd), json_out)
@@ -161,13 +167,36 @@ def check_tree(
         bool,
         typer.Option("--new-only", help="Report only errors the workspace baseline did not have."),
     ] = False,
+    update_baseline: Annotated[
+        bool,
+        typer.Option("--update-baseline", help="Record the current errors as the baseline."),
+    ] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Also exit 1 on a warning.")] = False,
     json_out: Annotated[bool, typer.Option("--json", help="Print the verdict as JSON.")] = False,
 ) -> None:
-    """Check the enclosing workspace, whole or against a snapshot."""
+    """Check the enclosing workspace against the layout and knowledge laws.
+
+    Read-only unless it records a snapshot or the baseline. Exits 1 when the
+    tree is refused, so it drops into a pre-commit hook or a CI step. For a
+    remote workspace: ``molab target exec -- molab check tree``.
+    """
     from molab.services.workspace_check import check_tree as _check
 
-    chosen = sum((snapshot is not None, since is not None, new_only))
-    if chosen > 1:
-        rprint("[red]Error:[/red] pass at most one of --snapshot, --since, --new-only")
+    modes = (snapshot is not None, since is not None, new_only, update_baseline)
+    if sum(modes) > 1:
+        rprint(
+            "[red]Error:[/red] pass at most one of --snapshot, --since, --new-only, "
+            "--update-baseline"
+        )
         raise typer.Exit(2)
-    _emit(_check(directory, since=since, snapshot=snapshot, new_only=new_only), json_out)
+    verdict = _check(
+        directory,
+        since=since,
+        snapshot=snapshot,
+        new_only=new_only,
+        update_baseline=update_baseline,
+    )
+    _emit(verdict, json_out)
+    warned = any(issue.severity == "warning" for issue in verdict.issues)
+    if verdict.in_workspace and (not verdict.allowed or (strict and warned)):
+        raise typer.Exit(1)

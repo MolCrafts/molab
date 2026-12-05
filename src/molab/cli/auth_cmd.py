@@ -299,6 +299,7 @@ def users_create(
 def users_delete(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Delete a local user."""
     try:
         get_auth_service().delete_user(user)
     except AuthError as exc:
@@ -312,6 +313,7 @@ def users_set_role(
     user: Annotated[str, typer.Option("--user", "-u")],
     role: Annotated[str, typer.Argument(help="admin | operator | viewer")],
 ) -> None:
+    """Set a user's role."""
     if role not in VALID_ROLES:
         rprint(f"[red]Error:[/red] invalid role {role!r}")
         raise typer.Exit(1)
@@ -328,6 +330,7 @@ def users_set_workspaces(
     user: Annotated[str, typer.Option("--user", "-u")],
     keys: Annotated[list[str], typer.Argument(help="Workspace keys or *")],
 ) -> None:
+    """Set the workspaces a user may open."""
     try:
         updated = get_auth_service().set_workspaces(user, keys)
     except AuthError as exc:
@@ -341,6 +344,7 @@ def users_passwd(
     user: Annotated[str, typer.Option("--user", "-u")],
     password_stdin: Annotated[bool, typer.Option("--password-stdin")] = False,
 ) -> None:
+    """Set a user's password."""
     password = _password_from_flags(password_stdin=password_stdin)
     try:
         get_auth_service().set_password(user, password)
@@ -354,6 +358,7 @@ def users_passwd(
 def users_disable(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Disable a user's sign-in without deleting the user."""
     try:
         get_auth_service().set_disabled(user, True)
     except AuthError as exc:
@@ -366,6 +371,7 @@ def users_disable(
 def users_enable(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Re-enable a disabled user."""
     try:
         get_auth_service().set_disabled(user, False)
     except AuthError as exc:

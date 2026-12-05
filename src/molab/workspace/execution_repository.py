@@ -34,18 +34,8 @@ facts known when the attempt is allocated (mode, predecessor, checkpoint,
 attempt begins (host, python, platform, pid, ``workflow_hash``). It merges
 by adding missing keys and never overwrites a key the creator wrote.
 
-Immutable fields. ``_IMMUTABLE_FIELDS`` is the union of three named sets:
-``_IDENTITY_FIELDS`` (what the attempt is), ``_POST_SEAL_FIELDS`` (the prune
-stamp, written only by ``mark_pruned``) and ``_PROVENANCE_FIELDS`` (the
-creation-time and start-time facts). The union is composed, not copied, so a
-field added to any one set is refused automatically. ``transition`` refuses
-all of them, and is never the way into RUNNING: ``start`` is, and it is the
-only caller that hands start-time provenance to the transition kernel.
-``update_operational`` writes ``executor`` and nothing else, add-only and
-never a start-time key: a cluster scheduler's job id only exists once the job
-has been submitted, which is normally after creation and before start.
-Lifecycle fields (status, seal,
-evidence, artifacts) change only through their own verbs.
+The field law (which fields are immutable, which transitions are allowed, the
+files an attempt holds) is :mod:`molab.workspace.execution_fields`.
 """
 
 from __future__ import annotations
@@ -56,9 +46,10 @@ import json
 import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
-from types import MappingProxyType
+from pathlib import Path
 from typing import cast
+
+from pydantic import ValidationError
 
 from molab._typing import JSONValue
 
@@ -68,6 +59,7 @@ from .domain import (
     ACTIVE_EXECUTION_STATUSES,
     ADOPTED_EVIDENCE_KIND,
     TERMINAL_EXECUTION_STATUSES,
+    EvidenceCheck,
     EvidenceRef,
     Execution,
     ExecutionMode,
@@ -75,12 +67,23 @@ from .domain import (
     RunStatusSummary,
     SourceManifest,
 )
-from .execution_dirs import execution_dir_names, prunable_dirs
+from .errors import WorkspaceFormatError
+from .execution_dirs import prunable_dirs
+from .execution_fields import (
+    _ALLOWED_TRANSITIONS,
+    _CREATION_FIELDS,
+    _EVIDENCE_FILES,
+    _IMMUTABLE_FIELDS,
+    _LIFECYCLE_RANK,
+    _OPERATIONAL_FIELDS,
+    _START_TIME_KEYS,
+    _adopted_destination,
+    _refuse_immutable_updates,
+)
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 from .history import AgentRef, EntityRef, GitHistory, Relation
 from .naming import execution_slug
-from .run_heartbeat import ALIVE_NAME
 from .schema_version import read_versioned_json, write_versioned_json
 
 # Attempts are ``e01``, ``e02``, … with no gaps (the next id is max(seq) + 1).
@@ -97,7 +100,7 @@ def prime_execution_records(fs: FileSystem, run_dirs: Sequence[str]) -> None:
     ``read_many`` refreshes status and discovers a new attempt. A run with no
     ``executions/`` directory is pinned missing and is not listed. A directory
     that exists but has no ``e01`` is left for :meth:`ExecutionRepository.list`
-    to list, because a legacy attempt name would not appear in this probe.
+    to list, so a probe miss never hides an attempt.
 
     Local filesystems are unchanged: the pin this fills belongs to
     :class:`~molab.workspace.fs_cached.CachedRemoteFS`.
@@ -134,20 +137,6 @@ def _probe_span(fs: object, exec_dir: str) -> int:
     return _ATTEMPT_PROBE
 
 
-_ALLOWED_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
-    ExecutionStatus.QUEUED: frozenset({ExecutionStatus.RUNNING}),
-    ExecutionStatus.RUNNING: frozenset({ExecutionStatus.FINALIZING}),
-    # A terminal status is written by ``seal`` (and by ``adopt`` /
-    # ``merge_remote``), never by ``transition``. Those writers set
-    # ``sealed_at`` in the same update.
-    ExecutionStatus.FINALIZING: frozenset(),
-    ExecutionStatus.SUCCEEDED: frozenset(),
-    ExecutionStatus.FAILED: frozenset(),
-    ExecutionStatus.CANCELLED: frozenset(),
-    ExecutionStatus.INTERRUPTED: frozenset(),
-}
-
-_POST_SEAL_FIELDS: frozenset[str] = frozenset({"pruned_at", "pruned_dirs"})
 """Fields of a sealed Execution that may still be written.
 
 The prune stamp is the single named exception to "sealed means immutable".
@@ -156,22 +145,10 @@ The prune stamp is the single named exception to "sealed means immutable".
 update names one of them, so the keys are never set on an open attempt.
 """
 
-_IDENTITY_FIELDS: frozenset[str] = frozenset(
-    {"id", "seq", "run_id", "project_id", "mode", "created_at", "created_by"}
-)
 """Fields that say which attempt a record is; fixed by ``create``."""
 
-_CREATION_PROVENANCE_FIELDS: frozenset[str] = frozenset(
-    {
-        "based_on_execution_id",
-        "bypass_cache",
-        "selected_tasks",
-        "source",
-    }
-)
 """Creation-time facts other than identity; written once, by ``create``."""
 
-_START_PROVENANCE_FIELDS: frozenset[str] = frozenset({"environment", "workflow_hash", "started_at"})
 """Start-time facts; ``start`` writes them (``environment`` merged, add-only).
 
 ``environment`` is here, not in ``_CREATION_PROVENANCE_FIELDS``, because it
@@ -179,7 +156,6 @@ grows at start: the creator's keys are compared key by key (a later record may
 add keys, never change or drop one), not as a whole value.
 """
 
-_PROVENANCE_FIELDS: frozenset[str] = _CREATION_PROVENANCE_FIELDS | _START_PROVENANCE_FIELDS
 """Creation-time and start-time facts; never written by an update verb.
 
 ``create`` writes the creation-time ones and ``start`` the start-time ones
@@ -188,7 +164,6 @@ also writes one: an attempt sealed straight from QUEUED never started, so
 ``seal`` fills ``started_at`` with ``created_at``.
 """
 
-_IMMUTABLE_FIELDS: frozenset[str] = _IDENTITY_FIELDS | _POST_SEAL_FIELDS | _PROVENANCE_FIELDS
 """Every field ``transition`` and ``update_operational`` refuse.
 
 Composed from the three named sets rather than listing their members, so a
@@ -199,10 +174,8 @@ scheduler's job id appears only after submission and normally before start,
 so it is recorded afterwards with ``update_operational``.
 """
 
-_OPERATIONAL_FIELDS: frozenset[str] = frozenset({"executor"})
 """The only fields ``update_operational`` writes."""
 
-_START_TIME_KEYS: frozenset[str] = frozenset({"host", "pid", "python", "platform"})
 """Keys known only when an attempt starts; a creator must never write them.
 
 ``ExecutionRepository.start`` never overwrites a key already on the record, and
@@ -212,53 +185,12 @@ so ``update_operational`` refuses an ``executor`` update carrying any of them.
 The one definition; ``execution_context`` imports it from here.
 """
 
-_CREATION_FIELDS: frozenset[str] = _IDENTITY_FIELDS | _CREATION_PROVENANCE_FIELDS
 """Fields a remote record must share with the local one to be the same attempt.
 
 Composed from the named sets, so a field added to either is compared too.
 """
 
-_LIFECYCLE_RANK: dict[ExecutionStatus, int] = {
-    ExecutionStatus.QUEUED: 0,
-    ExecutionStatus.RUNNING: 1,
-    ExecutionStatus.FINALIZING: 1,
-    **dict.fromkeys(TERMINAL_EXECUTION_STATUSES, 2),
-}
 """How far along its lifecycle a status is; a merge may never move a record back."""
-
-_EVIDENCE_FILES = {
-    "runtime": "run.log",
-    "workflow": "workflow.json",
-    "stdout": "stdout.log",
-    "stderr": "stderr.log",
-    "traceback": "traceback.txt",
-}
-
-#: The two stdio evidence files of one attempt, by stream: what
-#: ``molab.print`` and ``ctx.log("stdout" | "stderr")`` append to through the
-#: current execution (D92). A view of ``_EVIDENCE_FILES``, so the names have
-#: one home and seal hashes exactly the files that were written.
-STDIO_FILES: Mapping[str, str] = MappingProxyType(
-    {stream: _EVIDENCE_FILES[stream] for stream in ("stdout", "stderr")}
-)
-
-#: The attempt's own log, ``executions/eNN/run.log`` (``ctx.log("run")``).
-RUN_LOG_FILENAME: str = _EVIDENCE_FILES["runtime"]
-
-#: The record file of one attempt, ``executions/eNN/execution.json``.
-EXECUTION_RECORD_FILENAME = "execution.json"
-
-#: Every file molab writes directly inside an attempt directory: the record,
-#: the owner heartbeat and the evidence files. Beside the declared attempt
-#: directories (``execution_dirs``) these are the only names an attempt holds.
-ATTEMPT_FILES: frozenset[str] = frozenset(
-    {
-        EXECUTION_RECORD_FILENAME,
-        ALIVE_NAME,
-        "metrics.mlp.jsonl",
-        *_EVIDENCE_FILES.values(),
-    }
-)
 
 
 def _resolve_predecessor(
@@ -298,6 +230,43 @@ def _resolve_predecessor(
             f"a {mode.value} Execution"
         )
     return predecessor
+
+
+def _check_evidence_file(fs: FileSystem, directory: PathArg, ref: EvidenceRef) -> EvidenceCheck:
+    """One :class:`EvidenceCheck`: the sealed prefix of *ref*'s file, then what follows it."""
+    path = fs.join(directory, ref.rel_path)
+    if not fs.is_file(path):
+        return EvidenceCheck(kind=ref.kind, rel_path=ref.rel_path, state="missing")
+    hasher = hashlib.sha256()
+    remaining = ref.size
+    with fs.open(path, "rb") as handle:
+        while remaining > 0 and (chunk := handle.read(min(remaining, 1024 * 1024))):
+            hasher.update(chunk)
+            remaining -= len(chunk)
+    if remaining > 0:
+        return EvidenceCheck(kind=ref.kind, rel_path=ref.rel_path, state="missing")
+    if f"sha256:{hasher.hexdigest()}" != ref.digest:
+        return EvidenceCheck(kind=ref.kind, rel_path=ref.rel_path, state="changed")
+    late = fs.stat(path).size - ref.size
+    return EvidenceCheck(
+        kind=ref.kind,
+        rel_path=ref.rel_path,
+        state="late_output" if late > 0 else "intact",
+        late_bytes=max(late, 0),
+    )
+
+
+def _execution_from(document: object, path: str) -> Execution:
+    """The :class:`Execution` stored at *path*.
+
+    Raises:
+        WorkspaceFormatError: The record does not validate (an older molab
+            wrote it).
+    """
+    try:
+        return Execution.model_validate(document)
+    except ValidationError as exc:
+        raise WorkspaceFormatError(path, f"{exc.error_count()} invalid field(s)") from exc
 
 
 class ExecutionRepository:
@@ -396,8 +365,7 @@ class ExecutionRepository:
                 this run is still active.
             KeyError: The named predecessor, or the checkpoint within it, does
                 not exist.
-            FileExistsError: A record with the next id already exists (for
-                example a legacy directory of that name).
+            FileExistsError: A record with the next id already exists.
         """
         if mode is ExecutionMode.REPRODUCE:
             bypass_cache = True
@@ -604,7 +572,7 @@ class ExecutionRepository:
         path = self.state_path(execution_id)
         if not self.fs.exists(path):
             raise KeyError(f"Execution {execution_id!r} not found under Run {self.run_id!r}")
-        state = Execution.model_validate(read_versioned_json(path, fs=self.fs))
+        state = _execution_from(read_versioned_json(path, fs=self.fs), path)
         if state.run_id != self.run_id:
             raise ValueError(f"Execution {execution_id!r} belongs to another Run")
         return state
@@ -631,8 +599,8 @@ class ExecutionRepository:
         ``None`` means the caller must list ``executions/``. An empty list
         means the directory is known to be absent. A contiguous ``e01``…
         prefix that ends inside the probe window is complete: the next id is
-        never skipped. A directory with no ``e01`` can still hold a legacy
-        attempt name, so that case is listed once and then served from the
+        never skipped. A directory with no ``e01`` is not proven empty by the
+        probe, so that case is listed once and then served from the
         directory pin.
         """
         from .fs_cached import CachedRemoteFS
@@ -693,13 +661,30 @@ class ExecutionRepository:
                 document = json.loads(blob)
                 if isinstance(document, dict):
                     document.pop("schema_version", None)
-                states.append(Execution.model_validate(document))
+                states.append(_execution_from(document, path))
             else:
-                states.append(Execution.model_validate(read_versioned_json(path, fs=self.fs)))
+                states.append(_execution_from(read_versioned_json(path, fs=self.fs), path))
         return sorted(states, key=lambda item: item.seq)
 
     def summary(self) -> RunStatusSummary:
         return RunStatusSummary.from_executions(self.list())
+
+    def check_evidence(self, execution_id: str) -> builtins.list[EvidenceCheck]:
+        """Check each evidence file the seal recorded against the bytes on disk.
+
+        Reads exactly the sealed prefix (``size`` bytes) of each file and
+        compares its digest; bytes after it are reported, not judged (see
+        :class:`~molab.workspace.domain.EvidenceCheck`). An open attempt has
+        no sealed evidence and gives ``[]``. Reads only.
+
+        Raises:
+            KeyError: No attempt ``execution_id`` exists under this run.
+        """
+        execution = self.get(execution_id)
+        if not execution.sealed:
+            return []
+        directory = self.execution_dir(execution_id)
+        return [_check_evidence_file(self.fs, directory, ref) for ref in execution.evidence]
 
     def record(self, execution_id: str) -> Execution | None:
         """Return the attempt once sealed; ``None`` while it is still open."""
@@ -1267,45 +1252,6 @@ def list_executions(fs: FileSystem, run_dir: PathArg) -> builtins.list[Execution
     return ExecutionRepository(run_dir, run_dir, run_id="", project_id="", fs=fs).list()
 
 
-def _adopted_destination(dest: str) -> str:
-    """Normalize an adopted path's attempt-relative destination, or refuse it.
-
-    Raises:
-        ValueError: *dest* is absolute, escapes the attempt, or does not start
-            with a declared attempt directory or an evidence file name.
-    """
-    rel = PurePosixPath(dest)
-    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
-        raise ValueError(f"adopted destination must be attempt-relative: {dest!r}")
-    head = rel.parts[0]
-    if len(rel.parts) == 1 and head in {*_EVIDENCE_FILES.values(), "metrics.mlp.jsonl"}:
-        return rel.as_posix()
-    if len(rel.parts) > 1 and head in execution_dir_names():
-        return rel.as_posix()
-    raise ValueError(
-        f"adopted destination {dest!r} is neither inside a declared attempt directory "
-        f"({sorted(execution_dir_names())}) nor an evidence file ({sorted(_EVIDENCE_FILES.values())})"
-    )
-
-
-def _refuse_immutable_updates(updates: Mapping[str, object]) -> None:
-    """Refuse a transition update that names an immutable field.
-
-    Raises:
-        ValueError: ``updates`` names a post-seal field, or an identity or
-            provenance field.
-    """
-    post_seal = sorted(_POST_SEAL_FIELDS.intersection(updates))
-    if post_seal:
-        raise ValueError(f"cannot write post-seal fields in a transition: {post_seal}")
-    protected = sorted(_IMMUTABLE_FIELDS.intersection(updates))
-    if protected:
-        raise ValueError(
-            f"cannot write identity or provenance fields in a transition: {protected}; "
-            "only create() and start() write them"
-        )
-
-
 def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None:
     """Write one ``execution.json``, the only way that file is ever written.
 
@@ -1323,9 +1269,5 @@ def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None
 
 
 __all__ = [
-    "ATTEMPT_FILES",
-    "EXECUTION_RECORD_FILENAME",
-    "RUN_LOG_FILENAME",
-    "STDIO_FILES",
     "ExecutionRepository",
 ]

@@ -3,7 +3,7 @@
 No stand-in for molq: a temporary stdio service with its own registry, one
 local Shell destination registered as a compute target, and molab's own
 commands driving it (``molab run --compute-target``, reconcile, ``molab runs
-cancel``, ``molab exec``, the dashboard). A change in molq's public contract
+cancel``, ``molab target exec``, the dashboard). A change in molq's public contract
 breaks these tests, not a live cluster run.
 """
 
@@ -362,7 +362,7 @@ class TestDeleteBringsTheAttemptHomeFirst:
 
 class TestExec:
     def test_exec_prints_the_command_output_and_leaves_no_job_files(self, lab: Lab) -> None:
-        code, output = _molab("exec", "-t", "@here", "--", "echo", "molq-exec-ok")
+        code, output = _molab("target", "exec", "-t", "@here", "--", "echo", "molq-exec-ok")
 
         assert code == 0, output
         assert "molq-exec-ok" in output
