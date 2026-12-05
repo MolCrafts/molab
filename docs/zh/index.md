@@ -1,6 +1,6 @@
 ---
 title: Molab
-description: 面向 FAIR 研究的科学工作流平台
+description: 面向计算模拟的 git 原生实验工作区
 hide:
   - navigation
   - toc
@@ -19,8 +19,8 @@ hero:
   install:
     label: 安装（PyPI 发布筹备中）
     methods:
-      - { label: pip, command: pip install git+https://github.com/MolCrafts/molab }
-      - { label: uv, command: uv pip install git+https://github.com/MolCrafts/molab }
+      - { label: pip, command: pip install git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab }
+      - { label: uv, command: uv pip install --no-sources git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab }
   badges:
     - img: https://img.shields.io/badge/python-3.12%2B-blue
       href: https://github.com/MolCrafts/molab

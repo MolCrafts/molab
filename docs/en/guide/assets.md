@@ -46,7 +46,7 @@ produced = run.produced_assets()
 payload = produced[0].content  # digest and size; the file is asset.file
 ```
 
-`{scope}.assets` is that scope's repository. A record that still has `versions/`, or an `asset.json` with no `origin`, raises `UnmigratedAssetError`. Readers do not rewrite it. `molab init` may mint a new id for bytes that should be kept.
+`{scope}.assets` is that scope's repository. An `asset.json` that does not validate (an older molab wrote it) raises `WorkspaceFormatError`. Nothing rewrites it: before 1.0 the on-disk format changes without a migration path, so re-register the bytes.
 
 ## Knowledge
 

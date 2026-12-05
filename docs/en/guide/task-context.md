@@ -32,10 +32,7 @@ class TaskContext[StateT, InputT]:
 
 `ctx.workdir` is a content-addressed scratch directory derived from the task's content identity — the sanctioned place a task writes intermediate files. It is a bare `pathlib.Path`, stable across runs for identical task content, and `None` when no workspace run is attached. A fan-out body shares one `workdir` across elements, so per-element bodies should sub-namespace it. Include `ctx` in the signature only when the body actually writes there.
 
-!!! warning "Deprecated: `ctx.state`"
-    `ctx.state` is deprecated and scheduled for removal: accessing it emits a `DeprecationWarning` and returns a **read-only snapshot** (engine state cannot be mutated through it). Everything it was used for — reading the previous loop iteration's value, picking up a branch-routed value — now arrives as **named parameters** (the values-on-edges engine delivers loop-back and branch-routed values as the body's own arguments). Migrate any remaining reads to named parameters.
-
-There is **no** `ctx.run_context` and **no** `ctx.deps`. A task registers a file by returning `ctx.register(...)`. The engine records `molab:asset/<id>`. Run inputs arrive as named parameters (`inputs`, and a unique identifier title).
+There is **no** `ctx.state`: a loop-back or branch-routed value arrives as a **named parameter**. There is **no** `ctx.run_context` and **no** `ctx.deps`. A task registers a file by returning `ctx.register(...)`. The engine records `molab:asset/<id>`. Run inputs arrive as named parameters (`inputs`, and a unique identifier title).
 
 ## Reading Configuration
 

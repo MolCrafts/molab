@@ -32,7 +32,7 @@ Concretely the workflow layer reaches downward for:
   A user-home cache shortcut is gone; execute does not create a
   workspace-root `cache/`.
 - `workspace.atomic_write_json` — used by the execution-document
-  writer (`_engine/persistence.py`) to write `workflow.json`
+  writer (`_engine/journal_writer.py`) to write `workflow.json`
   under each run's `executions/<exec_id>/` directory. Atomicity is
   workspace's guarantee, not a workflow-layer reinvention.
 - `workspace.Run`, `workspace.RunContext` — accepted as the canonical
@@ -61,8 +61,9 @@ opaque.
   derivation, format version, LRU eviction) on top of a pluggable
   `CacheStore` (`.molab/runs/<run-id>/cache/` for execute;
   an explicit `FileCacheStore` remains opt-in)
-- **persistence**: the coalescing execution-document writer
-  (`_engine/persistence.py` — `open_execution_document` /
+- **persistence**: the journal format and its readers
+  (`_engine/persistence.py`), and the coalescing execution-document writer
+  (`_engine/journal_writer.py` — `open_execution_document` /
   bounded-staleness flush / mandatory synchronous flush on failures
   and terminal states) writes a single `workflow.json` per execution
   attempt through workspace's atomic-write helper

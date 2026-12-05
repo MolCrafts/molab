@@ -170,7 +170,7 @@ molab project   create|list|info
 molab experiment create|list
 molab runs      create|list|info|cancel|prune
 molab asset     list
-molab info      # show workspace summary
+molab workspace info      # show workspace summary
 ```
 
 `molab runs prune` walks the project → experiment → run → execution tree and deletes the chosen `executions/<exec_id>/` directory.
@@ -202,7 +202,7 @@ molab info      # show workspace summary
 
 ## Old layouts are not upgraded
 
-This release reads the current layout. A leftover legacy asset record raises `UnmigratedAssetError` and asset reads answer 409 `MIGRATION_REQUIRED`. A directory that still holds a `<kind>.json` or `meta.json` record and no `index.md` raises `UnmigratedLayoutError`. An experiment with no `workflow_kind` stays unbound until `bind_workflow`.
+This release reads the current layout. An asset record that does not validate, and a directory that holds a `<kind>.json` or `meta.json` record and no `index.md`, raise `WorkspaceFormatError`; the server answers 409 `WORKSPACE_FORMAT`. Before 1.0 nothing upgrades such a tree. An experiment with no `workflow_kind` stays unbound until `bind_workflow`.
 
 Old knowledge trees are not imported. A document is `<host>/knowledges/<slug>.md`.
 

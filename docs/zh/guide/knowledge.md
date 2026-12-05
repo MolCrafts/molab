@@ -94,7 +94,7 @@ frontmatter 标出是哪一个：
 
 `Report` 由它的目的（告诉读者）界定，而不是由篇幅界定：一个结果写得再长，也仍然是 `Finding`。
 
-`class:` 缺失或不是任何类名的文件不是文档：它不会被列出、检索或打开，`molab validate` 会报告它
+`class:` 缺失或不是任何类名的文件不是文档：它不会被列出、检索或打开，`molab check tree` 会报告它
 （`knowledge.class`）。
 
 ### Goal 记录可跨 agent 使用的验收约定
@@ -115,7 +115,7 @@ SDK 使用 `write_knowledge(project, name=..., of=Goal, ...)`。Goal 使用 Mark
 
 每个 `\cite` 的 key 就是一个 `Literature` 文档的文件名，在该稿件所在层级或其上层（项目，
 再到工作区根）查找。这就是它的 `cites` 边，所以该 Literature 的反向链接里有这篇稿件。
-找不到对应 Literature 的 key 是 `molab validate` 错误（`knowledge.citation`）。参考文献不单独
+找不到对应 Literature 的 key 是 `molab check tree` 错误（`knowledge.citation`）。参考文献不单独
 存文件：`molab knowledge bib DOC --out references.bib` 由这些文档生成（有 venue 的是
 `@article`，否则 `@misc`），有缺失就拒绝生成；`GET /api/knowledge/doc/bib?path=…` 是同一个
 操作，网页预览就用它编译稿件。注释行里的 markdown 链接才是边，LaTeX 其余位置的链接不是。
@@ -128,11 +128,11 @@ key 跟着它指向的 Literature 走：重命名该文档或用 `molab knowledg
 类没有声明的 frontmatter 键（委派记录、`holds_under`、Todo 的 `gaps`）挪到正文末尾 `## Moved fields`
 下的一个 YAML 代码块里。指向某次尝试记录文件（`runs/<run>/executions/<x>/execution.json`）的链接改写为
 该 execution 的 `molab:` 引用 —— `Report` 和 `Finding` 正是靠它落在字节上。已声明的键若取值被类拒绝，
-则原样留下，由 `molab validate` 报告。
+则原样留下，由 `molab check tree` 报告。
 
 除各类自己的字段外，每份文档的 frontmatter 都带同一组键：`class`、`name`、`created_by`、
 `created_at`、`tags`。类没有声明的键，或被字段拒绝的取值（超出词表的 `verdict`），写入时会被
-拒绝，`molab validate` 也会报告（`knowledge.fields`）；它绝不会被默认值悄悄替换。类的字段是一个
+拒绝，`molab check tree` 也会报告（`knowledge.fields`）；它绝不会被默认值悄悄替换。类的字段是一个
 pydantic 模型，子类扩展父类的模型。
 
 除 `Note` 与 `Literature` 之外，每个类在构造时都至少需要一个 `SourceRef` —— 它们是有出处
@@ -141,15 +141,15 @@ pydantic 模型，子类扩展父类的模型。
 一个都不给时，有出处的类以其宿主为来源。
 
 `Report` 与 `Finding` 必须落在已登记的字节上：至少链接一个 `molab:` 资产、run 或 execution。
-不满足的写入会被拒绝（HTTP 上为 422），手写的则由 `molab validate` 报告（`knowledge.unanchored`）。
+不满足的写入会被拒绝（HTTP 上为 422），手写的则由 `molab check tree` 报告（`knowledge.unanchored`）。
 
-这是一条通则的一例：一次写入被拒绝，当且仅当 `molab validate` 会对它留下的文档报错。除了没有锚点的
+这是一条通则的一例：一次写入被拒绝，当且仅当 `molab check tree` 会对它留下的文档报错。除了没有锚点的
 `Report` 或 `Finding`，还有类不接受的 frontmatter（`knowledge.fields`）、指向 `localhost` 或回环
 地址的链接（`knowledge.ephemeral_link`）、带编号的名字如 `notes-v2`（`knowledge.versioned_name`），
 以及 markdown 文档里代码之外的页面标记 —— `<!doctype`、`<html>`、`<head>`、`<body>`、`<iframe>`、
 `<script>` 或 `<style>`（`knowledge.html_page`；要做成页面的是 `.html` 文档）。什么都不会写入；
 HTTP 上为 422，消息写明每条规则和出问题的文本。唯一一条要读多份文档的规则 `knowledge.stage`（见下）
-由 `molab validate` 和会话结束时的检查报告，但不拒绝写入，所以可以先写 Todo、后写 Roadmap。移动或重命名文档时，指向它的文档照样会被改链，
+由 `molab check tree` 和会话结束时的检查报告，但不拒绝写入，所以可以先写 Todo、后写 Roadmap。移动或重命名文档时，指向它的文档照样会被改链，
 即使那份文档本身已经违反某条规则。
 
 `Plan` 提出问题、划定范围和约束。它的阶段顺序是一份 `Roadmap`，工作项是一份 `Todo`，每条验收
@@ -179,7 +179,7 @@ checks:
 导入的文件、adopt 进来的 attempt 的文件、从未成功过的 run 的文件都不能用来测量。手填的 `met` 或 `missed`
 必须与旁边的测量一致，否则写入被拒绝（`knowledge.fields`）；对不一致的文档，`evaluate` 会重新测量并覆盖它。
 
-下面这些规则要读的不止一份文档，所以由 `molab validate` 报告，不拒绝写入：
+下面这些规则要读的不止一份文档，所以由 `molab check tree` 报告，不拒绝写入：
 
 | 规则 | 报告什么 |
 |---|---|

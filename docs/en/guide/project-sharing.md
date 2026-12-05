@@ -255,7 +255,7 @@ mount before retiring its configuration.
 A private, atomic cleanup intent records each unfinished file publication.
 Interrupted publications are removed on restart, including when a gateway
 commit response was lost. Unfinished server preparations expire into cleanup
-after one hour. Database schema v1 is migrated transactionally to v2 to add the
-Asset catalog; the existing metadata publication and grant records are retained.
+after one hour. The database has one schema version; before 1.0 a database
+another molab wrote is refused, not migrated.
 
 Editor grants, collaborative execution and Globus integration remain later work.

@@ -220,7 +220,6 @@ manager.stop(ui=True)
 | `dev` | `True` | Pass `--reload` to uvicorn |
 | `background` | `False` | Run as a subprocess (daemon) |
 | `ui` | `False` | Also start the `ui` leaf `npm run dev:api` (root: `npm run dev:api`) |
-| `sample_data` | `False` | Run `create_sample_data.py` first (legacy helper) |
 | `kill_on_exit` | `False` | When `background=True`, tie subprocess lifetime to the parent process (keeps it in the same PG and registers `atexit` + signal handlers) |
 
 ### PID and log files

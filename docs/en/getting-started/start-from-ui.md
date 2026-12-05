@@ -26,7 +26,7 @@ The UI presents the same hierarchy the workspace stores on disk:
 ## 1. Start the server
 
 ```bash
-pip install git+https://github.com/MolCrafts/molab   # PyPI release pending
+pip install git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab   # PyPI release pending
 molab serve ./lab --port 8000
 ```
 

@@ -4,6 +4,7 @@ One line per **live** spec. `/mol:spec` adds entries; `/mol:impl` ticks the spec
 
 ## Open
 
+- [goal](goal.md) — 1.0 前的后端打磨（定位、边界、G0–G9 工作流、进度日志）；UI 冻结，破坏性重构不留兼容。
 - [molq-remote-access](molq-remote-access.md) — implemented: generic remote I/O in molq; semantic workspace access in molab; Web bundle and real-host acceptance pending.
 
 ## drop-harness (chain)

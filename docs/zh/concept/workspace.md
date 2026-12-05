@@ -18,7 +18,7 @@
 | **实验** | 一个工作流 + 参数空间 | `projects/<slug>/experiments/<slug>/index.md` |
 | **运行** | 一次带状态和输出的执行 | `projects/<slug>/experiments/<slug>/runs/<params>/index.md` |
 
-每一层只保留一个文件：它的 `index.md`。文件开头的 YAML frontmatter 就是这一层的**记录**——molab 写入的字段（`type`、`id`、`name`、……、`schema_version`）；之后的 markdown 是你写的叙述。frontmatter 的 `index:` 键下，molab 还维护一个派生块，指向下一层（带相对 `path` 的 `children` 行、运行的 `executions`、指回上层的 `parent`），因此人或智能体可以从根 `index.md` 出发走遍整棵树，而无需列目录。molab 在每次变更时重写这个块，从不读取它来做任何决定；`molab index sync` 会整体重建它。
+每一层只保留一个文件：它的 `index.md`。文件开头的 YAML frontmatter 就是这一层的**记录**——molab 写入的字段（`type`、`id`、`name`、……、`schema_version`）；之后的 markdown 是你写的叙述。frontmatter 的 `index:` 键下，molab 还维护一个派生块，指向下一层（带相对 `path` 的 `children` 行、运行的 `executions`、指回上层的 `parent`），因此人或智能体可以从根 `index.md` 出发走遍整棵树，而无需列目录。molab 在每次变更时重写这个块，从不读取它来做任何决定；`molab workspace index sync` 会整体重建它。
 
 ## 定义 vs. 结果
 
@@ -54,7 +54,7 @@ workspace_root/
                 └── jobs/
 ```
 
-没有 children-index 文件。`ls` 就是索引；`index:` 块只是 molab 与之保持同步的便利副本。目录里还留着 `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json`、又没有当前 `index.md` 记录时，读取会拒绝（`UnmigratedLayoutError`）。`molab init` 把这份记录，以及格式不对的 `index:` 块，重写成当前的 `index.md`，并删掉旧的 meta 文件。molab 只读 `index.md`。
+没有 children-index 文件。`ls` 就是索引；`index:` 块只是 molab 与之保持同步的便利副本。目录里还留着 `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json`、又没有当前 `index.md` 记录时，读取会拒绝（`WorkspaceFormatError`）。1.0 之前磁盘格式会变且不提供迁移，没有任何命令升级这样的目录树。molab 只读 `index.md`，格式不对的 `index:` 块由 `molab workspace index sync` 重建。
 
 内置知识每份文档落成一个 markdown 文件 —— `knowledges/<name>.md`，知识类名写在文件的 `class:` frontmatter 里。`.md` 是落盘形态；`.mdx` 只在读取时被接受。格式归 `molab.knowledge` 所有，它拥有每一份知识文档；工作区只把它当作树里的一个文件，自身从不提及 knowledge。
 

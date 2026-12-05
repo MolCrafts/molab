@@ -124,3 +124,9 @@ Sweep-derived runs get content-addressed ids from their parameters, so re-declar
 ## Runnable Example
 
 `examples/getting_started/03_tracked_run.py` executes one tracked run and prints the on-disk layout.
+
+## The golden path
+
+`examples/getting_started/04_golden_path.py` walks the whole loop in under a second, with no external solver: a 1D Ising chain sampled by Metropolis Monte Carlo at three temperatures, one tracked run each. `simulate` registers its energy trace; `compare` measures the error against the chain's exact energy, -tanh(1/T), and registers that comparison. The run with the largest error is harvested into a `Finding`, whose number must be a point in an asset the run registered — the document cites `molab:asset/<id>#/abs_error`, not a copied value. Last, `molab check tree`'s rules confirm the workspace is still legal. Two binding rules show up on the way: a run parameter reaches only the root task, and a dict output binds by key, which is how `compare` receives both `energy` and `temperature`.
+
+`examples/getting_started/05_golden_path_lammps.py` is the same loop with a real solver: a Lennard-Jones liquid in LAMMPS at three temperatures. The task writes its input into `out/simulate/`, runs `lmp`, and registers `log.lammps` and the `result.json` that LAMMPS writes itself with `print … file`, so the example parses no solver format. The Finding cites the hottest run's potential energy as `molab:asset/<id>#/pe`. It needs a LAMMPS binary (`$MOLAB_LMP`, or `lmp` / `lmp_serial` / `lmp_mpi` on `PATH`) and runs in a few seconds.

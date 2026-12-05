@@ -18,7 +18,7 @@ Workspace          ← root directory (e.g. ./lab)
 | **Experiment** | One workflow + parameter space | `projects/<slug>/experiments/<slug>/index.md` |
 | **Run** | One execution with status and outputs | `projects/<slug>/experiments/<slug>/runs/<params>/index.md` |
 
-Each level keeps exactly one file, its `index.md`. The YAML frontmatter at the top is the level's **record** — the fields molab writes (`type`, `id`, `name`, …, `schema_version`). The markdown after it is the narrative you write. Under the `index:` key of the frontmatter molab also keeps a derived block that points at the next level down (`children` rows with a relative `path`, a run's `executions`, a `parent` link), so a person or an agent can start at the root `index.md` and walk the whole tree without listing directories. molab rewrites that block on every change and never reads it to decide anything; `molab index sync` rebuilds it.
+Each level keeps exactly one file, its `index.md`. The YAML frontmatter at the top is the level's **record** — the fields molab writes (`type`, `id`, `name`, …, `schema_version`). The markdown after it is the narrative you write. Under the `index:` key of the frontmatter molab also keeps a derived block that points at the next level down (`children` rows with a relative `path`, a run's `executions`, a `parent` link), so a person or an agent can start at the root `index.md` and walk the whole tree without listing directories. molab rewrites that block on every change and never reads it to decide anything; `molab workspace index sync` rebuilds it.
 
 ```markdown
 ---
@@ -32,10 +32,12 @@ index:
   entrypoint: workflow.py
   scratch: false
   children:
-    - name: seed=0_v=ar
-      path: runs/seed=0_v=ar/index.md
-      id: 01a0…
-      params: {seed: 0, v: ar}
+  - name: seed=0_v=ar
+    path: runs/seed=0_v=ar/index.md
+    id: 01a0…
+    params:
+      seed: 0
+      v: ar
 ---
 # lj-vcom
 Notes about this experiment.
@@ -76,7 +78,7 @@ workspace_root/
                 └── jobs/
 ```
 
-There is no children-index file. `ls` is the index; the `index:` block is a convenience copy that molab keeps in step with it. Readers refuse a directory that still has `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json` and no current `index.md` record (`UnmigratedLayoutError`). `molab init` rewrites that record, and a wrong `index:` block, into the current `index.md` and deletes the old meta file. molab reads `index.md`.
+There is no children-index file. `ls` is the index; the `index:` block is a convenience copy that molab keeps in step with it. Readers refuse a directory that still has `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json` and no current `index.md` record (`WorkspaceFormatError`). Before 1.0 the on-disk format changes without a migration path; nothing upgrades such a tree. molab reads `index.md`, and `molab workspace index sync` rebuilds a wrong `index:` block.
 
 Built-in knowledge lands as one markdown file per document — `knowledges/<name>.md`, with the Knowledge class named in the file's `class:` frontmatter. `.md` is the form that is written; `.mdx` is accepted on read only. The format belongs to `molab.knowledge`, which owns every knowledge document; the workspace treats it as a file in its tree and never names knowledge itself.
 

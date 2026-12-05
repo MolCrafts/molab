@@ -1,6 +1,6 @@
 ---
 title: Molab
-description: Scientific-workflow platform for FAIR research
+description: Git-native experiment workspace for computational simulation
 hide:
   - navigation
   - toc
@@ -19,8 +19,8 @@ hero:
   install:
     label: Install (PyPI release pending)
     methods:
-      - { label: pip, command: pip install git+https://github.com/MolCrafts/molab }
-      - { label: uv, command: uv pip install git+https://github.com/MolCrafts/molab }
+      - { label: pip, command: pip install git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab }
+      - { label: uv, command: uv pip install --no-sources git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab }
   badges:
     - img: https://img.shields.io/badge/python-3.12%2B-blue
       href: https://github.com/MolCrafts/molab
