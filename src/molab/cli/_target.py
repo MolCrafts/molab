@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from molab.cli._out import err_console
 from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.fs import FileSystem
 from molab.workspace.target import (
@@ -65,9 +66,7 @@ def resolve_workspace_target(target_str: str = ".") -> tuple[Target, FileSystem]
     try:
         resolved, fs = resolve_target(spec, ws)
     except (TargetNotFound, TargetNeedsResolution) as exc:
-        from molab.cli._common import rprint
-
-        rprint(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
     return resolved, fs
 
@@ -119,7 +118,7 @@ def open_workspace(
             # Surface auth-ish transport errors with a connect hint.
             from molab.cli._common import rprint
 
-            rprint(f"[red]Error:[/red] cannot reach remote workspace: {exc}")
+            err_console.print(f"[red]Error:[/red] cannot reach remote workspace: {exc}")
             if isinstance(target, RemoteTarget):
                 rprint(
                     f"[dim]If the host needs a verification code (2FA), run: "

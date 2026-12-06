@@ -55,7 +55,7 @@ class TestRunsAdopt:
         self, lab: Path, job: Path
     ) -> None:
         result = _invoke(
-            "runs", "adopt", "alpha", "sweep", "t=1",
+            "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
             "--product", f"nve={job / 'nve'}",
             "--job", str(job / "slurm-42.out"),
             "--log", str(job / "md.log"),
@@ -91,7 +91,7 @@ class TestRunsAdopt:
 
     def test_params_create_the_run_first(self, lab: Path, job: Path) -> None:
         result = _invoke(
-            "runs", "adopt", "alpha", "sweep", "t=9",
+            "runs", "adopt", "t=9", "-p", "alpha", "-e", "sweep",
             "--params", '{"t": 9}',
             "--log", str(job / "md.log"),
             "--started", "2026-10-01T10:00:00+00:00",
@@ -113,9 +113,11 @@ class TestRunsAdopt:
             [
                 "runs",
                 "adopt",
-                "alpha",
-                "sweep",
                 "nope",
+                "-p",
+                "alpha",
+                "-e",
+                "sweep",
                 "--log",
                 str(job / "md.log"),
                 "--source",
@@ -134,9 +136,11 @@ class TestRunsAdopt:
             [
                 "runs",
                 "adopt",
-                "alpha",
-                "sweep",
                 "t=1",
+                "-p",
+                "alpha",
+                "-e",
+                "sweep",
                 "--log",
                 str(job / "md.log"),
                 "-ws",
@@ -150,7 +154,7 @@ class TestRunsAdopt:
 
     def test_an_adopted_attempt_is_recorded_as_not_observed(self, lab: Path, job: Path) -> None:
         result = _invoke(
-            "runs", "adopt", "alpha", "sweep", "t=1",
+            "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
             "--log", str(job / "md.log"),
             "--source", str(job / "md.py"),
             "--json",
@@ -171,9 +175,11 @@ class TestRunsAdopt:
         adopted = _invoke(
             "runs",
             "adopt",
-            "alpha",
-            "sweep",
             "t=1",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
             "--log",
             str(first),
             "--source",
@@ -187,7 +193,7 @@ class TestRunsAdopt:
         refused = runner.invoke(
             app,
             [
-                "runs", "adopt", "alpha", "sweep", "t=1",
+                "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
                 "--log", str(second),
                 "--source", str(tmp_path / "second.py"),
                 "-ws", str(lab),
@@ -199,9 +205,11 @@ class TestRunsAdopt:
         again = _invoke(
             "runs",
             "adopt",
-            "alpha",
-            "sweep",
             "t=1",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
             "--log",
             str(second),
             "--source",
@@ -515,7 +523,7 @@ class TestKnowledgeCreatedBy:
             "--on", "projects/alpha/experiments/sweep",
             "--class", "Observation",
             "--created-by", "claude",
-            "--path", str(lab),
+            "--workspace", str(lab),
         )  # fmt: skip
 
         doc = lab / "projects" / "alpha" / "experiments" / "sweep" / "knowledges" / "idea.md"

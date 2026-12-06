@@ -5,7 +5,7 @@ Compute targets live on ``WorkspaceMetadata.targets`` as immutable
 thin user-facing wrapper around the CRUD helpers in
 :mod:`molab.workspace.targets`.
 
-Each subcommand is fully workspace-rooted via the ``--path`` option,
+Each subcommand is workspace-rooted via the ``-ws`` option,
 because the registry is per-workspace state.  No global registry.
 """
 
@@ -17,6 +17,7 @@ from typing import Annotated
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import JsonOption, emit_json, err_console
 
 target_app = typer.Typer(
     name="target",
@@ -32,7 +33,7 @@ def _open_workspace(path: Path):
     try:
         return Workspace.load(path)
     except Exception as exc:
-        rprint(f"[red]Failed to open workspace at {path}:[/red] {exc}")
+        err_console.print(f"[red]Failed to open workspace at {path}:[/red] {exc}")
         raise typer.Exit(1) from exc
 
 
@@ -40,14 +41,18 @@ def _open_workspace(path: Path):
 def list_cmd(
     path: Annotated[
         Path,
-        typer.Option("--path", "-p", help="Workspace path"),
-    ],
+        typer.Option("--workspace", "-ws", help="Workspace root (default: cwd)."),
+    ] = Path(),
+    as_json: JsonOption = False,
 ) -> None:
     """List all registered compute targets."""
     from molab.workspace.targets import list_targets
 
     ws = _open_workspace(path)
     targets = list_targets(ws)
+    if as_json:
+        emit_json([t.model_dump(mode="json") for t in targets])
+        return
     if not targets:
         rprint("[dim]No compute targets registered.[/dim]")
         return
@@ -67,8 +72,8 @@ def add_cmd(
     ],
     path: Annotated[
         Path,
-        typer.Option("--path", "-p", help="Workspace path"),
-    ] = Path.cwd(),
+        typer.Option("--workspace", "-ws", help="Workspace root (default: cwd)."),
+    ] = Path(),
 ) -> None:
     """Register a new compute target on the workspace."""
     from molab.workspace.models import ComputeTarget
@@ -89,7 +94,7 @@ def add_cmd(
         add_target(ws, target)
     except ValueError as exc:
         # already exists → exit 1 per tests
-        rprint(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
 
     rprint(
@@ -102,8 +107,8 @@ def remove_cmd(
     name: Annotated[str, typer.Argument(help="Target name to remove")],
     path: Annotated[
         Path,
-        typer.Option("--path", "-p", help="Workspace path"),
-    ] = Path.cwd(),
+        typer.Option("--workspace", "-ws", help="Workspace root (default: cwd)."),
+    ] = Path(),
 ) -> None:
     """Remove a compute target from the workspace registry."""
     from molab.workspace.targets import remove_target
@@ -112,7 +117,7 @@ def remove_cmd(
     try:
         remove_target(ws, name)
     except KeyError as exc:
-        rprint(f"[red]No target named {name!r}[/red]")
+        err_console.print(f"[red]No target named {name!r}[/red]")
         raise typer.Exit(1) from exc
 
     rprint(f"[green]OK[/green] Removed target {name}")
@@ -123,8 +128,8 @@ def test_cmd(
     name: Annotated[str, typer.Argument(help="Target name to probe")],
     path: Annotated[
         Path,
-        typer.Option("--path", "-p", help="Workspace path"),
-    ] = Path.cwd(),
+        typer.Option("--workspace", "-ws", help="Workspace root (default: cwd)."),
+    ] = Path(),
 ) -> None:
     """Check destination access with a file round trip under its scratch root."""
     import uuid
@@ -144,6 +149,6 @@ def test_cmd(
         finally:
             fs.rm(probe)
     except (KeyError, ValueError, OSError) as exc:
-        rprint(f"[red]Target check failed:[/red] {exc}")
+        err_console.print(f"[red]Target check failed:[/red] {exc}")
         raise typer.Exit(1) from exc
     rprint("[green]ok file round-trip[/green]")

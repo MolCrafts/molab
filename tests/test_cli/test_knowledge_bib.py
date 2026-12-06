@@ -46,7 +46,7 @@ def lab(tmp_path: Path) -> Workspace:
 
 
 def _bib(lab: Workspace, *args: str) -> Any:
-    return CliRunner().invoke(knowledge_app, ["bib", DOC, *args, "--path", str(lab.root)])
+    return CliRunner().invoke(knowledge_app, ["bib", DOC, *args, "--workspace", str(lab.root)])
 
 
 def test_prints_one_entry_per_cited_literature(lab: Workspace) -> None:
@@ -75,7 +75,7 @@ def test_refuses_a_key_no_literature_answers(lab: Workspace) -> None:
 
 def test_refuses_a_document_that_is_not_a_manuscript(lab: Workspace) -> None:
     result = CliRunner().invoke(
-        knowledge_app, ["bib", "knowledges/outline.md", "--path", str(lab.root)]
+        knowledge_app, ["bib", "knowledges/outline.md", "--workspace", str(lab.root)]
     )
     assert result.exit_code == 1
     assert "not a Manuscript" in result.output

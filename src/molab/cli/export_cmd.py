@@ -7,9 +7,11 @@ from typing import Annotated
 
 import typer
 
+from molab.cli._address import ProjectOption, experiment_of, open_ws
 from molab.cli._common import rprint
-from molab.cli._target import TargetOption, open_workspace
-from molab.cli.workspace.resources import experiment_app
+from molab.cli._out import err_console
+from molab.cli._target import TargetOption
+from molab.cli.workspace.experiment_cmd import experiment_app
 
 #: The formats ``--format`` takes.
 FORMATS = ("ro-crate",)
@@ -17,10 +19,10 @@ FORMATS = ("ro-crate",)
 
 @experiment_app.command("export")
 def experiment_export(
-    project_id: Annotated[str, typer.Argument(help="Project: directory name, display name or id.")],
     experiment_id: Annotated[
-        str, typer.Argument(help="Experiment: directory name, display name or id.")
+        str, typer.Option("--experiment", "-e", help="Experiment: name, directory or id.")
     ],
+    project_id: ProjectOption = None,
     output: Annotated[
         Path | None,
         typer.Option(
@@ -32,24 +34,18 @@ def experiment_export(
 ) -> None:
     """Write an experiment as an RO-Crate zip: its files, plus metadata naming runs, attempts and assets."""
     from molab.services.ro_crate import export_ro_crate
-    from molab.workspace import ExperimentNotFoundError, ProjectNotFoundError
 
     if fmt not in FORMATS:
-        rprint(f"[red]Error:[/red] unknown format {fmt!r}; one of: {', '.join(FORMATS)}")
+        err_console.print(f"[red]Error:[/red] unknown format {fmt!r}; one of: {', '.join(FORMATS)}")
         raise typer.Exit(2)
-    _target, _fs, ws = open_workspace(target_spec)
-    try:
-        experiment = ws.get_project(project_id).get_experiment(experiment_id)
-    except (ProjectNotFoundError, ExperimentNotFoundError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from exc
+    experiment = experiment_of(open_ws(target_spec), project_id, experiment_id)
     dest = output or Path(f"{Path(str(experiment.resolve())).name}.crate.zip")
     try:
         written = export_ro_crate(experiment, dest)
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
     except OSError as exc:
-        rprint(f"[red]Error:[/red] cannot write {dest}: {exc.strerror or exc}")
+        err_console.print(f"[red]Error:[/red] cannot write {dest}: {exc.strerror or exc}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] {written}")

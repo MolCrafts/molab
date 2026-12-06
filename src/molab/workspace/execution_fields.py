@@ -97,6 +97,19 @@ _EVIDENCE_FILES = {
 }
 
 
+#: The text logs of one attempt, by the name a reader asks for them with
+#: (``molab runs logs --stream``): the attempt's log, its stdio, and the
+#: traceback a failure leaves. A view of ``_EVIDENCE_FILES``.
+ATTEMPT_LOGS: Mapping[str, str] = MappingProxyType(
+    {
+        "run": _EVIDENCE_FILES["runtime"],
+        "stdout": _EVIDENCE_FILES["stdout"],
+        "stderr": _EVIDENCE_FILES["stderr"],
+        "traceback": _EVIDENCE_FILES["traceback"],
+    }
+)
+
+
 #: The two stdio evidence files of one attempt, by stream: what
 #: ``molab.print`` and ``ctx.log("stdout" | "stderr")`` append to through the
 #: current execution (D92). A view of ``_EVIDENCE_FILES``, so the names have
@@ -167,6 +180,7 @@ def _refuse_immutable_updates(updates: Mapping[str, object]) -> None:
 
 __all__ = [
     "ATTEMPT_FILES",
+    "ATTEMPT_LOGS",
     "EXECUTION_RECORD_FILENAME",
     "RUN_LOG_FILENAME",
     "STDIO_FILES",

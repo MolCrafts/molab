@@ -51,7 +51,8 @@ nav = [
         ]}
     ]},
     { "Reference" = [
-        { "Workspace Format" = "reference/workspace-format.md" }
+        { "Workspace Format" = "reference/workspace-format.md" },
+        { "CLI" = "reference/cli.md" }
     ]},
     { "Architecture" = [
         { "Overview" = "architecture/index.md" },

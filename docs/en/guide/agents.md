@@ -25,7 +25,7 @@ constraints. In a Codex session, use
 `/goal Read knowledges/goal.md and verify each acceptance criterion before completing it`.
 With another agent, give that instruction as a normal prompt. Use the project's `work/` for working files. The Goal can link directly to a
 versioned result there, a run or a registered asset. Declare input assets with
-`molab runs create PROJECT EXPERIMENT --input ASSET` (repeatable) or
+`molab runs create -p PROJECT -e EXPERIMENT --input ASSET` (repeatable) or
 `experiment.ensure_run(params, inputs=asset_ids)`. Use the resulting run ID
 when adopting a completed scheduler job. Any editor can update
 its Markdown body. A client can pause or resume its session independently of the
@@ -41,11 +41,14 @@ check their surrounding Molab layout.
 | to | use |
 |---|---|
 | try something quickly | `projects/<p>/experiments/<e>/scratch/` |
-| record a job that ran outside molab | `molab runs adopt P E RUN --product TASK=PATH --log FILE --job FILE --source FILE` |
+| record a job that ran outside molab | `molab runs adopt RUN -p P -e E --product TASK=PATH --log FILE --job FILE --source FILE` |
 | read or write a record's narrative | `molab workspace record show` / `molab workspace record write --from FILE` |
 | write a knowledge document | `molab knowledge write NAME TEXT --on HOST --class CLASS --source SOURCE --fields JSON --created-by AGENT` |
 | preview what a workflow script would run, writing nothing | `molab run SCRIPT --dry-run --json` |
 | list a level's children | `molab workspace ls .` |
+| inspect a run and every attempt | `molab runs info RUN --json` |
+| read why an attempt failed | `molab runs logs RUN --stream traceback` |
+| rank runs by a metric | `molab runs compare -e E --where 'metrics.loss < 0.1' --sort metrics.loss --json` |
 | print into the run's record | `from molab import print` ([Tracking a Computation](tracking.md)) |
 | record training data | `ctx.metrics.scalar(...)` ([Tracking a Computation](tracking.md#metrics)) |
 

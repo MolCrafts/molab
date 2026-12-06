@@ -398,7 +398,7 @@ A task body cannot call it: `TaskContext` has no path up to the Run. After
 `molab run`, list the parts with `molab knowledge parts`.
 
 ```console
-$ molab knowledge parts <run-id> --path .
+$ molab knowledge parts <run-id> -ws .
 ```
 
 ## Layering

@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import JsonOption, emit_json
 
 # Single source of truth for the operator config path, loader and writer. The
 # loader is shared with the server and molab.services.auth (the server must
@@ -36,9 +37,12 @@ def _load_config() -> dict:
 
 
 @config_app.command("show")
-def config_show() -> None:
+def config_show(as_json: JsonOption = False) -> None:
     """Show current configuration."""
     cfg = _load_config()
+    if as_json:
+        emit_json(cfg or {})
+        return
     if not cfg:
         rprint(f"[dim]No configuration set.[/dim] ({_CONFIG_PATH} - config path)")
         return

@@ -14,6 +14,7 @@ import typer
 from molab._typing import JSONValue
 from molab.cli._app import app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.profile import ProfileConfig
 from molab.workspace.target import LocalTarget
@@ -121,7 +122,7 @@ def _select_backend(
     """
     backend_flags = sum(1 for f in (local, scheduler is not None, target_cli is not None) if f)
     if backend_flags > 1:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] Specify at most one backend flag (--local, --scheduler, --target)."
         )
         raise typer.Exit(1)
@@ -134,7 +135,7 @@ def _select_backend(
         try:
             selected_target = ws.get_target(target_cli)
         except KeyError as exc:
-            rprint(f"[red]{exc}[/red] — see `molab target list`.")
+            err_console.print(f"[red]{exc}[/red] — see `molab target list`.")
             raise typer.Exit(1) from exc
 
     if selected_target is not None:
@@ -164,7 +165,9 @@ def _dry_run_or_refuse(
     """``--dry-run``: the write-nothing preview, refused next to a flag that would execute."""
     given = [flag for flag, on in execution_flags.items() if on]
     if given:
-        rprint(f"[red]Error:[/red] --dry-run previews a plain run; drop {', '.join(given)}.")
+        err_console.print(
+            f"[red]Error:[/red] --dry-run previews a plain run; drop {', '.join(given)}."
+        )
         raise typer.Exit(2)
     from molab.cli.workspace.dry_run import dry_run
 
@@ -312,7 +315,7 @@ def _submit_to_scheduler(
     available_schedulers = supported_schedulers()
     if available_schedulers and selected_scheduler not in available_schedulers:
         supported_text = ", ".join(available_schedulers)
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] Unsupported molq scheduler: {selected_scheduler!r}. Available: {supported_text}"
         )
         raise typer.Exit(1)
@@ -329,7 +332,7 @@ def _submit_to_scheduler(
             python=worker_python,
         )
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     handler: RunHandler = submit_handler
     mode_label = _profile_mode_label(profile_cfg, f"[magenta]{selected_scheduler}[/magenta]")
@@ -611,7 +614,7 @@ def run(
         )
         return
     if json_out:
-        rprint("[red]Error:[/red] --json goes with --dry-run.")
+        err_console.print("[red]Error:[/red] --json goes with --dry-run.")
         raise typer.Exit(2)
     # An explicit -ws/--workspace flag (anything other than the "." cwd default)
     # is a strong root override; absence means infer the script's directory.
@@ -623,7 +626,7 @@ def run(
         # cancel, …) is supported via ``-ws cluster:/path``; executing a local
         # script against a remote root still needs a remote-side driver
         # (submit / exec).  Keep the split explicit.
-        rprint(
+        err_console.print(
             "[red]Error:[/red] ``molab run`` executes the workflow in this process "
             "and requires a local workspace root."
         )
@@ -635,10 +638,10 @@ def run(
         raise typer.Exit(1)
 
     if resume and rerun:
-        rprint("[red]Error:[/red] --resume and --rerun are mutually exclusive.")
+        err_console.print("[red]Error:[/red] --resume and --rerun are mutually exclusive.")
         raise typer.Exit(1)
     if fresh and not rerun:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --fresh only applies together with --rerun "
             "(it bypasses cache reads for the new execution)."
         )
@@ -646,7 +649,7 @@ def run(
     from molab.workflow._engine.executors import EXECUTORS
 
     if executor is not None and executor not in EXECUTORS:
-        rprint(f"[red]Error:[/red] --executor must be one of {', '.join(EXECUTORS)}.")
+        err_console.print(f"[red]Error:[/red] --executor must be one of {', '.join(EXECUTORS)}.")
         raise typer.Exit(1)
     task_executor: dict[str, JSONValue] = {}
     if executor is not None:
@@ -655,7 +658,7 @@ def run(
         task_executor["task_max_workers"] = max_workers
     selected_tasks = tuple(dict.fromkeys(tasks or ()))
     if selected_tasks and not rerun:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --task selects the tasks of a partial rerun and only "
             "applies together with --rerun."
         )
@@ -675,7 +678,7 @@ def run(
 
     if bg:
         if not is_local:
-            rprint("[red]Error:[/red] --bg is only supported for local execution.")
+            err_console.print("[red]Error:[/red] --bg is only supported for local execution.")
             raise typer.Exit(1)
         _spawn_background_local_run(
             script=script,

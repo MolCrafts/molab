@@ -75,8 +75,14 @@ _GOAL_TEMPLATE: Final = """# Project goal
 AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ("See a record", "molab workspace record show [-p P] [-e E] [--run R] --frontmatter"),
     ("Create a project", "molab project create NAME"),
-    ("Create an experiment", "molab experiment create PROJECT --name NAME"),
-    ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}' [--input ASSET]"),
+    ("Create an experiment", "molab experiment create NAME -p PROJECT"),
+    ("Create a run", "molab runs create -e EXPERIMENT --params '{...}' [--input ASSET]"),
+    ("A run and every attempt, as JSON", "molab runs info RUN --json"),
+    ("Read an attempt's log or traceback", "molab runs logs RUN [--stream traceback]"),
+    (
+        "Compare runs by parameters and metrics",
+        "molab runs compare [-e EXPERIMENT] [--where EXPR] [--sort KEY] [--json]",
+    ),
     (
         "Preview what a workflow script would run, writing nothing",
         "molab run workflow.py --dry-run --json",
@@ -84,7 +90,7 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ("Execute a workflow", "molab run workflow.py"),
     (
         "Record a job that ran outside molab",
-        "molab runs adopt PROJECT EXPERIMENT RUN --product TASK=PATH --log FILE "
+        "molab runs adopt RUN -p PROJECT -e EXPERIMENT --product TASK=PATH --log FILE "
         "--job FILE --source FILE [--params '{...}'] [--mode MODE]",
     ),
     (

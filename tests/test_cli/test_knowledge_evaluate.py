@@ -47,7 +47,7 @@ def _asset(lab: Workspace, value: float) -> Any:
 
 def _evaluate(lab: Workspace, *args: str) -> Any:
     return CliRunner().invoke(
-        knowledge_app, ["evaluate", DOC, *args, "--path", str(lab.root), "--json"]
+        knowledge_app, ["evaluate", DOC, *args, "--workspace", str(lab.root), "--json"]
     )
 
 
@@ -89,7 +89,7 @@ class TestEvaluate:
         self, lab: Workspace, measure: str, message: str
     ) -> None:
         result = CliRunner().invoke(
-            knowledge_app, ["evaluate", DOC, "--measure", measure, "--path", str(lab.root)]
+            knowledge_app, ["evaluate", DOC, "--measure", measure, "--workspace", str(lab.root)]
         )
         assert result.exit_code == 1
         assert message in result.output.replace("\n", " ")
@@ -106,7 +106,7 @@ class TestEvaluate:
                 "projects/p/knowledges/aside.md",
                 "--measure",
                 "ffv=molab:asset/01a1c48a-536f-74fc-a9f4-b066c7bc66e1",
-                "--path",
+                "--workspace",
                 str(lab.root),
             ],
         )

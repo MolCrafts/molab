@@ -25,6 +25,7 @@ from typing import Annotated
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 
 
 def init(
@@ -59,7 +60,7 @@ def init(
         # Last: the agent guide, ignore rules and validation baseline.
         sync_agent_files(ws)
     except Exception as exc:
-        rprint(f"[red]Failed to initialize workspace:[/red] {exc}")
+        err_console.print(f"[red]Failed to initialize workspace:[/red] {exc}")
         raise typer.Exit(1) from exc
 
     rprint(f"[green]OK[/green] Workspace ready: {ws.root}")

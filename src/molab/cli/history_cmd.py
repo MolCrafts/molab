@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, NoReturn
 import typer
 
 from molab.cli._common import get_workspace, rprint
+from molab.cli._out import JsonOption, emit_json, err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.workspace.data_store import DataStoreError
 from molab.workspace.data_sync import pull_workspace, push_workspace
@@ -31,7 +32,7 @@ history_app = typer.Typer(help="Workspace history (git)", no_args_is_help=True)
 
 
 def _remote_only(verb: str) -> NoReturn:
-    rprint(f"[red]Error:[/red] `molab history {verb}` only supports a local workspace.")
+    err_console.print(f"[red]Error:[/red] `molab history {verb}` only supports a local workspace.")
     raise typer.Exit(1)
 
 
@@ -51,6 +52,7 @@ def history_log(
     entity: Annotated[str | None, typer.Option(help="Narrow to one entity id")] = None,
     event: Annotated[str | None, typer.Option(help="Narrow to one event type")] = None,
     limit: Annotated[int, typer.Option(help="Maximum facts to show")] = 20,
+    as_json: JsonOption = False,
     target_spec: TargetOption = ".",
 ) -> None:
     """Show what happened, newest first."""
@@ -59,6 +61,9 @@ def history_log(
         rprint("[yellow]No history[/yellow] — run `molab history init` first.")
         raise typer.Exit(1)
     entries = history.entries(entity_id=entity, event=event, limit=limit)
+    if as_json:
+        emit_json([item.model_dump(mode="json") for item in entries])
+        return
     if not entries:
         rprint("[dim]no matching facts[/dim]")
         return
@@ -72,7 +77,7 @@ def history_init(target_spec: TargetOption = ".") -> None:
     """Make the workspace a git repository (idempotent)."""
     history = _history(target_spec)
     if not history.init():
-        rprint("[red]Error:[/red] git is not available on PATH.")
+        err_console.print("[red]Error:[/red] git is not available on PATH.")
         raise typer.Exit(1)
     rprint(f"[green]OK[/green] history at {history.git_dir}")
 
@@ -117,7 +122,7 @@ def history_remote(
     try:
         set_data_remote(ws, None if unset else url)
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     rprint("[green]OK[/green] " + ("no data remote" if unset else f"data remote → {url}"))
 
@@ -129,7 +134,7 @@ def history_push(remote: GitRemoteArg = None, target_spec: TargetOption = ".") -
     try:
         result = push_workspace(ws, remote)
     except (HistoryRemoteError, DataStoreError) as exc:
-        rprint(f"[red]Error:[/red] {getattr(exc, 'stderr', exc)}")
+        err_console.print(f"[red]Error:[/red] {getattr(exc, 'stderr', exc)}")
         raise typer.Exit(1) from None
     if result.data is not None:
         rprint(
@@ -153,7 +158,7 @@ def history_pull(
     try:
         result = pull_workspace(ws, remote, force=force)
     except (HistoryRemoteError, DataStoreError) as exc:
-        rprint(f"[red]Error:[/red] {getattr(exc, 'stderr', exc)}")
+        err_console.print(f"[red]Error:[/red] {getattr(exc, 'stderr', exc)}")
         raise typer.Exit(1) from None
     rprint(f"[green]OK[/green] pulled ← {remote or 'upstream'}")
     if result.data is not None:
@@ -176,12 +181,14 @@ def history_fetch(
     ws = _workspace(target_spec)
     store = data_store_of(ws)
     if store is None:
-        rprint("[red]Error:[/red] no data remote; set one with `molab history remote URL`.")
+        err_console.print(
+            "[red]Error:[/red] no data remote; set one with `molab history remote URL`."
+        )
         raise typer.Exit(1)
     try:
         report = fetch_assets(ws, store, asset_ids=tuple(assets or ()), force=force)
     except (KeyError, DataStoreError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     _report_fetch(report)
 
@@ -191,7 +198,9 @@ def _report_fetch(report: FetchReport) -> None:
     for item in report.kept:
         rprint(f"[yellow]kept[/yellow] {item.asset.id} {item.asset.title}: changed here (--force)")
     for item in report.absent:
-        rprint(f"[red]absent[/red] {item.asset.id} {item.asset.title}: not in the data remote")
+        err_console.print(
+            f"[red]absent[/red] {item.asset.id} {item.asset.title}: not in the data remote"
+        )
 
 
 @history_app.command("status")
@@ -269,7 +278,7 @@ def _print_status(
             f"{s.asset_id} {now} since it ran"
         )
     for e in evidence:
-        rprint(
+        err_console.print(
             f"[red]{e.state:9}[/red] run {e.run.id} {e.execution_id}: sealed evidence {e.rel_path}"
         )
 
@@ -292,7 +301,7 @@ def history_diff(
     try:
         changes = diff_revisions(ws.root, first, second)
     except HistoryDiffError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if as_json:
         typer.echo(json.dumps([asdict(change) for change in changes], indent=2, default=str))

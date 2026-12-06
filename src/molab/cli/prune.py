@@ -22,6 +22,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
+from molab.cli._out import err_console
 from molab.workspace.run import Run
 
 from ._common import console, reap_zombie_run, rprint, status_color
@@ -54,7 +55,7 @@ def _select_one(
     if not raw:
         return None
     if not raw.isdigit() or not (1 <= int(raw) <= len(rows)):
-        rprint(f"[red]Invalid choice:[/red] {raw!r}")
+        err_console.print(f"[red]Invalid choice:[/red] {raw!r}")
         return None
     return int(raw) - 1
 
@@ -116,7 +117,7 @@ def _select_many(
         if tok.isdigit() and 1 <= int(tok) <= len(rows):
             chosen.add(int(tok) - 1)
             continue
-        rprint(f"[red]Ignoring invalid token:[/red] {tok!r}")
+        err_console.print(f"[red]Ignoring invalid token:[/red] {tok!r}")
 
     return sorted(i for i in chosen if 0 <= i < len(rows))
 
@@ -141,7 +142,7 @@ def _execution_rows(run: Run) -> list[tuple[str, ...]]:
 def prune_runs(
     path: Annotated[
         Path | None,
-        typer.Option("--path", "-p", help="Workspace path (default: cwd)."),
+        typer.Option("--workspace", "-ws", help="Workspace root (default: cwd)."),
     ] = None,
     superseded: Annotated[
         bool,
@@ -221,10 +222,10 @@ def prune_runs(
     from . import _common
 
     if superseded and failed:
-        rprint("[red]--failed and --superseded are exclusive: pick one sweep.[/red]")
+        err_console.print("[red]--failed and --superseded are exclusive: pick one sweep.[/red]")
         raise typer.Exit(2)
     if dry_run and not (superseded or failed or scratch or env):
-        rprint(
+        err_console.print(
             "[red]--dry-run lists a sweep: add --superseded, --failed, --scratch or --env.[/red]"
         )
         raise typer.Exit(2)
@@ -334,7 +335,7 @@ def prune_runs(
     try:
         plan = plan_execution_prune(run, execution_ids=selected_ids)
     except LivePruneRefusedError as exc:
-        rprint(f"[red]Refusing:[/red] {exc}")
+        err_console.print(f"[red]Refusing:[/red] {exc}")
         raise typer.Exit(1) from exc
 
     confirm = typer.prompt(

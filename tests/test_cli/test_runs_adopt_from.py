@@ -55,7 +55,7 @@ def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.1",
+            "runs", "adopt", "lr=0.1", "-p", "alpha", "-e", "sweep",
             "--from", str(tracked),
             "--params", '{"lr": 0.1}',
             "--json",
@@ -108,7 +108,7 @@ def test_explicit_times_win_over_track_json(lab: Path, tracked: Path) -> None:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.2",
+            "runs", "adopt", "lr=0.2", "-p", "alpha", "-e", "sweep",
             "--from", str(tracked),
             "--params", '{"lr": 0.2}',
             "--started", "2026-10-01T10:00:00+00:00",
@@ -129,7 +129,19 @@ def test_a_bad_manifest_line_refuses_before_the_run_changes(lab: Path, tracked: 
 
     result = runner.invoke(
         app,
-        ["runs", "adopt", "alpha", "sweep", "lr=0.3", "--from", str(tracked), "-ws", str(lab)],
+        [
+            "runs",
+            "adopt",
+            "lr=0.3",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--from",
+            str(tracked),
+            "-ws",
+            str(lab),
+        ],
     )
     assert result.exit_code == 1
     assert "not JSON" in result.output
@@ -141,7 +153,7 @@ def test_a_missing_directory_is_refused(lab: Path, tmp_path: Path) -> None:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.4",
+            "runs", "adopt", "lr=0.4", "-p", "alpha", "-e", "sweep",
             "--from", str(tmp_path / "nope"),
             "--params", '{"lr": 0.4}',
             "-ws", str(lab),

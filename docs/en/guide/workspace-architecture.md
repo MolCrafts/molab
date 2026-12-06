@@ -21,7 +21,7 @@ registry ID, cluster ID and scratch root. Register a destination in molq first,
 then reference it from molab:
 
 ```bash
-molab target add hpc --cluster registered-hpc --scratch /scratch/service/lab --path ./lab
+molab target add hpc --cluster registered-hpc --scratch /scratch/service/lab -ws ./lab
 ```
 
 Remote addresses use `registered-hpc:/path/to/workspace`; the prefix must name a
@@ -166,12 +166,15 @@ with run.start() as ctx:
 The same hierarchy is exposed through the CLI:
 
 ```bash
-molab project   create|list|info
-molab experiment create|list
-molab runs      create|list|info|cancel|prune
-molab asset     list
-molab workspace info      # show workspace summary
+molab project    create|list|info
+molab experiment create|list|export
+molab runs       create|list|info|logs|compare|cancel|adopt|prune
+molab asset      list|info|lineage|import|replace|delete
+molab workspace  info|ls|context
 ```
+
+Every read command takes `--json`. The [CLI reference](../reference/cli.md)
+lists every command and the conventions they share.
 
 `molab runs prune` walks the project → experiment → run → execution tree and deletes the chosen `executions/<exec_id>/` directory.
 

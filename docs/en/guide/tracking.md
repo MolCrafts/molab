@@ -219,7 +219,7 @@ Code that is not a molab task gets the same surface through `molab.track()`. It 
     The directory holds `stdout.log`, `stderr.log`, `artifacts/metrics.mlp.jsonl`, the staged files and their manifest under `work/_molab/`, and `work/_molab/track.json` (start time, host, pid, argv, Python, working directory). Its `finished_at` is written at interpreter exit, by `t.close()`, or when a `with` around the tracker exits. Fold it into a run afterwards:
 
     ```bash
-    molab runs adopt tg cooling rate=10 --from runs/rate-10 --params '{"rate": 10}'
+    molab runs adopt rate=10 -p tg -e cooling --from runs/rate-10 --params '{"rate": 10}'
     ```
 
     The adopted attempt is sealed with `stdout.log` / `stderr.log` at its root, the WAL registered as the `molplot.metrics` Artifact, and each staged file at `artifacts/<name>` as an Artifact (`metadata.staged_by="offline"`). The start and finish come from `track.json` unless you pass `--started` / `--finished`. Everything else in the directory (`work/`) stays where it is. A refused adoption, for example two files landing on the same name, moves everything back. In Python the same thing is `run.adopt_execution(started_at=…, finished_at=…, tracked="runs/rate-10")`.

@@ -15,6 +15,7 @@ import typer
 
 from molab.cli._app import app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.workflow import default_binding_registry
 
 from .dispatch import (
@@ -88,7 +89,7 @@ def execute(
 
     run_obj, experiment = _open_run(Path(run_dir))
     if config is not None or profile is not None:
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] execution {execution_id} already records its config; "
             "the config that runs is the recorded one."
         )
@@ -104,7 +105,7 @@ def execute(
     try:
         spec = compiled_workflow_for_run(run_obj)
     except WorkflowRecoveryError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         _fail_unstarted(run_obj, execution_id, exc)
         raise typer.Exit(1) from exc
     finally:
@@ -115,12 +116,12 @@ def execute(
     try:
         execute_run(spec, run_obj, execution_id=execution_id)
     except (RunNotExecutableError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         _fail_unstarted(run_obj, execution_id, exc)
         raise typer.Exit(1) from None
     except RunFailedError:
         status = run_obj.execution(execution_id).status.value
-        rprint(
+        err_console.print(
             f"[red]FAILED[/red] execute run={run_obj.id} execution={execution_id} status={status}"
         )
         raise typer.Exit(1) from None
@@ -154,17 +155,17 @@ def _open_run(run_dir: Path) -> tuple[Run, Experiment]:
         run = Run.load(run_dir)
     except FileNotFoundError as exc:
         if "workspace root" in str(exc):
-            rprint(f"[red]Error:[/red] no workspace root above {run_dir}.")
+            err_console.print(f"[red]Error:[/red] no workspace root above {run_dir}.")
         else:
-            rprint(f"[red]Error:[/red] index.md under {run_dir} is not a run record.")
+            err_console.print(f"[red]Error:[/red] index.md under {run_dir} is not a run record.")
         raise typer.Exit(1) from None
     except WorkspaceFormatError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     except RunNotFoundError as exc:
         from molab.workspace import Workspace
 
         root = Workspace.enclosing_root(run_dir) or run_dir
-        rprint(f"[red]Error:[/red] could not locate run {exc.entity_id} under {root}.")
+        err_console.print(f"[red]Error:[/red] could not locate run {exc.entity_id} under {root}.")
         raise typer.Exit(1) from None
     return run, run.experiment

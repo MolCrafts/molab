@@ -1379,7 +1379,7 @@ class TestSubmitToScheduler:
             )
 
         assert stopped.value.exit_code == 1
-        assert "half a day" in capsys.readouterr().out
+        assert "half a day" in capsys.readouterr().err
         assert fx.spy.execution_id is None
         assert sorted(p.name for p in (Path(fx.run.run_dir) / "executions").iterdir()) == ["e01"]
 

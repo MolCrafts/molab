@@ -24,6 +24,7 @@ from typing import Annotated
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 
 check_app = typer.Typer(
     help="Ask whether a write, a shell command, a session's files, or the tree keeps the workspace legal (agent hooks).",
@@ -74,14 +75,14 @@ def check_path(
     from molab.services.path_check import check_path as _check
 
     if op not in ("write", "edit"):
-        rprint(f"[red]Error:[/red] --op must be write or edit, got {op!r}")
+        err_console.print(f"[red]Error:[/red] --op must be write or edit, got {op!r}")
         raise typer.Exit(2)
     content = None
     if content_file is not None:
         try:
             content = content_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            rprint(f"[red]Error:[/red] cannot read --content-file: {exc}")
+            err_console.print(f"[red]Error:[/red] cannot read --content-file: {exc}")
             raise typer.Exit(1) from None
     if session is not None:
         _emit(session_check.check_path(session, path, op, content), json_out)
@@ -142,10 +143,10 @@ def check_hook_cmd() -> None:
     try:
         event = json.loads(sys.stdin.read())
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] the hook event is not JSON: {exc}")
+        err_console.print(f"[red]Error:[/red] the hook event is not JSON: {exc}")
         raise typer.Exit(1) from None
     if not isinstance(event, dict):
-        rprint("[red]Error:[/red] the hook event is not a JSON object")
+        err_console.print("[red]Error:[/red] the hook event is not a JSON object")
         raise typer.Exit(1)
     said = answer(event)
     if said is not None:
@@ -184,7 +185,7 @@ def check_tree(
 
     modes = (snapshot is not None, since is not None, new_only, update_baseline)
     if sum(modes) > 1:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] pass at most one of --snapshot, --since, --new-only, "
             "--update-baseline"
         )

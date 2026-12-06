@@ -145,7 +145,7 @@ class TestCheckPathDeny:
         assert verdict.command == "molab project create NAME"
         run_verdict = _verdict(lab["exp"] / "runs" / "new" / "index.md", "---\ntype: x\n---\n")
         _deny(run_verdict, "index.create")
-        assert run_verdict.command.startswith("molab runs create alpha sweep")
+        assert run_verdict.command.startswith("molab runs create -p alpha -e sweep")
 
     @pytest.mark.parametrize(
         "rel",

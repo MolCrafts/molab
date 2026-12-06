@@ -44,8 +44,8 @@ _NEXT_LEVEL: Final = {
 _CREATE_COMMAND: Final = {
     "workspace": "molab init",
     "project": "molab project create NAME",
-    "experiment": "molab experiment create {project} --name NAME",
-    "run": "molab runs create {project} {experiment} --params '{{...}}'",
+    "experiment": "molab experiment create NAME -p {project}",
+    "run": "molab runs create -p {project} -e {experiment} --params '{{...}}'",
 }
 
 
@@ -122,8 +122,8 @@ class _PathCheck:
 
     def _adopt(self) -> str:
         return self._fill(
-            "molab runs adopt {project} {experiment} {run} --product TASK=PATH --log FILE "
-            "--source FILE"
+            "molab runs adopt {run} -p {project} -e {experiment} --product TASK=PATH "
+            "--log FILE --source FILE"
         )
 
     def _scratch_hint(self) -> str:

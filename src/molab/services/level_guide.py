@@ -31,7 +31,7 @@ _RECORD_TYPE: Final = {
 }
 
 _RUN_ADOPT: Final = (
-    "molab runs adopt PROJECT EXPERIMENT RUN --product TASK=PATH --log FILE "
+    "molab runs adopt RUN -p PROJECT -e EXPERIMENT --product TASK=PATH --log FILE "
     "--job FILE --source FILE [--params '{...}'] [--mode MODE]"
 )
 
@@ -49,19 +49,26 @@ LEVEL_COMMANDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     ),
     "project": (
         ("List the experiments", "molab workspace ls ."),
-        ("Create an experiment", "molab experiment create PROJECT --name NAME"),
-        ("Import external data", "molab asset import TITLE PATH --project PROJECT"),
+        ("Create an experiment", "molab experiment create NAME -p PROJECT"),
+        ("Import external data", "molab asset import TITLE PATH -p PROJECT"),
+        ("Every run of the project, as JSON", "molab runs list -p PROJECT --json"),
     ),
     "experiment": (
         ("List the runs", "molab workspace ls ."),
         ("Preview what the workflow would run, writing nothing", "molab run workflow.py --dry-run"),
         ("Execute the workflow", "molab run workflow.py"),
-        ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}'"),
+        ("Create a run", "molab runs create -e EXPERIMENT --params '{...}'"),
+        (
+            "Rank the runs by a metric, filtered",
+            "molab runs compare -e EXPERIMENT --where 'metrics.KEY < X' --sort -metrics.KEY",
+        ),
         ("Record a job that ran outside molab", _RUN_ADOPT),
         ("Empty old scratch entries", "molab experiment scratch clean --older-than 7d"),
     ),
     "run": (
         ("List the attempts", "molab workspace ls ."),
+        ("The run and every attempt, as JSON", "molab runs info RUN --json"),
+        ("Why the last attempt failed", "molab runs logs RUN --stream traceback"),
         ("Record a job that ran outside molab", _RUN_ADOPT),
         ("Cancel the active attempt", "molab runs cancel RUN"),
     ),

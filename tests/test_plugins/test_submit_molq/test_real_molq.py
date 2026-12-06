@@ -302,7 +302,7 @@ class TestCancelledBeforeItCameHome:
         run, remote = self._sealed_away(lab, signal=True)
         assert _settle(run) is ExecutionStatus.CANCELLED  # a status read cannot know
 
-        code, output = _molab("runs", "reconcile", "p", "e", run.id, "-ws", str(lab.root))
+        code, output = _molab("runs", "reconcile", run.id, "-ws", str(lab.root))
 
         assert code == 0, output
         attempt = Path(str(run.execution_dir(run.executions[-1].id)))
@@ -321,9 +321,7 @@ class TestCancelledBeforeItCameHome:
 
         run._create_execution(mode=ExecutionMode.RERUN)  # a newer attempt, never submitted
 
-        code, output = _molab(
-            "runs", "reconcile", "p", "e", run.id, "-x", away, "-ws", str(lab.root)
-        )
+        code, output = _molab("runs", "reconcile", run.id, "-x", away, "-ws", str(lab.root))
 
         assert code == 0, output
         assert (Path(str(run.execution_dir(away))) / "run.log").is_file()
@@ -332,7 +330,7 @@ class TestCancelledBeforeItCameHome:
     def test_a_job_still_running_is_not_touched(self, lab: Lab) -> None:
         run, remote = self._sealed_away(lab, signal=False)
 
-        code, output = _molab("runs", "reconcile", "p", "e", run.id, "-ws", str(lab.root))
+        code, output = _molab("runs", "reconcile", run.id, "-ws", str(lab.root))
 
         assert code == 1, output
         assert "still running" in output

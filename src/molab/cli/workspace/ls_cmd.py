@@ -15,7 +15,8 @@ import typer
 from rich.table import Table
 
 from molab.cli._app import workspace_app
-from molab.cli._common import console, rprint, status_color
+from molab.cli._common import console, status_color
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.workspace.catalog import (
     AttemptRow,
@@ -46,7 +47,7 @@ def ls(
     try:
         catalog = refresh_catalog(fs, directory)
     except (ValueError, WorkspaceFormatError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
     if as_json:
         typer.echo(catalog.model_dump_json(indent=2))

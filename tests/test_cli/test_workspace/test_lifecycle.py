@@ -41,5 +41,5 @@ class TestInfo:
         result = CliRunner().invoke(app, ["workspace", "info", "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
-        assert "Queued: 1" in result.output
-        assert "cpu: 1" in result.output
+        assert "queued 1" in result.output
+        assert "cpu 1" in result.output

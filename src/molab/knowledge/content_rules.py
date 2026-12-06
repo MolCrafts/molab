@@ -142,7 +142,7 @@ CONTENT_RULE_HINTS: dict[str, str] = {
         '\'{"title": ..., "authors": [...], "year": ..., "doi": ...}\'`.'
     ),
     "knowledge.dangling_ref": (
-        "Cite a ref that exists: `molab runs list PROJECT EXPERIMENT` lists the runs, and "
+        "Cite a ref that exists: `molab runs list -e EXPERIMENT` lists the runs, and "
         "`molab asset list` the assets."
     ),
 }

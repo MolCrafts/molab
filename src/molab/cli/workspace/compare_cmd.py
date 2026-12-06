@@ -15,6 +15,7 @@ import typer
 from rich.table import Table
 
 from molab.cli._common import console, rprint, status_color
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, open_workspace
 from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.run_query import compare_runs, query_runs
@@ -69,10 +70,10 @@ def compare(
 ) -> None:
     """Compare runs by their parameters and metrics; filter and sort like MLflow."""
     if stat not in _STATS:
-        rprint(f"[red]Error:[/red] --stat is one of {', '.join(_STATS)}")
+        err_console.print(f"[red]Error:[/red] --stat is one of {', '.join(_STATS)}")
         raise typer.Exit(1)
     if experiment is not None and project is None:
-        rprint("[red]Error:[/red] --experiment needs --project")
+        err_console.print("[red]Error:[/red] --experiment needs --project")
         raise typer.Exit(1)
     try:
         _target, fs, ws = open_workspace(target_spec, prefetch=True)
@@ -82,7 +83,7 @@ def compare(
             scope = folder.get_experiment(experiment).path if experiment else folder.path
         hits = query_runs(fs, scope, where=where, order_by=sort or (), limit=None)
     except (FileNotFoundError, LookupError, ValueError, WorkspaceFormatError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
     if runs:
         wanted = set(runs)

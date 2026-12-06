@@ -180,7 +180,8 @@ class TestSync:
             assert goal.frontmatter()["class"] == "Goal"
         assert Goal(sdk, "goal").read() == Goal(cli, "goal").read()
         result = runner.invoke(
-            app, ["knowledge", "read", "projects/cli/knowledges/goal.md", "--path", str(ws.root)]
+            app,
+            ["knowledge", "read", "projects/cli/knowledges/goal.md", "--workspace", str(ws.root)],
         )
         assert result.exit_code == 0 and "Acceptance criteria" in result.output, result.output
         result = runner.invoke(
@@ -194,7 +195,7 @@ class TestSync:
                 "projects/cli",
                 "--class",
                 "Goal",
-                "--path",
+                "--workspace",
                 str(ws.root),
             ],
         )

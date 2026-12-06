@@ -7,7 +7,9 @@ Verbs: ``init`` / ``run`` / ``serve`` (plus the hidden molq worker entry
 (with ``connect`` / ``exec`` / ``shell`` / ``sync`` / ``push`` / ``pull``) /
 ``check`` / ``config`` / ``auth``. A command lives in the group of the noun it
 acts on. Each workspace-bound command resolves its execution target via
-:mod:`molab.cli._target`.
+:mod:`molab.cli._target`, names a project / experiment / run through
+:mod:`molab.cli._address`, and writes results to stdout and errors to stderr
+through :mod:`molab.cli._out`.
 """
 
 from __future__ import annotations
@@ -39,12 +41,12 @@ app.command(name="init")(_init_cmd)
 # ── Noun groups (resource CRUD) — flat at top level ──────────────────────────
 from molab.cli.prune import register as _register_prune  # noqa: E402
 from molab.cli.target_cmd import target_app  # noqa: E402
-from molab.cli.workspace.resources import (  # noqa: E402
-    asset_app,
-    experiment_app,
-    project_app,
-    run_app,
-)
+from molab.cli.workspace import runs_adopt as _runs_adopt  # noqa: E402 — `runs adopt`
+from molab.cli.workspace import runs_cancel as _runs_cancel  # noqa: E402 — `runs cancel`
+from molab.cli.workspace.asset_cmd import asset_app  # noqa: E402
+from molab.cli.workspace.experiment_cmd import experiment_app  # noqa: E402
+from molab.cli.workspace.project_cmd import project_app  # noqa: E402
+from molab.cli.workspace.runs_cmd import run_app  # noqa: E402
 
 _register_prune(run_app)  # add `prune` to the runs group (list / info / prune / …)
 from molab.cli.workspace.compare_cmd import register as _register_compare  # noqa: E402

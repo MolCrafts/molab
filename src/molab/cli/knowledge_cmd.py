@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Annotated, NoReturn
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import JsonOption, emit_json, err_console
 
 if TYPE_CHECKING:
     from molab.knowledge.edges import Edge
@@ -45,7 +46,7 @@ def _resolve_zotero_db(database: Path) -> Path:
     """
     db = database / _ZOTERO_DB_FILENAME if database.is_dir() else database
     if not db.is_file():
-        rprint(f"[red]Error:[/red] Zotero database not found: {db}")
+        err_console.print(f"[red]Error:[/red] Zotero database not found: {db}")
         rprint(
             "Point at the [bold]zotero.sqlite[/bold] file inside your Zotero data "
             "directory (or at the directory itself)."
@@ -68,7 +69,7 @@ def _bib_fields(**options: object) -> dict[str, object]:
 
 def _fail(message: str) -> NoReturn:
     """Print *message* as an error and exit 1."""
-    rprint(f"[red]Error:[/red] {message}")
+    err_console.print(f"[red]Error:[/red] {message}")
     raise typer.Exit(1)
 
 
@@ -91,12 +92,12 @@ def _import_zotero(workspace: Workspace, host: Workspace | Project, db: Path) ->
         refs = tree.import_zotero(db, under=host)
     except sqlite3.Error as exc:
         if "locked" in str(exc).lower():
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] {db} is locked — close Zotero and retry "
                 "(the import only ever reads the database)."
             )
         else:
-            rprint(f"[red]Error:[/red] {db} is not a Zotero database ({exc}).")
+            err_console.print(f"[red]Error:[/red] {db} is not a Zotero database ({exc}).")
             rprint(
                 "Expected the [bold]zotero.sqlite[/bold] library file from your "
                 "Zotero data directory."
@@ -258,7 +259,7 @@ def import_literature(
         ),
     ] = None,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Import literature: one work from a file, or a Zotero library.
@@ -342,8 +343,9 @@ def _workspace_root(path: Path | None) -> Path | None:
 @sources_app.command("list")
 def sources_list(
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
+    as_json: JsonOption = False,
 ) -> None:
     """List every registered knowledge base and where it lives."""
     from rich import print as _rich_print
@@ -352,6 +354,19 @@ def sources_list(
     from molab.knowledge.sources import KnowledgeSourceStore
 
     entries = KnowledgeSourceStore(_workspace_root(path)).list()
+    if as_json:
+        emit_json(
+            [
+                {
+                    "name": source.name,
+                    "root": str(source.path()),
+                    "scope": str(scope),
+                    "exists": source.path().is_dir(),
+                }
+                for source, scope in entries
+            ]
+        )
+        return
     if not entries:
         rprint("[dim]No knowledge sources registered.[/dim]")
         rprint("Add one with [bold]molab knowledge sources add <name> <dir>[/bold].")
@@ -381,7 +396,7 @@ def sources_add(
         ),
     ] = False,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Register a knowledge base so searches can reach it by name."""
@@ -392,12 +407,12 @@ def sources_add(
     ws_root = _workspace_root(path)
     scope = KnowledgeScope.WORKSPACE if workspace_scope else KnowledgeScope.USER
     if scope is KnowledgeScope.WORKSPACE and ws_root is None:
-        rprint("[red]Error:[/red] --workspace needs a molab workspace; none found here.")
+        err_console.print("[red]Error:[/red] --workspace needs a molab workspace; none found here.")
         raise typer.Exit(1)
     try:
         source = WikiSource(name=name, root=str(root.expanduser()), description=description)
     except ValidationError:
-        rprint(f"[red]Error:[/red] invalid source name {name!r}.")
+        err_console.print(f"[red]Error:[/red] invalid source name {name!r}.")
         rprint("Use lowercase letters, digits, '-' or '_' (max 64 chars).")
         raise typer.Exit(1) from None
 
@@ -424,7 +439,7 @@ def sources_remove(
         bool, typer.Option("--workspace", help="Remove the workspace-scoped entry.")
     ] = False,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Unregister a knowledge base. The wiki's files are never touched."""
@@ -438,7 +453,7 @@ def sources_remove(
     try:
         KnowledgeSourceStore(_workspace_root(path)).remove(name, scope=scope)
     except (SourceNotFoundError, ValueError):
-        rprint(f"[red]Error:[/red] no {scope} knowledge source named {name!r}.")
+        err_console.print(f"[red]Error:[/red] no {scope} knowledge source named {name!r}.")
         raise typer.Exit(1) from None
     rprint(f"[green]OK[/green] Unregistered [bold]{name}[/bold] ({scope}). Files left in place.")
 
@@ -472,7 +487,7 @@ def knowledge_init(
         if "inside workspace" not in str(exc):
             raise
         found = str(exc).split("lies inside workspace ", 1)[-1].split(";", 1)[0]
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] {target} is inside workspace {found}; "
             "knowledge there lives on a host"
         )
@@ -509,8 +524,9 @@ def knowledge_search(
     tag: Annotated[str | None, typer.Option("--tag", help="Only concepts with this tag.")] = None,
     limit: Annotated[int, typer.Option("--limit", help="Maximum hits to show.")] = 10,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
+    as_json: JsonOption = False,
 ) -> None:
     """Search the knowledge bases — every registered wiki plus this workspace.
 
@@ -528,7 +544,7 @@ def knowledge_search(
     try:
         cls = _product(doc_class) if doc_class else None
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     hits = KnowledgeSourceStore(ws_root).search(
         query,
@@ -539,6 +555,21 @@ def knowledge_search(
         of=cls,
         tag=tag,
     )
+    if as_json:
+        emit_json(
+            [
+                {
+                    "ref": sourced.ref,
+                    "title": sourced.hit.entry.title or sourced.hit.entry.path,
+                    "source": sourced.source,
+                    "score": sourced.hit.score,
+                    "snippet": sourced.hit.snippet,
+                    "matched_fields": list(sourced.hit.matched_fields),
+                }
+                for sourced in hits
+            ]
+        )
+        return
     if not hits:
         rprint(f"[dim]No knowledge matches for {query!r}.[/dim]")
         _hint_when_nothing_registered(ws_root)
@@ -601,7 +632,7 @@ def _read_version(ref: str, number: int, path: Path | None) -> None:
     try:
         read = document_version(workspace, ref, number)
     except (ValueError, LookupError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     meta, body = split_frontmatter(read.text, path=read.file)
     klass = class_of(meta) or type(_document(workspace, ref))
@@ -632,8 +663,9 @@ def knowledge_read(
         ),
     ] = None,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
+    as_json: JsonOption = False,
 ) -> None:
     """Print one knowledge document in full — its metadata, body and edges."""
     from molab.knowledge import KnowledgeNotFoundError
@@ -641,8 +673,13 @@ def knowledge_read(
     from molab.knowledge.sources import KnowledgeSourceStore, SourceNotFoundError
 
     if version is not None:
+        if as_json:
+            err_console.print("[red]Error:[/red] --json reads the current version only.")
+            raise typer.Exit(2)
         if ":" in ref:
-            rprint("[red]Error:[/red] --version reads a workspace document, not a source ref.")
+            err_console.print(
+                "[red]Error:[/red] --version reads a workspace document, not a source ref."
+            )
             raise typer.Exit(1)
         _read_version(ref, version, path)
         return
@@ -652,24 +689,36 @@ def knowledge_read(
         try:
             root = KnowledgeSourceStore(ws_root).get(source_name).path()
         except SourceNotFoundError:
-            rprint(f"[red]Error:[/red] no knowledge source named {source_name!r}.")
+            err_console.print(f"[red]Error:[/red] no knowledge source named {source_name!r}.")
             raise typer.Exit(1) from None
     elif ws_root is not None:
         root = ws_root
     else:
-        rprint("[red]Error:[/red] not a workspace — use a '<source>:<path>' ref.")
+        err_console.print("[red]Error:[/red] not a workspace — use a '<source>:<path>' ref.")
         raise typer.Exit(1)
 
     try:
         concept = _open_document(root / rel if rel else root)
     except (KnowledgeNotFoundError, FileNotFoundError):
-        rprint(f"[red]Error:[/red] no knowledge concept at {ref!r}.")
+        err_console.print(f"[red]Error:[/red] no knowledge concept at {ref!r}.")
         rprint("Find valid refs with [bold]molab knowledge search[/bold].")
         raise typer.Exit(1) from None
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
+        err_console.print(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
         raise typer.Exit(1) from None
 
+    if as_json:
+        emit_json(
+            {
+                "ref": ref,
+                "class": type(concept).__name__,
+                "file": str(concept.path),
+                "tags": list(concept.tags()),
+                "body": concept.read(),
+                "links": [{"role": e.role, "target": e.target} for e in concept.links()],
+            }
+        )
+        return
     _print_document(
         ref,
         type(concept).__name__,
@@ -689,7 +738,7 @@ def knowledge_versions(
     ] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Print the versions as JSON.")] = False,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """List a document's git versions, newest first. The same read as ``GET /history/document``.
@@ -703,7 +752,7 @@ def knowledge_versions(
     try:
         history = document_history(workspace, ref, version=diff)
     except (ValueError, LookupError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if json_out:
         print(history.model_dump_json(indent=2))
@@ -756,7 +805,8 @@ def knowledge_serve(
         ),
     ] = None,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to the one DOC is in.")
+        Path | None,
+        typer.Option("--workspace", "-ws", help="Workspace root (default: the one DOC is in)."),
     ] = None,
 ) -> None:
     """Preview one knowledge document as a reader sees it, images in place.
@@ -772,18 +822,18 @@ def knowledge_serve(
 
     target = doc.resolve()
     if not target.is_file() or target.suffix not in (".md", ".html"):
-        rprint(f"[red]Error:[/red] not a .md or .html knowledge file: {doc}")
+        err_console.print(f"[red]Error:[/red] not a .md or .html knowledge file: {doc}")
         raise typer.Exit(1)
     root = path or Workspace.enclosing_root(target.parent, fs=_local_fs())
     if root is None:
-        rprint(f"[red]Error:[/red] {doc} is not inside a molab workspace.")
+        err_console.print(f"[red]Error:[/red] {doc} is not inside a molab workspace.")
         raise typer.Exit(1)
     workspace = Workspace.load(Path(str(root)))
     if export is not None:
         try:
             page = export_page(target, workspace, export)
         except RuntimeError as exc:
-            rprint(f"[red]Error:[/red] {exc}")
+            err_console.print(f"[red]Error:[/red] {exc}")
             raise typer.Exit(1) from None
         print(f"exported\t{export}\t{len(page.asset_ids)} assets inlined")
         return
@@ -812,7 +862,7 @@ def _require_workspace(path: Path | None) -> Workspace:
     try:
         return Workspace.load(root)
     except FileNotFoundError:
-        rprint(f"[red]Error:[/red] not a molab workspace: {root}")
+        err_console.print(f"[red]Error:[/red] not a molab workspace: {root}")
         rprint(f"Initialise one first with [bold]molab init {root}[/bold].")
         raise typer.Exit(1) from None
 
@@ -835,10 +885,10 @@ def _host(workspace: Workspace, on: str | None) -> Folder:
         try:
             found = workspace.find(on)
         except (InvalidRefError, RefNotFoundError, AmbiguousRefError) as exc:
-            rprint(f"[red]Error:[/red] {exc}")
+            err_console.print(f"[red]Error:[/red] {exc}")
             raise typer.Exit(1) from None
         if not isinstance(found, Folder):
-            rprint(f"[red]Error:[/red] {on!r} is not a project, experiment, or run.")
+            err_console.print(f"[red]Error:[/red] {on!r} is not a project, experiment, or run.")
             raise typer.Exit(1)
         return found
     if "/" not in on:
@@ -853,7 +903,7 @@ def _host(workspace: Workspace, on: str | None) -> Folder:
         path = path.parent
     folder = workspace.folder_at(path)
     if folder is None:
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] --on {on!r} is not a project, experiment, or run directory "
             "(or its knowledges/ folder)."
         )
@@ -869,10 +919,10 @@ def _document(workspace: Workspace, ref: str) -> object:
     try:
         return _open_document(Path(str(workspace.root)) / ref)
     except (KnowledgeNotFoundError, FileNotFoundError):
-        rprint(f"[red]Error:[/red] no knowledge document at {ref!r}.")
+        err_console.print(f"[red]Error:[/red] no knowledge document at {ref!r}.")
         raise typer.Exit(1) from None
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
+        err_console.print(f"[red]Error:[/red] {ref!r} is not a knowledge document: {exc}")
         raise typer.Exit(1) from None
 
 
@@ -915,7 +965,7 @@ def knowledge_write(
         ),
     ] = "Note",
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
     created_by: Annotated[
         str,
@@ -968,20 +1018,22 @@ def knowledge_write(
     from molab.knowledge.write import normalize_sources, write_knowledge
 
     if doc_format is not None and doc_format not in KNOWLEDGE_FORMATS:
-        rprint(f"[red]Error:[/red] --format must be one of {', '.join(KNOWLEDGE_FORMATS)}")
+        err_console.print(
+            f"[red]Error:[/red] --format must be one of {', '.join(KNOWLEDGE_FORMATS)}"
+        )
         raise typer.Exit(1)
     workspace = _require_workspace(path)
     host = _host(workspace, on)
     try:
         cls = _product(doc_class)
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     sources = normalize_sources(source or [], default_host=host, of=cls)
     try:
         payload = _load_fields(fields)
     except (OSError, json.JSONDecodeError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     try:
         item = write_knowledge(
@@ -997,7 +1049,7 @@ def knowledge_write(
             format=doc_format,
         )
     except (TypeError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     rprint(f"[green]OK[/green] {type(item).__name__} {_rel_to_workspace(workspace, item.path)}")
 
@@ -1005,10 +1057,11 @@ def knowledge_write(
 @knowledge_app.command("list")
 def knowledge_list(
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
+    as_json: JsonOption = False,
 ) -> None:
-    """List knowledge documents. The same walk as ``GET /knowledge``."""
+    """List knowledge documents: class and workspace-relative path, one a line."""
     from molab.knowledge import Knowledge
 
     workspace = _require_workspace(path)
@@ -1016,6 +1069,9 @@ def knowledge_list(
         (type(item).__name__, _rel_to_workspace(workspace, item.path))
         for item in Knowledge(workspace.root, fs=workspace.fs).walk()
     ]
+    if as_json:
+        emit_json([{"class": kind, "path": rel} for kind, rel in sorted(rows, key=lambda r: r[1])])
+        return
     if not rows:
         rprint("[dim]No knowledge documents.[/dim]")
         return
@@ -1031,7 +1087,7 @@ def knowledge_bib(
         typer.Option("--out", help="Write the BibTeX to this file instead of stdout."),
     ] = None,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Print a Manuscript's bibliography: one BibTeX entry per Literature it cites.
@@ -1046,12 +1102,12 @@ def knowledge_bib(
     workspace = _require_workspace(path)
     doc = _document(workspace, ref)
     if not isinstance(doc, Manuscript):
-        rprint(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Manuscript.")
+        err_console.print(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Manuscript.")
         raise typer.Exit(1)
     try:
         bibliography = doc.bibliography()
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if out is None:
         print(bibliography)
@@ -1066,7 +1122,7 @@ def knowledge_rename(
     ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
     name: Annotated[str, typer.Argument(help="New document name.")],
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Rename one document. The same verb as ``Concept.rename``."""
@@ -1075,7 +1131,7 @@ def knowledge_rename(
     try:
         doc.rename(name, within=workspace.root)  # ty: ignore[unresolved-attribute]
     except FileExistsError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[unresolved-attribute]
 
@@ -1085,7 +1141,7 @@ def knowledge_move(
     ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
     on: Annotated[str, typer.Option("--on", help="Destination host: run id, ref, or path.")],
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Move one document onto another host. The same verb as ``Concept.move_to``."""
@@ -1094,7 +1150,7 @@ def knowledge_move(
     try:
         doc.move_to(_host(workspace, on), within=workspace.root)  # ty: ignore[unresolved-attribute]
     except (FileExistsError, TypeError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[unresolved-attribute]
 
@@ -1103,7 +1159,7 @@ def knowledge_move(
 def knowledge_delete(
     ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Delete one document. The same verb as ``Concept.delete``."""
@@ -1129,7 +1185,7 @@ def knowledge_fields(
         typer.Option("--if-match", help="The digest you read; refused if the file changed."),
     ] = None,
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """Print a document's class fields and digest as JSON, or replace them whole with --set.
@@ -1147,7 +1203,7 @@ def knowledge_fields(
         try:
             digest = replace_fields(doc, _load_fields(set_fields), if_match=if_match)  # ty: ignore[invalid-argument-type]
         except (OSError, json.JSONDecodeError, DigestConflictError, ValueError) as exc:
-            rprint(f"[red]Error:[/red] {exc}")
+            err_console.print(f"[red]Error:[/red] {exc}")
             raise typer.Exit(1) from None
     payload = {
         "relPath": ref,
@@ -1169,7 +1225,7 @@ def knowledge_evaluate(
         ),
     ],
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Print the fields as JSON.")] = False,
 ) -> None:
@@ -1188,22 +1244,24 @@ def knowledge_evaluate(
     workspace = _require_workspace(path)
     doc = _document(workspace, ref)
     if not isinstance(doc, Milestone):
-        rprint(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Milestone.")
+        err_console.print(f"[red]Error:[/red] {ref!r} is a {type(doc).__name__}, not a Milestone.")
         raise typer.Exit(1)
     measures: dict[str, str] = {}
     for item in measure:
         check, sep, source = item.partition("=")
         if not sep or not check or not source:
-            rprint(f"[red]Error:[/red] --measure takes CHECK=molab:asset/<id>, got {item!r}")
+            err_console.print(
+                f"[red]Error:[/red] --measure takes CHECK=molab:asset/<id>, got {item!r}"
+            )
             raise typer.Exit(1)
         if check in measures:
-            rprint(f"[red]Error:[/red] check {check!r} is given two sources; name one")
+            err_console.print(f"[red]Error:[/red] check {check!r} is given two sources; name one")
             raise typer.Exit(1)
         measures[check] = source
     try:
         fields = evaluate_milestone(doc, measures)
     except (AcceptanceError, DigestConflictError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if json_out:
         print(json.dumps(fields.model_dump(mode="json"), ensure_ascii=False))
@@ -1225,17 +1283,17 @@ def _load_run(run_id: str, path: Path | None) -> object:
     try:
         workspace = Workspace.load(root)
     except FileNotFoundError:
-        rprint(f"[red]Error:[/red] not a molab workspace: {root}")
+        err_console.print(f"[red]Error:[/red] not a molab workspace: {root}")
         rprint(f"Initialise one first with [bold]molab init {root}[/bold].")
         raise typer.Exit(1) from None
     try:
         ref = run_id if is_ref(run_id) else qualify_run_id(workspace, run_id)
         found = workspace.find(ref)
     except (InvalidRefError, RefNotFoundError, AmbiguousRefError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if not isinstance(found, Run):
-        rprint(f"[red]Error:[/red] {run_id!r} is not a run.")
+        err_console.print(f"[red]Error:[/red] {run_id!r} is not a run.")
         raise typer.Exit(1)
     return found
 
@@ -1244,7 +1302,7 @@ def _load_run(run_id: str, path: Path | None) -> object:
 def knowledge_parts(
     run_id: Annotated[str, typer.Argument(help="Run id, or a molab:experiment/.../run/... ref.")],
     path: Annotated[
-        Path | None, typer.Option("--path", help="Workspace root; defaults to cwd.")
+        Path | None, typer.Option("--workspace", "-ws", help="Workspace root (default: cwd).")
     ] = None,
 ) -> None:
     """List image parts a run emitted. The bytes stay on the assets."""
@@ -1257,7 +1315,7 @@ def knowledge_parts(
     try:
         parts = GeneratedParts(run).list()
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     if not parts:
         print(f"No generated image parts on run {run.id}.")

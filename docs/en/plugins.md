@@ -54,7 +54,7 @@ ingest does not write MolRec ``meta`` / ``status``.
 
 ```bash
 # CLI (same core as the API)
-molab runs ingest-metrics <project> <experiment> <run_id>
+molab runs ingest-metrics <run_id>
 ```
 
 ```http

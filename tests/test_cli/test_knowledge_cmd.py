@@ -68,7 +68,7 @@ class TestKnowledgeRead:
         ws.materialize()
         note = Note(Path(str(ws.root)) / "idea")
         note.write("# Cooling rate\n")
-        result = CliRunner().invoke(knowledge_app, ["read", "idea", "--path", str(ws.root)])
+        result = CliRunner().invoke(knowledge_app, ["read", "idea", "--workspace", str(ws.root)])
         assert result.exit_code == 0
         assert "Cooling rate" in result.stdout
 
@@ -80,7 +80,7 @@ class TestKnowledgeRead:
         note = Note(Path(str(ws.root)) / "knowledges" / "idea")
         note.write("# Cooling rate\n")
         result = CliRunner().invoke(
-            knowledge_app, ["read", "knowledges/idea.md", "--path", str(ws.root)]
+            knowledge_app, ["read", "knowledges/idea.md", "--workspace", str(ws.root)]
         )
         assert result.exit_code == 0, result.output
         assert f"file: {note.path}" in result.stdout
@@ -103,7 +103,7 @@ class TestKnowledgeWrite:
                 "5 ns later the RDF converged",
                 "--on",
                 run.id,
-                "--path",
+                "--workspace",
                 str(ws.root),
             ],
         )
@@ -118,7 +118,7 @@ class TestKnowledgeWrite:
 
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
-        args = ["write", "page", "<p>hello</p>", "--path", str(ws.root)]
+        args = ["write", "page", "<p>hello</p>", "--workspace", str(ws.root)]
         result = CliRunner().invoke(knowledge_app, [*args, "--format", "html"])
         assert result.exit_code == 0, result.output
         landed = Path(str(ws.root)) / "knowledges" / "page.html"
@@ -152,7 +152,7 @@ class TestKnowledgeWrite:
                 str(brief),
                 "--source",
                 doi,
-                "--path",
+                "--workspace",
                 str(ws.root),
             ],
         )
@@ -181,7 +181,7 @@ class TestKnowledgeWrite:
                 "Plan",
                 "--source",
                 str(brief),
-                "--path",
+                "--workspace",
                 root,
             ],
         )
@@ -201,7 +201,7 @@ class TestKnowledgeWrite:
                 str(plan_path),
                 "--fields",
                 str(record),
-                "--path",
+                "--workspace",
                 root,
             ],
         )
@@ -216,18 +216,18 @@ class TestKnowledgeWrite:
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
         root = str(ws.root)
-        wrote = CliRunner().invoke(knowledge_app, ["write", "idea", "cooling", "--path", root])
+        wrote = CliRunner().invoke(knowledge_app, ["write", "idea", "cooling", "--workspace", root])
         assert wrote.exit_code == 0, wrote.output
-        listed = CliRunner().invoke(knowledge_app, ["list", "--path", root])
+        listed = CliRunner().invoke(knowledge_app, ["list", "--workspace", root])
         assert listed.exit_code == 0, listed.output
         assert "Note\tknowledges/idea.md" in listed.stdout
         renamed = CliRunner().invoke(
-            knowledge_app, ["rename", "knowledges/idea.md", "cooling", "--path", root]
+            knowledge_app, ["rename", "knowledges/idea.md", "cooling", "--workspace", root]
         )
         assert renamed.exit_code == 0, renamed.output
         assert (Path(root) / "knowledges" / "cooling.md").is_file()
         deleted = CliRunner().invoke(
-            knowledge_app, ["delete", "knowledges/cooling.md", "--path", root]
+            knowledge_app, ["delete", "knowledges/cooling.md", "--workspace", root]
         )
         assert deleted.exit_code == 0, deleted.output
         assert not (Path(root) / "knowledges" / "cooling.md").exists()
@@ -244,14 +244,16 @@ class TestKnowledgeWrite:
         assert GitHistory(root).init()
         project = ws.add_project("alpha")
         runner = CliRunner()
-        assert runner.invoke(knowledge_app, ["write", "idea", "x", "--path", root]).exit_code == 0
+        assert (
+            runner.invoke(knowledge_app, ["write", "idea", "x", "--workspace", root]).exit_code == 0
+        )
         steps = [
             ["rename", "knowledges/idea.md", "cooling"],
             ["move", "knowledges/cooling.md", "--on", f"molab:project/{project.id}"],
             ["delete", "projects/alpha/knowledges/cooling.md"],
         ]
         for step in steps:
-            result = runner.invoke(knowledge_app, [*step, "--path", root])
+            result = runner.invoke(knowledge_app, [*step, "--workspace", root])
             assert result.exit_code == 0, result.output
 
         def committed(*args: str) -> str:
@@ -292,7 +294,7 @@ class TestKnowledgeWrite:
                 "--on", rel + container,
                 "--class", "Observation",
                 "--created-by", "tack",
-                "--path", str(ws.root),
+                "--workspace", str(ws.root),
             ],
         )  # fmt: skip
         assert result.exit_code == 0, result.output
@@ -324,7 +326,7 @@ class TestKnowledgeWrite:
                 "--on", "projects/membranes",
                 "--class", doc_class,
                 *(["--fields", record] if record else []),
-                "--path", str(ws.root),
+                "--workspace", str(ws.root),
             ],
         )  # fmt: skip
         assert result.exit_code == 0, result.output
@@ -353,7 +355,7 @@ class TestKnowledgeWrite:
                 "--on", "projects/membranes",
                 "--class", doc_class,
                 "--fields", record,
-                "--path", str(ws.root),
+                "--workspace", str(ws.root),
             ],
         )  # fmt: skip
         assert result.exit_code != 0
@@ -372,7 +374,7 @@ class TestKnowledgeWrite:
         result = CliRunner().invoke(
             knowledge_app,
             ["write", "obs", "text", "--on", rel, "--class", "Observation",
-             "--path", str(ws.root)],
+             "--workspace", str(ws.root)],
         )  # fmt: skip
         assert result.exit_code == 1
         assert "is not a project" in result.output
@@ -423,7 +425,7 @@ class TestImportLiteratureZotero:
         return ws, _make_zotero_db(zot)
 
     def _run(self, ws, *extra: str):
-        args = ["import", "literature", "--path", str(ws.root), *extra]
+        args = ["import", "literature", "--workspace", str(ws.root), *extra]
         return CliRunner().invoke(knowledge_app, args)
 
     def test_lands_markdown_under_the_workspace(self, tmp_path: Path) -> None:
@@ -487,7 +489,7 @@ class TestImportLiteraturePdf:
 
     def _run(self, ws, pdf: Path, *extra: str, name: str = "doe-2003"):
         args = ["import", "literature", name, "--pdf", str(pdf), "--project", "p"]
-        return CliRunner().invoke(knowledge_app, [*args, "--path", str(ws.root), *extra])
+        return CliRunner().invoke(knowledge_app, [*args, "--workspace", str(ws.root), *extra])
 
     def _record(self, project, name: str = "doe-2003"):
         from molab.knowledge import Literature

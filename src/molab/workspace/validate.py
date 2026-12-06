@@ -104,7 +104,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "experiment.entity": (
         "No index.md record with type workspace.experiment. Create experiments "
-        "with `molab experiment create PROJECT --name NAME`."
+        "with `molab experiment create NAME -p PROJECT`."
     ),
     "experiment.slug": (
         "Rename the experiment directory to its kebab-case slug (no prefix), then "
@@ -116,7 +116,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "run.entity": (
         "No index.md record with type workspace.run. Create runs with "
-        "`molab runs create PROJECT EXPERIMENT --params '{...}'`; do not leave a "
+        "`molab runs create -p PROJECT -e EXPERIMENT --params '{...}'`; do not leave a "
         "bare directory under runs/."
     ),
     "run.slug": (

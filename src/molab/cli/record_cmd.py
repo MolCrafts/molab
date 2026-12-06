@@ -9,7 +9,7 @@ canonical fields) and the body is the narrative a person or an agent writes.
   refused.
 
 With no ``-p`` / ``-e`` / ``--run``, ``show`` and ``write`` address the
-workspace root.
+workspace root. ``--run`` takes a run's id, ref or directory on its own.
 """
 
 from __future__ import annotations
@@ -20,7 +20,15 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from molab.cli._address import (
+    ExperimentOption,
+    ProjectOption,
+    experiment_of,
+    project_of,
+    run_of,
+)
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, open_workspace
 
 if TYPE_CHECKING:
@@ -28,31 +36,20 @@ if TYPE_CHECKING:
 
 record_app = typer.Typer(help="Read and write a record's index.md", no_args_is_help=True)
 
-ProjectOption = Annotated[str | None, typer.Option("--project", "-p", help="Project.")]
-ExperimentOption = Annotated[str | None, typer.Option("--experiment", "-e", help="Experiment.")]
-RunOption = Annotated[str | None, typer.Option("--run", help="Run (its directory name or id).")]
+RunOption = Annotated[
+    str | None, typer.Option("--run", help="Run: its id, molab: ref or directory.")
+]
 
 
 def _folder(ws: Workspace, project: str | None, experiment: str | None, run: str | None) -> Folder:
-    """The Folder the flags name; exit 2 on a flag without its parent, 1 when missing."""
-    if experiment is not None and project is None:
-        rprint("[red]Error:[/red] --experiment needs --project")
-        raise typer.Exit(2)
-    if run is not None and experiment is None:
-        rprint("[red]Error:[/red] --run needs --project and --experiment")
-        raise typer.Exit(2)
-    try:
-        if project is None:
-            return ws
-        found: Folder = ws.get_project(project)
-        if experiment is not None:
-            found = found.get_experiment(experiment)
-        if run is not None:
-            found = found.get_run(run)  # ty: ignore[unresolved-attribute]
-    except Exception as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
-    return found
+    """The Folder the flags name: a run, an experiment, a project, or the workspace."""
+    if run is not None:
+        return run_of(ws, run)
+    if experiment is not None:
+        return experiment_of(ws, project, experiment)
+    if project is not None:
+        return project_of(ws, project)
+    return ws
 
 
 @record_app.command("show")
@@ -71,7 +68,7 @@ def record_show(
     from molab.workspace.entity_record import INDEX_FILENAME
 
     if frontmatter_only and body_only:
-        rprint("[red]Error:[/red] pass at most one of --frontmatter, --body")
+        err_console.print("[red]Error:[/red] pass at most one of --frontmatter, --body")
         raise typer.Exit(2)
     _target, _fs, ws = open_workspace(target_spec)
     folder = _folder(ws, project, experiment, run)
@@ -79,7 +76,7 @@ def record_show(
     try:
         text = folder.fs.read_text(path)
     except FileNotFoundError:
-        rprint(f"[red]Error:[/red] no {INDEX_FILENAME} at {folder.resolve()}")
+        err_console.print(f"[red]Error:[/red] no {INDEX_FILENAME} at {folder.resolve()}")
         raise typer.Exit(1) from None
     meta, body = frontmatter.split(text)
     if frontmatter_only:
@@ -110,12 +107,12 @@ def record_write(
     folder = _folder(ws, project, experiment, run)
     record = read_record(folder.fs, folder.resolve())
     if record is None:
-        rprint(f"[red]Error:[/red] no record at {folder.resolve()}")
+        err_console.print(f"[red]Error:[/red] no record at {folder.resolve()}")
         raise typer.Exit(1)
     meta, body = frontmatter.split(text)
     if meta:
         if meta != dict(record.canonical):
-            rprint(
+            err_console.print(
                 "[red]Error:[/red] the text carries a frontmatter that differs from the "
                 "record; the frontmatter is molab's — pass the body only."
             )

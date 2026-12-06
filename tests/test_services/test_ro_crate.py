@@ -76,7 +76,18 @@ def test_the_cli_writes_the_crate(lab: Path, tmp_path: Path) -> None:
     dest = tmp_path / "out.zip"
     result = CliRunner().invoke(
         app,
-        ["experiment", "export", "ising", "chain-temperature", "-o", str(dest), "-ws", str(lab)],
+        [
+            "experiment",
+            "export",
+            "-p",
+            "ising",
+            "-e",
+            "chain-temperature",
+            "-o",
+            str(dest),
+            "-ws",
+            str(lab),
+        ],
     )
     assert result.exit_code == 0, result.output
     assert zipfile.is_zipfile(dest)
@@ -114,7 +125,18 @@ def test_an_unwritable_destination_is_an_error_message_and_leaves_nothing(
     dest = tmp_path / "missing-dir" / "x.zip"
     result = CliRunner().invoke(
         app,
-        ["experiment", "export", "ising", "chain-temperature", "-o", str(dest), "-ws", str(lab)],
+        [
+            "experiment",
+            "export",
+            "-p",
+            "ising",
+            "-e",
+            "chain-temperature",
+            "-o",
+            str(dest),
+            "-ws",
+            str(lab),
+        ],
     )
     assert result.exit_code == 1
     assert "cannot write" in result.output

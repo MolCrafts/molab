@@ -20,6 +20,7 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeEl
 
 from molab._typing import JSONValue
 from molab.cli._common import console, reap_zombie_run, rprint
+from molab.cli._out import err_console
 from molab.profile import MolCfg, ProfileConfig, load_molcfg
 from molab.profile.loader import find_default_config
 from molab.workflow import default_binding_registry
@@ -109,12 +110,12 @@ def _apply_overrides(profile_cfg: ProfileConfig, overrides: list[str]) -> Profil
     data = profile_cfg.to_dict()
     for item in overrides:
         if "=" not in item:
-            rprint(f"[red]Error:[/red] --set value {item!r} is not in KEY=VALUE format.")
+            err_console.print(f"[red]Error:[/red] --set value {item!r} is not in KEY=VALUE format.")
             raise typer.Exit(1)
         key, _, raw = item.partition("=")
         key = key.strip()
         if not key:
-            rprint(f"[red]Error:[/red] --set value {item!r} has an empty key.")
+            err_console.print(f"[red]Error:[/red] --set value {item!r} has an empty key.")
             raise typer.Exit(1)
         _set_nested(data, key, _coerce_value(raw))
     return ProfileConfig(data, name=profile_cfg.name)
@@ -128,7 +129,7 @@ def _resolve_profile(config_path: Path | None, profile: str | None) -> ProfileCo
         resolved_path = find_default_config()
     if resolved_path is None:
         if profile is not None:
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] --profile {profile!r} was requested but no config file found."
             )
             raise typer.Exit(1)
@@ -136,12 +137,12 @@ def _resolve_profile(config_path: Path | None, profile: str | None) -> ProfileCo
     try:
         cfg: MolCfg = load_molcfg(resolved_path)
     except Exception as exc:
-        rprint(f"[red]Error:[/red] failed to load config {resolved_path}: {exc}")
+        err_console.print(f"[red]Error:[/red] failed to load config {resolved_path}: {exc}")
         raise typer.Exit(1)  # noqa: B904
     try:
         return cfg.resolve(profile)
     except KeyError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1)  # noqa: B904
 
 
@@ -190,14 +191,14 @@ def _load_script_workspaces(
     try:
         workspaces = load_workspaces(script)
     except Exception as exc:
-        rprint(f"[red]Error importing {script.name}:[/red] {exc}")
+        err_console.print(f"[red]Error importing {script.name}:[/red] {exc}")
         rprint(traceback.format_exc(), end="")
         raise typer.Exit(1)  # noqa: B904
     finally:
         set_cli_root_override(None)
 
     if not workspaces:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] No me.entry() call found in script. Add [bold]me.entry(workspace)[/bold] at module level."
         )
         raise typer.Exit(1)
@@ -385,7 +386,7 @@ def _create_dispatch_execution(
             executor=dict(task_executor or {}),
         )
     except (SourceCaptureError, FileNotFoundError) as exc:
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] could not capture the source of "
             f"{mol_run.experiment.entrypoint_file} for run {mol_run.id}: {exc}"
         )
@@ -538,7 +539,7 @@ def _refuse_unrecoverable(replicas: list[tuple[Run, Experiment, Project]]) -> No
     stuck = sorted({exp.name for run, exp, _project in replicas if not can_recover_workflow(run)})
     if not stuck:
         return
-    rprint(
+    err_console.print(
         "[red]Error:[/red] a scheduler worker re-imports the workflow, and these experiments "
         f"record no importable locator: {', '.join(stuck)}.\n"
         "  Keep the Workflow (or its compiled object) in a module-level variable of the "
@@ -641,7 +642,7 @@ def _dispatch_runs(
 
     unmatched = [sel for sel in run_selectors if sel not in matched]
     if unmatched:
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] --run {', '.join(unmatched)} names no run of the "
             "experiments this script defines; nothing was created."
         )

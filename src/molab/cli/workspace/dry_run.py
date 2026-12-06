@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import resolve_workspace_target
 
 if TYPE_CHECKING:
@@ -37,7 +38,9 @@ def _root_for(script: Path, target_spec: str) -> Path:
 
     target, _fs = resolve_workspace_target(target_spec)
     if not isinstance(target, LocalTarget):
-        rprint("[red]Error:[/red] `molab run --dry-run` previews a local workspace root.")
+        err_console.print(
+            "[red]Error:[/red] `molab run --dry-run` previews a local workspace root."
+        )
         raise typer.Exit(1)
     if target_spec != ".":
         return Path(target.path).resolve()
@@ -54,7 +57,7 @@ def _preview(script: Path, root: Path) -> list[dict[str, JSONValue]]:
     try:
         return preview_workflow_script(script, root)
     except Exception as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         rprint(traceback.format_exc(), end="")
         raise typer.Exit(1) from None
 

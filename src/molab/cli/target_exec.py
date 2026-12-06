@@ -10,6 +10,7 @@ import typer
 from molq import MolqError
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.cli.target_cmd import target_app
 from molab.workspace.naming import MOLAB_DIR
@@ -50,7 +51,7 @@ def exec_cmd(
 
     cmd: list[str] = list(command) if command else []
     if not cmd:
-        rprint("[red]Error:[/red] No command provided.")
+        err_console.print("[red]Error:[/red] No command provided.")
         raise typer.Exit(1)
 
     if isinstance(target, RemoteTarget):
@@ -108,11 +109,13 @@ def exec_cmd(
             if result.returncode:
                 raise typer.Exit(result.returncode)
     except (OSError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
     except MolqError as exc:
         detail = exc.context.get("stderr")
-        rprint(f"[red]Error:[/red] {exc}" + (f"\n{str(detail).rstrip()}" if detail else ""))
+        err_console.print(
+            f"[red]Error:[/red] {exc}" + (f"\n{str(detail).rstrip()}" if detail else "")
+        )
         raise typer.Exit(1) from exc
 
 
@@ -122,7 +125,7 @@ def shell(target_spec: TargetOption = ".") -> None:
     target, _fs = resolve_workspace_target(target_spec)
 
     if isinstance(target, RemoteTarget):
-        rprint(
+        err_console.print(
             "[red]Interactive remote shells are unavailable. Use molab target exec for a scheduled command.[/red]"
         )
         raise typer.Exit(1)

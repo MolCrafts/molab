@@ -58,6 +58,7 @@ from mollog import get_logger
 
 from molab.cli._app import app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 
 _log = get_logger("molab.tunnel")
 
@@ -105,7 +106,7 @@ def _local_served(resolved: Path, used_keys: set[str]) -> ServedWorkspace:
     from molab.server.dependencies import ServedWorkspace
 
     if resolved.exists() and not resolved.is_dir():
-        rprint(f"[red]Error:[/red] not a directory: {resolved}")
+        err_console.print(f"[red]Error:[/red] not a directory: {resolved}")
         raise typer.Exit(1)
     if not resolved.exists():
         resolved.mkdir(parents=True, exist_ok=True)
@@ -158,13 +159,13 @@ def _resolve_served(spec: str | Path, used_keys: set[str]) -> ServedWorkspace:
     if raw.startswith("@"):
         name = raw[1:]
         if not name:
-            rprint("[red]Error:[/red] empty workspace target name after @")
+            err_console.print("[red]Error:[/red] empty workspace target name after @")
             raise typer.Exit(1)
         registry = get_workspace_target_registry()
         try:
             target = registry.get(name)
         except KeyError as exc:
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] no workspace target named {name!r} "
                 f"(register via Settings / POST /api/workspace/targets)"
             )
@@ -181,7 +182,7 @@ def _resolve_served(spec: str | Path, used_keys: set[str]) -> ServedWorkspace:
         parsed = parse_target(raw)
     except TargetNeedsResolution as exc:
         # parse_target only raises this for ``@name`` — handled above.
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
 
     if isinstance(parsed, LocalTarget):
@@ -261,7 +262,7 @@ def _start_web_dev_server(
     """
     npm = shutil.which("npm")
     if npm is None:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --dev needs npm on PATH "
             "(install Node.js, or unset --dev and use the bundled UI)."
         )
@@ -672,7 +673,7 @@ def serve(
     if dev:
         web_dir = _find_web_dir()
         if web_dir is None:
-            rprint(
+            err_console.print(
                 "[red]Error:[/red] --dev needs the molab source tree "
                 "(apps/web/package.json not found). Install from a checkout "
                 "with `pip install -e .`, or set MOLAB_WEB_DIR to the "

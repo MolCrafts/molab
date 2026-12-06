@@ -187,7 +187,7 @@ def track(
        the script).
     4. Otherwise: an :class:`OfflineTracker` writing into *dir*
        (``./molab-track`` by default), current for this process. Adopt it
-       later with ``molab runs adopt P E RUN --from DIR``.
+       later with ``molab runs adopt RUN -p P -e E --from DIR``.
 
     Every result works as a context manager; for cases 1 and 2 ``with`` is a
     no-op.

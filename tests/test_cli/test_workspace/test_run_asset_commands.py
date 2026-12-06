@@ -1,8 +1,9 @@
-"""CLI run commands: the harvest gate and the run readers."""
+"""CLI run and asset commands: the harvest gate, the run readers, the asset verbs."""
 
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -12,7 +13,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from molab.cli import app
-from molab.cli.workspace import resources
+from molab.cli.workspace import asset_cmd, runs_cancel, runs_cmd
 from molab.knowledge import Finding, Observation, Report
 from molab.profile import ProfileConfig
 from molab.workspace import Workspace
@@ -32,13 +33,11 @@ def _failed_run(tmp_path: Path):
 
 class TestRunHarvest:
     def test_note_exits_with_the_harvest_gate(self, tmp_path: Path) -> None:
-        ws, exp, run = _failed_run(tmp_path)
+        ws, _exp, run = _failed_run(tmp_path)
         result = CliRunner().invoke(
-            resources.run_app,
+            runs_cmd.run_app,
             [
                 "harvest",
-                exp.project.id,
-                exp.id,
                 run.id,
                 "narrative body",
                 "--of",
@@ -48,18 +47,16 @@ class TestRunHarvest:
             ],
         )
         assert result.exit_code == 1, result.output
-        assert "harvest --of must be one of Finding, Observation, Report" in result.stdout
+        assert "harvest --of must be one of Finding, Observation, Report" in result.stderr
 
     def test_rejected_kinds_exit_1(self, tmp_path: Path) -> None:
-        ws, exp, run = _failed_run(tmp_path)
+        ws, _exp, run = _failed_run(tmp_path)
         runner = CliRunner()
         for kind in ("Decision", "Plan", "Note", "Literature", "FailureAnalysis"):
             result = runner.invoke(
-                resources.run_app,
+                runs_cmd.run_app,
                 [
                     "harvest",
-                    exp.project.id,
-                    exp.id,
                     run.id,
                     "narrative body",
                     "--of",
@@ -73,11 +70,9 @@ class TestRunHarvest:
                 pass
             if result.exit_code == 2:
                 result = runner.invoke(
-                    resources.run_app,
+                    runs_cmd.run_app,
                     [
                         "harvest",
-                        exp.project.id,
-                        exp.id,
                         run.id,
                         "narrative body",
                         "--of",
@@ -97,7 +92,7 @@ class TestRunHarvestRedirect:
     def test_calls_the_knowledge_verb_with_the_run(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        ws, exp, run = _failed_run(tmp_path)
+        ws, _exp, run = _failed_run(tmp_path)
 
         calls: list[dict[str, Any]] = []
 
@@ -113,11 +108,9 @@ class TestRunHarvestRedirect:
             monkeypatch.setattr(cls, "harvest", probe_for(cls))
 
         result = CliRunner().invoke(
-            resources.run_app,
+            runs_cmd.run_app,
             [
                 "harvest",
-                exp.project.id,
-                exp.id,
                 run.id,
                 "the narrative",
                 "--of",
@@ -139,7 +132,7 @@ class TestRunHarvestRedirect:
     def test_rejected_kind_never_calls_the_verb(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        ws, exp, run = _failed_run(tmp_path)
+        ws, _exp, run = _failed_run(tmp_path)
 
         calls: list[Any] = []
 
@@ -151,11 +144,9 @@ class TestRunHarvestRedirect:
             monkeypatch.setattr(cls, "harvest", probe)
 
         result = CliRunner().invoke(
-            resources.run_app,
+            runs_cmd.run_app,
             [
                 "harvest",
-                exp.project.id,
-                exp.id,
                 run.id,
                 "narrative body",
                 "--of",
@@ -167,7 +158,7 @@ class TestRunHarvestRedirect:
 
         assert result.exit_code == 1, result.output
         assert calls == []
-        assert not hasattr(resources, "run_analyze_failure")
+        assert not hasattr(runs_cmd, "run_analyze_failure")
 
 
 # ----------------------------------------------------------------------
@@ -196,8 +187,9 @@ def _run_with_record(tmp_path: Path) -> tuple[Workspace, Run]:
 
 
 def _wide_tables(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Render ``resources`` tables 200 columns wide so no cell is wrapped."""
-    monkeypatch.setattr(resources, "_console", Console(width=200))
+    """Render the run tables 200 columns wide so no cell is wrapped."""
+    monkeypatch.setattr(runs_cmd, "console", Console(width=200))
+    monkeypatch.setattr(runs_cancel, "_console", Console(width=200))
 
 
 class TestRunList:
@@ -207,7 +199,9 @@ class TestRunList:
         ws, _run = _run_with_record(tmp_path)
         _wide_tables(monkeypatch)
 
-        result = CliRunner().invoke(app, ["runs", "list", "p", "e", "--workspace", str(ws.root)])
+        result = CliRunner().invoke(
+            app, ["runs", "list", "-p", "p", "-e", "e", "--workspace", str(ws.root)]
+        )
 
         assert result.exit_code == 0, result.output
         assert "cpu" in result.output
@@ -239,7 +233,7 @@ class TestRunList:
         monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
         _wide_tables(monkeypatch)
 
-        target = ["p", "e"] if command == "list" else ["p", "e", run.id]
+        target = ["-p", "p", "-e", "e"] if command == "list" else [run.id]
         result = CliRunner().invoke(app, ["runs", command, *target, "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
@@ -250,9 +244,7 @@ class TestRunInfo:
     def test_shows_provenance_and_attempt_ids(self, tmp_path: Path) -> None:
         ws, run = _run_with_record(tmp_path)
 
-        result = CliRunner().invoke(
-            app, ["runs", "info", "p", "e", run.id, "--workspace", str(ws.root)]
-        )
+        result = CliRunner().invoke(app, ["runs", "info", run.id, "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
         assert "Profile: cpu" in result.output
@@ -269,9 +261,7 @@ class TestRunInfo:
         except RuntimeError:
             pass
 
-        result = CliRunner().invoke(
-            app, ["runs", "info", "p", "e", run.id, "--workspace", str(ws.root)]
-        )
+        result = CliRunner().invoke(app, ["runs", "info", run.id, "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
         assert "Error: RuntimeError: boom" in result.output
@@ -337,10 +327,12 @@ class TestRunCreate:
         ws.materialize()
         ws.add_project("p").add_experiment("e")
 
-        result = CliRunner().invoke(app, ["runs", "create", "p", "e", "--workspace", str(ws.root)])
+        result = CliRunner().invoke(
+            app, ["runs", "create", "-p", "p", "-e", "e", "--json", "--workspace", str(ws.root)]
+        )
 
         assert result.exit_code == 0, result.output
-        assert "Status: pending" in result.output
+        assert json.loads(result.stdout)["status"] == "pending"
 
 
 def _greeting(tmp_path: Path) -> tuple[Workspace, str]:
@@ -355,9 +347,9 @@ def _greeting(tmp_path: Path) -> tuple[Workspace, str]:
 class TestAssetList:
     @pytest.mark.parametrize("width", [64, 80, 120])
     def test_shows_title_and_kind(self, tmp_path: Path, monkeypatch, width: int) -> None:
-        monkeypatch.setattr(resources, "_console", Console(width=width))
+        monkeypatch.setattr(asset_cmd, "_console", Console(width=width))
         ws, asset_id = _greeting(tmp_path)
-        result = CliRunner().invoke(resources.asset_app, ["list", "-ws", str(ws.root)])
+        result = CliRunner().invoke(asset_cmd.asset_app, ["list", "-ws", str(ws.root)])
         assert result.exit_code == 0, result.output
         assert "greeting" in result.output
         assert "text/plain" in result.output
@@ -367,7 +359,7 @@ class TestAssetList:
 class TestAssetInfo:
     def test_shows_ref_media_type_digest_and_origin(self, tmp_path: Path) -> None:
         ws, asset_id = _greeting(tmp_path)
-        result = CliRunner().invoke(resources.asset_app, ["info", asset_id, "-ws", str(ws.root)])
+        result = CliRunner().invoke(asset_cmd.asset_app, ["info", asset_id, "-ws", str(ws.root)])
         assert result.exit_code == 0, result.output
         assert f"molab:asset/{asset_id}" in result.output
         assert "text/plain" in result.output
@@ -377,7 +369,7 @@ class TestAssetInfo:
 
     def test_unknown_id_exits_1(self, tmp_path: Path) -> None:
         ws, _asset_id = _greeting(tmp_path)
-        result = CliRunner().invoke(resources.asset_app, ["info", "missing", "-ws", str(ws.root)])
+        result = CliRunner().invoke(asset_cmd.asset_app, ["info", "missing", "-ws", str(ws.root)])
         assert result.exit_code == 1
 
 
@@ -393,7 +385,7 @@ class TestAssetLineage:
         with run.start() as ctx:
             produced = ctx.register(b"done\n", title="result.txt")
         result = CliRunner().invoke(
-            resources.asset_app, ["lineage", produced.id, "-ws", str(ws.root)]
+            asset_cmd.asset_app, ["lineage", produced.id, "-ws", str(ws.root)]
         )
         assert result.exit_code == 0, result.output
         assert f"<- {upstream.id}" in result.output
@@ -401,7 +393,7 @@ class TestAssetLineage:
 
 class TestAssetDelete:
     def _delete(self, ws: Workspace, spec: str):
-        return CliRunner().invoke(resources.asset_app, ["delete", spec, "-ws", str(ws.root)])
+        return CliRunner().invoke(asset_cmd.asset_app, ["delete", spec, "-ws", str(ws.root)])
 
     def test_by_id(self, tmp_path: Path) -> None:
         ws, asset_id = _greeting(tmp_path)

@@ -689,7 +689,7 @@ class OfflineTracker(_StagingTracker):
     files and their manifest, plus ``work/_molab/track.json``
     (``started_at``, host, pid, argv, python, cwd), whose ``finished_at`` is
     written by :meth:`close`, at interpreter exit, or when the first ``with``
-    around it exits. ``molab runs adopt P E RUN --from DIR`` folds the
+    around it exits. ``molab runs adopt RUN -p P -e E --from DIR`` folds the
     directory into a sealed attempt.
 
     A directory written before keeps its first ``started_at``: it is one

@@ -45,7 +45,7 @@ Molab supports FAIR-oriented practice inside a managed workspace:
 What Molab does **not** do automatically: publish external identifiers or enforce a community schema. It gives you a strong internal record, and one export that another tool can read:
 
 ```bash
-molab experiment export ising chain-temperature -o chain.crate.zip
+molab experiment export -p ising -e chain-temperature -o chain.crate.zip
 ```
 
 The archive is an [RO-Crate 1.1](https://w3id.org/ro/crate/1.1): the experiment's directory (less its disposable `scratch/`), plus `ro-crate-metadata.json` at its root. Every file is described; an asset's payload carries its `molab:asset/<id>`, title, media type and sha256; every attempt is a `CreateAction` whose `object` is the run's parameters and input assets and whose `result` is what it registered, with `workflow.py` as its `instrument`; every knowledge document names its class. The identifiers are the `molab:` refs, so an unpacked crate still names the same entities.
