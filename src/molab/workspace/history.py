@@ -675,39 +675,35 @@ __all__ = [
     "EntityRef",
     "GitHistory",
     "HistoryEntry",
-    "HistoryPushError",
+    "HistoryRemoteError",
     "Relation",
     "default_gitignore",
+    "git_exchange",
     "managed_ignore_rules",
-    "push_workspace",
 ]
 
 
-class HistoryPushError(RuntimeError):
-    """``git push`` refused; ``stderr`` is git's own message, verbatim."""
+class HistoryRemoteError(RuntimeError):
+    """``git push`` / ``git pull`` refused; ``stderr`` is git's own message, verbatim."""
 
-    def __init__(self, stderr: str) -> None:
+    def __init__(self, verb: str, stderr: str) -> None:
+        self.verb = verb
         self.stderr = stderr
-        super().__init__(f"git push failed: {stderr}")
+        super().__init__(f"git {verb} failed: {stderr}")
 
 
-def push_workspace(workspace: str, remote: str) -> dict[str, str | None]:
-    """Commit anything outstanding, then push the history — the backup verb.
+def git_exchange(root: PathArg, verb: Literal["push", "pull"], remote: str | None) -> None:
+    """Push the history to *remote*, or fast-forward from it.
 
-    The one sweep-then-push body; ``molab history push`` delegates here.
+    With no *remote*, git's configured upstream is used. A pull only ever
+    fast-forwards: a diverged history is git's to explain, not molab's to merge.
 
     Raises:
-        HistoryPushError: ``git push`` exited non-zero.
+        HistoryRemoteError: git exited non-zero.
     """
-    history = GitHistory(workspace)
-    commit = history.sweep()
-    proc = subprocess.run(
-        ["git", "push", remote, "HEAD"],
-        cwd=history.root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    args = ["git", "push"] if verb == "push" else ["git", "pull", "--ff-only"]
+    if remote is not None:
+        args += [remote, "HEAD"]
+    proc = subprocess.run(args, cwd=Path(str(root)), capture_output=True, text=True, check=False)
     if proc.returncode != 0:
-        raise HistoryPushError(proc.stderr.strip())
-    return {"commit": commit, "remote": remote}
+        raise HistoryRemoteError(verb, proc.stderr.strip())

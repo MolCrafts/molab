@@ -60,7 +60,9 @@ _CREATION_PROVENANCE_FIELDS: frozenset[str] = frozenset(
 )
 
 
-_START_PROVENANCE_FIELDS: frozenset[str] = frozenset({"environment", "workflow_hash", "started_at"})
+_START_PROVENANCE_FIELDS: frozenset[str] = frozenset(
+    {"environment", "workflow_hash", "started_at", "inputs"}
+)
 
 
 _PROVENANCE_FIELDS: frozenset[str] = _CREATION_PROVENANCE_FIELDS | _START_PROVENANCE_FIELDS

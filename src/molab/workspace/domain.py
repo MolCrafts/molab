@@ -95,6 +95,21 @@ class EvidenceRef(BaseModel):
     size: int
 
 
+class InputPin(BaseModel):
+    """Which bytes of one input asset an attempt started with.
+
+    A run names its inputs by asset id, and an asset's bytes can be replaced
+    in place under the same id. The pin is the asset's digest at the moment
+    the attempt started, so a later replacement shows the attempt consumed
+    other bytes than the asset now holds (``molab history status``).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    asset_id: str
+    digest: str
+
+
 EvidenceState = Literal["intact", "late_output", "changed", "missing"]
 
 
@@ -231,6 +246,15 @@ class Execution(BaseModel):
     ``sha256:...`` over the task code and the edges. It changes when that
     graph changes. A start-time fact written by ``ExecutionRepository.start``;
     always ``None`` on a QUEUED record.
+    """
+    inputs: tuple[InputPin, ...] = ()
+    """The digest of each of the run's input assets when this attempt started.
+
+    A start-time fact written by ``ExecutionRepository.start``, in the order
+    of the run's ``inputs``. An input that did not resolve to an asset is not
+    pinned (the workflow then fails on it). Empty, and left out of
+    ``execution.json``, when the run names no inputs and for an adopted
+    attempt, which molab did not see start.
     """
 
     evidence: tuple[EvidenceRef, ...] = ()
@@ -495,6 +519,7 @@ __all__ = [
     "ExecutionOrigin",
     "ExecutionStatus",
     "ImportOrigin",
+    "InputPin",
     "RunStatusSummary",
     "SourceFile",
     "SourceManifest",

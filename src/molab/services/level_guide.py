@@ -41,6 +41,11 @@ LEVEL_COMMANDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     "workspace": (
         ("List the projects", "molab workspace ls ."),
         ("Create a project", "molab project create NAME"),
+        (
+            "See what is out of step: asset bytes, runs whose inputs changed, sealed evidence",
+            "molab history status",
+        ),
+        ("See what changed since a version", "molab history diff REV"),
     ),
     "project": (
         ("List the experiments", "molab workspace ls ."),

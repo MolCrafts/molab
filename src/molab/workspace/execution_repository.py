@@ -64,6 +64,7 @@ from .domain import (
     Execution,
     ExecutionMode,
     ExecutionStatus,
+    InputPin,
     RunStatusSummary,
     SourceManifest,
 )
@@ -706,6 +707,7 @@ class ExecutionRepository:
         environment: dict[str, JSONValue] | None = None,
         executor: dict[str, JSONValue] | None = None,
         workflow_hash: str | None = None,
+        inputs: tuple[InputPin, ...] = (),
     ) -> Execution:
         """Start a QUEUED attempt exactly once, adding its start-time facts.
 
@@ -728,6 +730,8 @@ class ExecutionRepository:
             workflow_hash: Digest of the compiled workflow this attempt runs
                 (``sha256:...``), stored as an opaque string. ``Run.start`` /
                 ``ExecutionContext`` forward it here.
+            inputs: The digest of each input asset as the attempt starts
+                (``Run.input_pins``).
 
         Returns:
             The RUNNING record as written.
@@ -751,6 +755,7 @@ class ExecutionRepository:
                     "started_at": datetime.now(UTC),
                     "environment": {**(environment or {}), **current.environment},
                     "workflow_hash": workflow_hash,
+                    "inputs": tuple(inputs),
                 },
             )
         self._record("ExecutionStarted", started, when=started.started_at)
@@ -1250,6 +1255,8 @@ def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None
     if state.observed:
         # Only an adopted attempt says so; see ``Execution.observed``.
         del record["observed"]
+    if not state.inputs:
+        del record["inputs"]
     fs.atomic_write_json(str(path), record)
 
 

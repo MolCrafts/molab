@@ -665,6 +665,18 @@ class AssetRepository:
             return
         self.fs.cp(str(source), dest)
 
+    def payload_location(self, asset_id: str) -> str:
+        """Where the asset's bytes belong, whether or not they are there.
+
+        Raises:
+            KeyError: *asset_id* is not in this scope.
+        """
+        asset = self.get(asset_id)
+        slug = self.find_slug(asset_id)
+        if slug is None:
+            raise KeyError(asset_id)
+        return self.fs.join(self.assets_dir, slug, asset.file)
+
     def payload_path(self, asset_id: str) -> str:
         """Path of the asset's bytes on the workspace filesystem.
 
@@ -673,9 +685,7 @@ class AssetRepository:
             ValueError: The bytes are missing or no longer match the digest.
         """
         asset = self.get(asset_id)
-        slug = self.find_slug(asset_id)
-        assert slug is not None
-        path = self.fs.join(self.assets_dir, slug, asset.file)
+        path = self.payload_location(asset_id)
         if not self.fs.exists(path):
             raise ValueError(f"asset {asset_id} bytes are missing at {path}")
         current = content_ref(self.fs, path)

@@ -101,6 +101,12 @@ executions/eNN/
 `cancelled` or `interrupted`. Sealing sets `sealed_at` and freezes the record.
 The only later change is `pruned_at` / `pruned_dirs`, written by prune.
 
+When an attempt starts, it records the digest of each of its run's input
+assets: `inputs`, a list of `{asset_id, digest}`, written once and left out
+when the run names no inputs. An asset's bytes can be replaced under the same
+id, so the pin is what says which bytes the attempt consumed. `molab history
+status` compares it with the asset's current digest.
+
 ### Liveness
 
 The owner of a running attempt touches the attempt directory itself every 30
@@ -229,7 +235,28 @@ leaves out:
 - imported asset payloads (`assets/*/payload*`);
 - bulk file types (trajectories, model weights, restarts, archives);
 - the attempt directories declared unversioned (`out/`, `work/`);
-- each experiment's `scratch/`.
+- each experiment's `scratch/`;
+- any file over 1 MiB, whatever its name.
+
+### Data remote
+
+An asset's record names its bytes by digest, so the bytes that git leaves out
+can live in a content-addressed store: the **data remote**. The root
+record's `data_remote` field holds its address, either an absolute path or a
+molq destination `cluster:/path`:
+
+```text
+<data remote>/sha256/<first 2 hex>/<other 62 hex>        one file's bytes
+<data remote>/sha256/<first 2 hex>/<other 62 hex>.dir    a directory's manifest
+```
+
+A manifest is JSON, `{"kind": "molab.tree", "files": [{"path", "digest",
+"size"}, …]}`. It is written after every file it lists, so its presence means
+the directory is complete. Objects are never rewritten or deleted.
+`molab history push` sends the remote every asset's bytes it lacks, and then
+pushes git. `molab history fetch` makes each payload the bytes its record
+names. It never replaces bytes that the remote does not also hold, unless
+asked to with `--force`. See [History and Data](../guide/history-and-data.md).
 
 ## User directory
 

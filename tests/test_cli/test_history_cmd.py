@@ -1,8 +1,8 @@
 """``molab history push`` — the CLI is a thin shell over ``push_workspace``.
 
-The sweep-then-push body has one home, :func:`molab.workspace.history.push_workspace`;
-the CLI delegates to it and keeps its own output (``OK pushed → <remote>`` /
-``Error: <git stderr>``).
+The sweep, data push and git push body has one home,
+:func:`molab.workspace.data_sync.push_workspace`; the CLI delegates to it and
+keeps its own output (``OK pushed → <remote>`` / ``Error: <git stderr>``).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 import molab.cli
 import molab.cli.history_cmd as history_cmd
 from molab.workspace import Workspace
+from molab.workspace.data_sync import PushResult
 from molab.workspace.history import GitHistory
 
 pytestmark = [
@@ -43,9 +44,9 @@ class TestHistoryPush:
         root = _workspace(tmp_path / "ws")
         calls: list[tuple[str, str]] = []
 
-        def _fake(workspace: str, remote: str) -> dict[str, str | None]:
-            calls.append((workspace, remote))
-            return {"commit": None, "remote": remote}
+        def _fake(ws: Workspace, remote: str | None) -> PushResult:
+            calls.append((str(ws.root), str(remote)))
+            return PushResult(commit=None, data=None)
 
         monkeypatch.setattr(history_cmd, "push_workspace", _fake)
 

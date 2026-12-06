@@ -117,6 +117,13 @@ class WorkspaceMetadata(BaseModel, frozen=True):
     type: str = "workspace.root"
     created_at: UtcDatetime = Field(default_factory=utc_now)
     targets: list[ComputeTarget] = Field(default_factory=list)
+    data_remote: str | None = None
+    """Where asset bytes too big for git are pushed and fetched (G14).
+
+    An absolute local path or a molq destination ``cluster:/path``; a
+    content-addressed store (:mod:`molab.workspace.data_store`). Kept in the
+    record so a collaborator's clone knows where its bytes are.
+    """
 
 
 class ProjectMetadata(BaseModel, frozen=True):

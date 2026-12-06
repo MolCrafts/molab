@@ -34,6 +34,7 @@ from molab.workspace.domain import (
     ExecutionMode,
     ExecutionOrigin,
     ExecutionStatus,
+    InputPin,
 )
 from molab.workspace.execution_context import ExecutionContext
 from molab.workspace.fs_local import LocalFS
@@ -259,6 +260,7 @@ class TestExecutionContextStartOnce:
             environment: dict[str, JSONValue] | None = None,
             executor: dict[str, JSONValue] | None = None,
             workflow_hash: str | None = None,
+            inputs: tuple[InputPin, ...] = (),
         ) -> Execution:
             # Another process starts the record after ctx2's QUEUED precheck.
             run._execution_repository().start(rec.id)
@@ -267,6 +269,7 @@ class TestExecutionContextStartOnce:
                 environment=environment,
                 executor=executor,
                 workflow_hash=workflow_hash,
+                inputs=inputs,
             )
 
         monkeypatch.setattr(ctx2._executions, "start", racing_start)

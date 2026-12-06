@@ -39,7 +39,8 @@ nav = [
             { "资产" = "guide/assets.md" },
             { "知识与交叉引用" = "guide/knowledge.md" },
             { "工作流持久化" = "guide/workflow-persistence.md" },
-            { "运行配置" = "guide/run-profiles.md" }
+            { "运行配置" = "guide/run-profiles.md" },
+            { "历史与数据" = "guide/history-and-data.md" }
         ]},
         { "运维" = [
             { "服务生命周期" = "guide/server-lifecycle.md" },

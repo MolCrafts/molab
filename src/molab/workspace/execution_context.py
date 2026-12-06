@@ -396,6 +396,7 @@ class ExecutionContext:
             environment=environment,
             executor=_start_executor(environment),
             workflow_hash=self._workflow_hash,
+            inputs=self.run.input_pins(),
         )
         self._execution_id = state.id
         self._execution_dir = self.run.execution_dir(state.id)

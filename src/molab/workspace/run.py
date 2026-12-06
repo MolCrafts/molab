@@ -49,6 +49,7 @@ from .domain import (
     Execution,
     ExecutionMode,
     ExecutionStatus,
+    InputPin,
     RunStatusSummary,
 )
 from .execution_context import RunContext
@@ -419,6 +420,25 @@ class Run(Folder):
     def inputs(self) -> tuple[str, ...]:
         """Asset ids this run declares as inputs."""
         return self._entity_metadata.inputs
+
+    def input_pins(self) -> tuple[InputPin, ...]:
+        """The current digest of each input asset, in ``inputs`` order.
+
+        What an attempt records as it starts (``Execution.inputs``). An id
+        that names no asset is left out: the workflow fails on it with its
+        own error, and nothing here guesses.
+        """
+        if not self.inputs:
+            return ()
+        from .asset_repository import asset_by_id
+
+        workspace = self.experiment.project.workspace
+        pins: list[InputPin] = []
+        for asset_id in self.inputs:
+            asset = asset_by_id(workspace, asset_id)
+            if asset is not None:
+                pins.append(InputPin(asset_id=asset_id, digest=asset.content.digest))
+        return tuple(pins)
 
     @property
     def target(self) -> str | None:
