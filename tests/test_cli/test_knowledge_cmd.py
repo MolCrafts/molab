@@ -381,7 +381,7 @@ class TestKnowledgeWrite:
 
 class TestSourcesAdd:
     def test_a_legacy_directory_holds_no_documents(self, tmp_path: Path, monkeypatch) -> None:
-        monkeypatch.setattr("molab.knowledge.sources.USER_DIR", tmp_path / "user")
+        monkeypatch.setattr("molab.paths.user_dir", lambda: tmp_path / "user")
         root = tmp_path / "wiki"
         (root / "x").mkdir(parents=True)
         (root / "x" / "note.json").write_text("{}\n", encoding="utf-8")
@@ -395,7 +395,7 @@ class TestSourcesAdd:
     def test_a_markdown_file_naming_its_class_is_a_document(
         self, tmp_path: Path, monkeypatch
     ) -> None:
-        monkeypatch.setattr("molab.knowledge.sources.USER_DIR", tmp_path / "user")
+        monkeypatch.setattr("molab.paths.user_dir", lambda: tmp_path / "user")
         root = tmp_path / "wiki"
         root.mkdir()
         (root / "a.md").write_text("---\nclass: Note\n---\n# A\n", encoding="utf-8")

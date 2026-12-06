@@ -62,7 +62,9 @@ def _spawn_background_local_run(
     extra_args: tuple[str, ...] = (),
 ) -> None:
     """Spawn a detached local ``molab run`` worker for long-running jobs."""
-    log_dir = target_path / ".molab" / "background"
+    from molab.workspace.machine import BACKGROUND_LOGS, machine_path
+
+    log_dir = machine_path(target_path, BACKGROUND_LOGS)
     log_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = log_dir / f"{script.stem}-{stamp}.log"

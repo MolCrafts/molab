@@ -44,11 +44,11 @@ from .entity_record import ENTITY_FILENAME, read_canonical, read_type
 from .errors import WorkspaceFormatError
 from .execution_fields import EXECUTION_RECORD_FILENAME
 from .execution_repository import _read_execution
+from .machine import machine_dir, machine_path
 from .models import ExperimentMetadata, ProjectMetadata, RunMetadata
 from .naming import (
     EXECUTION_CONTAINER,
     EXPERIMENT_CONTAINER,
-    MOLAB_DIR,
     PROJECT_CONTAINER,
     RUN_CONTAINER,
     parse_execution_seq,
@@ -173,9 +173,9 @@ _LEVELS: Final[dict[str, _Level]] = {
 }
 
 
-def catalog_path(fs: FileSystem, directory: PathArg, level_type: str) -> str:
+def catalog_path(directory: PathArg, level_type: str) -> str:
     """``<level>/.molab/<container>.jsonl`` for a level of *level_type*."""
-    return fs.join(directory, MOLAB_DIR, f"{_LEVELS[level_type].container}.jsonl")
+    return str(machine_path(directory, f"{_LEVELS[level_type].container}.jsonl"))
 
 
 def refresh_catalog(fs: FileSystem, directory: PathArg) -> Catalog:
@@ -205,7 +205,7 @@ def refresh_catalog(fs: FileSystem, directory: PathArg) -> Catalog:
 def _refresh(fs: FileSystem, directory: PathArg, level_type: str, level_id: str) -> Catalog:
     """Refresh one level whose type and id the caller already knows."""
     level = _LEVELS[level_type]
-    path = catalog_path(fs, directory, level_type)
+    path = catalog_path(directory, level_type)
     header = CatalogHeader(kind=f"molab.{level.container}", level=level_type, id=level_id)
     loaded = _read(fs, path, header, level.row)
     previous = loaded if loaded is not None else {}
@@ -240,7 +240,7 @@ def _read(
 def _write(fs: FileSystem, directory: PathArg, path: str, catalog: Catalog) -> None:
     lines = [catalog.header.model_dump_json()]
     lines.extend(row.model_dump_json() for row in catalog.rows)
-    fs.mkdir(fs.join(directory, MOLAB_DIR), parents=True, exist_ok=True)
+    fs.mkdir(str(machine_dir(directory)), parents=True, exist_ok=True)
     fs.atomic_write_text(path, "\n".join(lines) + "\n")
 
 

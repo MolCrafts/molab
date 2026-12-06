@@ -89,7 +89,7 @@ Have Open OnDemand or the approved site launcher run, **as Alice**:
 
 ```bash
 molab-sharing worker /project/alice/workspace \
-  --config /home/alice/.molab/sharing-worker.json --port 8081
+  --config /home/alice/.molcrafts/.molab/sharing-worker.json --port 8081
 ```
 
 Molab neither elevates privileges nor launches another user's process. Both

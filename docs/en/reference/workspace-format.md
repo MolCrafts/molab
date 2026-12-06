@@ -18,8 +18,9 @@ It is never upgraded in place.
 3. **Each level is self-contained.** You can copy or move any level's
    directory as a whole. Its facts and its machine state go with it. No
    level keeps its state in a directory above it.
-4. **`.molab/` holds only what can be rebuilt.** It is ignored by git, and
-   deleting it loses no fact.
+4. **`.molab/` holds only molab's intermediate files.** Each one can be
+   rebuilt, or belongs to molab's own running and is read by no experiment.
+   It is ignored by git, and deleting it changes no experiment fact.
 5. **Git is the history.** Canonical files are committed. Bulk data and
    `.molab/` are not.
 6. **The shape is the format.** No file carries a version stamp. Every
@@ -118,18 +119,38 @@ Reaping seals the attempt as `failed`.
 
 ## `.molab/`
 
-Every level has its own `.molab/`. It holds only what can be rebuilt, so
-deleting it loses no fact.
+Every level has its own `.molab/`. It holds molab's intermediate files, and
+each one is of one of two kinds:
 
-| File | Where | Holds | If deleted |
-|---|---|---|---|
-| `lock` | every level | the lock on the level's record | nothing |
-| `<container>.jsonl` | every level | the catalog of the level's children | rebuilt on the next query |
-| `*.lock` | any level | creation, attempt and asset locks | nothing |
-| `asset-replacements/` | asset owners | staging while an asset's bytes are replaced | nothing |
-| `cache/` | run | the workflow node cache | recomputed on the next run |
-| `history.lock` | workspace | the git commit lock | nothing |
-| `validate-baseline.json` | workspace | the `check tree --new-only` baseline | the baseline resets |
+- **rebuildable**: deleting it loses nothing. A lock is re-created when it is
+  needed, a catalog is rebuilt and a cache is recomputed.
+- **operational**: it belongs to molab's own running (staging, logs of a
+  detached worker, the checker's baseline). No experiment reads it.
+
+A decision a person made is neither kind, so it never lives here (see
+[User directory](#user-directory)). Deleting every `.molab/` in a workspace
+changes no experiment fact.
+
+The list of what may live there is closed. It is declared in code
+(`molab.workspace.machine.MACHINE_ENTRIES`):
+
+| Entry | Levels | Kind | Holds | If deleted |
+|---|---|---|---|---|
+| `lock` | every level | rebuildable | the lock on the level's record | nothing |
+| `*.lock` | every level | rebuildable | creation, attempt, asset and commit locks | nothing |
+| `projects.jsonl` | workspace | rebuildable | the catalog of the workspace's projects | rebuilt on the next query |
+| `experiments.jsonl` | project | rebuildable | the catalog of the project's experiments | rebuilt on the next query |
+| `runs.jsonl` | experiment | rebuildable | the catalog of the experiment's runs | rebuilt on the next query |
+| `executions.jsonl` | run | rebuildable | the catalog of the run's attempts | rebuilt on the next query |
+| `cache` | run | rebuildable | the workflow node cache | recomputed |
+| `asset-replacements` | workspace, project, experiment | operational | staging while an asset's bytes are replaced | an interrupted replacement is abandoned; the asset keeps its old bytes |
+| `background` | workspace | operational | logs of detached `molab run --bg` workers | those logs; each attempt keeps its own `run.log` |
+| `check` | workspace | operational | `molab check tree --snapshot` snapshots | `--since` has nothing to compare against |
+| `validate-baseline.json` | workspace | operational | the `molab check tree --new-only` baseline | the baseline resets |
+
+molab cannot write any other name there: the path function refuses it.
+`molab check tree` reports an entry that is not declared for its level
+(`machine.undeclared`).
 
 On a filesystem that molab cannot lock (a remote tree), a lock lives in the
 user directory instead.
@@ -213,7 +234,9 @@ leaves out:
 ## User directory
 
 Files that belong to a person rather than a workspace live in
-`~/.molcrafts/.molab/`:
+`~/.molcrafts/.molab/`. That includes a person's decisions about one
+workspace. These are kept under the workspace's id, so they follow the workspace
+when its directory moves:
 
 | Path | Holds |
 |---|---|
@@ -223,6 +246,8 @@ Files that belong to a person rather than a workspace live in
 | `workspace_targets.json` | the registry of served workspaces |
 | `remote_cache/<target>/` | the local cache of a remote workspace |
 | `knowledge.json` | the user's knowledge sources |
+| `workspaces/<id>/knowledge.json` | the knowledge sources this person added for one workspace |
+| `workspaces/<id>/sharing/` | the projects of one workspace this person approved for publication |
 | `locks/` | locks for trees molab cannot lock in place |
 
 ## Moving a level

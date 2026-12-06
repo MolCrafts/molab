@@ -36,7 +36,9 @@ from molab.atomicio import FileLockTimeoutError, file_lock
 
 from .execution_dirs import scratch_dirs
 from .fs import PathArg
-from .naming import EXPERIMENT_CONTAINER, MOLAB_DIR, SCRATCH_CONTAINER
+from .fs_local import LocalFS
+from .machine import lock_path
+from .naming import EXPERIMENT_CONTAINER, SCRATCH_CONTAINER
 
 logger = get_logger(__name__)
 
@@ -433,9 +435,7 @@ class GitHistory:
     # ── internals ────────────────────────────────────────────────────────
 
     def _lock_path(self) -> Path:
-        directory = self.root / MOLAB_DIR
-        directory.mkdir(parents=True, exist_ok=True)
-        return directory / "history.lock"
+        return lock_path(LocalFS(), self.root, "history.lock")
 
     def _message(
         self,

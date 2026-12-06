@@ -70,8 +70,6 @@ if TYPE_CHECKING:
     from molab.workspace.validate import ValidationReport, Violation
 
 __all__ = [
-    "BASELINE_FILENAME",
-    "SNAPSHOT_DIRNAME",
     "SNAPSHOT_TTL",
     "CheckIssue",
     "Verdict",
@@ -89,10 +87,6 @@ __all__ = [
     "write_baseline",
 ]
 
-#: Directory under the workspace's ``.molab/`` that holds session snapshots.
-SNAPSHOT_DIRNAME: Final = "check"
-#: The workspace's persistent baseline, under ``.molab/``.
-BASELINE_FILENAME: Final = "validate-baseline.json"
 #: A snapshot older than this is deleted when another is written.
 SNAPSHOT_TTL: Final = timedelta(days=30)
 
@@ -173,7 +167,11 @@ def check_workspace(
     )
     knowledge = validate_knowledge(ws, fs=ws.fs, errors_only=errors_only, scope=wanted)
     folded = tuple(Violation.model_validate(item) for item in knowledge)
-    hygiene = (*_guide_issues(ws, wanted), *_asset_issues(ws, wanted))
+    hygiene = (
+        *_guide_issues(ws, wanted),
+        *_machine_issues(ws, wanted),
+        *_asset_issues(ws, wanted),
+    )
     compared = () if errors_only else _workflow_issues(ws, wanted)
     return ValidationReport(
         root=report.root, violations=(*report.violations, *folded, *hygiene, *compared)
@@ -187,6 +185,11 @@ _HYGIENE_HINTS: dict[str, str] = {
     ),
     "agents.stale": (
         "This AGENTS.md teaches a layout molab no longer writes. Run `molab workspace agents sync`."
+    ),
+    "machine.undeclared": (
+        "`.molab/` holds only what molab can rebuild or its own running state "
+        "(`molab.workspace.machine.MACHINE_ENTRIES`); deleting it must change no experiment "
+        "fact. Move a decision this holds out of `.molab/`, then delete the entry."
     ),
     "asset.slot": (
         "Each asset lives in its slot: `<run>--<title>` for a run's product, `<title>` for "
@@ -243,6 +246,34 @@ def _levels(root: Path, scope: frozenset[str] | None) -> Iterator[tuple[str, str
             yield from walk(child, depth + 1)
 
     yield from walk(root, 0)
+
+
+def _machine_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation]:
+    """``machine.undeclared`` for each entry of a level's ``.molab/`` the declaration lacks."""
+    from molab.workspace.fs_local import LocalFS
+    from molab.workspace.machine import machine_dir, machine_entry
+    from molab.workspace.naming import MOLAB_DIR
+
+    if not isinstance(ws.fs, LocalFS):
+        return []
+    root = Path(str(ws.resolve()))
+    issues: list[Violation] = []
+    for rel, kind in [("", "workspace"), *_levels(root, scope)]:
+        directory = machine_dir(root / rel)
+        if not directory.is_dir():
+            continue
+        for entry in sorted(directory.iterdir()):
+            declared = machine_entry(entry.name)
+            if declared is not None and kind in declared.levels:
+                continue
+            path = "/".join(part for part in (rel, MOLAB_DIR, entry.name) if part)
+            detail = (
+                f"{entry.name!r} is not declared"
+                if declared is None
+                else f"{entry.name!r} is not declared at a {kind}"
+            )
+            issues.append(_hygiene(path, "machine.undeclared", detail))
+    return issues
 
 
 def _guide_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation]:
@@ -445,19 +476,17 @@ def snapshot_name(name: str) -> str:
     return cleaned or "default"
 
 
-def _machine_dir(ws: Workspace) -> Path:
-    from molab.workspace import Workspace
-
-    return Path(str(Workspace.machine_dir(ws.resolve())))
-
-
 def _snapshot_path(ws: Workspace, name: str) -> Path:
-    return _machine_dir(ws) / SNAPSHOT_DIRNAME / f"{snapshot_name(name)}.json"
+    from molab.workspace.machine import CHECK_SNAPSHOTS, machine_path
+
+    return machine_path(ws.resolve(), CHECK_SNAPSHOTS, f"{snapshot_name(name)}.json")
 
 
 def baseline_path(ws: Workspace) -> Path:
     """Where *ws*'s persistent baseline lives (``.molab/validate-baseline.json``)."""
-    return _machine_dir(ws) / BASELINE_FILENAME
+    from molab.workspace.machine import CHECK_BASELINE, machine_path
+
+    return machine_path(ws.resolve(), CHECK_BASELINE)
 
 
 def _write_keys(path: Path, name: str, report: ValidationReport) -> None:
@@ -527,7 +556,7 @@ def _take_snapshot(ws: Workspace, name: str, *, report: ValidationReport | None 
 def write_baseline(ws: Workspace, *, report: ValidationReport | None = None) -> Path:
     """Record the errors of *ws* right now as its persistent baseline; return its file."""
     path = baseline_path(ws)
-    _write_keys(path, BASELINE_FILENAME, report or check_workspace(ws, errors_only=True))
+    _write_keys(path, path.name, report or check_workspace(ws, errors_only=True))
     return path
 
 

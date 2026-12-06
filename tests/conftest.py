@@ -50,7 +50,7 @@ def strip_ansi(text: str) -> str:
 def _hermetic_operator_config(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[None]:
-    """Isolate every test from the developer's ``~/.molab/config.json``.
+    """Isolate every test from the developer's ``~/.molcrafts/.molab/``.
 
     * **file** — ``OPERATOR_CONFIG_PATH`` is pointed at a fresh tmp path, so
       nothing reads or writes the operator's real config.
@@ -59,13 +59,19 @@ def _hermetic_operator_config(
       after, so a test that sets a key cannot leak it into the next one.
     """
     import molab
+    import molab.paths
     from molab.services import operator_config
 
+    n = next(_operator_config_names)
     monkeypatch.setattr(
         operator_config,
         "OPERATOR_CONFIG_PATH",
-        tmp_path_factory.getbasetemp() / f"operator-config-{next(_operator_config_names)}.json",
+        tmp_path_factory.getbasetemp() / f"operator-config-{n}.json",
     )
+    # A person's per-workspace state (knowledge sources, sharing approvals) is
+    # resolved through ``molab.paths.user_dir`` at call time.
+    user_dir = tmp_path_factory.getbasetemp() / f"user-dir-{n}"
+    monkeypatch.setattr(molab.paths, "user_dir", lambda: user_dir)
     before = dict(molab.config)
     yield
     for key in list(molab.config.keys()):

@@ -241,9 +241,9 @@ class Workspace(Folder):
         Returns:
             ``<root>/.molab`` as a :class:`molab.path.Path`.
         """
-        from .naming import MOLAB_DIR
+        from .machine import machine_dir
 
-        return Path(str(root)) / MOLAB_DIR
+        return Path(str(machine_dir(root)))
 
     @staticmethod
     def is_node_dir(path: PathArg, *, fs: FileSystem | None = None) -> bool:

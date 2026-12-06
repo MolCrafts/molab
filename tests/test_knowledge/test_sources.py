@@ -19,6 +19,7 @@ from molab.workspace import Workspace
 
 @pytest.fixture
 def store(tmp_path: Path) -> KnowledgeSourceStore:
+    Workspace(tmp_path / "ws", name="ws").materialize()
     return KnowledgeSourceStore(tmp_path / "ws", user_dir=tmp_path / "user")
 
 
@@ -104,24 +105,32 @@ class TestKnowledgeSourceStore:
         with pytest.raises(ValueError, match="workspace_root"):
             store.config_path(KnowledgeScope.WORKSPACE)
 
-    def test_workspace_config_lands_in_the_hidden_molab_dir(
-        self, store: KnowledgeSourceStore, tmp_path: Path
-    ) -> None:
-        assert store.config_path(KnowledgeScope.WORKSPACE) == Path(
-            Workspace.machine_dir(tmp_path / "ws") / "knowledge.json"
+    def test_workspace_config_is_the_persons_keyed_by_workspace_id(self, tmp_path: Path) -> None:
+        ws = Workspace(tmp_path / "ws", name="ws")
+        ws.materialize()
+        store = KnowledgeSourceStore(tmp_path / "ws", user_dir=tmp_path / "user")
+
+        path = store.config_path(KnowledgeScope.WORKSPACE)
+
+        assert path == tmp_path / "user" / "workspaces" / ws.id / "knowledge.json"
+        assert ".molab" not in path.relative_to(tmp_path / "user").parts
+
+    def test_workspace_config_follows_the_workspace_when_it_moves(self, tmp_path: Path) -> None:
+        Workspace(tmp_path / "ws", name="ws").materialize()
+        KnowledgeSourceStore(tmp_path / "ws", user_dir=tmp_path / "user").add(
+            WikiSource(name="lab", root="/wiki"), scope=KnowledgeScope.WORKSPACE
         )
+        (tmp_path / "ws").rename(tmp_path / "moved")
 
-    def test_workspace_config_ignores_the_cli_root_override(self, tmp_path: Path) -> None:
-        from molab.workspace.workspace import set_cli_root_override
+        moved = KnowledgeSourceStore(tmp_path / "moved", user_dir=tmp_path / "user")
 
-        set_cli_root_override(tmp_path / "other", explicit=True)
-        try:
-            store = KnowledgeSourceStore(tmp_path / "ws", user_dir=tmp_path / "user")
-            assert store.config_path(KnowledgeScope.WORKSPACE) == Path(
-                Workspace.machine_dir(tmp_path / "ws") / "knowledge.json"
-            )
-        finally:
-            set_cli_root_override(None)
+        assert [(s.name, scope) for s, scope in moved.list()] == [("lab", KnowledgeScope.WORKSPACE)]
+
+    def test_workspace_scope_needs_a_workspace_record(self, tmp_path: Path) -> None:
+        store = KnowledgeSourceStore(tmp_path / "bare", user_dir=tmp_path / "user")
+        with pytest.raises(ValueError, match="requires a workspace at"):
+            store.config_path(KnowledgeScope.WORKSPACE)
+        assert store.list() == []
 
     def test_sources_defines_no_machine_dir_name(self) -> None:
         import molab.knowledge.sources as sources

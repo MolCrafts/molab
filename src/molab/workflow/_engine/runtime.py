@@ -38,6 +38,8 @@ from typing import TYPE_CHECKING, Any, cast
 import anyio
 from mollog import get_logger
 
+from molab.workspace.machine import NODE_CACHE
+
 from ..protocols import JSONMapping, JSONValue, RunContextLike, TaskOutput, UserDeps
 from ..types import WorkflowError, WorkflowExecution, WorkflowResult
 from .engine import run_plan
@@ -113,7 +115,6 @@ def _resolve_cache(
 
 # The node cache's own subdirectory inside the machine dir the workspace hands
 # out — workflow-owned content naming, not a workspace layout literal.
-_NODE_CACHE_DIRNAME = "cache"
 
 
 def _auto_cache_from_run_context(run_context: RunContextLike | None) -> Caching | None:
@@ -137,7 +138,7 @@ def _auto_cache_from_run_context(run_context: RunContextLike | None) -> Caching 
     if not callable(machine_dir):
         return None
     try:
-        store_dir = Path(machine_dir()) / _NODE_CACHE_DIRNAME
+        store_dir = Path(machine_dir()) / NODE_CACHE
     except (TypeError, OSError):
         return None
     from ..cache import Caching

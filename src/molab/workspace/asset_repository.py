@@ -34,8 +34,8 @@ from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 from .history import AgentRef
-from .machine import lock_path
-from .naming import ASSET_CONTAINER, MOLAB_DIR
+from .machine import ASSET_REPLACEMENTS, lock_path, machine_path
+from .naming import ASSET_CONTAINER
 
 if TYPE_CHECKING:
     from .workspace import Workspace
@@ -570,9 +570,7 @@ class AssetRepository:
                     "replaced_at": datetime.now(UTC),
                 }
             )
-            staging = self.fs.join(
-                self.scope_dir, MOLAB_DIR, "asset-replacements", generate_uuid7()
-            )
+            staging = str(machine_path(self.scope_dir, ASSET_REPLACEMENTS, generate_uuid7()))
             prepared = self.fs.join(staging, "new")
             backup = self.fs.join(staging, "previous")
             restore_required = False

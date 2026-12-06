@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import molab.paths
 from molab.services.path_check import check_path
 from molab.workspace import Workspace
 from molab.workspace.fs_local import LocalFS
@@ -101,10 +102,9 @@ def test_a_lock_for_a_tree_molab_cannot_lock_lives_under_the_user_dir(
 ) -> None:
     # The type decides, not the place: make the local disk read as one molab cannot lock.
     monkeypatch.setattr("molab.workspace.machine.LocalFS", type("Other", (), {}))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     remote_level = "/scratch/user/lab/projects/p"
 
     path = lock_path(LocalFS(), remote_level, "lock")
 
-    assert path.is_relative_to(tmp_path / "home" / ".molcrafts" / ".molab" / "locks")
+    assert path.is_relative_to(molab.paths.user_dir() / "locks")
     assert not Path(remote_level).exists()
