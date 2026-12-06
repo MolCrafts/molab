@@ -20,8 +20,6 @@ from molab.path import Path
 from .naming import PROJECT_CONTAINER, entity_slug
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from .fs import FileSystem
     from .workspace import Workspace
 
@@ -47,22 +45,6 @@ from .folder import (
 )
 from .fs import PathArg
 from .models import FolderMetadata, ProjectMetadata
-
-_scaffold_writer: Callable[[Project], bool] | None = None
-_scaffold_directories: frozenset[str] = frozenset()
-
-
-def _set_project_scaffold(
-    writer: Callable[[Project], bool], *, directories: frozenset[str]
-) -> None:
-    """Register the application files that accompany each project."""
-    global _scaffold_writer, _scaffold_directories
-    _scaffold_writer = writer
-    _scaffold_directories = directories
-
-
-def _project_scaffold_directories() -> frozenset[str]:
-    return _scaffold_directories
 
 
 @register_entity_class
@@ -138,7 +120,9 @@ class Project(Folder):
     @classmethod
     def from_disk(cls, child_dir: PathArg, parent: Folder) -> Project:
         """Load the ``index.md`` record and rebuild entity state. See Folder.from_disk hook docs."""
-        meta = _load_metadata(ProjectMetadata, cls._require_record(child_dir, parent))
+        meta = _load_metadata(
+            ProjectMetadata, cls._require_record(child_dir, parent), where=child_dir
+        )
         folder_meta = FolderMetadata(
             id=meta.id,
             name=meta.name,
@@ -234,13 +218,13 @@ class Project(Folder):
             self.metadata.model_dump(mode="json"),
             workspace_id=host.metadata.id,
             path=self.project_dir,
-            also=self._parent_index_paths(),
         )
         self._sync_scaffold()
 
     def _sync_scaffold(self) -> None:
-        if _scaffold_writer is not None:
-            _scaffold_writer(self)
+        from .scaffold import sync_level_scaffold
+
+        sync_level_scaffold(self)
 
     def _move_target_id(self, new_name: str | None) -> str:
         """A Project keeps its UUID id across a move; only the name changes."""
@@ -261,9 +245,8 @@ class Project(Folder):
         return _record_payload(self._entity_metadata)
 
     def save(self) -> None:
-        """Persist current metadata to the ``index.md`` record, then refresh the index."""
+        """Persist current metadata to the ``index.md`` record."""
         self._write_record(self._canonical_record())
-        self._record_written()
 
     def import_asset(
         self,

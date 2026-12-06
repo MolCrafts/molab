@@ -220,13 +220,13 @@ class TestRunsAdopt:
         assert record["based_on_execution_id"] == "e01"
 
 
-class TestIndexShowWrite:
+class TestRecordShowWrite:
     def test_write_replaces_the_body_and_keeps_the_frontmatter(self, lab: Path) -> None:
         index = lab / "projects" / "alpha" / "experiments" / "sweep" / "index.md"
         meta_before, _ = frontmatter.split(index.read_text())
 
         _invoke(
-            "workspace", "index", "write", "-p", "alpha", "-e", "sweep", "--from", "-", "-ws", str(lab),
+            "workspace", "record", "write", "-p", "alpha", "-e", "sweep", "--from", "-", "-ws", str(lab),
             stdin="# Sweep\n\nWhy we ran it.\n",
         )  # fmt: skip
 
@@ -234,12 +234,12 @@ class TestIndexShowWrite:
         assert meta_after == meta_before
         assert body == "# Sweep\n\nWhy we ran it.\n"
         shown = _invoke(
-            "workspace", "index", "show", "-p", "alpha", "-e", "sweep", "--body", "-ws", str(lab)
+            "workspace", "record", "show", "-p", "alpha", "-e", "sweep", "--body", "-ws", str(lab)
         )
         assert shown.stdout == "# Sweep\n\nWhy we ran it.\n"
         head = _invoke(
             "workspace",
-            "index",
+            "record",
             "show",
             "-p",
             "alpha",
@@ -261,28 +261,20 @@ class TestIndexShowWrite:
         before = index.read_text()
 
         result = runner.invoke(
-            app, ["workspace", "index", "write", "--from", str(source), "-ws", str(lab)]
+            app, ["workspace", "record", "write", "--from", str(source), "-ws", str(lab)]
         )
 
         assert result.exit_code == 1
         assert index.read_text() == before
 
     def test_show_with_no_flags_is_the_root(self, lab: Path) -> None:
-        shown = _invoke("workspace", "index", "show", "-ws", str(lab))
+        shown = _invoke("workspace", "record", "show", "-ws", str(lab))
         assert shown.stdout == (lab / "index.md").read_text()
 
-    def test_sync_rebuilds_the_knowledge_sections(self, lab: Path) -> None:
-        container = lab / "knowledges"
-        container.mkdir()
-        (container / "hand.md").write_text("---\nclass: Note\n---\n# Hand\n")
-
-        result = _invoke("workspace", "index", "sync", "-ws", str(lab))
-
-        assert "1 knowledge section(s)" in " ".join(result.output.split())
-        meta, _ = frontmatter.split((lab / "index.md").read_text())
-        assert meta["index"]["knowledges"] == [
-            {"path": "knowledges/hand.md", "class": "Note", "title": "Hand"}
-        ]
+    def test_there_is_no_sync(self, lab: Path) -> None:
+        result = runner.invoke(app, ["workspace", "record", "sync", "-ws", str(lab)])
+        assert result.exit_code != 0
+        assert runner.invoke(app, ["workspace", "index", "show", "-ws", str(lab)]).exit_code != 0
 
 
 class TestScratchClean:
@@ -531,4 +523,4 @@ class TestKnowledgeCreatedBy:
         assert meta["created_by"] == "claude"
         assert meta["class"] == "Observation"
         exp_meta, _ = frontmatter.split(doc.parent.parent.joinpath("index.md").read_text())
-        assert exp_meta["index"]["knowledges"][0]["path"] == "knowledges/idea.md"
+        assert "index" not in exp_meta

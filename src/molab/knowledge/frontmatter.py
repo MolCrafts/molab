@@ -44,7 +44,7 @@ def dump_frontmatter(meta: dict[str, object], body: str, *, path: object = None)
     """Render *meta* + *body* as the document file *path* names."""
     cleaned = {k: v for k, v in meta.items() if v is not None and v != "" and v != []}
     if path is not None and is_html_document(path):
-        from .index_section import document_title
+        from .search import document_title
 
         title = document_title(cleaned, body, PurePosixPath(str(path)).stem)
         return dump_html(cleaned, body, title=title)

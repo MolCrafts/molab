@@ -430,8 +430,8 @@ class ExecutionContext:
             atexit.unregister(self._seal_at_exit)
             self._seal_at_exit_registered = False
         self._track_claim = False
-        # Stop touching, but leave the file until seal succeeds. A crash in
-        # the work below then still has a heartbeat the reaper can judge.
+        # Stop touching. A crash in the work below leaves the attempt claimed
+        # with an ageing directory, which the reaper judges.
         if self._heartbeat is not None:
             self._heartbeat.stop()
         # Before the seal: it hashes stdout.log / stderr.log into the evidence,
@@ -457,8 +457,6 @@ class ExecutionContext:
         if self._seal_watch is not None:
             self._seal_watch.expire()
         self._report_staged_after_fold()
-        if self._heartbeat is not None:
-            self._heartbeat.remove()
         self._entered = False
         return False
 
@@ -481,8 +479,6 @@ class ExecutionContext:
             f"Execution {self.id} was sealed {status} by another process before it exited; "
             f"not recorded: {dropped}"
         )
-        if self._heartbeat is not None:
-            self._heartbeat.remove()
         self._entered = False
 
     async def __aenter__(self) -> ExecutionContext:

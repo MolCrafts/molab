@@ -52,8 +52,8 @@ from typing import cast
 from pydantic import ValidationError
 
 from molab._typing import JSONValue
+from molab.atomicio import file_lock
 
-from ._file_lock import file_lock
 from .asset_repository import content_ref
 from .domain import (
     ACTIVE_EXECUTION_STATUSES,
@@ -83,8 +83,8 @@ from .execution_fields import (
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
 from .history import AgentRef, EntityRef, GitHistory, Relation
+from .machine import lock_path
 from .naming import execution_slug
-from .schema_version import read_versioned_json, write_versioned_json
 
 # Attempts are ``e01``, ``e02``, … with no gaps (the next id is max(seq) + 1).
 # Probing this many files in one ``read_many`` covers a normal run. A longer
@@ -266,7 +266,16 @@ def _execution_from(document: object, path: str) -> Execution:
     try:
         return Execution.model_validate(document)
     except ValidationError as exc:
-        raise WorkspaceFormatError(path, f"{exc.error_count()} invalid field(s)") from exc
+        raise WorkspaceFormatError.invalid(path, exc) from exc
+
+
+def _read_execution(fs: FileSystem, path: str) -> Execution:
+    """Read and validate one ``execution.json`` through *fs*."""
+    try:
+        document = json.loads(fs.read_text(path))
+    except ValueError as exc:
+        raise WorkspaceFormatError(path, f"not JSON ({exc})") from exc
+    return _execution_from(document, path)
 
 
 class ExecutionRepository:
@@ -572,7 +581,7 @@ class ExecutionRepository:
         path = self.state_path(execution_id)
         if not self.fs.exists(path):
             raise KeyError(f"Execution {execution_id!r} not found under Run {self.run_id!r}")
-        state = _execution_from(read_versioned_json(path, fs=self.fs), path)
+        state = _read_execution(self.fs, path)
         if state.run_id != self.run_id:
             raise ValueError(f"Execution {execution_id!r} belongs to another Run")
         return state
@@ -658,12 +667,9 @@ class ExecutionRepository:
                 continue
             blob = loaded.get(path)
             if isinstance(blob, bytes):
-                document = json.loads(blob)
-                if isinstance(document, dict):
-                    document.pop("schema_version", None)
-                states.append(_execution_from(document, path))
+                states.append(_execution_from(json.loads(blob), path))
             else:
-                states.append(_execution_from(read_versioned_json(path, fs=self.fs), path))
+                states.append(_read_execution(self.fs, path))
         return sorted(states, key=lambda item: item.seq)
 
     def summary(self) -> RunStatusSummary:
@@ -899,9 +905,8 @@ class ExecutionRepository:
     def merge_remote(self, execution_id: str, document: Mapping[str, object]) -> Execution:
         """Fold the record a worker wrote on another filesystem into this one.
 
-        ``document`` is the remote ``execution.json`` of the same attempt. Its
-        ``schema_version`` key is dropped (the ``read_versioned_json`` rule, no
-        version gate) and the rest validated as an ``Execution``.
+        ``document`` is the remote ``execution.json`` of the same attempt,
+        validated as an ``Execution`` (an unknown key is refused).
 
         Merge rule: the remote record wins for status, ``started_at`` /
         ``finished_at``, ``environment``, artifacts, evidence, error and
@@ -940,9 +945,7 @@ class ExecutionRepository:
                 ``environment`` key. Nothing is written.
             pydantic.ValidationError: ``document`` is not a valid ``Execution``.
         """
-        remote = Execution.model_validate(
-            {key: value for key, value in document.items() if key != "schema_version"}
-        )
+        remote = Execution.model_validate(dict(document))
         with file_lock(self._seal_lock(execution_id)):
             with file_lock(self._state_lock(execution_id)):
                 current = self.get(execution_id)
@@ -1127,19 +1130,16 @@ class ExecutionRepository:
 
     # ── internals ────────────────────────────────────────────────────────
 
+    # The attempt locks live in the run's own ``.molab/`` (:mod:`.machine`).
+
     def _create_lock(self) -> Path:
-        return self._lock_dir() / f"{self.run_id}.create.lock"
+        return lock_path(self.fs, self.run_dir, "executions.create.lock")
 
     def _state_lock(self, execution_id: str) -> Path:
-        return self._lock_dir() / f"{self.run_id}.{execution_id}.state.lock"
+        return lock_path(self.fs, self.run_dir, f"{execution_id}.state.lock")
 
     def _seal_lock(self, execution_id: str) -> Path:
-        return self._lock_dir() / f"{self.run_id}.{execution_id}.seal.lock"
-
-    def _lock_dir(self) -> Path:
-        path = Path(self.workspace_root) / ".molab" / "locks"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+        return lock_path(self.fs, self.run_dir, f"{execution_id}.seal.lock")
 
     def _record(self, event: str, state: Execution, *, when: datetime | None) -> str | None:
         relations = [
@@ -1235,21 +1235,6 @@ class ExecutionRepository:
 
     def _write_state(self, state: Execution) -> None:
         _write_execution(self.fs, self.state_path(state.id), state)
-        # Every record write (create, start, seal, adopt, prune, …) refreshes
-        # the run's own ``index.md`` attempt list — never its experiment's: a
-        # parent row carries no hot state. A failed refresh is only logged.
-        from .index_projection import refresh_run_index
-
-        refresh_run_index(self.fs, self.run_dir, lock_root=self.workspace_root)
-
-
-def list_executions(fs: FileSystem, run_dir: PathArg) -> builtins.list[Execution]:
-    """Every attempt record under *run_dir*, ordered by ``seq``. Reads only.
-
-    The read side of :meth:`ExecutionRepository.list` for a caller that has a
-    run directory but no run identity (the ``index.md`` projection).
-    """
-    return ExecutionRepository(run_dir, run_dir, run_id="", project_id="", fs=fs).list()
 
 
 def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None:
@@ -1258,14 +1243,14 @@ def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None
     Args:
         fs: The filesystem the record lives on.
         path: The record's path (``.../executions/e01/execution.json``).
-        state: The validated record; stamped with ``MOLAB_SCHEMA_VERSION``.
+        state: The validated record.
     """
     fs.mkdir(fs.dirname(path), parents=True, exist_ok=True)
     record = state.model_dump(mode="json")
     if state.observed:
         # Only an adopted attempt says so; see ``Execution.observed``.
         del record["observed"]
-    write_versioned_json(path, record, fs=fs)
+    fs.atomic_write_json(str(path), record)
 
 
 __all__ = [

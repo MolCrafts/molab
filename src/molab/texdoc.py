@@ -39,8 +39,6 @@ BEGIN = "%% molab-record"
 END = "%% end molab-record"
 #: The prefix of every line inside a record block.
 _PREFIX = "%% "
-#: The key written last, as :mod:`molab.frontmatter` does.
-_LAST_KEY = "index"
 
 #: A ``\cite``-family command and its key list: ``\cite``, ``\citep``,
 #: ``\citet*``, ``\citeauthor``, ``\nocite``, with up to two optional arguments.
@@ -83,14 +81,11 @@ def _unprefix(line: str) -> str:
 def dump(meta: Mapping[str, object], body: str) -> str:
     """Render *meta* + *body* as a TeX document; *body* is written verbatim.
 
-    Keys keep their order, except ``index``, which is written last. The JSON
+    Keys keep their order. The JSON
     is indented and escapes newlines inside strings, so each of its lines is
     one comment line.
     """
-    ordered = {key: value for key, value in meta.items() if key != _LAST_KEY}
-    if _LAST_KEY in meta:
-        ordered[_LAST_KEY] = meta[_LAST_KEY]
-    record = json.dumps(ordered, indent=2, ensure_ascii=False)
+    record = json.dumps(dict(meta), indent=2, ensure_ascii=False)
     lines = [BEGIN, *(f"{_PREFIX}{line}" for line in record.split("\n")), END]
     return "\n".join(lines) + "\n" + body
 

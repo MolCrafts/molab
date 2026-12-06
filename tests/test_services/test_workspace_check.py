@@ -132,7 +132,8 @@ class TestCheckPathDeny:
         verdict = _verdict(index, frontmatter.dump(meta, body), "edit")
         _deny(verdict, "index.frontmatter")
         assert (
-            verdict.command == "molab workspace index write -p alpha -e sweep --run t=1 --from FILE"
+            verdict.command
+            == "molab workspace record write -p alpha -e sweep --run t=1 --from FILE"
         )
 
     def test_an_unknown_record_change_is_refused(self, lab: dict[str, Any]) -> None:
@@ -167,7 +168,6 @@ class TestCheckPathDeny:
         [
             "execution.json",
             "workflow.json",
-            "alive",
             "run.log",
             "traceback.txt",
             "source/workflow.py",
@@ -227,7 +227,7 @@ class TestCheckPathAllow:
             "projects/alpha/experiments/sweep/scratch/x/run.json",
             "projects/alpha/experiments/sweep/scratch/y/meta.json",
             "projects/alpha/experiments/sweep/workflow.py",
-            "AGENTS.md",
+            # AGENTS.md: only outside its molab block (test_level_guides.py).
             "CLAUDE.md",
             ".gitignore",
             ".claude/settings.json",
@@ -515,12 +515,12 @@ class TestHygiene:
 
         ws = self._ws(tmp_path)
         sync_agent_files(ws)
-        assert "layout.guide_stale" not in {v.rule for v in check_workspace(ws).errors}
+        assert "agents.stale" not in {v.rule for v in check_workspace(ws).errors}
         guide = Path(str(ws.resolve())) / "AGENTS.md"
         guide.write_text(
             guide.read_text(encoding="utf-8").replace("Layout", "Old layout"), encoding="utf-8"
         )
-        assert "layout.guide_stale" in {v.rule for v in check_workspace(ws).errors}
+        assert "agents.stale" in {v.rule for v in check_workspace(ws).errors}
 
     def test_a_product_outside_its_run_slot_is_an_error(self, tmp_path: Path) -> None:
         ws = self._ws(tmp_path)

@@ -13,7 +13,7 @@ Leftover ``*.mlp.zarr/`` and ``*.mlp.index.json`` are ignored.
 
 * Foreign dialects (event JSONL, CSV, LAMMPS log, …) convert
   into this module's writer and land in the WAL via :class:`FileStore`.
-* A molab Run is a workspace host (an ``index.md`` record + run-root ``alive``), not a
+* A molab Run is a workspace host (an ``index.md`` record + per-attempt ``execution.json``), not a
   MolRec record. Filename gate ``*.mlp.jsonl`` is the host surface; the WAL
   is not an asset.
 * :meth:`MetricsWriter.flush` does not densify.

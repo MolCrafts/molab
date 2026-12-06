@@ -1,16 +1,12 @@
-"""``molab workspace index {show,write,sync}`` — read and write a record's ``index.md``.
+"""``molab workspace record {show,write}`` — read and write a record's ``index.md``.
 
 Each Folder's ``index.md`` is its record: the frontmatter is molab's (the
-canonical fields, and the ``index:`` block the owner derives from the tree,
-D89) and the body is the narrative a person or an agent writes.
+canonical fields) and the body is the narrative a person or an agent writes.
 
 * ``show`` prints one ``index.md``: whole, its frontmatter, or its body.
 * ``write`` replaces the body only (``Folder.write_index``); the frontmatter
   is kept. Text that carries a frontmatter differing from the record is
   refused.
-* ``sync`` is the full rebuild of every derived block, for a tree edited by
-  hand or by an older molab: the reserved keys and the ``index.knowledges``
-  sections (:func:`molab.services.index_sync.sync`). Other sections are kept.
 
 With no ``-p`` / ``-e`` / ``--run``, ``show`` and ``write`` address the
 workspace root.
@@ -30,7 +26,7 @@ from molab.cli._target import TargetOption, open_workspace
 if TYPE_CHECKING:
     from molab.workspace import Folder, Workspace
 
-index_app = typer.Typer(help="Read and write a record's index.md", no_args_is_help=True)
+record_app = typer.Typer(help="Read and write a record's index.md", no_args_is_help=True)
 
 ProjectOption = Annotated[str | None, typer.Option("--project", "-p", help="Project.")]
 ExperimentOption = Annotated[str | None, typer.Option("--experiment", "-e", help="Experiment.")]
@@ -59,8 +55,8 @@ def _folder(ws: Workspace, project: str | None, experiment: str | None, run: str
     return found
 
 
-@index_app.command("show")
-def index_show(
+@record_app.command("show")
+def record_show(
     project: ProjectOption = None,
     experiment: ExperimentOption = None,
     run: RunOption = None,
@@ -95,8 +91,8 @@ def index_show(
     sys.stdout.write(out)
 
 
-@index_app.command("write")
-def index_write(
+@record_app.command("write")
+def record_write(
     source: Annotated[
         str, typer.Option("--from", help="File holding the new body, or - for stdin.")
     ],
@@ -118,10 +114,7 @@ def index_write(
         raise typer.Exit(1)
     meta, body = frontmatter.split(text)
     if meta:
-        current = dict(record.canonical)
-        if record.index:
-            current["index"] = record.index
-        if meta != current:
+        if meta != dict(record.canonical):
             rprint(
                 "[red]Error:[/red] the text carries a frontmatter that differs from the "
                 "record; the frontmatter is molab's — pass the body only."
@@ -131,16 +124,3 @@ def index_write(
         body = text
     path = folder.write_index(body)
     rprint(f"[green]OK[/green] wrote the body of {path}")
-
-
-@index_app.command("sync")
-def index_sync(target_spec: TargetOption = ".") -> None:
-    """Rebuild every derived block (index: keys and knowledge sections) in the workspace."""
-    from molab.services.index_sync import sync
-
-    _target, _fs, ws = open_workspace(target_spec)
-    result = sync(ws)
-    rprint(
-        f"[green]OK[/green] index sync {ws.root}: {result.records} record(s), "
-        f"{result.sections} knowledge section(s) rewritten"
-    )

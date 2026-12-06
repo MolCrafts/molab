@@ -143,7 +143,7 @@ class Workspace(Folder):
 
         record = read_record(self.fs, resolved_raw)
         if record is not None and record.type == WORKSPACE_ROOT_KIND:
-            entity_meta = _load_metadata(WorkspaceMetadata, record.canonical)
+            entity_meta = _load_metadata(WorkspaceMetadata, record.canonical, where=resolved_raw)
         else:
             display_name = name if name is not None else self.fs.basename(resolved_raw)
             entity_meta = WorkspaceMetadata(id=generate_uuid7(), name=display_name)
@@ -241,7 +241,7 @@ class Workspace(Folder):
         Returns:
             ``<root>/.molab`` as a :class:`molab.path.Path`.
         """
-        from .history import MOLAB_DIR
+        from .naming import MOLAB_DIR
 
         return Path(str(root)) / MOLAB_DIR
 
@@ -323,7 +323,7 @@ class Workspace(Folder):
         record = read_record(self.fs, self.resolve())
         if record is None or record.type != WORKSPACE_ROOT_KIND:
             return None
-        return _load_metadata(WorkspaceMetadata, record.canonical)
+        return _load_metadata(WorkspaceMetadata, record.canonical, where=self.resolve())
 
     def _ensure_materialized(self) -> None:
         existing = self._read_entity_metadata()
@@ -345,11 +345,9 @@ class Workspace(Folder):
         )
 
     def _create_lock_path(self) -> _LocalPath:
-        from .history import MOLAB_DIR
+        from .machine import lock_path
 
-        lock_dir = self.fs.join(self.resolve(), MOLAB_DIR, "locks")
-        self.fs.mkdir(lock_dir, parents=True, exist_ok=True)
-        return _LocalPath(self.fs.join(lock_dir, "workspace.create.lock"))
+        return lock_path(self.fs, self.resolve(), "create.lock")
 
     def _persist_if_absent(self) -> None:
         """Write the root ``index.md`` record once. A lost race reloads the winner's id."""
@@ -362,7 +360,9 @@ class Workspace(Folder):
                 self._adopt_entity_metadata(existing)
                 return
             self._write_record(self._canonical_record())
-        self._record_written()
+        from .scaffold import sync_level_scaffold
+
+        sync_level_scaffold(self)
 
     # ── Properties (entity-specific) ─────────────────────────────────────
 
@@ -494,9 +494,6 @@ class Workspace(Folder):
     def _canonical_record(self) -> dict[str, JSONValue]:
         return _record_payload(self._entity_metadata)
 
-    def _lock_root(self) -> Path:
-        return self.resolve()
-
     def materialize(self) -> None:
         """Write workspace scaffold to disk."""
         root_str = self.resolve()
@@ -521,7 +518,6 @@ class Workspace(Folder):
                 )
                 self._adopt_entity_metadata(self._entity_metadata)
             self._write_record(self._canonical_record())
-        self._record_written()
 
     def find(self, ref: MolabRef | str) -> Project | Experiment | Run | Execution | Asset:
         """Resolve a ``molab:`` reference by walking entity ids.

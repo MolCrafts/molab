@@ -38,9 +38,7 @@ def _doc(lab: Any, name: str, text: str, host: str = "") -> Path:
 
 def _issues(lab: Any) -> list[tuple[str, str, str]]:
     return [
-        (i["rule"], i["path"], i["severity"])
-        for i in validate_knowledge(lab, errors_only=False)
-        if i["rule"] != "knowledge.section_drift"
+        (i["rule"], i["path"], i["severity"]) for i in validate_knowledge(lab, errors_only=False)
     ]
 
 

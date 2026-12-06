@@ -12,7 +12,7 @@ from molq import MolqError
 from molab.cli._common import rprint
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.cli.target_cmd import target_app
-from molab.workspace.history import MOLAB_DIR
+from molab.workspace.naming import MOLAB_DIR
 from molab.workspace.target import RemoteTarget
 
 

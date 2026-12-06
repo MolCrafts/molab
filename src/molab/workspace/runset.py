@@ -3,7 +3,7 @@
 ``Experiment.sweep(workflow, params)`` seeds one content-addressed Run per
 parameter cell and returns a :class:`RunSet`; ``RunSet.execute`` drives every
 ``pending`` run through the exact same execution path as ``molab run``
-(RunContext lifecycle → status machine, ``alive`` heartbeat →
+(RunContext lifecycle → status machine, directory heartbeat →
 workflow engine), reached via the :func:`~molab.workspace.run.set_run_executor`
 inversion seam — the workspace layer never imports workflow; ``import molab``
 wires the seam lazily. Persisted node outputs are read through the same seam.

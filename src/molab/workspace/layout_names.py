@@ -15,6 +15,7 @@ share it.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -24,13 +25,13 @@ from .entity_record import (
     INDEX_FILENAME,
 )
 from .execution_dirs import execution_dir_names
-from .history import MOLAB_DIR
 from .naming import (
     AGENT_GUIDE_FILENAME,
     ASSET_CONTAINER,
     CLAUDE_GUIDE_FILENAME,
     EXECUTION_CONTAINER,
     EXPERIMENT_CONTAINER,
+    MOLAB_DIR,
     PROJECT_CONTAINER,
     PROJECT_WORK_CONTAINER,
     RUN_CONTAINER,
@@ -42,7 +43,7 @@ from .naming import (
 )
 
 if TYPE_CHECKING:
-    from .fs import FileSystem
+    from .fs import FileSystem, PathArg
 
 
 #: A position in the tree whose entries have a closed set of legal names.
@@ -73,8 +74,20 @@ _NO_EXTRA: Mapping[str, frozenset[str]] = MappingProxyType({})
 _EXECUTION_RE = re.compile(r"^e\d+$")
 
 
-def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
-    """``(directories, files)`` legal at a record level, from the naming constants."""
+def legal_names(
+    level: str, *, extra: Mapping[str, frozenset[str]] = _NO_EXTRA
+) -> tuple[frozenset[str], frozenset[str]]:
+    """``(directories, files)`` legal at a record level, from the naming constants.
+
+    The one declaration: the validator (:func:`classify_entry`) and each
+    level's agent guide both read it. *extra* adds the directories a layer
+    above workspace declares at that level.
+    """
+    directories, files = _declared(level)
+    return directories | extra.get(level, frozenset()), files
+
+
+def _declared(level: str) -> tuple[frozenset[str], frozenset[str]]:
     from .execution_fields import ATTEMPT_FILES
     from .experiment import WORKFLOW_DOC_FILENAME
 
@@ -92,11 +105,11 @@ def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
             ),
         )
     if level == "project":
-        from .project import _project_scaffold_directories
+        from .scaffold import project_scaffold_directories
 
         return (
-            frozenset({EXPERIMENT_CONTAINER, ASSET_CONTAINER, PROJECT_WORK_CONTAINER})
-            | _project_scaffold_directories(),
+            frozenset({EXPERIMENT_CONTAINER, ASSET_CONTAINER, PROJECT_WORK_CONTAINER, MOLAB_DIR})
+            | project_scaffold_directories(),
             frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME}),
         )
     if level == "experiment":
@@ -108,16 +121,44 @@ def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
                     SCRATCH_CONTAINER,
                     ASSET_CONTAINER,
                     WORKFLOW_LIB_CONTAINER,
+                    MOLAB_DIR,
                     "__pycache__",
                 }
             ),
-            frozenset({INDEX_FILENAME, WORKFLOW_SCRIPT_FILENAME, WORKFLOW_DOC_FILENAME}),
+            frozenset(
+                {
+                    INDEX_FILENAME,
+                    AGENT_GUIDE_FILENAME,
+                    WORKFLOW_SCRIPT_FILENAME,
+                    WORKFLOW_DOC_FILENAME,
+                }
+            ),
         )
     if level == "run":
-        return frozenset({EXECUTION_CONTAINER, VALUE_CONTAINER}), frozenset({INDEX_FILENAME})
+        return (
+            frozenset({EXECUTION_CONTAINER, VALUE_CONTAINER, MOLAB_DIR}),
+            frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME}),
+        )
     if level == "execution":
         return execution_dir_names(), ATTEMPT_FILES
     raise ValueError(f"unknown level {level!r}")
+
+
+def _script_of(directory: PathArg, canonical: Mapping[str, object]) -> str | None:
+    """The file of a code workflow's ``"<file>:<qualname>"`` locator.
+
+    Relative to the experiment *directory* when it is inside it
+    (``workflow.py``), as recorded otherwise; ``None`` when there is none.
+    """
+    locator = canonical.get("workflow_entrypoint")
+    if not isinstance(locator, str) or not locator:
+        return None
+    source = locator.rsplit(":", 1)[0] if ":" in locator else locator
+    base = posixpath.normpath(str(directory))
+    target = posixpath.normpath(source)
+    if posixpath.isabs(target) and target.startswith(base.rstrip("/") + "/"):
+        return posixpath.relpath(target, base)
+    return source
 
 
 def experiment_source_names(
@@ -151,12 +192,9 @@ def experiment_source_names(
     """
     from pathlib import Path
 
-    from .index_projection import entrypoint_of
     from .source_snapshot import SourceCaptureError, captured_names
 
-    bound = (
-        entrypoint_of(directory, canonical) if canonical.get("workflow_kind") == "code" else None
-    )
+    bound = _script_of(directory, canonical) if canonical.get("workflow_kind") == "code" else None
     script = Path(directory, bound or WORKFLOW_SCRIPT_FILENAME)
     written = pending is not None and fs.resolve(pending[0]) == fs.resolve(script)
     if fs.resolve(script.parent) != fs.resolve(directory):
@@ -216,10 +254,10 @@ def classify_entry(
         return None if _EXECUTION_RE.match(name) else "execution.name"
     if level == VALUE_CONTAINER:
         return None if not is_dir and VALUE_FILE_RE.match(name) else "values.name"
-    directories, files = _legal_names(level)
+    directories, files = legal_names(level, extra=extra)
     if level == "experiment" and name in shipped:
         return None
-    if is_dir and (name in directories or name in extra.get(level, frozenset())):
+    if is_dir and name in directories:
         return None
     if not is_dir and name in files:
         return None
@@ -231,4 +269,5 @@ __all__ = [
     "Level",
     "classify_entry",
     "experiment_source_names",
+    "legal_names",
 ]

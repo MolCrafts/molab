@@ -99,7 +99,7 @@ class _PathCheck:
             flags.append(f"-e {self.names.get('experiment', 'EXPERIMENT')}")
         if level == "run":
             flags.append(f"--run {self.names.get('run', 'RUN')}")
-        return " ".join(["molab workspace index write", *flags, "--from FILE"])
+        return " ".join(["molab workspace record write", *flags, "--from FILE"])
 
     def _asset_command(self, index: int) -> str:
         """Replace when the path is inside an asset slot; otherwise import."""
@@ -112,10 +112,10 @@ class _PathCheck:
 
     def _sealed(self, record: str) -> bool:
         """Whether the attempt record at *record* is sealed; unreadable reads as not."""
-        from molab.workspace.schema_version import read_versioned_json
+        import json
 
         try:
-            stored = read_versioned_json(record, fs=self.fs)
+            stored = json.loads(self.fs.read_text(record))
         except (OSError, ValueError, TypeError, AttributeError):
             return False
         return isinstance(stored, dict) and stored.get("sealed_at") is not None
@@ -169,9 +169,27 @@ class _PathCheck:
             return self.allow("only the body of index.md changes")
         return self.deny(
             "index.frontmatter",
-            "The frontmatter of index.md is molab's record (canonical fields and the "
-            "derived index: block); only the body may change.",
+            "The frontmatter of index.md is molab's record; only the body may change.",
             self._index_write(level),
+        )
+
+    def _guide(self, here: str) -> Verdict:
+        """``AGENTS.md``: the text outside the markers is the user's; the block is molab's."""
+        from .agent_guide import managed_block
+
+        if self.content is None:
+            return self.allow("AGENTS.md outside its molab block is yours to edit")
+        try:
+            current = self.fs.read_text(self.fs.join(here, self.parts[-1]))
+        except FileNotFoundError:
+            current = ""
+        if managed_block(self.content) == managed_block(current):
+            return self.allow("the molab block of AGENTS.md is unchanged")
+        return self.deny(
+            "agents.managed",
+            "The block between <!-- molab:begin --> and <!-- molab:end --> is rendered by molab; "
+            "edit only the text outside it.",
+            "molab workspace agents sync",
         )
 
     def _knowledge(self, index: int, host_rel: str) -> Verdict:
@@ -241,12 +259,12 @@ class _PathCheck:
         from molab.workspace.entity_record import INDEX_FILENAME
         from molab.workspace.execution_dirs import OUT, WORK, execution_dir_names
         from molab.workspace.execution_fields import ATTEMPT_FILES, EXECUTION_RECORD_FILENAME
-        from molab.workspace.history import MOLAB_DIR
         from molab.workspace.layout_names import HOST_LEVELS, classify_entry
         from molab.workspace.naming import (
             AGENT_GUIDE_FILENAME,
             ASSET_CONTAINER,
             CLAUDE_GUIDE_FILENAME,
+            MOLAB_DIR,
             PROJECT_WORK_CONTAINER,
             SCRATCH_CONTAINER,
             WORKFLOW_SCRIPT_FILENAME,
@@ -258,7 +276,7 @@ class _PathCheck:
             last = index == len(self.parts) - 1
             here = self.fs.join(self.root, *self.parts[:index]) if index else self.root
             is_dir = not last or self.fs.is_dir(self.fs.join(here, name))
-            if level == "workspace" and name in (MOLAB_DIR, ".git"):
+            if name == MOLAB_DIR or (level == "workspace" and name == ".git"):
                 command = "molab history sync" if name == ".git" else "molab check tree"
                 return self.deny(
                     "path.machine",
@@ -268,9 +286,10 @@ class _PathCheck:
             # Places an agent may write, checked before any name-based refusal:
             # a solver's own meta.json / run.json under out/ or scratch/ is
             # science payload, not a record.
+            if level in HOST_LEVELS and last and name == AGENT_GUIDE_FILENAME:
+                return self._guide(here)
             if level == "workspace" and (
-                name == ".claude"
-                or (last and name in (AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME, ".gitignore"))
+                name == ".claude" or (last and name in (CLAUDE_GUIDE_FILENAME, ".gitignore"))
             ):
                 return self.allow(f"{name} is the workspace's own to edit")
             if level == "project" and name == PROJECT_WORK_CONTAINER and not last:

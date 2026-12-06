@@ -6,10 +6,10 @@ The public context for one physical Execution of a logical Run
 Chain-owned test module: created by arch-own-01-cleanup; later arch-own specs
 extend it (add classes / tests here rather than creating sibling files).
 
-arch-own-01 pins the heartbeat merge: the per-Execution ``alive`` file is
-driven through ``molab.workspace.run_heartbeat`` (``touch_alive`` /
-``unlink_alive``), i.e. through the workspace ``FileSystem`` — there is no
-second raw-``pathlib`` heartbeat implementation on the context.
+The owner heartbeat is the attempt directory's mtime, driven through
+``molab.workspace.run_heartbeat`` (``touch_attempt``), i.e. through the
+workspace ``FileSystem`` — there is no second raw-``pathlib`` heartbeat
+implementation on the context.
 """
 
 from __future__ import annotations
@@ -41,7 +41,9 @@ from tests.support.counting_fs import CountingFileSystem
 
 
 class TestExecutionContextHeartbeat:
-    def test_alive_goes_through_workspace_fs(self, tmp_path: Path) -> None:
+    def test_the_heartbeat_touches_the_attempt_directory_through_workspace_fs(
+        self, tmp_path: Path
+    ) -> None:
         fs = CountingFileSystem(LocalFS())
         ws = Workspace(tmp_path, fs=fs)
         experiment = ws.add_project("p").add_experiment("e", params={})
@@ -50,42 +52,12 @@ class TestExecutionContextHeartbeat:
 
         with run.start() as ctx:
             execution_id = ctx.id
-            assert fs.for_basename("alive", "touch") == 1
-            assert fs.for_basename("alive", "rm") == 0
+            assert fs.for_basename("e01", "touch") == 1
 
-        assert fs.for_basename("alive", "rm") == 1
         assert execution_id == "e01"
-        assert not (Path(str(run.run_dir)) / "executions" / "e01" / "alive").exists()
-
-    def test_failed_alive_remove_still_seals(self, tmp_path: Path) -> None:
-        # A remote workspace can fail to remove ``alive``; that is a stale
-        # heartbeat file, never a reason to skip the seal.
-        fs = _AliveRemoveFails(LocalFS())
-        ws = Workspace(tmp_path, fs=fs)
-        experiment = ws.add_project("p").add_experiment("e", params={})
-        run = experiment.add_run(params={"seed": 1})
-
-        with run.start() as ctx:
-            execution_id = ctx.id
-
-        assert fs.for_basename("alive", "rm") == 1
-        assert execution_id == "e01"
-        [execution] = run.executions
-        assert execution.status is ExecutionStatus.SUCCEEDED
-        assert execution.sealed
-
-    def test_failed_alive_remove_does_not_mask_body_error(self, tmp_path: Path) -> None:
-        fs = _AliveRemoveFails(LocalFS())
-        ws = Workspace(tmp_path, fs=fs)
-        experiment = ws.add_project("p").add_experiment("e", params={})
-        run = experiment.add_run(params={"seed": 1})
-
-        with pytest.raises(RuntimeError, match="body failed"), run.start():
-            raise RuntimeError("body failed")
-
-        [execution] = run.executions
-        assert execution.status is ExecutionStatus.FAILED
-        assert execution.sealed
+        attempt = Path(str(run.run_dir)) / "executions" / "e01"
+        assert not (attempt / "alive").exists()
+        assert fs.for_basename("alive") == 0
 
     def test_heartbeat_loop_survives_touch_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -105,7 +77,7 @@ class TestExecutionContextHeartbeat:
         with run.start() as ctx:
             # Patched after entry: the context's own heartbeat thread is
             # already parked on the real 30 s interval; drive a second loop.
-            monkeypatch.setattr(run_heartbeat, "touch_alive", flaky_touch)
+            monkeypatch.setattr(run_heartbeat, "touch_attempt", flaky_touch)
             monkeypatch.setattr(run_heartbeat, "HEARTBEAT_INTERVAL_SECONDS", 0.001)
             stop = threading.Event()
             beat = run_heartbeat.Heartbeat(run, ctx.id)
@@ -431,17 +403,6 @@ class TestProfileConfigHash:
         assert doc is not None
         assert "content" in doc.lower()
         assert "name" in doc.lower()
-
-
-class _AliveRemoveFails(CountingFileSystem):
-    """Counting wrapper whose ``rm`` of the ``alive`` file raises."""
-
-    def rm(self, path: object, *args: object, **kwargs: object) -> None:
-        if str(path).rsplit("/", 1)[-1] == "alive":
-            self.calls["rm"] += 1
-            self.by_basename[("rm", "alive")] += 1
-            raise OSError("remote remove failed")
-        self._wrap("rm", self._inner.rm)(path, *args, **kwargs)
 
 
 def _produced(run: Run, execution_id: str):

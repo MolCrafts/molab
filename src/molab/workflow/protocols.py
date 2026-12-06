@@ -108,9 +108,9 @@ class RunLike(Protocol):
     def machine_dir(self) -> Path:
         """The run-level machine-state directory the workspace hands out.
 
-        ``<workspace>/.molab/runs/<run-id>/``: machine state a person never
-        opens, keyed by run identity. The workflow node cache lives in its
-        ``cache/`` subdirectory.
+        ``<run>/.molab/``: machine state a person never opens, moving with
+        the run's directory. The workflow node cache lives in its ``cache/``
+        subdirectory.
 
         Returns:
             The directory as a :class:`pathlib.Path`. It is not created by

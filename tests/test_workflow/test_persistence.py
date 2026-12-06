@@ -33,7 +33,7 @@ from molab.workflow._engine.journal_writer import (
     mark_workflow_finished,
     open_execution_document,
 )
-from molab.workflow._engine.persistence import JOURNAL_SCHEMA_VERSION
+from molab.workflow._engine.persistence import HEADER_KEYS
 from molab.workflow._engine.values import ValueStore
 from molab.workspace import Workspace
 from molab.workspace.errors import WorkspaceFormatError
@@ -188,7 +188,8 @@ class TestOpenExecutionDocument:
 
         doc = read_journal(run, result.execution_id)
         assert doc is not None
-        assert doc["schema_version"] == JOURNAL_SCHEMA_VERSION == 4
+        assert "schema_version" not in doc
+        assert doc.keys() >= HEADER_KEYS
         assert doc["execution_id"] == "e01"
         assert doc["based_on_execution_id"] is None
         assert doc["selected_tasks"] is None
@@ -357,7 +358,21 @@ class TestReadJournal:
         assert "compute_workflow_hash" in exported
 
 
-def _hand_journal(run, tasks: list[dict], *, schema_version: int = 4) -> str:
+def _header(eid: str) -> dict:
+    """A complete journal header, as ``_initial_document`` writes one."""
+    return {
+        "execution_id": eid,
+        "workflow_hash": None,
+        "workflow_name": None,
+        "based_on_execution_id": None,
+        "selected_tasks": None,
+        "seeded_from": {},
+        "started_at": "2026-01-01T00:00:00+00:00",
+        "finished_at": None,
+    }
+
+
+def _hand_journal(run, tasks: list[dict], *, extra: dict | None = None) -> str:
     """Write a journal by hand; a task's ``value`` goes into the value store."""
     with run.start() as ctx:
         eid = ctx.id
@@ -369,7 +384,7 @@ def _hand_journal(run, tasks: list[dict], *, schema_version: int = 4) -> str:
         records.append(record)
     path = _journal_file(run, eid)
     path.parent.mkdir(parents=True, exist_ok=True)
-    document = {"schema_version": schema_version, "task_configs": records, "links": []}
+    document = {**_header(eid), **(extra or {}), "task_configs": records, "links": []}
     path.write_text(json.dumps(document))
     return eid
 
@@ -419,14 +434,24 @@ class TestReadOutputs:
         # resume seeding: its warning must not speak of resume (arch-own-03d).
         assert not any("resume" in m or "recomputed" in m for m in messages), messages
 
-    def test_a_journal_of_another_schema_is_refused(self, tmp_path: Path) -> None:
+    def test_a_journal_an_older_molab_stamped_is_refused(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
         eid = _hand_journal(
-            run, [{"task_id": "a", "status": "completed", "outputs": 1}], schema_version=3
+            run, [{"task_id": "a", "status": "completed", "value": 1}], extra={"schema_version": 4}
         )
-        with pytest.raises(WorkspaceFormatError, match="journal schema 3"):
+        with pytest.raises(WorkspaceFormatError, match="unknown schema_version"):
             read_outputs(run, eid)
-        with pytest.raises(WorkspaceFormatError, match="journal schema 3"):
+        with pytest.raises(WorkspaceFormatError, match="unknown schema_version"):
+            read_journal(run, eid)
+
+    def test_a_journal_missing_a_header_key_is_refused(self, tmp_path: Path) -> None:
+        run = _run(tmp_path)
+        with run.start() as ctx:
+            eid = ctx.id
+        path = _journal_file(run, eid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"task_configs": [], "links": []}))
+        with pytest.raises(WorkspaceFormatError, match="missing execution_id"):
             read_journal(run, eid)
 
     def test_returns_poisoned_value(self, tmp_path: Path) -> None:
@@ -522,7 +547,7 @@ class TestWorkflowWriterContract:
         path.write_text(
             json.dumps(
                 {
-                    "schema_version": JOURNAL_SCHEMA_VERSION,
+                    **_header(eid),
                     "task_configs": [{"task_id": name, "status": "pending"}],
                     "links": [],
                 }

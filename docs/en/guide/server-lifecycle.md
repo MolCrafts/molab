@@ -20,7 +20,7 @@ molab serve ./lab --port 8000 --host localhost
 ### HTTP auth (optional)
 
 By default the API is open on loopback. To require login for the UI and
-`/api/*` (filesystem users under `~/.molab/auth/`):
+`/api/*` (filesystem users under `~/.molcrafts/.molab/auth/`):
 
 ```bash
 # Bootstrap the default admin (password via prompt or MOLAB_AUTH_PASSWORD)
@@ -34,7 +34,7 @@ molab serve ./lab --auth -u admin
 CLI surface mirrors `gh auth`: `login` / `logout` / `status` / `switch` /
 `token` / `refresh`, plus `molab auth users …` for the local user table.
 Binding a non-loopback `--host` without `--auth` (or `auth.enabled` in
-`~/.molab/config.json`) is refused at startup.
+`~/.molcrafts/.molab/config.json`) is refused at startup.
 
 Admin users can manage accounts from **Settings → Users** with a Fluent table and dialogs.
 TanStack Query supplies the account data.
@@ -84,7 +84,7 @@ Non-interactive sessions never download. Shared `$HOME` makes the file
 available on compute nodes. Air-gapped: copy the binary and
 `molab config set tunnel.bin /path`.
 
-- CLI flags override `~/.molab/config.json`.
+- CLI flags override `~/.molcrafts/.molab/config.json`.
 - **Security:** a public URL is reachable by anyone who has the link until
   you Ctrl+C. Prefer named/reserved shares + Access for sensitive labs.
   This is not multi-tenant isolation — it publishes the same workspace the
@@ -92,7 +92,7 @@ available on compute nodes. Air-gapped: copy the binary and
 
 - Resolves each `-ws` as a local path, a molq destination path (`cluster:/path`), or
   a registered `@workspace-target`. Missing local directories are created
-  empty; plain folders open without writing `workspace.json`.
+  empty; plain folders open without writing a workspace record.
 - Activates the first workspace through the server's path override without
   changing the process working directory.
 - Detects the bundled SPA at `src/molab/dist/` via `importlib.resources`;
@@ -224,10 +224,10 @@ manager.stop(ui=True)
 
 ### PID and log files
 
-`ServerManager` stores PIDs and logs under `~/.molab/`:
+`ServerManager` stores PIDs and logs under `~/.molcrafts/.molab/`:
 
 ```
-~/.molab/
+~/.molcrafts/.molab/
 ├── server.pid      ← API server PID
 ├── ui.pid          ← UI dev server PID (if started)
 └── logs/
@@ -267,7 +267,7 @@ advertising `/api/docs` and `/api/health`.
 
 ## Troubleshooting
 
-- **Port busy.** `ServerManager.start()` raises `RuntimeError: Server is already running` if `~/.molab/server.pid` points at a live process. Call `manager.stop()` first or `rm` the stale pid file.
+- **Port busy.** `ServerManager.start()` raises `RuntimeError: Server is already running` if `~/.molcrafts/.molab/server.pid` points at a live process. Call `manager.stop()` first or `rm` the stale pid file.
 - **API-only despite a build.** Check that `src/molab/dist/index.html` exists in your active installation. Editable installs re-use the in-tree bundle; wheels ship a frozen copy.
 - **Background process won't die.** Confirm `kill_on_exit=True` — with `False`, the subprocess is intentionally detached (`start_new_session=True`) and must be stopped via `manager.stop()`.
 

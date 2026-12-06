@@ -14,8 +14,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Generator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path as _StdPath
 from pathlib import PurePosixPath
@@ -30,13 +29,10 @@ from molab.path import Path
 from .base import _reconstruct
 from .entity_record import (
     INDEX_FILENAME,
-    RESERVED_INDEX_KEYS,
-    EntityRecord,
     read_body,
     read_canonical,
     read_record,
     read_type,
-    update_record,
     write_record,
 )
 from .errors import FolderMoveCollisionError
@@ -63,12 +59,8 @@ _CAMEL_TO_SNAKE = re.compile(r"(?<!^)(?=[A-Z])")
 
 # ── OKF: one index.md per Folder (D88) ────────────────────────────────────────
 # Every Folder keeps its record in the YAML frontmatter of its own ``index.md``
-# (``type`` → class registry), a derived ``index:`` block that nests the next
-# level (D89), and the narrative as the body. ``entity_record`` owns the file;
-# ``INDEX_FILENAME`` is re-exported from there.
-
-#: A section key another layer may ask the owner to write under ``index:``.
-_SECTION_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+# (``type`` → class registry) and the narrative as the body. ``entity_record``
+# owns the file; ``INDEX_FILENAME`` is re-exported from there.
 
 
 def _parse_iso_datetime(raw: object, *, default: datetime) -> datetime:
@@ -453,10 +445,6 @@ class Folder:
 
     # ── OKF record: index.md frontmatter (D88) ──
 
-    def _lock_root(self) -> Path:
-        """Workspace root whose ``.molab/locks`` guards this record's writes."""
-        return self.asset_host().resolve()
-
     def _canonical_record(self) -> dict[str, JSONValue]:
         """The canonical zone this Folder writes. Subclasses with a model override it.
 
@@ -474,101 +462,21 @@ class Folder:
         return data
 
     def _write_record(self, canonical: dict[str, JSONValue]) -> str:
-        """Replace the canonical zone of ``index.md``; keep the index and body."""
-        write_record(self._disk(), self.path, canonical=canonical, lock_root=self._lock_root())
+        """Replace the canonical zone of ``index.md``; keep the body."""
+        write_record(self._disk(), self.path, canonical=canonical)
         return self._disk().join(self.resolve(), INDEX_FILENAME)
-
-    def _record_written(self) -> None:
-        """Refresh the derived ``index:`` here and in the parent after a canonical write.
-
-        A parent batching child creation (:meth:`_batched_index`) refreshes
-        itself once at the end instead of once per child.
-        """
-        from .index_projection import refresh_index
-
-        parent = self._parent
-        deferred = parent is not None and getattr(parent, "_index_deferred", False)
-        refresh_index(self, parent=not deferred)
-
-    def _parent_index_paths(self) -> tuple[str, ...]:
-        """The parent's ``index.md``, for a history commit that follows a child write."""
-        if self._parent is None:
-            return ()
-        return (self._disk().join(self._parent.resolve(), INDEX_FILENAME),)
-
-    @contextmanager
-    def _batched_index(self) -> Generator[None]:
-        """Defer this Folder's index refresh to the end of a batch of child writes."""
-        from .index_projection import refresh_index
-
-        outer = getattr(self, "_index_deferred", False)
-        self._index_deferred = True
-        try:
-            yield
-        finally:
-            self._index_deferred = outer
-            if not outer:
-                refresh_index(self, parent=False)
 
     def write_meta(self) -> str:
         """Write this Folder's canonical record into ``index.md``; return its path.
 
         Subclasses with a typed model override :meth:`_canonical_record`.
         """
-        path = self._write_record(self._canonical_record())
-        self._record_written()
-        return path
+        return self._write_record(self._canonical_record())
 
     def read_meta(self) -> dict[str, JSONValue]:
         """The canonical zone of ``index.md``, or ``{}`` when there is no record."""
         record = read_record(self._disk(), self.resolve())
         return dict(record.canonical) if record is not None else {}
-
-    def set_index_section(self, key: str, rows: list[dict[str, JSONValue]]) -> None:
-        """Ask the owner to write ``index.<key>`` in this Folder's ``index.md``.
-
-        The key is opaque to workspace: another layer names its own section
-        and keeps it current. A refresh of the reserved keys keeps the
-        section verbatim. :meth:`index_section` reads it back.
-
-        Raises:
-            ValueError: *key* is not ``^[a-z][a-z0-9_]*$`` or is a reserved key
-                the owner derives from the tree.
-        """
-        if not _SECTION_KEY.fullmatch(key):
-            raise ValueError(f"index section key {key!r} must match ^[a-z][a-z0-9_]*$")
-        if key in RESERVED_INDEX_KEYS:
-            raise ValueError(f"index section key {key!r} is reserved")
-        section = [dict(row) for row in rows]
-
-        def change(current: EntityRecord) -> EntityRecord:
-            index = dict(current.index)
-            index[key] = cast("JSONValue", section)
-            return EntityRecord(canonical=current.canonical, index=index, body=current.body)
-
-        update_record(self._disk(), self.path, change, lock_root=self._lock_root())
-
-    def index_section(self, key: str) -> list[dict[str, JSONValue]] | None:
-        """The rows of ``index.<key>`` a layer asked for, or ``None`` when absent.
-
-        The reader beside :meth:`set_index_section`: the same opaque key, the
-        rows as written. A record with no such section (or no record at all)
-        returns ``None``, which a caller may treat as "never written".
-
-        Raises:
-            ValueError: *key* is not ``^[a-z][a-z0-9_]*$`` or is a reserved key.
-        """
-        if not _SECTION_KEY.fullmatch(key):
-            raise ValueError(f"index section key {key!r} must match ^[a-z][a-z0-9_]*$")
-        if key in RESERVED_INDEX_KEYS:
-            raise ValueError(f"index section key {key!r} is reserved")
-        record = read_record(self._disk(), self.resolve())
-        if record is None:
-            return None
-        rows = record.index.get(key)
-        if not isinstance(rows, list):
-            return None
-        return [dict(row) for row in rows if isinstance(row, dict)]
 
     # ── OKF narrative ─────────────────────────────────────────────────────
 
@@ -578,7 +486,7 @@ class Folder:
 
     def write_index(self, text: str) -> str:
         """Atomically replace the narrative body of ``index.md``; keep its frontmatter."""
-        write_record(self._disk(), self.path, body=text, lock_root=self._lock_root())
+        write_record(self._disk(), self.path, body=text)
         return self._disk().join(self.resolve(), INDEX_FILENAME)
 
     # ── Lifecycle ────────────────────────────────────────────────────────
@@ -806,7 +714,7 @@ class Folder:
         A long-lived process (``molab serve``) holds these objects while the
         CLI, a worker or a hook rewrites ``index.md``. An unchanged stamp is a
         hit. A changed one is read again: when the canonical record is the
-        same (only the derived index or the body moved, or this process wrote
+        same (only the body moved, or this process wrote
         it), the cached object stays, so callers keep one object per entity;
         otherwise the fresh one replaces it. A vanished record drops it.
         """
@@ -935,7 +843,6 @@ class Folder:
             if self._disk().is_dir(child_dir):
                 self._disk().rm(child_dir, recursive=True)
                 self._children_cache.pop(candidate, None)
-                self._refresh_own_index()
                 return
             cached = self._children_cache.get(candidate)
             if isinstance(cached, cls):
@@ -951,18 +858,12 @@ class Folder:
 
     # ── Delete + move ────────────────────────────────────────────────────
 
-    def _refresh_own_index(self) -> None:
-        from .index_projection import refresh_index
-
-        refresh_index(self, parent=False)
-
     def delete(self) -> None:
         target = self.resolve()
         if self._disk().exists(target):
             self._disk().rm(target, recursive=True)
         if self._parent is not None:
             self._parent._children_cache.pop(self._name, None)
-            self._parent._refresh_own_index()
 
     def _sync_entity_identity(self) -> None:
         """Hook — subclasses with entity metadata mirror the folder identity.
@@ -1031,9 +932,7 @@ class Folder:
         # directory from the entity id, so this must land ahead of write_meta().
         self._sync_entity_identity()
         new_parent._children_cache[target_id] = self
-        self.write_meta()  # refreshes this record's index and the new parent's
-        if old_parent is not None and old_parent is not new_parent:
-            old_parent._refresh_own_index()
+        self.write_meta()
 
 
 def concept_from_dir(child_dir: PathArg, parent: Folder) -> Folder:

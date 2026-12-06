@@ -33,7 +33,7 @@ from .experiment import Experiment
 from .folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
 from .project import Project
 from .run import Run
-from .run_heartbeat import is_alive_stale
+from .run_heartbeat import is_stale
 from .scope import as_folder, descendants, display_name
 
 if TYPE_CHECKING:
@@ -165,7 +165,7 @@ def assemble_workspace_context(
     Args:
         workspace: The workspace to project.
         focus: Caller-supplied ephemeral focus (default: empty); echoed, never stored.
-        now: Accepted for call-site compatibility; alive-mtime staleness uses
+        now: Accepted for call-site compatibility; heartbeat staleness uses
             wall clock, not this stamp.
 
     Returns:
@@ -239,12 +239,11 @@ def assemble_workspace_context(
                 )
             )
         # Any live attempt (queued / running / finalizing) counts. The
-        # heartbeat check targets that attempt; a queued one has no
-        # ``alive`` yet, and a missing ``alive`` is never stale.
+        # heartbeat check targets that attempt; a queued one is never stale.
         active_id = run.execution_id
         if active_id is not None:
             running_runs.append(ref)
-            if is_alive_stale(run, active_id):
+            if is_stale(run, run.execution(active_id)):
                 flags.append(
                     HealthFlag(
                         kind="stale_running",

@@ -47,7 +47,7 @@ result = run.execute(wf)
 print(run.executions[-1].status.value, result.outputs["report"])  # succeeded 0.1
 ```
 
-The run's directory now holds `run.json` (logical definition only) and `executions/e01/` (the attempt: `execution.json`, `alive` heartbeat, per-task outputs under `out/` and `artifacts/`). Read it back in a later session:
+The run's directory now holds its `index.md` record (logical definition only) and `executions/e01/` (the attempt: `execution.json`, logs, per-task outputs under `out/`). Read it back in a later session:
 
 ```python
 same_run = exp.get_run(run.id)

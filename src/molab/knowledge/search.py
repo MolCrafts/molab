@@ -28,6 +28,22 @@ def extract_title(index_md: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def document_title(meta: dict[str, object], body: str, fallback: str) -> str:
+    """A document's display title: frontmatter ``title``, else its first H1, else its ``name``, else *fallback*.
+
+    The one rule for a title, shared by every listing.
+
+    Args:
+        meta: The document's frontmatter.
+        body: Its narrative.
+        fallback: What to show when the document offers nothing.
+    """
+    for value in (meta.get("title"), extract_title(body), meta.get("name")):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return fallback
+
+
 class ConceptIndexEntry(BaseModel, frozen=True):
     """One document's row in a search index.
 
@@ -83,6 +99,7 @@ __all__ = [
     "SearchResult",
     "best_body_line",
     "capped_body",
+    "document_title",
     "extract_title",
     "ranking_corpus",
     "search_index",

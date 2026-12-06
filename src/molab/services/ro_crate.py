@@ -1,7 +1,7 @@
 """``molab experiment export --format ro-crate`` — an experiment as an RO-Crate 1.1 zip.
 
 The crate is the experiment's directory, less its disposable ``scratch/``
-(D90), plus one ``ro-crate-metadata.json`` at the root that says what the
+(D90) and each level's machine state (``.molab/``), plus one ``ro-crate-metadata.json`` at the root that says what the
 files are:
 
 * every file is a ``File`` (an asset's payload carries its ``molab:asset``
@@ -135,8 +135,11 @@ def build_metadata(experiment: Experiment, root: Path, files: Iterable[Path]) ->
 
 
 def _files(root: Path) -> list[Path]:
-    """Every regular file under *root* but ``scratch/``, sorted; a stale metadata file is replaced."""
-    from molab.workspace.naming import SCRATCH_CONTAINER
+    """Every regular file under *root* but ``scratch/`` and any level's ``.molab/``, sorted.
+
+    A stale metadata file at the root is replaced, not packed.
+    """
+    from molab.workspace.naming import MOLAB_DIR, SCRATCH_CONTAINER
 
     scratch = root / SCRATCH_CONTAINER
     return sorted(
@@ -146,6 +149,7 @@ def _files(root: Path) -> list[Path]:
         and not path.is_symlink()
         and path != root / METADATA_FILENAME
         and not path.is_relative_to(scratch)
+        and MOLAB_DIR not in path.relative_to(root).parts
     )
 
 

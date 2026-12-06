@@ -1,9 +1,10 @@
-"""``molab workspace agents sync`` — the workspace's guide for coding agents, rendered from code.
+"""``molab workspace agents sync`` — each level's guide for coding agents, rendered from code.
 
-A coding agent opening a workspace reads the root ``AGENTS.md``. molab owns
-one marked block of that file, between :data:`BEGIN_MARKER` and
-:data:`END_MARKER`, and rewrites only that block; everything outside it is the
-user's. The block is rendered from the same constants the writers and the
+Every level (the workspace, each project, experiment and run) has an
+``AGENTS.md``; an agent reads the one where it stands and follows it down
+(format spec §5, :mod:`.level_guide`). molab owns one marked block of each
+file, between :data:`BEGIN_MARKER` and :data:`END_MARKER`, and rewrites only
+that block; everything outside it is the user's. The block is rendered from the same constants the writers and the
 validator use — the naming law, the declared attempt directories and their
 purposes, the knowledge classes — so it cannot describe a layout molab
 does not write. The "to do X, run Y" table lists only commands that exist;
@@ -16,6 +17,7 @@ validation baseline when there is none (D91).
 
 from __future__ import annotations
 
+from functools import cache
 from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +25,7 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from molab.fs import FileSystem
     from molab.workspace import Project, Workspace
+    from molab.workspace.folder import Folder
 
 __all__ = [
     "AGENT_COMMANDS",
@@ -31,9 +34,13 @@ __all__ = [
     "BEGIN_MARKER",
     "END_MARKER",
     "AgentSyncResult",
+    "managed_block",
     "render_agent_guide",
+    "render_guide_at",
+    "render_level_guide",
     "splice_block",
     "sync_agent_files",
+    "sync_level_files",
     "sync_project_files",
 ]
 
@@ -66,7 +73,7 @@ _GOAL_TEMPLATE: Final = """# Project goal
 #: ``(what you want to do, the molab command that does it)``. Every command
 #: here resolves in the ``molab`` CLI (pinned by a test).
 AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
-    ("See where things are", "molab workspace index show [-p P] [-e E] [--run R] --frontmatter"),
+    ("See a record", "molab workspace record show [-p P] [-e E] [--run R] --frontmatter"),
     ("Create a project", "molab project create NAME"),
     ("Create an experiment", "molab experiment create PROJECT --name NAME"),
     ("Create a run", "molab runs create PROJECT EXPERIMENT --params '{...}' [--input ASSET]"),
@@ -82,7 +89,7 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ),
     (
         "Write the narrative of a record",
-        "molab workspace index write [-p P] [-e E] [--run R] --from FILE",
+        "molab workspace record write [-p P] [-e E] [--run R] --from FILE",
     ),
     (
         "Write a knowledge document",
@@ -106,7 +113,6 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
         "molab asset replace SPEC PATH",
     ),
     ("Empty old scratch entries", "molab experiment scratch clean --older-than 7d"),
-    ("Rebuild every derived index block", "molab workspace index sync"),
     ("Ask whether a write is legal", "molab check path PATH --op write --json"),
     (
         "Ask whether a shell command's writes are legal",
@@ -140,10 +146,9 @@ class AgentSyncResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     agents_written: bool
-    claude_written: bool = False  # Compatibility with earlier sync results.
     ignore_rules_added: tuple[str, ...] = ()
     baseline_written: bool = False
-    projects_updated: int = 0
+    levels_updated: int = 0
 
 
 def _md(text: str) -> str:
@@ -236,13 +241,15 @@ def _commands() -> str:
 
 
 def render_agent_guide(ws: Workspace) -> str:
-    """The managed block of ``AGENTS.md`` for *ws*, markers included."""
+    """The managed block of the workspace's ``AGENTS.md``, markers included."""
     from molab.knowledge.naming import KNOWLEDGE_CONTAINER
     from molab.workspace.naming import (
         SCRATCH_CONTAINER,
         WORKFLOW_LIB_CONTAINER,
         WORKFLOW_SCRIPT_FILENAME,
     )
+
+    from .level_guide import level_sections
 
     name = ws.metadata.name
     sections = [
@@ -270,20 +277,23 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         "### Find your way",
         "",
-        "Start at `./index.md`. Its YAML frontmatter has an `index:` block: follow "
-        "`index.children[].path` down to each project, experiment and run. A run's "
-        "`index.executions[]` lists its attempts (`path`, `status`, `out`). "
-        f"`index.{KNOWLEDGE_CONTAINER}` lists a level's knowledge documents. An "
-        "experiment's `index.entrypoint` names its workflow code.",
+        "Start at `./index.md`. The tree is the index: a level's children are the "
+        "directories of its container (`projects/`, `experiments/`, `runs/`, "
+        "`executions/`), each with its own `index.md` record and its own `AGENTS.md`; "
+        "read that guide when you enter a level. A level's knowledge "
+        f"documents are under its `{KNOWLEDGE_CONTAINER}/`. An experiment's workflow "
+        "code is its `workflow.py` (or `workflow.ir.json`).",
         "",
         "### The frontmatter is molab's",
         "",
-        "The frontmatter of each `index.md` is that level's record plus the derived "
-        "`index:` block. molab writes both; edit only the body below the closing "
-        "`---` (or use `molab workspace index write`). Never write `index.md` to create a "
+        "The frontmatter of each `index.md` is that level's record. molab writes it; "
+        "edit only the body below the closing "
+        "`---` (or use `molab workspace record write`). Never write `index.md` to create a "
         "record, a `<kind>.json` / `meta.json` record, or anything an attempt owns "
         "(`execution.json`, logs, `metrics.mlp.jsonl`, `source/`, `jobs/`, `checkpoints/`); "
         "use the command in the table below.",
+        "",
+        level_sections("workspace"),
         "",
         "### Layout",
         "",
@@ -345,6 +355,15 @@ def render_agent_guide(ws: Workspace) -> str:
     return "\n".join(sections) + "\n"
 
 
+def managed_block(text: str) -> str:
+    """The managed block of *text*, markers included; ``""`` when it has none."""
+    start = text.find(BEGIN_MARKER)
+    end = text.find(END_MARKER, start + len(BEGIN_MARKER)) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return ""
+    return text[start : end + len(END_MARKER)] + "\n"
+
+
 def splice_block(text: str, block: str) -> str:
     """*text* with its managed block replaced by *block* (appended when absent).
 
@@ -386,8 +405,14 @@ def _sync_guide(fs: FileSystem, directory: str, block: str) -> bool:
 
 
 def _project_guide(goal_path: str, work: str) -> str:
+    from .level_guide import level_sections
+
     return f"""{BEGIN_MARKER}
-## Working in this project
+## molab project
+
+{level_sections("project")}
+
+### Working in this project
 
 - Read [the project Goal]({goal_path}) and [the project index](index.md). If the
   Goal is still a template, follow the user's task. Fill in a Goal for work that
@@ -440,7 +465,7 @@ def sync_project_files(project: Project) -> bool:
 
     fs = project.fs
     directory = str(project.resolve())
-    with record_lock(fs, fs.join(directory, AGENT_GUIDE_FILENAME), project.workspace.resolve()):
+    with record_lock(fs, fs.join(directory, AGENT_GUIDE_FILENAME), directory):
         goal, missing = _project_goal(fs, fs.join(directory, KNOWLEDGE_CONTAINER))
         work = fs.join(directory, PROJECT_WORK_CONTAINER)
         work_missing = not fs.is_dir(work)
@@ -460,11 +485,68 @@ def sync_project_files(project: Project) -> bool:
     return missing or work_missing or agents
 
 
-def sync_agent_files(ws: Workspace) -> AgentSyncResult:
-    """Bring *ws*'s workspace and project agent files up to date.
+def render_level_guide(level: Folder) -> str:
+    """The managed block of *level*'s ``AGENTS.md``, markers included."""
+    from molab.workspace import Experiment, Project, Workspace
 
-    * ``AGENTS.md``: the managed block rendered by :func:`render_agent_guide`,
-      everything outside the markers preserved.
+    if isinstance(level, Workspace):
+        return render_agent_guide(level)
+    kind = (
+        "project"
+        if isinstance(level, Project)
+        else "experiment"
+        if isinstance(level, Experiment)
+        else "run"
+    )
+    return render_guide_at(level.fs, str(level.resolve()), kind)
+
+
+def render_guide_at(fs: FileSystem, directory: str, kind: str) -> str:
+    """The managed block for the *kind* level at *directory* (not the workspace).
+
+    Only a project's block reads the disk (the name of its Goal); the others
+    depend on the kind alone.
+    """
+    from molab.knowledge.naming import KNOWLEDGE_CONTAINER
+    from molab.workspace.naming import PROJECT_WORK_CONTAINER
+
+    if kind == "project":
+        goal, _ = _project_goal(fs, fs.join(directory, KNOWLEDGE_CONTAINER))
+        return _project_guide(f"{KNOWLEDGE_CONTAINER}/{goal}.md", PROJECT_WORK_CONTAINER)
+    return _leaf_guide(kind)
+
+
+@cache
+def _leaf_guide(kind: str) -> str:
+    from .level_guide import level_sections
+
+    return f"{BEGIN_MARKER}\n## molab {kind}\n\n{level_sections(kind)}\n{END_MARKER}\n"
+
+
+def sync_level_files(level: Folder) -> bool:
+    """Bring one level's guide (a project's: its whole scaffold) up to date.
+
+    The writer the workspace calls when it creates a level
+    (``molab.workspace.scaffold``). Returns whether anything was written.
+    """
+    from molab.workspace import Project
+    from molab.workspace.entity_record import record_lock
+    from molab.workspace.naming import AGENT_GUIDE_FILENAME
+
+    if isinstance(level, Project):
+        return sync_project_files(level)
+    fs = level.fs
+    directory = str(level.resolve())
+    with record_lock(fs, fs.join(directory, AGENT_GUIDE_FILENAME), directory):
+        return _sync_guide(fs, directory, render_level_guide(level))
+
+
+def sync_agent_files(ws: Workspace) -> AgentSyncResult:
+    """Bring the agent files of *ws* and every level below it up to date.
+
+    * ``AGENTS.md`` at every level: the managed block rendered by
+      :func:`render_level_guide`, everything outside the markers preserved;
+      a project's Goal and ``work/`` when missing.
     * ``.gitignore``: the managed rules it lacks are appended.
     * ``.molab/validate-baseline.json``: written when absent, so ``molab
       validate --new-only`` holds agents to what they add, not to old debt.
@@ -477,8 +559,13 @@ def sync_agent_files(ws: Workspace) -> AgentSyncResult:
     from .workspace_check import baseline_path, write_baseline
 
     root = str(ws.resolve())
-    agents_written = _sync_guide(ws.fs, root, render_agent_guide(ws))
-    projects_updated = sum(sync_project_files(project) for project in ws.projects())
+    agents_written = sync_level_files(ws)
+    levels_updated = 0
+    for project in ws.projects():
+        levels_updated += sync_project_files(project)
+        for experiment in project.list_experiments():
+            levels_updated += sync_level_files(experiment)
+            levels_updated += sum(sync_level_files(run) for run in experiment.list_runs())
     added = ()
     baseline_written = False
     if isinstance(ws.fs, LocalFS):
@@ -490,5 +577,5 @@ def sync_agent_files(ws: Workspace) -> AgentSyncResult:
         agents_written=agents_written,
         ignore_rules_added=added,
         baseline_written=baseline_written,
-        projects_updated=projects_updated,
+        levels_updated=levels_updated,
     )

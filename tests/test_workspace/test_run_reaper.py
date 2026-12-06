@@ -1,9 +1,10 @@
 """Zombie-Execution reaping (``molab.workspace.run_reaper.reap_zombie_run``).
 
-A started attempt with a missing or stale ``alive`` file is reaped on every
-host. A queued attempt with no ``alive`` file has not claimed, so it is left
-alone. A same-host pid that is already dead is reaped too. Reaping seals the
-attempt as ``failed`` and unlinks its ``alive``.
+The heartbeat is the attempt directory's mtime. A claimed attempt whose
+directory has not changed for the threshold is reaped on every host. A queued
+attempt on another host has not claimed, so it is left alone however old.
+A same-host pid that is already dead is reaped. Reaping seals the attempt as
+``failed``.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import pytest
 from molab.workspace.domain import ExecutionMode, ExecutionStatus
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import AgentRef
-from molab.workspace.run_heartbeat import ALIVE_NAME, HEARTBEAT_STALE_SECONDS, touch_alive
+from molab.workspace.run_heartbeat import HEARTBEAT_STALE_SECONDS
 from molab.workspace.run_reaper import reap_zombie_run
 
 _TEST_AGENT = AgentRef(id="test", type="person", name="test")
@@ -35,20 +36,20 @@ def _repo(run) -> ExecutionRepository:
     )
 
 
-def _seed_running(run, *, pid: int, host: str, heartbeat: bool = False) -> str:
+def _seed_running(run, *, pid: int, host: str) -> str:
     state = _repo(run).create(
         mode=ExecutionMode.INITIAL,
         created_by=_TEST_AGENT,
         executor={"kind": "local", "host": host, "pid": pid},
     )
     _repo(run).start(state.id)
-    if heartbeat:
-        touch_alive(run, state.id)
     return state.id
 
 
-def _alive_path(run, execution_id: str) -> Path:
-    return Path(str(run.run_dir)) / "executions" / execution_id / ALIVE_NAME
+def _age(run, execution_id: str, seconds: float) -> None:
+    attempt = Path(str(run.run_dir)) / "executions" / execution_id
+    old = time.time() - seconds
+    os.utime(attempt, (old, old))
 
 
 def _dead_pid() -> int:
@@ -58,68 +59,60 @@ def _dead_pid() -> int:
     return pid
 
 
-class TestReapZombieRun:
-    def test_same_host_live_pid_is_not_reaped(self, run) -> None:
+def _assert_reaped(run, execution_id: str) -> str:
+    state = _repo(run).get(execution_id)
+    assert state.status is ExecutionStatus.FAILED
+    assert state.error is not None
+    assert state.error["type"] == "ZombieRun"
+    return str(state.error["message"])
+
+
+class TestSameHost:
+    def test_a_live_pid_is_not_reaped(self, run) -> None:
         run.materialize()
-        execution_id = _seed_running(run, pid=os.getpid(), host=platform.node(), heartbeat=True)
+        execution_id = _seed_running(run, pid=os.getpid(), host=platform.node())
         assert reap_zombie_run(run) is False
         assert _repo(run).get(execution_id).status is ExecutionStatus.RUNNING
-        assert _alive_path(run, execution_id).is_file()
 
-    def test_same_host_dead_pid_is_reaped_to_failed_and_alive_unlinked(self, run) -> None:
+    def test_a_dead_pid_is_reaped_at_once(self, run) -> None:
         run.materialize()
-        execution_id = _seed_running(run, pid=_dead_pid(), host=platform.node(), heartbeat=True)
-        assert _alive_path(run, execution_id).is_file()
-
+        execution_id = _seed_running(run, pid=_dead_pid(), host=platform.node())
         assert reap_zombie_run(run) is True
-        state = _repo(run).get(execution_id)
-        assert state.status is ExecutionStatus.FAILED
-        assert state.error is not None
-        assert state.error["type"] == "ZombieRun"
-        assert not _alive_path(run, execution_id).exists()
+        assert "no longer alive" in _assert_reaped(run, execution_id)
 
-    def test_cross_host_running_without_alive_is_reaped(self, run) -> None:
+    def test_a_live_pid_with_a_stale_directory_is_reaped(self, run) -> None:
+        """A reused pid: the directory has not changed for the threshold."""
+        run.materialize()
+        execution_id = _seed_running(run, pid=os.getpid(), host=platform.node())
+        _age(run, execution_id, HEARTBEAT_STALE_SECONDS + 1)
+        assert reap_zombie_run(run) is True
+        assert "heartbeat is" in _assert_reaped(run, execution_id)
+
+
+class TestAnotherHost:
+    def test_a_fresh_claimed_attempt_is_not_reaped(self, run) -> None:
         run.materialize()
         execution_id = _seed_running(run, pid=12345, host="hpc-login-01")
-        assert not _alive_path(run, execution_id).exists()
-        assert reap_zombie_run(run) is True
-        state = _repo(run).get(execution_id)
-        assert state.status is ExecutionStatus.FAILED
-        assert state.error is not None
-        assert state.error["type"] == "ZombieRun"
+        assert reap_zombie_run(run) is False
+        assert _repo(run).get(execution_id).status is ExecutionStatus.RUNNING
 
-    def test_cross_host_queued_without_alive_is_not_reaped(self, run) -> None:
+    def test_a_directory_older_than_600s_is_reaped(self, run) -> None:
+        assert HEARTBEAT_STALE_SECONDS == 600.0
+        run.materialize()
+        execution_id = _seed_running(run, pid=12345, host="hpc-login-01")
+        _age(run, execution_id, 601.0)
+        assert reap_zombie_run(run) is True
+        message = _assert_reaped(run, execution_id)
+        assert "hpc-login-01" in message
+        assert "threshold 600s" in message
+
+    def test_a_queued_attempt_is_never_reaped(self, run) -> None:
         run.materialize()
         state = _repo(run).create(
             mode=ExecutionMode.INITIAL,
             created_by=_TEST_AGENT,
             executor={"kind": "local", "host": "hpc-login-01"},
         )
+        _age(run, state.id, 86_400.0)
         assert reap_zombie_run(run) is False
         assert _repo(run).get(state.id).status is ExecutionStatus.QUEUED
-
-    def test_same_host_live_pid_without_alive_is_not_reaped(self, run) -> None:
-        run.materialize()
-        execution_id = _seed_running(run, pid=os.getpid(), host=platform.node())
-        assert not _alive_path(run, execution_id).exists()
-        assert reap_zombie_run(run) is False
-        assert _repo(run).get(execution_id).status is ExecutionStatus.RUNNING
-
-    def test_cross_host_fresh_alive_is_not_reaped(self, run) -> None:
-        run.materialize()
-        execution_id = _seed_running(run, pid=12345, host="hpc-login-01", heartbeat=True)
-        assert reap_zombie_run(run) is False
-        assert _repo(run).get(execution_id).status is ExecutionStatus.RUNNING
-
-    def test_cross_host_mtime_older_than_600s_is_reaped(self, run) -> None:
-        assert HEARTBEAT_STALE_SECONDS == 600.0
-        run.materialize()
-        execution_id = _seed_running(run, pid=12345, host="hpc-login-01", heartbeat=True)
-        alive = _alive_path(run, execution_id)
-        old = time.time() - 601.0
-        os.utime(alive, (old, old))
-
-        assert reap_zombie_run(run) is True
-        state = _repo(run).get(execution_id)
-        assert state.status is ExecutionStatus.FAILED
-        assert not alive.exists()

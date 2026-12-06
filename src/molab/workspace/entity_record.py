@@ -2,18 +2,16 @@
 
 Every level of the tree (workspace, project, experiment, run, and a generic
 :class:`~molab.workspace.folder.Folder`) keeps one file, ``index.md``. Its
-frontmatter holds two zones and the markdown after it is the narrative:
+frontmatter is the record and the markdown after it is the narrative:
 
 * the **canonical** zone — the fields the level's metadata model writes
-  (``type``, ``id``, ``name``, …, ``schema_version``). This is the record.
-* the **derived** zone, under the ``index:`` key (D89) — rewritten by the
-  owner from the tree (``index_projection``), and never read by molab to
-  decide anything. It lets an agent walk down from the root ``index.md``.
+  (``type``, ``id``, ``name``, …), and nothing else: there is no derived
+  block, so the file changes only when a fact of this level changes.
 * the **body** — the narrative; its markdown links are the cross-reference graph.
 
 This module is the single read/write path for that file. A write replaces any
-zone it is given and keeps the others, atomically, under a per-directory
-advisory lock in the workspace's ``.molab/locks``.
+zone it is given and keeps the others, atomically, under the level's own
+record lock (``<level>/.molab/lock``, :mod:`.machine`).
 """
 
 from __future__ import annotations
@@ -21,7 +19,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 from collections.abc import Callable, Generator
-from pathlib import Path as _LocalPath
 from typing import Final, NamedTuple, cast
 
 from molab import frontmatter
@@ -29,21 +26,10 @@ from molab._typing import JSONValue
 
 from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
-from .fs_local import LocalFS
 
-#: The one file that holds a Folder's record, index and narrative.
+#: The one file that holds a Folder's record and narrative.
 ENTITY_FILENAME: Final = "index.md"
 INDEX_FILENAME: Final = ENTITY_FILENAME
-
-#: Frontmatter key of the derived zone.
-INDEX_KEY: Final = "index"
-
-#: Derived keys the owner rewrites on refresh. Any other key under ``index:``
-#: is a section another layer asked for (``Folder.set_index_section``) and
-#: is kept verbatim.
-RESERVED_INDEX_KEYS: Final = frozenset(
-    {"parent", "children", "entrypoint", "scratch", "executions", "latest_status"}
-)
 
 #: Record files an older molab wrote instead of ``index.md``. A directory with
 #: one of them and no record is refused (:class:`WorkspaceFormatError`).
@@ -67,14 +53,13 @@ KEEP: Final = _Keep()
 
 
 class EntityRecord(NamedTuple):
-    """One ``index.md``: ``(canonical, index, body)``.
+    """One ``index.md``: ``(canonical, body)``.
 
-    ``canonical`` is the record proper, ``index`` the derived ``index:`` zone,
-    ``body`` the narrative after the frontmatter.
+    ``canonical`` is the record (the whole frontmatter), ``body`` the
+    narrative after it.
     """
 
     canonical: dict[str, JSONValue]
-    index: dict[str, JSONValue]
     body: str
 
     @property
@@ -98,13 +83,7 @@ def _refuse_a_former_record(fs: FileSystem, directory: PathArg) -> None:
 
 def _from_meta(meta: dict[str, object], body: str) -> EntityRecord:
     # The YAML loader yields JSON values only (no timestamps, no tags).
-    raw_index = meta.get(INDEX_KEY)
-    index = cast("dict[str, JSONValue]", dict(raw_index) if isinstance(raw_index, dict) else {})
-    canonical = cast(
-        "dict[str, JSONValue]",
-        {key: value for key, value in meta.items() if key != INDEX_KEY},
-    )
-    return EntityRecord(canonical=canonical, index=index, body=body)
+    return EntityRecord(canonical=cast("dict[str, JSONValue]", dict(meta)), body=body)
 
 
 def _read_text(fs: FileSystem, directory: PathArg) -> str | None:
@@ -136,8 +115,8 @@ def read_record(fs: FileSystem, directory: PathArg) -> EntityRecord | None:
 def read_canonical(fs: FileSystem, directory: PathArg) -> dict[str, JSONValue] | None:
     """*directory*'s canonical zone, from the head alone; ``None`` when it has no record.
 
-    What a loader needs to rebuild a Folder: neither the derived ``index:``
-    block nor the narrative is parsed (:func:`read_record` reads both).
+    What a loader needs to rebuild a Folder: the narrative is not read
+    (:func:`read_record` reads it too).
 
     Raises:
         WorkspaceFormatError: There is no record, and *directory* holds a
@@ -174,31 +153,27 @@ def read_body(fs: FileSystem, directory: PathArg) -> str:
     return frontmatter.split(text)[1]
 
 
-def _lock_backend(fs: FileSystem) -> str:
-    return "flock" if isinstance(fs, LocalFS) else "none"
-
-
 @contextlib.contextmanager
-def record_lock(fs: FileSystem, path: PathArg, lock_root: PathArg | None) -> Generator[None]:
-    """Advisory lock for one record file's read-modify-write, keyed by *path*.
+def record_lock(fs: FileSystem, path: PathArg, level: PathArg | None) -> Generator[None]:
+    """Advisory lock for one record file's read-modify-write.
 
-    *path* is a Folder's directory (its ``index.md``) or any other record file
-    a layer above writes in place. The lock file lives
-    under ``<lock_root>/.molab/locks`` (the same helper and directory the run
-    and execution locks use). Without a *lock_root* there is nowhere machine
-    state may go, and a non-local disk has no lock backend; either way the
-    write runs unlocked. Not reentrant.
+    *level* is the level directory whose ``.molab/`` holds the lock. When
+    *path* is that directory (its ``index.md``) the lock is the level's
+    record lock; any other file a layer writes in place at that level (a
+    document, a guide) gets its own lock there, keyed by its path.
+    ``None`` is a file outside any workspace: the write runs unlocked. Not
+    reentrant.
     """
-    if lock_root is None or _lock_backend(fs) == "none":
+    if level is None:
         yield
         return
-    from molab.atomicio import file_lock
+    from .machine import RECORD_LOCK, level_lock
 
-    from .history import MOLAB_DIR
-
-    digest = hashlib.sha256(str(path).encode("utf-8")).hexdigest()[:20]
-    lock = _LocalPath(str(lock_root)) / MOLAB_DIR / "locks" / f"index-{digest}.lock"
-    with file_lock(lock):
+    if str(path) == str(level):
+        name = RECORD_LOCK
+    else:
+        name = f"file-{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:20]}.lock"
+    with level_lock(fs, level, name):
         yield
 
 
@@ -206,16 +181,13 @@ def _current(fs: FileSystem, directory: PathArg) -> EntityRecord:
     """What is on disk now, tolerant of a missing or plain-narrative file."""
     text = _read_text(fs, directory)
     if text is None:
-        return EntityRecord(canonical={}, index={}, body="")
+        return EntityRecord(canonical={}, body="")
     meta, body = frontmatter.split(text)
     return _from_meta(meta, body)
 
 
 def _render(record: EntityRecord) -> str:
-    meta: dict[str, object] = dict(record.canonical)
-    if record.index:
-        meta[INDEX_KEY] = record.index
-    return frontmatter.dump(meta, record.body)
+    return frontmatter.dump(dict(record.canonical), record.body)
 
 
 def update_record(
@@ -223,18 +195,18 @@ def update_record(
     directory: PathArg,
     change: Callable[[EntityRecord], EntityRecord],
     *,
-    lock_root: PathArg | None = None,
+    locked: bool = True,
 ) -> EntityRecord:
-    """Read-modify-write *directory*'s ``index.md`` under its lock.
+    """Read-modify-write *directory*'s ``index.md`` under its record lock.
 
     *change* receives what is on disk (an empty record when nothing is) and
     returns the record to write. Nothing is written when it returns the same
-    record, so a no-op refresh leaves the file's mtime alone.
+    record, so a no-op write leaves the file's mtime alone.
 
     Returns:
         The record as it now stands on disk.
     """
-    with record_lock(fs, directory, lock_root):
+    with record_lock(fs, directory, directory if locked else None):
         current = _current(fs, directory)
         updated = change(current)
         if updated != current:
@@ -248,20 +220,18 @@ def write_record(
     directory: PathArg,
     *,
     canonical: dict[str, JSONValue] | _Keep = KEEP,
-    index: dict[str, JSONValue] | _Keep = KEEP,
     body: str | _Keep = KEEP,
-    lock_root: PathArg | None = None,
+    locked: bool = True,
 ) -> EntityRecord:
     """Replace the given zones of *directory*'s record; keep the others.
 
     Args:
         fs: The disk.
         directory: The Folder's directory.
-        canonical: The new canonical zone (``model_dump(mode="json")`` plus
-            ``type`` / ``schema_version``), or :data:`KEEP`.
-        index: The whole new ``index:`` zone, or :data:`KEEP`.
+        canonical: The new canonical zone (``model_dump(mode="json")`` with
+            ``type`` first), or :data:`KEEP`.
         body: The new narrative, or :data:`KEEP`.
-        lock_root: Workspace root whose ``.molab/locks`` holds the lock.
+        locked: Take the level's record lock (``<directory>/.molab/lock``).
 
     Returns:
         The record as written.
@@ -270,19 +240,16 @@ def write_record(
     def change(current: EntityRecord) -> EntityRecord:
         return EntityRecord(
             canonical=current.canonical if isinstance(canonical, _Keep) else dict(canonical),
-            index=current.index if isinstance(index, _Keep) else dict(index),
             body=current.body if isinstance(body, _Keep) else body,
         )
 
-    return update_record(fs, directory, change, lock_root=lock_root)
+    return update_record(fs, directory, change, locked=locked)
 
 
 __all__ = [
     "ENTITY_FILENAME",
     "INDEX_FILENAME",
-    "INDEX_KEY",
     "KEEP",
-    "RESERVED_INDEX_KEYS",
     "EntityRecord",
     "read_body",
     "read_canonical",

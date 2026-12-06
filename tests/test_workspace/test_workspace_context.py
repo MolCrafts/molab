@@ -113,10 +113,10 @@ class TestAssembleWorkspaceContext:
         rr = exp.add_run(params={"k": 2})
         running_ctx = rr.start()
         running_ctx.__enter__()
-        alive = Path(str(rr.run_dir)) / "executions" / running_ctx.id / "alive"
-        # HEARTBEAT_STALE_SECONDS == 600.0
+        attempt = Path(str(rr.run_dir)) / "executions" / running_ctx.id
+        # HEARTBEAT_STALE_SECONDS == 600.0; the heartbeat is the directory's mtime
         old = time.time() - 601.0
-        os.utime(alive, (old, old))
+        os.utime(attempt, (old, old))
         now = beat + timedelta(minutes=20)
 
         try:
@@ -144,12 +144,13 @@ class TestAssembleWorkspaceContext:
         assert any(x.run_id == run_a.id for x in c.failed_runs)
 
     def test_queued_run_is_running_and_not_stale(self, tmp_path: Path) -> None:
-        """A QUEUED attempt is active: listed as running, never flagged stale (no alive yet)."""
+        """A QUEUED attempt is active: listed as running, never flagged stale (not claimed)."""
         ws = _ws(tmp_path)
         run_q = ws.add_project("p").add_experiment("e").add_run(params={"k": 1})
         run_q._create_execution()
-        alive = Path(str(run_q.run_dir)) / "executions" / "e01" / "alive"
-        assert not alive.exists()
+        attempt = Path(str(run_q.run_dir)) / "executions" / "e01"
+        old = time.time() - 86_400.0
+        os.utime(attempt, (old, old))
 
         c = assemble_workspace_context(ws)
 

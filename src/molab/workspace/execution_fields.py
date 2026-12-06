@@ -27,7 +27,6 @@ from .domain import (
     ExecutionStatus,
 )
 from .execution_dirs import execution_dir_names
-from .run_heartbeat import ALIVE_NAME
 
 _ALLOWED_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
     ExecutionStatus.QUEUED: frozenset({ExecutionStatus.RUNNING}),
@@ -113,13 +112,12 @@ RUN_LOG_FILENAME: str = _EVIDENCE_FILES["runtime"]
 EXECUTION_RECORD_FILENAME = "execution.json"
 
 
-#: Every file molab writes directly inside an attempt directory: the record,
-#: the owner heartbeat and the evidence files. Beside the declared attempt
+#: Every file molab writes directly inside an attempt directory: the record
+#: and the evidence files (the owner heartbeat is the directory's own mtime). Beside the declared attempt
 #: directories (``execution_dirs``) these are the only names an attempt holds.
 ATTEMPT_FILES: frozenset[str] = frozenset(
     {
         EXECUTION_RECORD_FILENAME,
-        ALIVE_NAME,
         "metrics.mlp.jsonl",
         *_EVIDENCE_FILES.values(),
     }

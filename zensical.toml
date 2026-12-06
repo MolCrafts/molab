@@ -49,6 +49,9 @@ nav = [
             { "Coding Agents" = "guide/agents.md" }
         ]}
     ]},
+    { "Reference" = [
+        { "Workspace Format" = "reference/workspace-format.md" }
+    ]},
     { "Architecture" = [
         { "Overview" = "architecture/index.md" },
         { "Workflow Layer" = "architecture/workflow-layer.md" }

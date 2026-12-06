@@ -16,7 +16,7 @@ A directory may be:
 * an SCP remote ``cluster:/path`` (lazy-download mirror via
   :class:`~molab.workspace.fs_cached.CachedRemoteFS`)
 * a registered workspace target ``@name`` (from
-  ``~/.molab/workspace_targets.json``)
+  ``~/.molcrafts/.molab/workspace_targets.json``)
 
 Molab project/run indexes require a full workspace layout; plain folders
 still serve file-tree / content routes with empty index views.
@@ -534,8 +534,8 @@ def serve(
             "--auth",
             help=(
                 "Require login for the HTTP API + UI (filesystem users under "
-                "~/.molab/auth/). Also on when auth.enabled is true in "
-                "~/.molab/config.json. Non-loopback --host refuses to start "
+                "~/.molcrafts/.molab/auth/). Also on when auth.enabled is true in "
+                "~/.molcrafts/.molab/config.json. Non-loopback --host refuses to start "
                 "without auth."
             ),
         ),

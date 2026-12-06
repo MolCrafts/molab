@@ -271,7 +271,7 @@ def file_lock(
     did not exist.
 
     Args:
-        lock_path: Sidecar lock-file path (e.g. ``.molab/locks/<run-id>.run.lock``).
+        lock_path: Sidecar lock-file path (e.g. ``<run>/.molab/run.lock``).
         timeout: Seconds to wait for a contended lock.
         backend: Lock mechanism; see above.
 

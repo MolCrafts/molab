@@ -218,11 +218,12 @@ class TestFormat:
         with pytest.raises(WorkspaceFormatError):
             ws.assets.list()
 
-    def test_schema_version_alone_still_loads(self, tmp_path: Path) -> None:
+    def test_an_older_molabs_version_stamp_is_refused(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
         asset = ws.assets.import_asset("greeting", _src(tmp_path))
         path = Path(ws.assets.payload_path(asset.id)).parent / "asset.json"
         raw = json.loads(path.read_text(encoding="utf-8"))
         raw["schema_version"] = 1
         path.write_text(json.dumps(raw), encoding="utf-8")
-        assert ws.assets.get(asset.id).id == asset.id
+        with pytest.raises(WorkspaceFormatError, match="schema_version"):
+            ws.assets.get(asset.id)

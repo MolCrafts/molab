@@ -1,8 +1,7 @@
 """Read and write a Folder's ``index.md`` record in tests.
 
-The record is the YAML frontmatter of ``<dir>/index.md`` (D88): the canonical
-zone, plus the derived ``index:`` block (D89). These helpers keep tests from
-re-implementing the split.
+The record is the YAML frontmatter of ``<dir>/index.md`` (D88). These helpers
+keep tests from re-implementing the split.
 """
 
 from __future__ import annotations
@@ -23,43 +22,26 @@ def _head(directory: str | os.PathLike[str]) -> tuple[dict[str, Any], str]:
 
 
 def read_record(directory: str | os.PathLike[str]) -> dict[str, Any]:
-    """The canonical zone of *directory*'s record (no ``index:`` block)."""
+    """The canonical zone of *directory*'s record."""
     meta, _body = _head(directory)
-    return {key: value for key, value in meta.items() if key != "index"}
-
-
-def read_index_block(directory: str | os.PathLike[str]) -> dict[str, Any]:
-    """The derived ``index:`` block of *directory*'s record."""
-    meta, _body = _head(directory)
-    block = meta.get("index")
-    return dict(block) if isinstance(block, dict) else {}
+    return dict(meta)
 
 
 def write_record(
     directory: str | os.PathLike[str],
     canonical: dict[str, Any],
     *,
-    index: dict[str, Any] | None = None,
     body: str | None = None,
 ) -> Path:
-    """Write *canonical* (and optionally *index* / *body*) as *directory*'s record.
+    """Write *canonical* (and optionally *body*) as *directory*'s record.
 
-    An omitted *index* or *body* keeps what the file already holds.
+    An omitted *body* keeps what the file already holds.
     """
     path = record_path(directory)
     path.parent.mkdir(parents=True, exist_ok=True)
-    old_index: dict[str, Any] = {}
-    old_body = ""
-    if path.is_file():
-        meta, old_body = _head(directory)
-        raw = meta.get("index")
-        old_index = dict(raw) if isinstance(raw, dict) else {}
-    meta_out: dict[str, Any] = dict(canonical)
-    block = old_index if index is None else index
-    if block:
-        meta_out["index"] = block
+    old_body = _head(directory)[1] if path.is_file() else ""
     path.write_text(
-        frontmatter.dump(meta_out, old_body if body is None else body), encoding="utf-8"
+        frontmatter.dump(dict(canonical), old_body if body is None else body), encoding="utf-8"
     )
     return path
 

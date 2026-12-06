@@ -64,7 +64,7 @@ The source token is written to a new mode-0600 file, never printed. The operator
 securely supplies the token to Alice's service configuration. It authorizes
 publication only, not browsing or share management.
 
-Example `~/.molab/sharing-worker.json`, owned by Alice with mode 0600:
+Example `~/.molcrafts/.molab/sharing-worker.json`, owned by Alice with mode 0600:
 
 ```json
 {

@@ -174,6 +174,24 @@ class WorkspaceFormatError(RuntimeError):
         self.path = path
         self.reason = reason
 
+    @classmethod
+    def invalid(cls, path: str, exc: Exception) -> WorkspaceFormatError:
+        """The error for a record that does not validate, naming its bad keys.
+
+        *exc* is a pydantic ``ValidationError``; an unknown key (``extra``
+        forbidden) and a missing one are both named, at most five.
+        """
+        errors = getattr(exc, "errors", None)
+        if not callable(errors):
+            return cls(path, str(exc))
+        found = errors()
+        named = [
+            f"{'.'.join(str(part) for part in error.get('loc', ())) or '<root>'}: {error.get('msg', '')}"
+            for error in found[:5]
+        ]
+        more = f" (+{len(found) - 5} more)" if len(found) > 5 else ""
+        return cls(path, "; ".join(named) + more)
+
 
 __all__ = [
     "AmbiguousRefError",

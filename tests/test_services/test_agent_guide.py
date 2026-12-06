@@ -109,7 +109,8 @@ class TestRender:
 
         for directory in list_execution_dirs():
             assert f"{directory.name}/" in block
-        assert "index.children[].path" in block
+        assert "index.children" not in block
+        assert "The tree is the index" in block
         assert "molab check tree --new-only" in block
         assert "### Tools" in block
         assert "molplot for figures" in block
@@ -218,12 +219,12 @@ class TestSync:
 
         assert ws.project("p").id == project.id
         assert not (root / "work").exists()
-        assert sync_agent_files(ws).projects_updated == 1
+        assert sync_agent_files(ws).levels_updated == 1
         assert (root / "work").is_dir()
         assert agents.read_bytes().startswith(b"Custom rules\r\n")
         assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "Custom memory."
         assert Path(goal.path).read_bytes() == contents
-        assert sync_agent_files(ws).projects_updated == 0
+        assert sync_agent_files(ws).levels_updated == 0
 
         agents.unlink()
         assert ws.add_project("p").id == project.id
@@ -239,13 +240,13 @@ class TestSync:
         note = Note(project, "goal")
         note.write("# My note\n")
 
-        assert sync_agent_files(ws).projects_updated == 1
+        assert sync_agent_files(ws).levels_updated == 1
         assert note.read() == "# My note\n"
         assert Goal(project, "project-goal").exists()
         assert "(knowledges/project-goal.md)" in (project.resolve() / "AGENTS.md").read_text(
             encoding="utf-8"
         )
-        assert sync_agent_files(ws).projects_updated == 0
+        assert sync_agent_files(ws).levels_updated == 0
 
     def test_portable_work_and_goal_edits_pass_workspace_checks(self, ws: Workspace) -> None:
         from molab.knowledge import Goal

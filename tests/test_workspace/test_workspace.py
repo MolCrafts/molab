@@ -20,7 +20,7 @@ from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
 from molab.workspace.refs import MolabRef
 from molab.workspace.workspace import set_cli_root_override
 from tests.support.counting_fs import CountingFileSystem
-from tests.support.records import read_index_block, read_record, write_record
+from tests.support.records import read_record, write_record
 
 
 class TestLegacyLibraryRemoved:
@@ -101,7 +101,6 @@ class TestProject:
                 "id": "orphan",
                 "name": "orphan",
                 "created_at": "2026-04-21T12:00:00",
-                "schema_version": 3,
             },
         )
         assert {p.name for p in ws.list_projects()} == {"orphan", "registered"}
@@ -240,7 +239,6 @@ class TestWorkspaceIdentity:
         assert ws.id == "test-lab"
         ws.add_project("p")
         assert read_record(root) == written
-        assert [row["name"] for row in read_index_block(root)["children"]] == ["p"]
         assert (root / "index.md").read_text().endswith("---\n# Test Lab\n")
 
     def test_two_handles_on_one_fresh_root_share_one_id(self, tmp_path: Path) -> None:
@@ -285,20 +283,15 @@ class TestWorkspaceIdentity:
         for key in ("workflow_snapshot", "workflow_id", "workflow_version"):
             assert key not in payload
 
-    def test_legacy_run_record_drops_retired_keys_on_rewrite(self, experiment):
+    def test_a_run_record_with_retired_keys_is_refused(self, experiment):
+        from molab.workspace.errors import WorkspaceFormatError
+
         run = experiment.add_run(params={"x": 1})
         payload = read_record(run.run_dir)
-        before = payload["definition_hash"]
         payload["workflow_snapshot"] = {"source": "legacy"}
-        payload["workflow_id"] = "wf-old"
-        payload["workflow_version"] = 3
         write_record(run.run_dir, payload)
-        loaded = experiment.get_run(run.id)
-        loaded._update_metadata(target="x")
-        rewritten = read_record(run.run_dir)
-        for key in ("workflow_snapshot", "workflow_id", "workflow_version"):
-            assert key not in rewritten
-        assert rewritten["definition_hash"] == before
+        with pytest.raises(WorkspaceFormatError, match="workflow_snapshot"):
+            experiment.get_run(run.id)
 
 
 class TestWorkspaceFindAssets:

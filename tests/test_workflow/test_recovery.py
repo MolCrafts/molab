@@ -3,8 +3,8 @@
 One shape reaches ``compiled_workflow_for_run``: the **script experiment**
 shape — ``ExperimentMetadata.workflow_entrypoint``, written once by the binding
 seam in :mod:`molab.entry`. The workflow belongs to the experiment, so a run
-reaches it through its parent and never carries a copy. A legacy run-level
-``workflow_snapshot`` is not a recovery path.
+reaches it through its parent and never carries a copy (a run record that
+carries one does not load).
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from molab.workflow import (
 )
 from molab.workspace import Experiment, Workspace
 from molab.workspace.run import Run
-from tests.support.records import read_record, write_record
 
 _SCRIPT_MODULE = """\
 from molab.workflow import TaskContext, Workflow
@@ -56,14 +55,6 @@ def _bare_run(tmp_path: Path, *, entrypoint: str | None = None) -> Run:
     run = exp.add_run(params={"seed": 1})
     run.materialize()
     return run
-
-
-def _write_legacy_snapshot(run: Run, entrypoint: str) -> Run:
-    """Stamp a legacy ``workflow_snapshot`` onto the run record and reload the run."""
-    payload = read_record(run.run_dir)
-    payload["workflow_snapshot"] = {"entrypoint": entrypoint}
-    write_record(run.run_dir, payload)
-    return Run.load(run.run_dir)
 
 
 def _script_entrypoint(tmp_path: Path) -> str:
@@ -138,19 +129,6 @@ class TestScriptExperimentShape:
         run = _bare_run(tmp_path / "ws", entrypoint=f"{tmp_path / 'gone.py'}:wf")
         with pytest.raises(WorkflowRecoveryError):
             compiled_workflow_for_run(run)
-
-    def test_a_legacy_run_level_snapshot_is_still_readable(self, tmp_path: Path) -> None:
-        """A run-level ``workflow_snapshot`` is not a recovery path."""
-        run = _bare_run(tmp_path / "ws")
-        reloaded = _write_legacy_snapshot(run, f"{tmp_path / 'gone.py'}:wf")
-        with pytest.raises(WorkflowRecoveryError):
-            compiled_workflow_for_run(reloaded)
-
-    def test_the_experiment_wins_over_a_legacy_run_snapshot(self, tmp_path: Path) -> None:
-        """One authority: the experiment, even when a stale copy sits on the run."""
-        run = _bare_run(tmp_path / "ws", entrypoint=_script_entrypoint(tmp_path))
-        reloaded = _write_legacy_snapshot(run, f"{tmp_path / 'gone.py'}:wf")
-        assert compiled_workflow_for_run(reloaded).name == "script-demo"
 
 
 class TestCanRecoverWorkflow:
@@ -322,17 +300,6 @@ class TestKindDispatch:
         exp.bind_workflow("document", document=_constant_add_document(task_type_c="nope.missing"))
         with pytest.raises(WorkflowRecoveryError):
             compiled_workflow_for_run(run)
-
-    def test_unbound_run_ignores_a_legacy_workflow_snapshot(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, _exp, run = _seed(tmp_path)
-        payload = read_record(run.run_dir)
-        payload["workflow_snapshot"] = {"entrypoint": f"{tmp_path / 'gone.py'}:wf"}
-        write_record(run.run_dir, payload)
-        reloaded = Run.load(run.run_dir)
-        default_binding_registry.clear()
-        with pytest.raises(WorkflowRecoveryError):
-            compiled_workflow_for_run(reloaded)
 
     def test_resolving_a_document_does_not_touch_the_experiment(self, tmp_path: Path) -> None:
         default_binding_registry.clear()

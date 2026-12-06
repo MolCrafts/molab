@@ -29,7 +29,6 @@ from ..._typing import JSONValue
 from .persistence import (
     INPUT_KEYS,
     JOURNAL_NAME,
-    JOURNAL_SCHEMA_VERSION,
     OUTPUT_KEYS,
     _iter_dicts,
     _link_source,
@@ -62,7 +61,6 @@ def _initial_document(
 ) -> dict[str, JSONValue]:
     """Journal header. ``workflow_hash`` is its only identity; the spread IR has none."""
     header: dict[str, JSONValue] = {
-        "schema_version": JOURNAL_SCHEMA_VERSION,
         "execution_id": execution_id,
         "workflow_hash": compiled.workflow_hash if compiled is not None else None,
         "workflow_name": compiled.name if compiled is not None else None,

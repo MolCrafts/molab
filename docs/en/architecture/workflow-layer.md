@@ -27,7 +27,7 @@ cli / server    ───────► workflow ───────► works
 
 Concretely the workflow layer reaches downward for:
 
-- `FileCacheStore` under `.molab/runs/<run-id>/cache/` — the run-local
+- `FileCacheStore` under `<run>/.molab/cache/` — the run-local
   result cache (auto-derived from `run_context`). The user-home
   A user-home cache shortcut is gone; execute does not create a
   workspace-root `cache/`.
@@ -59,7 +59,7 @@ opaque.
   `workflow_hash`)
 - **caching**: `Caching` orchestrates the cache policy (key
   derivation, format version, LRU eviction) on top of a pluggable
-  `CacheStore` (`.molab/runs/<run-id>/cache/` for execute;
+  `CacheStore` (`<run>/.molab/cache/` for execute;
   an explicit `FileCacheStore` remains opt-in)
 - **persistence**: the journal format and its readers
   (`_engine/persistence.py`), and the coalescing execution-document writer

@@ -1,17 +1,19 @@
-"""Per-Execution ``alive`` heartbeat — ownership by mtime, not JSON.
+"""The owner heartbeat of one attempt: the mtime of its directory.
 
-A live owner touches an empty file named :data:`ALIVE_NAME` inside the
-physical Execution directory every :data:`HEARTBEAT_INTERVAL_SECONDS`.
-Cross-host reapers treat an Execution as stale only when that file exists
-and its mtime is older than :data:`HEARTBEAT_STALE_SECONDS`. A missing
-file is **not** stale (the worker may still be starting, or an HPC job may
-not have claimed yet).
+A live owner touches the attempt directory itself, ``executions/eNN/``, every
+:data:`HEARTBEAT_INTERVAL_SECONDS`. There is no heartbeat file: the
+directory's own mtime is the signal, and creating or renaming a file in it
+(the atomic ``execution.json`` rewrite at claim time included) refreshes it
+too, which only ever makes the attempt look more alive.
+
+Only a claimed attempt (``running`` / ``finalizing``) is judged
+(:func:`is_stale`). A ``queued`` one has not been claimed — an HPC job may
+wait in its queue for hours — and a sealed one has no owner.
 
 This module is the sole heartbeat implementation. ``ExecutionContext``
-drives it through :class:`Heartbeat` (``touch_alive`` on entry and every
-interval from its thread, ``unlink_alive`` on exit); the reapers read it. All I/O goes through
-:meth:`Folder._disk` (``FileSystem.touch`` / ``stat`` / ``remove``), so a
-remote workspace heartbeats exactly like a local one.
+drives it through :class:`Heartbeat`; the reapers read it. All I/O goes
+through :meth:`Folder._disk` (``FileSystem.touch`` / ``stat``), so a remote
+workspace heartbeats exactly like a local one.
 """
 
 from __future__ import annotations
@@ -22,71 +24,68 @@ from typing import TYPE_CHECKING
 
 from mollog import get_logger
 
+from .domain import ExecutionStatus
+from .naming import EXECUTION_CONTAINER
+
 if TYPE_CHECKING:
+    from .domain import Execution
     from .run import Run
 
 _logger = get_logger(__name__)
 
-ALIVE_NAME = "alive"
 HEARTBEAT_INTERVAL_SECONDS = 30.0
 HEARTBEAT_STALE_SECONDS = 600.0
 
+#: The statuses of an attempt its owner has claimed; only these are judged.
+CLAIMED_STATUSES = frozenset({ExecutionStatus.RUNNING, ExecutionStatus.FINALIZING})
+
 __all__ = [
-    "ALIVE_NAME",
+    "CLAIMED_STATUSES",
     "HEARTBEAT_INTERVAL_SECONDS",
     "HEARTBEAT_STALE_SECONDS",
     "Heartbeat",
-    "alive_mtime",
-    "is_alive_stale",
-    "touch_alive",
-    "unlink_alive",
+    "heartbeat_age",
+    "is_stale",
+    "touch_attempt",
 ]
 
 
-def _alive_path(run: Run, execution_id: str) -> str:
-    fs = run._disk()
-    return fs.join(run.run_dir, "executions", execution_id, ALIVE_NAME)
+def _attempt_dir(run: Run, execution_id: str) -> str:
+    return run._disk().join(run.run_dir, EXECUTION_CONTAINER, execution_id)
 
 
-def touch_alive(run: Run, execution_id: str) -> None:
-    """Create or refresh the empty per-Execution ``alive`` file."""
-    run._disk().touch(_alive_path(run, execution_id))
+def touch_attempt(run: Run, execution_id: str) -> None:
+    """Refresh the mtime of the attempt directory."""
+    run._disk().touch(_attempt_dir(run, execution_id))
 
 
-def alive_mtime(run: Run, execution_id: str) -> float | None:
-    """Return the Execution's ``alive`` mtime, or ``None`` if it does not exist."""
-    fs = run._disk()
-    path = _alive_path(run, execution_id)
+def heartbeat_age(run: Run, execution_id: str) -> float | None:
+    """Seconds since the attempt directory last changed; ``None`` when it is gone."""
     try:
-        if not fs.exists(path):
-            return None
-        return fs.stat(path).mtime
+        mtime = run._disk().stat(_attempt_dir(run, execution_id)).mtime
     except FileNotFoundError:
         return None
+    return time.time() - mtime
 
 
-def is_alive_stale(run: Run, execution_id: str) -> bool:
-    """Whether the Execution's ``alive`` exists and is older than the threshold.
+def is_stale(run: Run, state: Execution) -> bool:
+    """Whether a claimed attempt's directory has not changed for the threshold.
 
-    A missing file is **not** stale.
+    A queued or sealed attempt is never stale. A claimed attempt whose
+    directory is gone is stale: nothing can still be running in it.
     """
-    mtime = alive_mtime(run, execution_id)
-    if mtime is None:
+    if state.status not in CLAIMED_STATUSES:
         return False
-    return (time.time() - mtime) > HEARTBEAT_STALE_SECONDS
-
-
-def unlink_alive(run: Run, execution_id: str) -> None:
-    """Remove the Execution's ``alive`` file; missing is a no-op."""
-    run._disk().rm(_alive_path(run, execution_id))
+    age = heartbeat_age(run, state.id)
+    return age is None or age > HEARTBEAT_STALE_SECONDS
 
 
 class Heartbeat:
-    """The owner's heartbeat for one Execution: a thread that keeps ``alive`` fresh.
+    """The owner's heartbeat for one attempt: a thread that keeps its directory fresh.
 
-    :meth:`start` touches the file and starts a daemon thread that touches it
-    every :data:`HEARTBEAT_INTERVAL_SECONDS`; :meth:`stop` ends the thread;
-    :meth:`remove` deletes the file once the attempt is over.
+    :meth:`start` touches the directory and starts a daemon thread that
+    touches it every :data:`HEARTBEAT_INTERVAL_SECONDS`; :meth:`stop` ends
+    the thread. Nothing is left behind to remove.
     """
 
     def __init__(self, run: Run, execution_id: str) -> None:
@@ -96,8 +95,8 @@ class Heartbeat:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        """Touch ``alive`` now and start the thread that keeps touching it."""
-        touch_alive(self._run, self._execution_id)
+        """Touch the attempt directory now and start the thread that keeps touching it."""
+        touch_attempt(self._run, self._execution_id)
         stop = threading.Event()
         thread = threading.Thread(
             target=self.loop,
@@ -119,28 +118,15 @@ class Heartbeat:
         self._thread = None
 
     def loop(self, stop: threading.Event) -> None:
-        """Touch ``alive`` every interval until *stop* is set."""
+        """Touch the attempt directory every interval until *stop* is set."""
         # A remote ``touch`` can fail transiently; one failure must not kill
         # the thread, or the owner looks stale while it is still running.
         while not stop.wait(HEARTBEAT_INTERVAL_SECONDS):
             try:
-                touch_alive(self._run, self._execution_id)
+                touch_attempt(self._run, self._execution_id)
             except Exception:
                 _logger.warning(
                     f"heartbeat touch failed for execution {self._execution_id}; "
                     "retrying next interval",
                     exc_info=True,
                 )
-
-    def remove(self) -> None:
-        """Delete ``alive``, best effort.
-
-        A leftover ``alive`` only ages into staleness, while a raise here
-        would skip ``seal`` and mask the body's own exception.
-        """
-        try:
-            unlink_alive(self._run, self._execution_id)
-        except Exception:
-            _logger.warning(
-                f"could not remove heartbeat for execution {self._execution_id}", exc_info=True
-            )

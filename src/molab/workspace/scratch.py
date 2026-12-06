@@ -29,12 +29,9 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from mollog import get_logger
 from pydantic import BaseModel, ConfigDict
 
 from .naming import SCRATCH_CONTAINER
-
-_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from .experiment import Experiment
@@ -180,16 +177,11 @@ def apply_scratch_clean(workspace: Workspace, plan: ScratchCleanPlan) -> int:
     """Remove exactly the entries *plan* lists; return how many were removed.
 
     An entry that is gone already, or whose newest modification is now past
-    the plan's cutoff (touched after planning), is skipped. Each experiment
-    that lost an entry has its derived ``index:`` refreshed, so its
-    ``scratch`` flag follows the tree.
+    the plan's cutoff (touched after planning), is skipped.
     """
-    from .index_projection import refresh_index_at
-
     fs = workspace.fs
     root = str(workspace.resolve())
     removed = 0
-    touched: list[str] = []
     for entry in plan.entries:
         path = fs.join(root, entry.path)
         if not fs.exists(path):
@@ -198,12 +190,4 @@ def apply_scratch_clean(workspace: Workspace, plan: ScratchCleanPlan) -> int:
             continue
         fs.rm(path, recursive=fs.is_dir(path))
         removed += 1
-        if entry.experiment not in touched:
-            touched.append(entry.experiment)
-    for experiment in touched:
-        try:
-            refresh_index_at(fs, fs.join(root, experiment), lock_root=root)
-        except Exception:  # navigation sugar never fails the clean
-            _logger.warning(f"index of {experiment} not refreshed", exc_info=True)
-            continue
     return removed

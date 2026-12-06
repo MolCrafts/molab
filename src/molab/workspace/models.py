@@ -110,6 +110,8 @@ class WorkspaceMetadata(BaseModel, frozen=True):
     ``type`` is the OKF concept kind. It lives in the root ``index.md`` record.
     """
 
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     id: str
     name: str
     type: str = "workspace.root"
@@ -122,6 +124,8 @@ class ProjectMetadata(BaseModel, frozen=True):
 
     ``type`` lives in the project's ``index.md`` record.
     """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     name: str
@@ -150,12 +154,11 @@ class ExperimentMetadata(BaseModel, frozen=True):
     exactly one reference, either the ``workflow_entrypoint`` locator or
     the opaque IR in ``workflow.ir.json``.
 
-    ``model_config`` ignores extra fields so records written
-    by older molab versions (which may carry now-removed keys like
-    ``workflow``) still load cleanly.
+    An unknown key is refused (a record an older molab wrote does not load,
+    there is no version stamp: the shape is the format).
     """
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     name: str
@@ -199,7 +202,7 @@ class RunMetadata(BaseModel, frozen=True):
     Execution.
     """
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     type: str = "workspace.run"

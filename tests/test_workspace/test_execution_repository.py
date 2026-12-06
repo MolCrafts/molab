@@ -37,7 +37,6 @@ from molab.workspace.domain import (
 from molab.workspace.errors import WorkspaceFormatError
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import AgentRef
-from molab.workspace.schema_version import MOLAB_SCHEMA_VERSION
 
 _TEST_AGENT = AgentRef(id="test", type="person", name="test")
 _FIXED_TIME = datetime(2026, 1, 1, tzinfo=UTC)
@@ -271,10 +270,22 @@ class TestExecutionRepositoryCreate:
         repo.create(created_by=_TEST_AGENT, mode=ExecutionMode.RERUN)
         assert [x.id for x in repo.list()] == ["e01", "e02"]
 
-    def test_raw_schema_version_is_4(self, run: Run) -> None:
+    def test_the_record_carries_no_version_stamp(self, run: Run) -> None:
         repo = _run_repo(run)
         repo.create(created_by=_TEST_AGENT)
-        assert _raw_state(repo, "e01")["schema_version"] == MOLAB_SCHEMA_VERSION
+        assert "schema_version" not in _raw_state(repo, "e01")
+
+    def test_a_record_an_older_molab_stamped_is_refused(self, run: Run) -> None:
+        from molab.workspace.errors import WorkspaceFormatError
+
+        repo = _run_repo(run)
+        repo.create(created_by=_TEST_AGENT)
+        path = Path(repo.state_path("e01"))
+        path.write_text(
+            json.dumps({"schema_version": 6, **_raw_state(repo, "e01")}), encoding="utf-8"
+        )
+        with pytest.raises(WorkspaceFormatError, match="schema_version"):
+            repo.get("e01")
 
 
 def _terminal(
@@ -317,7 +328,7 @@ class TestExecutionRepositoryCreateModes:
         raw["mode"] = "retry"
         path.write_text(json.dumps(raw), encoding="utf-8")
 
-        with pytest.raises(WorkspaceFormatError, match="invalid field"):
+        with pytest.raises(WorkspaceFormatError, match="mode"):
             repo.get("e01")
 
     # --- the predecessor defaults to the latest attempt -------------------
@@ -630,7 +641,7 @@ class TestExecutionRepositoryUpdateOperational:
 
         assert _raw_state(repo, state.id) == before
 
-    def test_mark_pruned_writes_schema_version_4(self, run: Run) -> None:
+    def test_mark_pruned_writes_no_version_stamp(self, run: Run) -> None:
         repo = _run_repo(run)
         state = repo.create(created_by=_TEST_AGENT)
         repo.start(state.id)
@@ -638,7 +649,7 @@ class TestExecutionRepositoryUpdateOperational:
 
         repo.mark_pruned(state.id, ["out"])
 
-        assert _raw_state(repo, state.id)["schema_version"] == MOLAB_SCHEMA_VERSION
+        assert "schema_version" not in _raw_state(repo, state.id)
 
     def test_immutable_fields_compose_named_sets(self) -> None:
         from molab.workspace.execution_fields import (
@@ -758,7 +769,6 @@ def _merge_setup(tmp_path: Path) -> tuple[ExecutionRepository, dict[str, object]
     )
     local = repo.update_operational("e01", executor=dict(_LOCAL_EXECUTOR))
     remote_doc: dict[str, object] = {
-        "schema_version": 4,
         **local.model_dump(mode="json"),
         "status": "succeeded",
         "started_at": "2026-01-01T00:00:01Z",
@@ -929,7 +939,6 @@ class TestMergeRemote:
         repo, _remote_doc = _merge_setup(tmp_path)
         started = repo.start("e01")
         remote_doc: dict[str, object] = {
-            "schema_version": 4,
             **started.model_dump(mode="json"),
             "status": "queued",
         }

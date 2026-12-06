@@ -24,7 +24,7 @@ The contract is "leave what you wrote legal": an error on a file the session
 wrote is the session's to fix, whether or not the file had it before.
 
 The write set is one append-only file per session under
-:func:`session_dir` (``~/.molab/check/``, or ``$MOLAB_SESSION_DIR``). It is a
+:func:`session_dir` (``~/.molcrafts/.molab/check/``, or ``$MOLAB_SESSION_DIR``). It is a
 cache: deleting it only makes the session owe nothing. Files older than
 :data:`~molab.services.workspace_check.SNAPSHOT_TTL` are dropped when a new
 session starts writing.
@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
+from molab.paths import user_dir
 from molab.services import path_check, workspace_check
 from molab.services.workspace_check import CheckIssue, Verdict
 
@@ -60,7 +61,7 @@ SESSION_DIR_ENV: Final = "MOLAB_SESSION_DIR"
 def session_dir() -> Path:
     """The directory that holds one write set per session."""
     override = os.environ.get(SESSION_DIR_ENV, "").strip()
-    return Path(override) if override else Path.home() / ".molab" / "check"
+    return Path(override) if override else user_dir() / "check"
 
 
 def _session_file(session: str) -> Path:

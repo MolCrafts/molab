@@ -26,9 +26,9 @@ Beyond outputs, Molab persists the metadata that makes a run interpretable later
 
 | Record | Where | What it captures |
 |---|---|---|
-| Workflow snapshot | `run.json` | The exact graph identity (`workflow_hash`) |
-| Config hash | `run.json` | The resolved profile's `config_hash` |
-| Execution history | `executions/eNN/execution.json` + `alive` | Status, timestamps, attempt; heartbeat is `alive` mtime |
+| Workflow snapshot | `executions/eNN/execution.json` | The exact graph identity (`workflow_hash`) |
+| Config hash | `executions/eNN/execution.json` | The resolved profile's `config_hash` (`environment`) |
+| Execution history | `executions/eNN/execution.json` | Status, timestamps, attempt; the heartbeat is the attempt directory's mtime |
 | Per-task outputs | `executions/<exec_id>/workflow.json` | Each task's return value |
 
 Together, these turn a run directory into a scientific record — not just a pile of output files.

@@ -337,7 +337,6 @@ _META_MOUNT_FIXED = frozenset(
         "cache",
         "executions",
         "source",
-        "alive",
     }
 )
 

@@ -606,7 +606,6 @@ def reconcile_submission(
             authoritative = staging.stage_out(transport, mol_run, target, execution_id)
         if authoritative:
             _seal_if_open(
-                mol_run,
                 repo,
                 execution_id,
                 state,
@@ -724,22 +723,19 @@ def reconcile_latest(mol_run: Run) -> ReconcileOutcome | None:
 
 
 def _seal_if_open(
-    mol_run: Run, repo: ExecutionRepository, execution_id: str, state: str, *, observed: str
+    repo: ExecutionRepository, execution_id: str, state: str, *, observed: str
 ) -> None:
     """Seal an attempt whose job has ended while its record is still open.
 
     Still QUEUED, the worker never claimed it (``SchedulerJobEndedBeforeStart``).
     Claimed and not sealed, the scheduler ended the job under the worker — a
-    time limit, a cancel, a lost node (``SchedulerJobEnded``); the heartbeat
-    the dead worker left behind is removed with the seal. *observed* says how
-    the end was seen and leads the error message.
+    time limit, a cancel, a lost node (``SchedulerJobEnded``). *observed*
+    says how the end was seen and leads the error message.
     """
     from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, ExecutionStatus
-    from molab.workspace.run_heartbeat import unlink_alive
 
     current = repo.get(execution_id)
     if current.status not in ACTIVE_EXECUTION_STATUSES:
-        unlink_alive(mol_run, execution_id)  # a sealed attempt has no live owner
         return
     if current.status is ExecutionStatus.QUEUED:
         kind, when = "SchedulerJobEndedBeforeStart", "before the worker started"
@@ -750,7 +746,6 @@ def _seal_if_open(
         ExecutionStatus.CANCELLED if state == "cancelled" else ExecutionStatus.FAILED,
         error={"type": kind, "message": f"{observed} {when}"},
     )
-    unlink_alive(mol_run, execution_id)
 
 
 def make_submit_handler(

@@ -47,6 +47,9 @@ nav = [
             { "Coding Agents" = "guide/agents.md" }
         ]}
     ]},
+    { "参考" = [
+        { "工作区格式" = "reference/workspace-format.md" }
+    ]},
     { "架构" = [
         { "概览" = "architecture/index.md" },
         { "工作流层" = "architecture/workflow-layer.md" }

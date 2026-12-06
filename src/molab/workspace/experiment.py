@@ -99,8 +99,7 @@ def set_workflow_executor(executor: WorkflowExecutor) -> None:
 
 
 # Standalone home for a compiled workflow IR document, written alongside the
-# experiment's ``index.md`` record. Kept separate (and free of the ``schema_version``
-# envelope) so external tooling — notably the molab VSCode preview — can read
+# experiment's ``index.md`` record. Kept separate so external tooling — notably the molab VSCode preview — can read
 # and diff the raw IR directly without parsing it out of the metadata file.
 WORKFLOW_DOC_FILENAME = "workflow.ir.json"
 
@@ -286,7 +285,9 @@ class Experiment(Folder):
         ``workflow.ir.json`` stays on disk. :attr:`workflow_document` reads it;
         this loader does not copy it into metadata.
         """
-        meta = _load_metadata(ExperimentMetadata, cls._require_record(child_dir, parent))
+        meta = _load_metadata(
+            ExperimentMetadata, cls._require_record(child_dir, parent), where=child_dir
+        )
         folder_meta = FolderMetadata(
             id=meta.id,
             name=meta.name,
@@ -550,13 +551,14 @@ class Experiment(Folder):
             self._write_workflow_doc(self._staged_document)
             self._staged_document = None
         self.save()
+        from .scaffold import sync_level_scaffold
         from .scientific_repository import ScientificRepository
 
+        sync_level_scaffold(self)  # before the commit, so it carries the guide
         ScientificRepository(self.asset_host().resolve(), fs=self._disk()).record_experiment(
             self.metadata.model_dump(mode="json"),
             project_id=self.ancestor_id(WORKSPACE_PROJECT_KIND),
             path=self.experiment_dir,
-            also=self._parent_index_paths(),
         )
 
     def _move_target_id(self, new_name: str | None) -> str:
@@ -681,14 +683,12 @@ class Experiment(Folder):
         return _record_payload(self._entity_metadata)
 
     def save(self) -> None:
-        """Persist current metadata to the ``index.md`` record, then refresh the index.
+        """Persist current metadata to the ``index.md`` record.
 
         Does not write or delete ``workflow.ir.json``. That file has one writer,
-        :meth:`_write_workflow_doc`. The refresh rewrites this experiment's
-        ``entrypoint`` and its row in the project.
+        :meth:`_write_workflow_doc`.
         """
         self._write_record(self._canonical_record())
-        self._record_written()
 
     @property
     def _workflow_doc_path(self) -> str:
@@ -766,20 +766,16 @@ class Experiment(Folder):
         *,
         target: str | None = None,
     ) -> list[Run]:
-        """Add one fresh UUID-addressed Run per cell in a ParamSpace.
-
-        The experiment's ``index.md`` is refreshed once, after the batch.
-        """
+        """Add one fresh UUID-addressed Run per cell in a ParamSpace."""
         runs: list[Run] = []
-        with self._batched_index():
-            for cell in space:
-                cell_params = dict(cell)
-                runs.append(
-                    self.add_run(
-                        params=cast("dict[str, JSONValue]", cell_params),
-                        target=target,
-                    )
+        for cell in space:
+            cell_params = dict(cell)
+            runs.append(
+                self.add_run(
+                    params=cast("dict[str, JSONValue]", cell_params),
+                    target=target,
                 )
+            )
         return runs
 
     def ensure_run(
@@ -923,18 +919,16 @@ class Experiment(Folder):
         """
         index = self._definition_index()
         runs: list[Run] = []
-        # One refresh of this experiment's index.md after the batch, not per run.
-        with self._batched_index():
-            for cell in space:
-                run, created = self._ensure_run(
-                    cast("dict[str, JSONValue]", dict(cell)),
-                    config_hash=None,
-                    target=target,
-                    inputs=inputs,
-                    index=index,
-                )
-                if created:
-                    runs.append(run)
+        for cell in space:
+            run, created = self._ensure_run(
+                cast("dict[str, JSONValue]", dict(cell)),
+                config_hash=None,
+                target=target,
+                inputs=inputs,
+                index=index,
+            )
+            if created:
+                runs.append(run)
         return runs
 
     def define(
@@ -1057,14 +1051,13 @@ class Experiment(Folder):
         space = _trial_space(params)
         cell = next(iter(space))
         index = self._definition_index()
-        with self._batched_index():
-            run, _created = self._ensure_run(
-                dict(cell),
-                config_hash=None,
-                target=None,
-                inputs=(),
-                index=index,
-            )
+        run, _created = self._ensure_run(
+            dict(cell),
+            config_hash=None,
+            target=None,
+            inputs=(),
+            index=index,
+        )
         if _workflow_executor is None:
             raise RuntimeError(
                 "Experiment.trial needs the workflow layer; `import molab` "

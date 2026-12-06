@@ -28,6 +28,7 @@ from molab.cli.workspace import context as _context
 from molab.cli.workspace import execute_cmd as _execute_cmd
 from molab.cli.workspace import explore as _explore
 from molab.cli.workspace import lifecycle as _lifecycle
+from molab.cli.workspace import ls_cmd as _ls_cmd
 from molab.cli.workspace import monitor as _monitor
 from molab.cli.workspace import run as _run
 from molab.cli.workspace import serve as _serve
@@ -60,10 +61,10 @@ from molab.cli.history_cmd import history_app  # noqa: E402
 
 app.add_typer(history_app, name="history")
 
-# ── derived index.md navigation blocks (D89) ─────────────────────────────────
-from molab.cli.index_cmd import index_app  # noqa: E402
+# ── a record's index.md: show it, write its body ───────────────────────────
+from molab.cli.record_cmd import record_app  # noqa: E402
 
-workspace_app.add_typer(index_app, name="index")
+workspace_app.add_typer(record_app, name="record")
 
 # ── agent paths: scratch, the agent guide, the hook checks (D90 / D91) ───────
 from molab.cli.agents_cmd import agents_app  # noqa: E402

@@ -1,7 +1,7 @@
 """Filesystem-backed auth for the ``molab serve`` HTTP surface.
 
 Operator-scoped (not workspace-scoped): users and sessions live under
-``~/.molab/auth/``. CLI (``molab auth``) and the server share this package;
+``~/.molcrafts/.molab/auth/``. CLI (``molab auth``) and the server share this package;
 neither shell may own a second user store.
 
 Public surface is intentionally small — import submodules for stores/policy

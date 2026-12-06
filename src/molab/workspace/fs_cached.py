@@ -988,7 +988,7 @@ class CachedRemoteFS:
     def stat(self, path: PathArg) -> StatResult:
         with self._lock:
             key = self.resolve(path)
-            entry = self._pinned_entry(key)
+            entry = None if self._hot_record(key) else self._pinned_entry(key)
             if entry is not None and entry.kind != "missing" and entry.mtime != 0:
                 return StatResult(
                     size=entry.size,
@@ -1104,13 +1104,17 @@ class CachedRemoteFS:
     # ── Internals ───────────────────────────────────────────────────────
 
     def _hot_record(self, key: str) -> bool:
-        """``execution.json`` and ``alive`` are re-read from the remote.
+        """``execution.json`` and an attempt directory are re-read from the remote.
 
-        ``read_many`` still serves a pin, which is how a just-primed attempt
-        list avoids a second transfer. A direct ``read_bytes`` does not.
+        The attempt directory's mtime is its owner's heartbeat, so its
+        ``stat`` is never served from a pin. ``read_many`` still serves a pin
+        for ``execution.json``, which is how a just-primed attempt list avoids
+        a second transfer; a direct ``read_bytes`` does not.
         """
-        name = key.rstrip("/").rsplit("/", 1)[-1]
-        return name in {"execution.json", "alive"}
+        parts = key.rstrip("/").rsplit("/", 2)
+        if parts[-1] == "execution.json":
+            return True
+        return len(parts) == 3 and parts[1] == "executions"
 
     def _pinned_entry(self, key: str) -> _Entry | None:
         """Return a trusted local entry, or None if we must touch remote.

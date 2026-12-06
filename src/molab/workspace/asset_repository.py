@@ -26,16 +26,16 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from molab.atomicio import file_lock
 from molab.ids import generate_uuid7
 
-from ._file_lock import file_lock
 from .domain import Asset, AssetOrigin, AssetScope, ContentRef, ExecutionOrigin, ImportOrigin
 from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
-from .history import MOLAB_DIR, AgentRef
-from .naming import ASSET_CONTAINER
-from .schema_version import versioned_payload
+from .history import AgentRef
+from .machine import lock_path
+from .naming import ASSET_CONTAINER, MOLAB_DIR
 
 if TYPE_CHECKING:
     from .workspace import Workspace
@@ -189,7 +189,7 @@ def _asset_record(asset: Asset) -> dict[str, Any]:
     record = asset.model_dump(mode="json")
     if asset.replaced_at is None:
         del record["replaced_at"]
-    return versioned_payload(record)
+    return record
 
 
 def asset_by_digest(workspace: Workspace, digest: str) -> Asset | None:
@@ -570,7 +570,9 @@ class AssetRepository:
                     "replaced_at": datetime.now(UTC),
                 }
             )
-            staging = self.fs.join(self.root, MOLAB_DIR, "asset-replacements", generate_uuid7())
+            staging = self.fs.join(
+                self.scope_dir, MOLAB_DIR, "asset-replacements", generate_uuid7()
+            )
             prepared = self.fs.join(staging, "new")
             backup = self.fs.join(staging, "previous")
             restore_required = False
@@ -625,7 +627,6 @@ class AssetRepository:
         """
         source = Path(directory)
         raw = json.loads((source / "asset.json").read_text(encoding="utf-8"))
-        raw.pop("schema_version", None)
         asset = Asset.model_validate({**raw, "scope": self.scope})
         origin = asset.origin
         if not isinstance(origin, ExecutionOrigin) or (
@@ -727,18 +728,15 @@ class AssetRepository:
 
     def _lock(self) -> AbstractContextManager[None]:
         self.fs.mkdir(self.scope_dir, parents=True, exist_ok=True)
-        locks = Path(self.root) / ".molab" / "locks"
-        locks.mkdir(parents=True, exist_ok=True)
-        return file_lock(locks / f"{self.scope.scope_id}.assets.lock")
+        return file_lock(lock_path(self.fs, self.scope_dir, "assets.lock"))
 
     def _read_asset(self, directory: str) -> Asset:
         path = self.fs.join(directory, "asset.json")
         raw = json.loads(self.fs.read_text(path))
-        raw.pop("schema_version", None)
         try:
             return Asset.model_validate({**raw, "scope": self.scope})
         except ValidationError as exc:
-            raise WorkspaceFormatError(path, f"{exc.error_count()} invalid field(s)") from exc
+            raise WorkspaceFormatError.invalid(path, exc) from exc
 
     def _slugs(self) -> set[str]:
         if not self.fs.exists(self.assets_dir):

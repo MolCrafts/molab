@@ -29,9 +29,6 @@ if TYPE_CHECKING:
 
 FENCE = "---"
 
-#: The key written last, so a person reading the head sees the record first.
-_LAST_KEY = "index"
-
 _HEAD_CHUNK = 4096
 
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
@@ -54,7 +51,7 @@ _Loader.yaml_implicit_resolvers = {
 }
 
 
-#: libyaml's emitter when available (G9: a 10k-row ``index:`` block in 0.37 s,
+#: libyaml's emitter when available (G9: a 10k-row head in 0.37 s,
 #: not 2.5 s). It writes a block sequence at its key's indentation
 #: (``tags:\n- a``), which is plain YAML and what the pure-Python fallback
 #: writes too, so the text does not depend on how PyYAML was built.
@@ -74,9 +71,6 @@ _Dumper.add_representer(tuple, lambda dumper, data: dumper.represent_list(list(d
 
 #: A line that is exactly the fence (``\r`` tolerated), from a line start.
 _CLOSING_FENCE = re.compile(rf"(?m)^{re.escape(FENCE)}\r?$")
-#: The top-level ``index:`` key line, and any later top-level key line.
-_LAST_KEY_LINE = re.compile(rf"(?m)^{_LAST_KEY}[ \t]*:.*$\n?")
-_TOP_LEVEL_KEY = re.compile(r"(?m)^[^\s#\-]")
 
 
 def _close(text: str) -> tuple[int, int, int] | None:
@@ -134,16 +128,12 @@ def split(text: str) -> tuple[dict[str, object], str]:
 def dump(meta: Mapping[str, object], body: str) -> str:
     """Render *meta* + *body* as a markdown file with a YAML fence.
 
-    Keys keep their order, except ``index``, which is written last. Empty
-    *meta* returns *body* unchanged (no fence).
+    Keys keep their order. Empty *meta* returns *body* unchanged (no fence).
     """
     if not meta:
         return body
-    ordered = {key: value for key, value in meta.items() if key != _LAST_KEY}
-    if _LAST_KEY in meta:
-        ordered[_LAST_KEY] = meta[_LAST_KEY]
     head = yaml.dump(
-        ordered,
+        dict(meta),
         Dumper=_Dumper,
         sort_keys=False,
         allow_unicode=True,
@@ -153,36 +143,14 @@ def dump(meta: Mapping[str, object], body: str) -> str:
     return f"{FENCE}\n{head}{FENCE}\n{body}"
 
 
-def _without_last_key(head: str) -> str:
-    """*head* with its top-level ``index:`` block cut out, text otherwise untouched.
-
-    The block runs from the ``index:`` line to the next top-level key (a line
-    that starts with neither a space, a ``-`` nor a ``#``) or to the end.
-    """
-    kept: list[str] = []
-    pos = 0
-    while (start := _LAST_KEY_LINE.search(head, pos)) is not None:
-        kept.append(head[pos : start.start()])
-        after = _TOP_LEVEL_KEY.search(head, start.end())
-        if after is None:
-            return "".join(kept)
-        pos = after.start()
-    kept.append(head[pos:])
-    return "".join(kept)
-
-
 def read_head(fs: FileSystem, path: PathArg) -> dict[str, object] | None:
-    """Read the frontmatter of *path* without its body or its ``index:`` block.
+    """Read the frontmatter of *path* without its body.
 
     Reads growing windows from the start of the file until the closing fence
     is in hand. A missing file, a file that does not open with a fence, or an
     unterminated head returns ``None``; broken YAML returns ``{}``.
 
-    The ``index:`` block is the derived navigation an owner rewrites (one row
-    per child, so thousands of lines under a big experiment) and nothing
-    decides on it; the head is what a reader looks up. Skipping it before the
-    parse is what keeps a walk of a large workspace linear (G9). A reader that
-    needs the block reads the whole file (:func:`split`).
+    The head is what a reader looks up; the body is never read.
     """
     chunk = _HEAD_CHUNK
     data = b""
@@ -202,7 +170,7 @@ def read_head(fs: FileSystem, path: PathArg) -> dict[str, object] | None:
         # A fence line cut at the window edge may be ``---`` + more; wait for
         # its newline unless the file has ended.
         if bounds is not None and (eof or bounds[2] < len(text)):
-            return _parse(_without_last_key(text[bounds[0] : bounds[1]])) or {}
+            return _parse(text[bounds[0] : bounds[1]]) or {}
         if eof:
             return None
         chunk *= 2

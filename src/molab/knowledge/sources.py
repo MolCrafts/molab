@@ -6,7 +6,7 @@ workspace you happen to be standing in. Retrieval should reach all of them and
 say which one each answer came from.
 
 So a *source* is a name bound to a directory. The store is two-tier: **User**
-(``~/.molab/knowledge.json``) and **Workspace** (``<root>/.molab/knowledge.json``).
+(``~/.molcrafts/.molab/knowledge.json``) and **Workspace** (``<root>/.molab/knowledge.json``).
 When a name appears in both, the Workspace entry **fully replaces** the User
 one — no per-field merge.
 
@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator
 
 # ``SourcedHit`` needs ``SearchHit`` at runtime for pydantic to build its schema.
 from molab._typing import JSONValue
+from molab.paths import user_dir
 
 from .search import SearchHit
 
@@ -51,7 +52,7 @@ __all__ = [
 KNOWLEDGE_CONFIG_FILENAME = "knowledge.json"
 """Config basename, used at both scopes."""
 
-USER_DIR = Path.home() / ".molab"
+USER_DIR = user_dir()
 
 #: Source names become JSON keys, CLI arguments and ``<source>:<path>`` ref
 #: prefixes, so they use a path-safe alphabet.
@@ -149,7 +150,7 @@ class KnowledgeSourceStore:
         Args:
             workspace_root: The workspace whose ``.molab/knowledge.json``
                 forms the upper tier; ``None`` uses the user tier alone.
-            user_dir: Override for ``~/.molab`` (tests).
+            user_dir: Override for ``~/.molcrafts/.molab`` (tests).
         """
         self._config_root = Path(os.fspath(workspace_root)) if workspace_root else None
         self._user_dir = Path(os.fspath(user_dir)) if user_dir else USER_DIR

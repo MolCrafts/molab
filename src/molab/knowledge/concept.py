@@ -330,8 +330,7 @@ class Concept:
         """
         from .concepts import class_of
         from .frontmatter import document_text, split_frontmatter
-        from .index_section import document_title
-        from .search import ConceptIndexEntry, search_index
+        from .search import ConceptIndexEntry, document_title, search_index
 
         entries: list[ConceptIndexEntry] = []
         bodies: dict[str, str] = {}
@@ -403,10 +402,10 @@ class Concept:
     def title(self) -> str:
         """The display title: frontmatter ``title``, else the first H1, else ``name``, else the stem.
 
-        The one rule, :func:`~molab.knowledge.index_section.document_title`.
+        The one rule, :func:`~molab.knowledge.search.document_title`.
         """
         from .frontmatter import split_frontmatter
-        from .index_section import document_title
+        from .search import document_title
 
         self._require_document("title")
         meta, body = split_frontmatter(
@@ -481,8 +480,6 @@ class Concept:
     def rename(self, new_name: str, *, within: Concept | PathArg | None = None) -> None:
         """Rename this document in place and rewrite inbound links.
 
-        The host's ``index.knowledges`` section is rebuilt afterwards.
-
         Args:
             new_name: The new human name.
             within: Tree whose inbound links are rewritten.
@@ -512,7 +509,6 @@ class Concept:
             self._fs.mv(old, dst)
             self._path = dst
             _rewrite_inbound(inbound, old, dst)
-            _refresh_sections(self._fs, dst)
             change.touched.extend(str(link.source.path) for link in inbound)
 
     def move_to(
@@ -524,9 +520,6 @@ class Concept:
         within: Concept | PathArg | None = None,
     ) -> None:
         """Move this document onto *host* and rewrite relative links.
-
-        The ``index.knowledges`` sections of the old and the new host are
-        rebuilt afterwards.
 
         Args:
             host: A Folder, a path, or a bare Knowledge handle.
@@ -575,13 +568,11 @@ class Concept:
                 _retarget_links(self, lambda target: _rehome_link(target, old_dir, new_dir))
                 _rewrite_inbound(inbound, old, dst)
                 change.touched.extend(str(link.source.path) for link in inbound)
-            _refresh_sections(self._fs, old, dst)
 
     def delete(self) -> None:
         """Remove this document. Inbound links are left dangling.
 
-        The host's ``index.knowledges`` section is rebuilt afterwards. Runs
-        under the document's lock and records one ``knowledge.deleted`` history
+        Runs under the document's lock and records one ``knowledge.deleted`` history
         commit (:func:`~molab.knowledge.mutation.mutation`).
         """
         from .mutation import mutation
@@ -589,7 +580,6 @@ class Concept:
         self._require_document("delete")
         with mutation(self, "knowledge.deleted", f"delete {self.name}"):
             self._fs.rm(self._path)
-            _refresh_sections(self._fs, self._path)
 
     def supersede_with(
         self, successor: Concept, *, within: Concept | PathArg | None = None
@@ -608,7 +598,6 @@ class Concept:
         old = self._path
         self._fs.rm(old)
         _rewrite_inbound(inbound, old, str(successor.path))
-        _refresh_sections(self._fs, old)
         return sorted({str(link.source.path) for link in inbound})
 
     def export(self) -> str:
@@ -921,23 +910,6 @@ def _knowledge_target(ref: object, *, fs: FileSystem) -> Concept:
         f"cross-reference target must be a Knowledge document, got {type(ref).__name__}; "
         "pass the Knowledge, or the path locating one"
     )
-
-
-def _refresh_sections(fs: FileSystem, *document_paths: str) -> None:
-    """Rebuild the ``index.knowledges`` section of each host these paths sit under.
-
-    Two paths on one host (a rename) rebuild it once. Never raises.
-    """
-    from .index_section import refresh_section
-    from .location import host_of
-
-    seen: set[str] = set()
-    for path in document_paths:
-        host = str(host_of(path))
-        if host in seen:
-            continue
-        seen.add(host)
-        refresh_section(path, fs=fs)
 
 
 def _skip_link(target: str) -> bool:

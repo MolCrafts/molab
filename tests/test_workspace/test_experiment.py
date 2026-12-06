@@ -588,7 +588,9 @@ class TestExperiment:
         exp.bind_workflow("code", entrypoint="a.py:f")
         assert not (Path(exp.experiment_dir) / "workflow.ir.json").exists()
 
-    def test_legacy_experiment_record_is_not_rehydrated(self, tmp_path: Path) -> None:
+    def test_an_experiment_record_with_retired_keys_is_refused(self, tmp_path: Path) -> None:
+        from molab.workspace.errors import WorkspaceFormatError
+
         ws = Workspace(tmp_path / "ws", name="ws")
         exp = ws.add_project("p").add_experiment("e")
         update_record(
@@ -597,14 +599,8 @@ class TestExperiment:
             workflow_type="yaml",
             git_commit="abc123",
         )
-        (Path(exp.experiment_dir) / "workflow.ir.json").unlink(missing_ok=True)
-        loaded = Workspace(ws.root).get_project("p").get_experiment("e")
-        assert loaded.workflow_document is None
-        dumped = loaded.metadata.model_dump()
-        assert "workflow_source" not in dumped
-        assert "workflow_type" not in dumped
-        assert "git_commit" not in dumped
-        assert not hasattr(loaded, "workflow_source")
+        with pytest.raises(WorkspaceFormatError, match="workflow_source"):
+            Workspace(ws.root).get_project("p").get_experiment("e")
 
     def test_legacy_workflow_json_is_ignored(self, tmp_path: Path) -> None:
         ws = Workspace(tmp_path / "ws", name="ws")

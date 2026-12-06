@@ -81,7 +81,7 @@ def configure_serve_auth(
     if not service.has_users():
         rprint(
             "[red]Error:[/red] auth is enabled but no users exist under "
-            "~/.molab/auth/.\n"
+            "~/.molcrafts/.molab/auth/.\n"
             f"  Bootstrap: [cyan]molab auth login -u {DEFAULT_ADMIN_USERNAME}[/cyan]"
         )
         raise typer.Exit(1)

@@ -1,7 +1,7 @@
 """Resolve how to punch a hole: CLI flags overlay ``molab config`` ``tunnel.*``.
 
 Never reads the environment. Tokens and binary paths belong in
-``~/.molab/config.json`` or on the ``molab serve`` command line.
+``~/.molcrafts/.molab/config.json`` or on the ``molab serve`` command line.
 
 ::
 
@@ -56,7 +56,7 @@ def resolve_tunnel_settings(
     """Merge CLI overrides over the operator-config ``tunnel`` section.
 
     *config* is the already-loaded operator file (tests inject a dict).
-    ``None`` loads ``~/.molab/config.json`` via the shared loader.
+    ``None`` loads ``~/.molcrafts/.molab/config.json`` via the shared loader.
     """
     if config is None:
         from molab.services.operator_config import load_operator_config

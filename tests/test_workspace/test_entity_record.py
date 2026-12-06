@@ -1,7 +1,7 @@
 """``molab.workspace.entity_record`` — the single read/write path of a Folder's record.
 
-A Folder's ``index.md`` holds three zones (canonical frontmatter, the derived
-``index:`` block, the narrative body). A write replaces the zones it is given
+A Folder's ``index.md`` holds two zones (the canonical frontmatter and the
+narrative body). A write replaces the zones it is given
 and keeps the others; concurrent writers of different zones never lose one
 another's work; a directory that still holds a JSON record is refused.
 """
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import multiprocessing
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -33,7 +32,6 @@ _CANONICAL: dict[str, JSONValue] = {"type": "workspace.project", "id": "p1", "na
 class TestZones:
     def test_each_zone_is_written_without_touching_the_others(self, tmp_path: Path) -> None:
         write_record(_FS, tmp_path, canonical=_CANONICAL, body="# Alpha\n")
-        write_record(_FS, tmp_path, index={"children": [{"name": "e"}]})
         write_record(_FS, tmp_path, body="# Alpha, revised\n")
         write_record(_FS, tmp_path, canonical={**_CANONICAL, "name": "alpha-2"})
 
@@ -41,14 +39,13 @@ class TestZones:
 
         assert record is not None
         assert record.canonical == {**_CANONICAL, "name": "alpha-2"}
-        assert record.index == {"children": [{"name": "e"}]}
         assert record.body == "# Alpha, revised\n"
 
     def test_keep_is_the_default_for_every_zone(self, tmp_path: Path) -> None:
-        write_record(_FS, tmp_path, canonical=_CANONICAL, index={"parent": "../../index.md"})
+        write_record(_FS, tmp_path, canonical=_CANONICAL, body="# A\n")
         before = (tmp_path / "index.md").read_bytes()
 
-        write_record(_FS, tmp_path, canonical=KEEP, index=KEEP, body=KEEP)
+        write_record(_FS, tmp_path, canonical=KEEP, body=KEEP)
 
         assert (tmp_path / "index.md").read_bytes() == before
 
@@ -92,26 +89,26 @@ class TestZones:
 def _write_body(root: str, directory: str, worker: int, rounds: int) -> None:
     fs = LocalFS()
     for i in range(rounds):
-        write_record(fs, directory, body=f"# body {worker}-{i}\n", lock_root=root)
+        write_record(fs, directory, body=f"# body {worker}-{i}\n")
 
 
-def _write_index(root: str, directory: str, worker: int, rounds: int) -> None:
+def _write_canonical(root: str, directory: str, worker: int, rounds: int) -> None:
     fs = LocalFS()
     for i in range(rounds):
-        write_record(fs, directory, index={"children": [{"n": f"{worker}-{i}"}]}, lock_root=root)
+        write_record(fs, directory, canonical={**_CANONICAL, "name": f"{worker}-{i}"})
 
 
 class TestConcurrency:
     def test_concurrent_writers_never_lose_the_body(self, tmp_path: Path) -> None:
-        """Index refreshes racing narrative edits keep a body and a record every time."""
+        """Record writes racing narrative edits keep a body and a record every time."""
         directory = tmp_path / "projects" / "alpha"
-        write_record(_FS, directory, canonical=_CANONICAL, body="# start\n", lock_root=tmp_path)
+        write_record(_FS, directory, canonical=_CANONICAL, body="# start\n")
         ctx = multiprocessing.get_context("fork")
         rounds = 40
         procs = [
             ctx.Process(target=_write_body, args=(str(tmp_path), str(directory), 0, rounds)),
-            ctx.Process(target=_write_index, args=(str(tmp_path), str(directory), 1, rounds)),
-            ctx.Process(target=_write_index, args=(str(tmp_path), str(directory), 2, rounds)),
+            ctx.Process(target=_write_canonical, args=(str(tmp_path), str(directory), 1, rounds)),
+            ctx.Process(target=_write_canonical, args=(str(tmp_path), str(directory), 2, rounds)),
         ]
         for proc in procs:
             proc.start()
@@ -121,11 +118,10 @@ class TestConcurrency:
 
         record = read_record(_FS, directory)
         assert record is not None
-        assert record.canonical == _CANONICAL
         assert record.body == f"# body 0-{rounds - 1}\n"
-        children = cast("list[dict[str, str]]", record.index["children"])
-        assert children[0]["n"] in {f"1-{rounds - 1}", f"2-{rounds - 1}"}
-        assert (tmp_path / ".molab" / "locks").is_dir()
+        assert record.canonical["name"] in {f"1-{rounds - 1}", f"2-{rounds - 1}"}
+        assert (directory / ".molab" / "lock").is_file()
+        assert not (tmp_path / ".molab").exists()
 
 
 class TestFormerLayout:

@@ -7,10 +7,10 @@ value store (:mod:`.values`), the directory the workspace hands out as
 ``run_context.values_dir`` / ``run.values_dir()``. The workflow layer never
 composes either path.
 
-**Header** (schema :data:`JOURNAL_SCHEMA_VERSION` = 4, the workflow layer's
-own version, unrelated to ``MOLAB_SCHEMA_VERSION``): the compiled IR expanded
-at the top level (``task_configs`` + ``links`` and the IR's own keys), then
-``schema_version``, ``execution_id``, ``workflow_hash``
+**Header** (no version stamp: a journal is in the current format when it has
+the :data:`HEADER_KEYS`, and one carrying an older molab's ``schema_version``
+is refused): the compiled IR expanded at the top level (``task_configs`` +
+``links`` and the IR's own keys), then ``execution_id``, ``workflow_hash``
 (:attr:`CompiledWorkflow.workflow_hash`), ``workflow_name``,
 ``based_on_execution_id``, ``selected_tasks`` (``null`` when the attempt runs
 every task, else the tasks a partial rerun re-executes), ``seeded_from``
@@ -107,9 +107,24 @@ logger = get_logger(__name__)
 #: The journal's file name inside the execution directory.
 JOURNAL_NAME = "workflow.json"
 
-#: The journal's schema version (the workflow layer's own). 4: records cite
-#: values by ref into the run's value store; 3 and older inlined them.
-JOURNAL_SCHEMA_VERSION = 4
+#: The keys every journal header carries (``_initial_document`` writes them).
+HEADER_KEYS: frozenset[str] = frozenset(
+    {
+        "execution_id",
+        "workflow_hash",
+        "workflow_name",
+        "based_on_execution_id",
+        "selected_tasks",
+        "seeded_from",
+        "started_at",
+        "finished_at",
+        "task_configs",
+        "links",
+    }
+)
+
+#: A key only an older molab wrote into the header (its format stamp).
+_FOREIGN_HEADER_KEYS: frozenset[str] = frozenset({"schema_version"})
 
 #: The record keys describing a task's output (replaced together).
 OUTPUT_KEYS: tuple[str, ...] = (
@@ -167,7 +182,8 @@ def _load(fs: FileSystem, path: str | os.PathLike[str]) -> dict[str, JSONValue] 
     top level is not an object.
 
     Raises:
-        WorkspaceFormatError: The journal is of another schema version.
+        WorkspaceFormatError: The journal is not in the current format: a
+            header key is missing, or it carries an older molab's stamp.
     """
     try:
         if not fs.is_file(path):
@@ -177,11 +193,11 @@ def _load(fs: FileSystem, path: str | os.PathLike[str]) -> dict[str, JSONValue] 
         return None
     if not isinstance(data, dict):
         return None
-    version = data.get("schema_version")
-    if version != JOURNAL_SCHEMA_VERSION:
-        raise WorkspaceFormatError(
-            str(path), f"journal schema {version!r}, this molab reads {JOURNAL_SCHEMA_VERSION}"
-        )
+    missing = sorted(HEADER_KEYS - data.keys())
+    foreign = sorted(_FOREIGN_HEADER_KEYS & data.keys())
+    if missing or foreign:
+        problems = [f"missing {key}" for key in missing] + [f"unknown {key}" for key in foreign]
+        raise WorkspaceFormatError(str(path), "journal header: " + ", ".join(problems))
     return data
 
 

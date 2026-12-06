@@ -44,14 +44,14 @@ is still pending, and fixture tests do not establish live-host behavior.
 
 ## Hierarchy Levels
 
-| Level | Directory | Metadata file | Purpose |
-|-------|-----------|---------------|---------|
-| `Workspace` | `<root>/` | `workspace.json` | Top-level container. Materialized explicitly or when the first child is created. |
-| `Project` | `<root>/projects/<project_id>/` | `project.json` | Research-area container (MD, ML training, data pipeline, …). |
-| `Experiment` | `<project>/experiments/<exp_id>/` | `experiment.json` | Concrete parameter set + replica count. Workspace stores the parameter binding; pairing the experiment with a workflow is the *caller's* concern. |
-| `Run` | `<exp>/runs/<params>/` | `run.json` | Single execution instance; re-runs append `ExecutionRecord` entries. |
+| Level | Directory | Record | Purpose |
+|-------|-----------|--------|---------|
+| `Workspace` | `<root>/` | `index.md` (`type: workspace.root`) | Top-level container. Materialized explicitly or when the first child is created. |
+| `Project` | `<root>/projects/<project-slug>/` | `index.md` (`type: workspace.project`) | Research-area container (MD, ML training, data pipeline, …). |
+| `Experiment` | `<project>/experiments/<experiment-slug>/` | `index.md` (`type: workspace.experiment`) | Concrete parameter set + replica count, and the workflow it binds. |
+| `Run` | `<exp>/runs/<params>/` | `index.md` (`type: workspace.run`) | One logical run; each attempt is `executions/eNN/execution.json`. |
 
-Children are **not** stored as lists in the parent metadata — parents discover children by scanning the filesystem. This keeps writes local and avoids lock contention.
+Children are **not** stored as lists in the parent record. A parent discovers its children by scanning the filesystem, which keeps writes local and avoids lock contention. Each level's `.molab/` keeps a catalog of its children as a cache (`molab workspace ls`). The full specification is [Workspace format](../reference/workspace-format.md).
 
 ## Why This Design
 
@@ -70,7 +70,7 @@ The hierarchy is created from the top down, but not every step has identical ide
 import molab as me
 
 ws = me.Workspace("./lab", name="lab")  # lightweight object; no files yet
-project = ws.add_project("MD Simulations")  # materializes workspace.json and project.json
+project = ws.add_project("MD Simulations")  # writes the workspace and project index.md records
 exp = project.add_experiment(
     "temperature-300K",
     params={"T": 300, "pressure": 1.0},
@@ -80,7 +80,7 @@ exp = project.add_experiment(
 run = exp.add_run(
     {"T": 300, "pressure": 1.0, "seed": 42},
     id="temperature-300K-seed-42",
-)  # materializes run.json
+)  # writes the run's index.md record
 ```
 
 Re-calling `add_project` / `add_experiment` with the same name or id returns the same in-memory object within the current process and loads from disk when needed. Runs only behave that way when the run id is stable.
@@ -138,7 +138,7 @@ Entering `run.start()` opens a `RunContext` which:
 1. Ensures the run directory exists (subdirectories like `work/` are created lazily by the accessors that write into them).
 2. Records temporary ownership metadata for the active execution.
 3. Appends a new `ExecutionState` to `run.executions`.
-4. Runs the workflow; the heartbeat `alive` file is touched every 30 s.
+4. Runs the workflow, touching the attempt directory every 30 s; its modification time is the owner heartbeat.
 5. On success, seals the execution as `succeeded` with the final timestamp.
 6. On failure, seals it as `failed` and writes `executions/<exec_id>/traceback.txt`.
 
@@ -192,9 +192,9 @@ molab workspace info      # show workspace summary
                 └── runs/
                     └── <key=value_…>/
                         ├── index.md        # logical definition, including inputs
-                        └── executions/e01/ # one attempt
+                        ├── .molab/         # the run's locks and node cache
+                        └── executions/e01/ # one attempt; its mtime is the owner heartbeat
                             ├── execution.json
-                            ├── alive       # owner heartbeat is mtime
                             ├── workflow.json
                             ├── metrics.mlp.jsonl
                             └── out/<task>/
@@ -208,11 +208,11 @@ Old knowledge trees are not imported. A document is `<host>/knowledges/<slug>.md
 
 A registered wiki whose documents sit under `<wiki>/knowledges/` must re-register that directory as its source root: `molab knowledge sources remove <name>`, then `molab knowledge sources add <name> <wiki>/knowledges`.
 
-A new workspace's `workspace.json` id is a UUIDv7, written create-if-absent the first time it is materialized and never rewritten. An existing slug id is kept.
+A new workspace's id (in the root `index.md` record) is a UUIDv7, written create-if-absent the first time it is materialized and never rewritten. An existing slug id is kept.
 
 ### Removed API
 
-- `WorkflowRuntime.execute` / `start` no longer take `run_dir=`. The cache and the journal live at `.molab/runs/<run-id>/cache/` and `executions/eNN/workflow.json`, taken from the run's identity.
+- `WorkflowRuntime.execute` / `start` no longer take `run_dir=`. The cache and the journal live at `<run>/.molab/cache/` and `executions/eNN/workflow.json`, beside the run they belong to.
 - `ErrorInfo` (removed; read `Execution.error`)
 - `molab.entry.load_workflow_from_entrypoint` is gone. Import `molab.workflow.load_workflow_from_entrypoint`. `molab.entry` does not re-export it.
 - The authoring `remote=` kwarg is removed. Remote execution goes through the compute target and the scheduler.

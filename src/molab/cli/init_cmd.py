@@ -11,7 +11,6 @@ Behavior:
 - An existing directory is adopted: a plain ``index.md`` keeps its text as
   the narrative body, and a record that already exists keeps its id. A tree
   an older molab wrote is refused (``WorkspaceFormatError``), never upgraded.
-  The derived ``index:`` block is rebuilt.
 - Idempotent: re-running leaves child state (e.g. ``projects/``) intact.
 - A ``Workspace`` handle writes nothing on its own, so init materializes it
   (the root ``index.md`` record, id minted once) and, on a local disk, starts the git
@@ -57,17 +56,8 @@ def init(
         ws.materialize()
         if isinstance(ws.fs, LocalFS):
             GitHistory(ws.root).init()
-            # Last: the agent guide, ignore rules, validation baseline, and the
-            # derived index blocks (a wrong ``index:`` is rewritten here).
-            sync_agent_files(ws)
-            from molab.services.index_sync import sync as sync_index_blocks
-
-            sync_index_blocks(ws)
-        else:
-            from molab.workspace.index_projection import sync_index
-
-            sync_agent_files(ws)
-            sync_index(ws)
+        # Last: the agent guide, ignore rules and validation baseline.
+        sync_agent_files(ws)
     except Exception as exc:
         rprint(f"[red]Failed to initialize workspace:[/red] {exc}")
         raise typer.Exit(1) from exc

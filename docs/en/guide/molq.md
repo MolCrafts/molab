@@ -103,7 +103,7 @@ The submitted job does not reimplement scheduling logic inside the cluster proce
 python -m molab.cli execute <run_dir>
 ```
 
-That worker command reconstructs the `RunContext` from `run.json`, re-imports the original workflow script, finds the matching workflow binding for the run, rebuilds the `Workflow`, and then executes it against the existing run directory.
+That worker command reconstructs the `RunContext` from the run's `index.md` record, re-imports the original workflow script, finds the matching workflow binding for the run, rebuilds the `Workflow`, and then executes it against the existing run directory.
 
 This is a key design point. Remote execution still goes through the same workflow and workspace abstractions as local execution:
 

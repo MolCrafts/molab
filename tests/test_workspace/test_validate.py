@@ -86,23 +86,15 @@ class TestValidateWorkspace:
             f"projects/{proj._name}"
         ]
 
-    def test_a_drifted_index_block_is_a_warning(self, tmp_path: Path) -> None:
-        # D89: molab never reads the block, so drift misleads and breaks nothing.
+    def test_an_index_block_an_older_molab_wrote_is_an_error(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         proj = ws.get_project("alpha")
-        write_record(proj.resolve(), read_record(proj.resolve()), index={"children": []})
+        write_record(proj.resolve(), {**read_record(proj.resolve()), "index": {"children": []}})
 
         report = ws.validate()
-        drift = [v for v in report.warnings if v.rule == "index.drift"]
-        assert [v.path for v in drift] == [f"projects/{proj._name}"]
-        assert "molab workspace index sync" in drift[0].hint
-        assert not [v for v in report.errors if v.rule == "index.drift"]
-
-    def test_a_section_outside_the_reserved_keys_is_not_drift(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        ws.get_project("alpha").set_index_section("notes", [{"path": "knowledges/a.md"}])
-
-        assert ws.validate().ok
+        bad = [v for v in report.errors if v.rule == "index.frontmatter"]
+        assert [v.path for v in bad] == [f"projects/{proj._name}"]
+        assert "index" in bad[0].detail
 
     def test_a_former_record_file_is_a_stray(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -125,7 +117,6 @@ class TestValidateWorkspace:
             "execution.name",
             "execution.id_mismatch",
             "index.frontmatter",
-            "index.drift",
             "layout.stray",
             "scratch.stale",
         ):
@@ -177,10 +168,6 @@ class TestValidateWorkspace:
         (exp / "workflow.py").write_text("x")
         (exp / "scratch" / "probe").mkdir(parents=True)
         (exp / "__pycache__").mkdir()
-        from molab.workspace.index_projection import sync_index
-
-        sync_index(ws)
-
         report = ws.validate()
         assert report.ok, report.violations
         assert report.warnings == ()
@@ -203,17 +190,13 @@ class TestValidateWorkspace:
         runs = Path(ws.resolve()) / "projects" / "alpha" / "experiments" / "sweep" / "runs"
         assert [v for v in ws.validate().violations if v.rule == "run.slug"] == []
         (runs / "t=1").rename(runs / "t=1-2")
-        from molab.workspace.index_projection import sync_index
-
-        sync_index(ws)
         assert [v for v in ws.validate().violations if v.rule == "run.slug"] == []
 
         (runs / "t=1-2").rename(runs / "renamed")
-        sync_index(ws)
         report = ws.validate()
         slug = [v for v in report.violations if v.rule == "run.slug"]
         assert [(v.path.rsplit("/", 1)[-1], v.severity) for v in slug] == [("renamed", "warning")]
-        assert "molab workspace index sync" in slug[0].hint
+        assert "molab check tree" in slug[0].hint
 
     def test_an_attempt_dir_not_named_after_its_id_is_an_error(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -246,16 +229,6 @@ class TestValidateWorkspace:
         assert [(v.path.rsplit("/", 1)[-1], v.severity) for v in stale] == [("old.py", "warning")]
         assert "molab experiment scratch clean" in stale[0].hint
         assert report.ok
-
-    def test_a_scratch_flag_alone_out_of_date_is_a_warning(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        exp = Path(ws.resolve()) / "projects" / "alpha" / "experiments" / "sweep"
-        (exp / "scratch").mkdir()
-
-        drift = [v for v in ws.validate().violations if v.rule == "index.drift"]
-        assert [(v.severity, v.detail) for v in drift] == [
-            ("warning", "derived index keys differ: scratch")
-        ]
 
     def test_classify_entry_is_pure_and_per_level(self) -> None:
         assert classify_entry("workspace", "projects", True) is None

@@ -55,8 +55,7 @@ def write_knowledge(
     or ``knowledge.rewritten``) that also carries the deletion of each
     *replaces* document, so a superseded document leaves the tree instead of
     piling up beside its successor. A new document is stamped ``created_at``
-    (ISO-8601 UTC, seconds). The host's ``index.knowledges`` section (in its ``index.md``) is
-    rebuilt after the write. The write runs under the document's lock, and a
+    (ISO-8601 UTC, seconds). The write runs under the document's lock, and a
     history failure never fails it: it is logged by the history
     (:func:`~molab.knowledge.mutation.mutation`).
 
@@ -97,7 +96,6 @@ def write_knowledge(
             or is the written one, the name already exists in another
             *format*, or *of* is not stored in *format*.
     """
-    from .index_section import refresh_section
     from .location import _host_fs
     from .mutation import mutation
 
@@ -149,7 +147,6 @@ def write_knowledge(
 
             relinked = _open_document(old, fs=disk).supersede_with(item, within=change.root)
             change.touched.extend([old, *relinked])
-        refresh_section(item.path, fs=disk, root=change.root, known_root=True)
     return item
 
 

@@ -154,7 +154,7 @@ cache = Caching(store=FileCacheStore("./cache"), max_entries=1000)
 result = await WorkflowRuntime().execute(compiled, cache=cache)
 ```
 
-For callers with no run, use `FileCacheStore(path)` or a plain `store_dir=...` argument. Execute writes `.molab/runs/<run-id>/cache/`, never a workspace-root cache and never a user-home cache. The authoring `remote=` kwarg is removed; remote execution goes through the target and the scheduler.
+For callers with no run, use `FileCacheStore(path)` or a plain `store_dir=...` argument. Execute writes `<run>/.molab/cache/`, never a workspace-root cache and never a user-home cache. The authoring `remote=` kwarg is removed; remote execution goes through the target and the scheduler.
 
 ## What the Compiler Does Not Do
 

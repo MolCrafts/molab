@@ -14,6 +14,8 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
+from molab.paths import user_dir
+
 psutil: ModuleType | None
 try:
     psutil = import_module("psutil")  # optional dev dependency
@@ -28,9 +30,9 @@ class ServerManager:
         """Initialize server manager.
 
         Args:
-            config_dir: Configuration directory (default: ~/.molab)
+            config_dir: Configuration directory (default: ~/.molcrafts/.molab)
         """
-        self.config_dir = config_dir or Path.home() / ".molab"
+        self.config_dir = config_dir or user_dir()
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
         self.pid_file = self.config_dir / "server.pid"

@@ -137,6 +137,6 @@ def test_remote_project_creation_and_guide_repair(molq_destination) -> None:
     guide = fs.join(directory, "AGENTS.md")
     fs.rm(guide)
 
-    assert sync_agent_files(ws).projects_updated == 1
+    assert sync_agent_files(ws).levels_updated == 1
     assert "(knowledges/goal.md)" in fs.read_text(guide)
-    assert sync_agent_files(ws).projects_updated == 0
+    assert sync_agent_files(ws).levels_updated == 0

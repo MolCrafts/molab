@@ -31,7 +31,7 @@ auth_app = typer.Typer(
 
 users_app = typer.Typer(
     name="users",
-    help="Manage the local user store (~/.molab/auth/users.json).",
+    help="Manage the local user store (~/.molcrafts/.molab/auth/users.json).",
     no_args_is_help=True,
 )
 auth_app.add_typer(users_app, name="users")
@@ -118,7 +118,7 @@ def auth_login(
 
     When the user store is empty, creates *user* as admin (bootstrap).
     Otherwise verifies the password and stores a CLI session token under
-    ``~/.molab/auth/cli_session``.
+    ``~/.molcrafts/.molab/auth/cli_session``.
     """
     service = get_auth_service()
     service.ensure_layout()

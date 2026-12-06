@@ -38,7 +38,7 @@ The local↔remote contract is intentionally narrow:
   The bulk tiers come back only when that record says the attempt
   **succeeded**. That is the whole of what the rest needs from a failed,
   killed or cancelled attempt: reconcile and the reaper read the record, the
-  ``alive`` heartbeat and the scheduler evidence under ``jobs/``; a person
+  attempt directory's mtime and the scheduler evidence under ``jobs/``; a person
   reads ``run.log`` / ``traceback.txt`` / ``stdout.log`` / ``stderr.log``; a
   resume seeds from the journal (``workflow.json``, ``nodes/``) and
   ``values/``; asset adoption reads the staged experiment's ``assets/``,
@@ -52,8 +52,7 @@ The local↔remote contract is intentionally narrow:
   The plugin only moves bytes and decodes JSON; the workspace owns the record
   and decides how the worker's state and the local job ids combine. The
   run-level ``index.md`` is never pulled (its record is immutable and was
-  uploaded by stage-in; the local owner rewrites its derived index), and neither is a run-root ``alive`` (the heartbeat is per
-  attempt).
+  uploaded by stage-in; nothing is derived from it).
 
 Both operations are no-ops when the target's working dir resolves to the
 local ``run_dir`` (i.e. a local target with no scratch-root override) so the
@@ -83,7 +82,7 @@ from molab.workspace.domain import Asset, ExecutionMode, ExecutionOrigin, Execut
 from molab.workspace.entity_record import ENTITY_FILENAME
 from molab.workspace.execution_dirs import JOBS, scratch_dirs
 from molab.workspace.execution_repository import ExecutionRepository
-from molab.workspace.naming import ASSET_CONTAINER, VALUE_CONTAINER
+from molab.workspace.naming import ASSET_CONTAINER, MOLAB_DIR, VALUE_CONTAINER
 from molab.workspace.source_snapshot import SourceCaptureError, copy_sources, source_manifest
 from molab.workspace.targets import target_run_dir
 
@@ -92,7 +91,9 @@ if TYPE_CHECKING:
     from molab.workspace.fs import FileSystem
 
 
-_RSYNC_EXCLUDES = ("__pycache__", "*.pyc", "*.pyo", ".DS_Store")
+#: Never staged either way: bytecode, Finder litter, and each level's machine
+#: state (``.molab/``: locks and the node cache belong to the host that made them).
+_RSYNC_EXCLUDES = ("__pycache__", "*.pyc", "*.pyo", ".DS_Store", MOLAB_DIR)
 
 MOLQ_JOB_FILES = ".molq"
 """Where molq keeps a job's own files under the project root it was given.

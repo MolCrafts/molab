@@ -13,8 +13,8 @@ in the Execution that emitted them, assets live in the project's
 git, or a git that is momentarily locked by a sibling process, still runs
 science correctly and simply records less.
 
-Concurrency: writes are serialized by an advisory lock under
-``.molab/locks/``. A worker that cannot take the lock quickly gives up and
+Concurrency: writes are serialized by an advisory lock,
+``<workspace>/.molab/history.lock``. A worker that cannot take the lock quickly gives up and
 leaves its files on disk — the next commit sweeps them in. Science never
 blocks on git.
 """
@@ -32,15 +32,13 @@ from typing import Literal
 from mollog import get_logger
 from pydantic import BaseModel, ConfigDict
 
-from ._file_lock import FileLockTimeoutError, file_lock
+from molab.atomicio import FileLockTimeoutError, file_lock
+
 from .execution_dirs import scratch_dirs
 from .fs import PathArg
-from .naming import EXPERIMENT_CONTAINER, SCRATCH_CONTAINER
+from .naming import EXPERIMENT_CONTAINER, MOLAB_DIR, SCRATCH_CONTAINER
 
 logger = get_logger(__name__)
-
-MOLAB_DIR = ".molab"
-"""Machine-only subtree: locks, caches, anything a human never opens."""
 
 _TRAILER_EVENT = "Molab-Event"
 _TRAILER_SUBJECT = "Molab-Subject"
@@ -67,12 +65,10 @@ _GITIGNORE_HEAD = """\
 # `git push` is the backup. It does not hold bulk payload: those bytes are
 # reproducible, and versioning them would make the history unusable.
 
-# Machine state.
+# Machine state: each level's own .molab/ (locks, caches).
 .molab/
 **/__pycache__/
 *.pyc
-# A live attempt's heartbeat; it is gone once the attempt seals.
-**/executions/*/alive
 """
 
 _GITIGNORE_BULK = """
@@ -437,9 +433,9 @@ class GitHistory:
     # ── internals ────────────────────────────────────────────────────────
 
     def _lock_path(self) -> Path:
-        lock_dir = self.root / MOLAB_DIR / "locks"
-        lock_dir.mkdir(parents=True, exist_ok=True)
-        return lock_dir / "history.lock"
+        directory = self.root / MOLAB_DIR
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory / "history.lock"
 
     def _message(
         self,
@@ -674,7 +670,6 @@ def _parse(sha: str, body: str) -> HistoryEntry | None:
 
 __all__ = [
     "MAX_RECORD_BYTES",
-    "MOLAB_DIR",
     "SYSTEM_AGENT",
     "AgentRef",
     "EntityRef",

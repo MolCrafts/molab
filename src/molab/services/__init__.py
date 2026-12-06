@@ -6,7 +6,7 @@ duplicating logic or importing each other.
 
 Contents:
 
-- :mod:`molab.services.operator_config` — the ``~/.molab/config.json``
+- :mod:`molab.services.operator_config` — the ``~/.molcrafts/.molab/config.json``
   loader/saver (one source of truth for the path and the parsing).
 - :mod:`molab.services.auth` — filesystem users + sessions for
   ``molab serve`` HTTP auth (CLI ``molab auth`` and the server share it).

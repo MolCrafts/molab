@@ -23,9 +23,8 @@ other) and answers these questions:
 
 The snapshot and baseline comparisons must stay cheap on a large workspace.
 Both compare errors only, so neither runs the
-rules that can only warn (``index.drift``, ``scratch.stale``,
-``knowledge.section_drift``): those read every child record, every file under
-every ``scratch/`` and every host record. ``--since`` then checks only the
+rules that can only warn (``scratch.stale``): it reads every file under every
+``scratch/``. ``--since`` then checks only the
 experiments and projects whose level changed after the snapshot
 (:func:`changed_scope`, a walk of the record levels by mtime that never
 descends into ``scratch/`` or an attempt's task directories).
@@ -57,7 +56,7 @@ import json
 import os
 import posixpath
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -174,7 +173,7 @@ def check_workspace(
     )
     knowledge = validate_knowledge(ws, fs=ws.fs, errors_only=errors_only, scope=wanted)
     folded = tuple(Violation.model_validate(item) for item in knowledge)
-    hygiene = (*_guide_issues(ws), *_asset_issues(ws, wanted))
+    hygiene = (*_guide_issues(ws, wanted), *_asset_issues(ws, wanted))
     compared = () if errors_only else _workflow_issues(ws, wanted)
     return ValidationReport(
         root=report.root, violations=(*report.violations, *folded, *hygiene, *compared)
@@ -182,8 +181,12 @@ def check_workspace(
 
 
 _HYGIENE_HINTS: dict[str, str] = {
-    "layout.guide_stale": (
-        "AGENTS.md teaches a layout molab no longer writes. Run `molab workspace agents sync`."
+    "agents.missing": (
+        "Every level has an AGENTS.md that leads an agent down the tree. "
+        "Run `molab workspace agents sync`."
+    ),
+    "agents.stale": (
+        "This AGENTS.md teaches a layout molab no longer writes. Run `molab workspace agents sync`."
     ),
     "asset.slot": (
         "Each asset lives in its slot: `<run>--<title>` for a run's product, `<title>` for "
@@ -206,29 +209,67 @@ def _hygiene(path: str, rule: str, detail: str) -> Violation:
     )
 
 
-def _guide_issues(ws: Workspace) -> list[Violation]:
-    """``layout.guide_stale`` when AGENTS.md's managed block is not today's guide."""
+#: ``(container, record type, guide kind)`` of each level below the workspace.
+_GUIDED_LEVELS: Final = (
+    ("projects", "workspace.project", "project"),
+    ("experiments", "workspace.experiment", "experiment"),
+    ("runs", "workspace.run", "run"),
+)
+
+
+def _levels(root: Path, scope: frozenset[str] | None) -> Iterator[tuple[str, str]]:
+    """``(relative path, kind)`` of every level below the workspace, by directory.
+
+    Discovery is a record's ``type`` only: a record that does not validate is
+    the layout validator's to report, and still has a guide.
+    """
+    from molab.workspace.entity_record import read_type
+    from molab.workspace.fs_local import LocalFS
+
+    fs = LocalFS()
+
+    def walk(directory: Path, depth: int) -> Iterator[tuple[str, str]]:
+        if depth == len(_GUIDED_LEVELS):
+            return
+        container, record_type, kind = _GUIDED_LEVELS[depth]
+        if not (directory / container).is_dir():
+            return
+        for child in sorted((directory / container).iterdir()):
+            if not child.is_dir() or read_type(fs, str(child)) != record_type:
+                continue
+            rel = child.relative_to(root).as_posix()
+            if _in_scope(rel, scope):
+                yield rel, kind
+            yield from walk(child, depth + 1)
+
+    yield from walk(root, 0)
+
+
+def _guide_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation]:
+    """``agents.missing`` / ``agents.stale`` for each level whose guide is not today's."""
     from molab.workspace.fs_local import LocalFS
     from molab.workspace.naming import AGENT_GUIDE_FILENAME
 
-    from .agent_guide import BEGIN_MARKER, END_MARKER, render_agent_guide
+    from .agent_guide import managed_block, render_agent_guide, render_guide_at
 
     if not isinstance(ws.fs, LocalFS):
         return []
-    try:
-        text = (Path(str(ws.resolve())) / AGENT_GUIDE_FILENAME).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return []
-    start = text.find(BEGIN_MARKER)
-    end = text.find(END_MARKER, start + 1) if start >= 0 else -1
-    if start < 0 or end < 0:
-        return []
-    current = text[start : end + len(END_MARKER)] + "\n"
-    if current == render_agent_guide(ws):
-        return []
-    return [
-        _hygiene(AGENT_GUIDE_FILENAME, "layout.guide_stale", "the managed block is out of date")
+    root = Path(str(ws.resolve()))
+    levels = [("", render_agent_guide(ws))]
+    levels += [
+        (rel, render_guide_at(ws.fs, str(root / rel), kind)) for rel, kind in _levels(root, scope)
     ]
+    issues: list[Violation] = []
+    for rel, expected in levels:
+        path = f"{rel}/{AGENT_GUIDE_FILENAME}" if rel else AGENT_GUIDE_FILENAME
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            issues.append(_hygiene(path, "agents.missing", "this level has no guide"))
+            continue
+        if managed_block(text) != expected:
+            issues.append(_hygiene(path, "agents.stale", "the managed block is out of date"))
+    return issues
 
 
 def _in_scope(rel: str, scope: frozenset[str] | None) -> bool:

@@ -6,7 +6,7 @@ rerun) and then runs it. Both fold the driver dance (the attempt
 context + ``WorkflowRuntime().execute(..., run_context=ctx)`` + asyncio
 plumbing) into the same path ``molab run`` uses: the ``RunContext``
 lifecycle owns the status machine, the run record and the
-``alive``-file ownership heartbeat; the workflow engine owns scheduling,
+attempt-directory heartbeat; the workflow engine owns scheduling,
 caching and node-level persistence.
 
 ``run.execute`` selects the verb from the latest attempt. With no attempt
@@ -647,7 +647,7 @@ def execute_run(
             (compiled automatically).
         run: The workspace :class:`~molab.workspace.run.Run` to execute
             against. Its ``RunContext`` lifecycle drives the status machine
-            and the ``alive`` heartbeat, exactly as under ``molab run``.
+            and the directory heartbeat, exactly as under ``molab run``.
         resume: Open a new ``RESUME`` attempt. Completed nodes are seeded
             only when this attempt's ``config_hash`` matches the
             predecessor's. Mutually exclusive with ``rerun``.

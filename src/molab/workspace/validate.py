@@ -19,9 +19,8 @@ Every level has a closed set of legal names
 (:func:`molab.workspace.layout_names.classify_entry`); anything else at that
 level, a directory **or a file**, is ``layout.stray``.
 The directory tree *is* the index: a level's children are exactly its entity
-subdirectories. The one derived thing is the ``index:`` block of each record
-(D89), and the checker holds it to a fresh projection of the tree
-(``index.drift``). It also enforces that every path segment is legible — a
+subdirectories; nothing in a record is derived from the tree. The checker
+also enforces that every path segment is legible — a
 Run's directory names its parameters (``run.slug``), an Execution's names its
 attempt (``execution.id_mismatch``) — and that an experiment's ``scratch/``
 does not quietly become storage (``scratch.stale``, D90).
@@ -40,7 +39,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError, computed_field
 
 from .entity_record import (
     ENTITY_FILENAME,
-    RESERVED_INDEX_KEYS,
     EntityRecord,
     read_record,
     read_type,
@@ -102,7 +100,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "project.slug": (
         "Rename the directory to its kebab-case slug (e.g. mace-r2san; no prefix), "
-        "then run `molab workspace index sync`."
+        "then run `molab check tree`."
     ),
     "experiment.entity": (
         "No index.md record with type workspace.experiment. Create experiments "
@@ -110,7 +108,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "experiment.slug": (
         "Rename the experiment directory to its kebab-case slug (no prefix), then "
-        "run `molab workspace index sync`."
+        "run `molab check tree`."
     ),
     "experiment.absolute_entrypoint": (
         "Rebind the code workflow with a path relative to the experiment directory "
@@ -123,7 +121,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "run.slug": (
         "A run directory is named after its parameters (key=value_…, a -N suffix "
-        "on collision). Rename it to that name, then run `molab workspace index sync`."
+        "on collision). Rename it to that name, then run `molab check tree`."
     ),
     "execution.name": (
         "Rename the attempt directory to its sequence number (e01, e02, …); the "
@@ -138,9 +136,8 @@ _RULE_HINTS: dict[str, str] = {
     "index.frontmatter": (
         "The index.md frontmatter does not validate against its level's model; "
         "restore the fields molab wrote (`molab history log` shows them). Edit "
-        "only the body, with `molab workspace index write`."
+        "only the body, with `molab workspace record write`."
     ),
-    "index.drift": "The derived index: block disagrees with the tree; run `molab workspace index sync`.",
     "layout.stray": (
         "Only declared names live at each level (an execution holds its declared "
         "attempt directories and evidence files). Put quick tests in "
@@ -170,7 +167,6 @@ RECORD_RULES: Final = frozenset(
         "run.entity",
         "experiment.absolute_entrypoint",
         "index.frontmatter",
-        "index.drift",
     }
 )
 
@@ -377,35 +373,16 @@ class _Checker:
         return record
 
     def _check_record(self, path: str, level: str, record: EntityRecord) -> None:
-        from .index_projection import project_index_at
+        from .errors import WorkspaceFormatError
 
         model = _LEVEL_MODEL[level]
-        data = {k: v for k, v in record.canonical.items() if k != "schema_version"}
         try:
-            model.model_validate(data)
+            model.model_validate(dict(record.canonical))
         except ValidationError as exc:
             self._add(
                 path,
                 "index.frontmatter",
-                f"canonical zone fails {model.__name__}: {exc.error_count()} error(s)",
-            )
-        if self._errors_only:  # index.drift is always a warning
-            return
-        expected = project_index_at(self._fs, path, record.type, canonical=record.canonical)
-        found = {k: v for k, v in record.index.items() if k in RESERVED_INDEX_KEYS}
-        if found != expected:
-            drifted = sorted(
-                key for key in set(found) | set(expected) if found.get(key) != expected.get(key)
-            )
-            # Always a warning (D89): molab never reads the derived block, so a
-            # stale one misleads a reader and breaks nothing. It goes stale by
-            # design — a running attempt adds out/<task> dirs, someone makes
-            # scratch/ — and an error would block every overlapping session.
-            self._add(
-                path,
-                "index.drift",
-                f"derived index keys differ: {', '.join(drifted)}",
-                severity="warning",
+                f"record fails {model.__name__}: {WorkspaceFormatError.invalid(path, exc).reason}",
             )
 
     def _check_run_slug(self, path: str, record: EntityRecord) -> None:
@@ -572,10 +549,8 @@ def validate_workspace(
             containers it owns; without it they are ``layout.stray``.
         now: The reference time for ``scratch.stale``; the current time when
             omitted.
-        errors_only: Skip the rules that can only warn (``index.drift``,
-            ``scratch.stale``). They are the expensive ones: the projection
-            reads every child record and the scratch age walks every file
-            under ``scratch/``.
+        errors_only: Skip the rules that can only warn (``scratch.stale``):
+            the scratch age walks every file under ``scratch/``.
         scope: Workspace-relative project (``projects/p``) and experiment
             (``projects/p/experiments/e``) directories to check. A project
             entry checks that project's own level, an experiment entry the

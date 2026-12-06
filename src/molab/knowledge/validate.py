@@ -16,10 +16,6 @@ experiment and run):
   class does not declare or refuses, links that leave the workspace, Literature without bibliographic
   fields, ephemeral links, versioned names, HTML pages in markdown, unanchored
   Reports. Each error among them also refuses the write that would leave it.
-* ``knowledge.section_drift`` (warning) — the host's ``index.knowledges``
-  section differs from a rebuild from the files. Like the derived ``index:``
-  keys it is navigation sugar: a legal direct write of a document leaves it
-  stale, and ``molab workspace index sync`` rebuilds it.
 
 Issues are plain dicts shaped like the workspace report's violations
 (``path`` / ``rule`` / ``detail`` / ``severity`` / ``hint``), so the service
@@ -39,7 +35,7 @@ from .content_rules import CONTENT_RULE_HINTS, content_issues
 from .naming import KNOWLEDGE_CONTAINER, KNOWLEDGE_MEDIA_DIR, is_knowledge_file, knowledge_stem
 
 if TYPE_CHECKING:
-    from molab.workspace import Folder, Workspace
+    from molab.workspace import Workspace
 
 __all__ = [
     "RULE_HINTS",
@@ -62,9 +58,6 @@ RULE_HINTS: dict[str, str] = {
     "knowledge.duplicate": (
         "A document name has one file: keep either <slug>.md or <slug>.html and "
         "delete the other (`molab knowledge delete`)."
-    ),
-    "knowledge.section_drift": (
-        "The index.knowledges section disagrees with the documents; run `molab workspace index sync`."
     ),
     **CONTENT_RULE_HINTS,
 }
@@ -127,29 +120,6 @@ def class_problem(text: str, *, path: object = None) -> str | None:
     return None
 
 
-def _check_section(
-    workspace: Workspace, host: str, fs: FileSystem, root: str, memo: dict[str, Folder]
-) -> dict[str, str] | None:
-    from .index_section import SECTION_KEY, section_rows
-
-    folder = workspace.folder_at(host, memo=memo)
-    if folder is None:
-        return None
-    found = folder.index_section(SECTION_KEY) or []
-    expected = section_rows(host, fs=fs)
-    if found == expected:
-        return None
-    from molab.workspace.entity_record import INDEX_FILENAME
-
-    return _issue(
-        root,
-        fs.join(host, INDEX_FILENAME),
-        "knowledge.section_drift",
-        f"index.{SECTION_KEY} lists {len(found)} row(s); the documents give {len(expected)}",
-        "warning",
-    )
-
-
 def _host_in_scope(rel: str, scope: frozenset[str] | None) -> bool:
     """The workspace host, a scoped project's own level, or a scoped experiment and its runs."""
     if scope is None or rel in ("", "."):
@@ -172,9 +142,7 @@ def validate_knowledge(
         root: The workspace root directory, or a loaded ``Workspace``.
         fs: Filesystem to read through; the workspace's own (or the local one)
             when omitted.
-        errors_only: Skip ``knowledge.section_drift``, which is always a
-            warning and loads every host's record to compare its ``index:``
-            section.
+        errors_only: Skip the content rules that can only warn.
         scope: Workspace-relative project / experiment directories, as for
             :func:`molab.workspace.validate.validate_workspace`; ``None``
             checks every host.
@@ -201,7 +169,6 @@ def validate_knowledge(
     wanted = None if scope is None else frozenset(scope)
     issues: list[dict[str, str]] = []
     documents: list[str] = []
-    folders: dict[str, Folder] = {}
     for host_path in Workspace.list_hosts(base, fs=disk):
         host = str(host_path)
         prefix = base.rstrip("/") + "/"
@@ -234,11 +201,6 @@ def validate_knowledge(
                 issues.append(_issue(base, path, "knowledge.class", problem, "error"))
             else:
                 documents.append(path)
-        if errors_only:
-            continue
-        drift = _check_section(workspace, host, disk, base, folders)
-        if drift is not None:
-            issues.append(drift)
     for found in content_issues(documents, root=base, fs=disk, errors_only=errors_only):
         issues.append(_issue(base, found.path, found.rule, found.detail, found.severity))
     return issues

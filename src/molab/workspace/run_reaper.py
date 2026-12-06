@@ -11,28 +11,29 @@ Schema v2: a :class:`Run` is immutable intent; the "live" unit is a physical
 :data:`~molab.workspace.domain.ACTIVE_EXECUTION_STATUSES`. Reaping seals each
 stale active Execution as ``FAILED`` — it never mutates the Run definition.
 
-Policy (CLAUDE.md, "Run status x verb selection"):
+Policy (format spec §7): only a claimed attempt (``running`` / ``finalizing``)
+can be a zombie, and its heartbeat is the mtime of its own directory
+(:mod:`.run_heartbeat`).
 
-* **Not started** (``queued``, no ``alive`` yet) — left alone. A missing
-  heartbeat means the worker has not claimed the attempt.
-* **Started on another host** — a missing ``alive`` file means the owner is
-  gone. The file is deleted only after ``seal``. A file older than
-  :data:`~molab.workspace.run_heartbeat.HEARTBEAT_STALE_SECONDS` is stale on
-  every host.
-* **Same host** — a recorded ``executor.pid`` that is not alive is reaped. A
-  live pid is the owner even in the moment before the first touch.
+* **Queued** — left alone on another host: an HPC job may wait in its queue
+  for hours before a worker claims it.
+* **Same host** — the recorded ``executor.pid`` decides first: a pid that is
+  not alive is reaped (a queued attempt with no pid was never claimed by a
+  live process here, and is reaped too). A live pid is still reaped when the
+  directory is stale, which catches a reused pid.
+* **Another host** — a claimed attempt whose directory has not changed for
+  :data:`~molab.workspace.run_heartbeat.HEARTBEAT_STALE_SECONDS` is reaped.
 """
 
 from __future__ import annotations
 
 import os
 import platform
-import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from .domain import ACTIVE_EXECUTION_STATUSES, ExecutionStatus
-from .run_heartbeat import HEARTBEAT_STALE_SECONDS, alive_mtime, is_alive_stale, unlink_alive
+from .run_heartbeat import HEARTBEAT_STALE_SECONDS, heartbeat_age, is_stale
 
 if TYPE_CHECKING:
     from .domain import Execution
@@ -63,64 +64,35 @@ def _executor_field(state: Execution, key: str) -> object | None:
     return None
 
 
-def _started(state: Execution) -> bool:
-    """Whether the owner has claimed this attempt.
-
-    ``start`` writes ``running`` before the first heartbeat touch. A queued
-    attempt has not claimed, so a missing ``alive`` file is not evidence
-    that it died.
-    """
-    return state.status in {ExecutionStatus.RUNNING, ExecutionStatus.FINALIZING}
-
-
-def _heartbeat_dead(state: Execution, run: Run) -> bool:
-    """A claimed attempt whose heartbeat is missing on another host, or stale.
-
-    On this machine a live pid is the owner, so a missing file in the moment
-    before the first touch does not reap it. A remote host that has already
-    claimed the attempt deletes ``alive`` only after ``seal``; no file means
-    that owner is gone.
-    """
-    if not _started(state):
-        return False
-    mtime = alive_mtime(run, state.id)
-    if mtime is None:
-        host = _executor_field(state, "host")
-        return isinstance(host, str) and host != platform.node()
-    return (time.time() - mtime) > HEARTBEAT_STALE_SECONDS
-
-
 def _owner_is_live(state: Execution, run: Run) -> bool:
-    if _heartbeat_dead(state, run):
+    if is_stale(run, state):
         return False
     host = _executor_field(state, "host")
-    pid = _executor_field(state, "pid")
     if host == platform.node():
         # Same host: a recorded pid is probed directly; a missing pid means
         # the owner never claimed the attempt and it is treated as dead.
+        pid = _executor_field(state, "pid")
         return isinstance(pid, int) and pid > 0 and pid_alive(pid)
-    # Cross-host and not heartbeat-dead: a queued attempt with no file, or
-    # a started attempt with a fresh file.
-    return not is_alive_stale(run, state.id)
+    # Another host and not stale: a queued attempt, or a fresh directory.
+    return True
 
 
 def _build_reason(state: Execution, run: Run) -> str:
     host = _executor_field(state, "host")
     pid = _executor_field(state, "pid")
-    if host == platform.node():
+    if host == platform.node() and not is_stale(run, state):
         return (
-            f"Execution {state.id} was left in 'running' state by a prior "
+            f"Execution {state.id} was left in '{state.status.value}' state by a prior "
             f"invocation (pid={pid or '?'} host={host or '?'}) whose process is "
             "no longer alive.  Automatically marked FAILED."
         )
-    mtime = alive_mtime(run, state.id)
-    if mtime is None:
-        heartbeat = "missing"
-    else:
-        heartbeat = f"{int(time.time() - mtime)}s old (threshold {int(HEARTBEAT_STALE_SECONDS)}s)"
+    age = heartbeat_age(run, state.id)
+    heartbeat = (
+        "gone" if age is None else f"{int(age)}s old (threshold {int(HEARTBEAT_STALE_SECONDS)}s)"
+    )
     return (
-        f"Execution {state.id} was left in 'running' state on host {host or '?'} "
-        f"(pid={pid or '?'}) and its alive heartbeat is {heartbeat}.  "
+        f"Execution {state.id} was left in '{state.status.value}' state on host "
+        f"{host or '?'} (pid={pid or '?'}) and its directory's heartbeat is {heartbeat}.  "
         "Automatically marked FAILED."
     )
 
@@ -132,10 +104,10 @@ def reap_zombie_run(run: Run) -> bool:
     that no longer exists on this host means the owner died and the Execution
     is reaped.
 
-    Cross-host Executions are reaped **only** when their per-Execution
-    ``alive`` file exists and its mtime is older than
+    Cross-host Executions are reaped **only** when they are claimed
+    (``running`` / ``finalizing``) and their directory's mtime is older than
     :data:`~molab.workspace.run_heartbeat.HEARTBEAT_STALE_SECONDS`. A fresh
-    heartbeat, or a missing ``alive`` file, leaves the Execution alone.
+    directory, or a queued attempt, leaves the Execution alone.
 
     Returns ``True`` when at least one Execution was reaped, ``False`` when
     every active owner is (or may still be) alive.
@@ -156,6 +128,5 @@ def reap_zombie_run(run: Run) -> bool:
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
-        unlink_alive(run, state.id)
         reaped = True
     return reaped
