@@ -143,6 +143,21 @@ class MetricsLog(Protocol):
         """
         ...
 
+    def scan(
+        self, execution_dir: Path, offset: int, *, fs: FileSystem
+    ) -> tuple[list[MetricRecord], int]:
+        """Every whole, valid record from byte *offset* on, and where the next scan starts.
+
+        The second value is the offset just past the last whole line read,
+        so a line still being written is read by the next scan, whole. The
+        catalog folds an attempt's metric summary this way (G15), reading
+        only what the WAL gained since its last refresh.
+
+        Raises:
+            OSError: The WAL exists and cannot be read.
+        """
+        ...
+
 
 _log: MetricsLog | None = None
 

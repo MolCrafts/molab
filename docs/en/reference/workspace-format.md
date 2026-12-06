@@ -180,8 +180,14 @@ name), `id` and `stamp`, plus a summary that depends on the child's kind:
 |---|---|
 | project | `name`, `tags`, `experiments` (count) |
 | experiment | `name`, `tags`, `runs` (count), `by_status` (runs per status) |
-| run | `parameters`, `inputs`, `attempts` (count), `latest` (`id`, `status`, `started_at`, `finished_at`) |
-| attempt | `mode`, `status`, `started_at`, `finished_at`, `sealed` |
+| run | `parameters`, `inputs`, `attempts` (count), `latest` (`id`, `status`, `started_at`, `finished_at`), `metrics` (the latest attempt's) |
+| attempt | `mode`, `status`, `started_at`, `finished_at`, `sealed`, `metrics`, `metrics_end` |
+
+An attempt's `metrics` summarizes each scalar key of its `metrics.mlp.jsonl`
+as `{last, step, min, max, count}`. `last` is the value at the largest step;
+among values at the same step, or with no step, the one written later wins.
+`metrics_end` is how many bytes of the file the summary covers. The file is
+append-only, so a refresh reads only what was appended after that offset.
 
 A run's status is its latest attempt's status, or `pending` when it has no
 attempt.

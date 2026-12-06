@@ -528,12 +528,39 @@ class MetricsLogReader:
     def records_since(
         self, execution_dir: Path, offset: int, *, task: str, fs: FileSystem
     ) -> Iterator[MetricRecord]:
-        path = fs.join(execution_dir, mlp_jsonl_name())
-        stop = self.end(execution_dir, fs=fs)
         # The writer's own spelling of the tag (compact separators, no ASCII
         # escaping), so a line for another task is never decoded.
         needle = b'"task":' + json.dumps(task, ensure_ascii=False).encode("utf-8")
+        for line, _end in self._lines(execution_dir, offset, fs=fs):
+            if needle not in line:
+                continue
+            record = _parse_line(line)
+            if record is None:
+                continue
+            tags = record.get("tags")
+            if isinstance(tags, dict) and tags.get("task") == task:
+                yield record
+
+    def scan(
+        self, execution_dir: Path, offset: int, *, fs: FileSystem
+    ) -> tuple[list[MetricRecord], int]:
+        records: list[MetricRecord] = []
+        end = max(offset, 0)
+        for line, line_end in self._lines(execution_dir, offset, fs=fs):
+            end = line_end
+            record = _parse_line(line)
+            if record is not None:
+                records.append(record)
+        return records, end
+
+    def _lines(
+        self, execution_dir: Path, offset: int, *, fs: FileSystem
+    ) -> Iterator[tuple[bytes, int]]:
+        """Each whole line from *offset* on, with the offset just past it."""
+        path = fs.join(execution_dir, mlp_jsonl_name())
+        stop = self.end(execution_dir, fs=fs)
         position = max(offset, 0)
+        start = position
         carry = b""
         while position < stop:
             chunk = fs.read_range(path, position, min(_TAIL_CHUNK, stop - position))
@@ -542,14 +569,8 @@ class MetricsLogReader:
             position += len(chunk)
             *lines, carry = (carry + chunk).split(b"\n")
             for line in lines:
-                if needle not in line:
-                    continue
-                record = _parse_line(line)
-                if record is None:
-                    continue
-                tags = record.get("tags")
-                if isinstance(tags, dict) and tags.get("task") == task:
-                    yield record
+                start += len(line) + 1
+                yield line, start
         # *carry* is a last line with no newline yet: a writer is mid-line.
 
 

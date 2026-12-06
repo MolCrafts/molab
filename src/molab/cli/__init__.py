@@ -47,6 +47,9 @@ from molab.cli.workspace.resources import (  # noqa: E402
 )
 
 _register_prune(run_app)  # add `prune` to the runs group (list / info / prune / …)
+from molab.cli.workspace.compare_cmd import register as _register_compare  # noqa: E402
+
+_register_compare(run_app)  # `runs compare`: side by side by parameters and metrics (G15)
 from molab.cli import export_cmd as _export_cmd  # noqa: E402 — `experiment export`
 from molab.cli import target_exec as _target_exec  # noqa: E402 — `target exec` / `target shell`
 

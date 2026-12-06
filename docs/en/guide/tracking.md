@@ -111,6 +111,43 @@ When an attempt runs a task, the node cache stores the metric records the task w
 
 **Where it shows up.** A series or card that holds replayed records carries a small "replayed from e01" marker, naming the attempt that measured them.
 
+### Comparing runs
+
+Each attempt's scalar metrics are summarized in its experiment's catalog: for
+every key, the latest value (the one at the largest step), the minimum, the
+maximum and the count. `molab runs compare` reads those summaries, so a
+thousand runs are compared without opening their logs. It filters and sorts
+the way MLflow's `search_runs` does:
+
+```bash
+molab runs compare -p md -e tg --sort "-metrics.density"
+molab runs compare --where "params.T >= 350 and metrics.pe:max > -4640" --stat max -m pe
+molab runs compare RUN_ID RUN_ID --json
+```
+
+The table shows each run's status, the parameters that differ between the
+runs and one column per metric. Parameters that every run shares appear once,
+under the table. A filter is a list of clauses joined by `and`, each one
+`FIELD OP VALUE`:
+
+| Field | Meaning |
+|---|---|
+| `params.KEY` | a run parameter |
+| `metrics.KEY` | the latest value of a metric (`metrics.KEY:min`, `:max`, `:count` for the others) |
+| `status`, `attempts`, `dir` | the run's status, its number of attempts, its directory name |
+
+`OP` is one of `=` `!=` `<` `<=` `>` `>=`. A value is a number, a quoted
+string, `true` / `false` / `null`, or a bare word. A run that lacks the field,
+or holds a value of another type, does not match. A sort key is `FIELD`, or
+`-FIELD` (or `FIELD desc`) for descending, and runs that lack it come last.
+A run's metrics are those of its latest attempt, the same attempt its status
+comes from.
+
+From Python, the same query is
+`molab.workspace.run_query.query_runs(workspace.fs, experiment.path, where=..., order_by=[...])`.
+`compare_runs(hits)` splits the parameters into those that vary and those
+that do not.
+
 ## Commands
 
 `CommandTask` captures its child's stdout and stderr. Inside an execution it also appends them to `stdout.log` / `stderr.log` when the command returns, whether it succeeded or failed. The task's return value is unchanged.

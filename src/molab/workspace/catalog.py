@@ -13,6 +13,12 @@ directory name (attempts by sequence).
 canonical file (its ``index.md``, or an attempt's ``execution.json``). A
 refresh lists the container once and re-reads only a child whose stamp moved.
 
+**Metrics (G15).** An attempt row carries the summary of its scalar metrics
+(:mod:`~molab.workspace.metric_summary`) and ``metrics_end``, how many bytes
+of its ``metrics.mlp.jsonl`` the summary covers. The WAL is append-only, so a
+refresh folds only what it gained; a sealed attempt's costs one ``stat``. A
+run row's ``metrics`` are its latest attempt's.
+
 **Recursive.** A level row's counts (``experiments``, ``runs``,
 ``attempts``, ``by_status``, ``latest``) are computed from the child's own
 catalog, refreshed first, and never from a deeper level directly. So the
@@ -45,6 +51,7 @@ from .errors import WorkspaceFormatError
 from .execution_fields import EXECUTION_RECORD_FILENAME
 from .execution_repository import _read_execution
 from .machine import machine_dir, machine_path
+from .metric_summary import MetricSummary, summarize_since
 from .models import ExperimentMetadata, ProjectMetadata, RunMetadata
 from .naming import (
     EXECUTION_CONTAINER,
@@ -92,6 +99,10 @@ class AttemptRow(_Row):
     started_at: datetime | None = None
     finished_at: datetime | None = None
     sealed: bool
+    metrics: dict[str, MetricSummary] = Field(default_factory=dict)
+    """One summary per scalar key of the attempt's ``metrics.mlp.jsonl``."""
+    metrics_end: int = 0
+    """How many bytes of the WAL ``metrics`` covers."""
 
 
 class LatestAttempt(BaseModel):
@@ -106,12 +117,14 @@ class LatestAttempt(BaseModel):
 
 
 class RunRow(_Row):
-    """One run, in its experiment's ``runs.jsonl``. ``metrics`` arrives with G15."""
+    """One run, in its experiment's ``runs.jsonl``."""
 
     parameters: dict[str, JSONValue] = Field(default_factory=dict)
     inputs: tuple[str, ...] = ()
     attempts: int
     latest: LatestAttempt | None = None
+    metrics: dict[str, MetricSummary] = Field(default_factory=dict)
+    """The latest attempt's metric summary."""
 
     @property
     def status(self) -> str:
@@ -271,11 +284,26 @@ def _attempt_rows(fs: FileSystem, container: str, previous: dict[str, _Row]) -> 
         if stamp is None:  # still being created
             continue
         old = previous.get(name)
-        if isinstance(old, AttemptRow) and old.stamp == stamp:
-            rows.append(old)
-            continue
-        rows.append(_attempt_row(name, stamp, _read_execution(fs, record)))
+        if not isinstance(old, AttemptRow):
+            old = None
+        row = (
+            old
+            if old is not None and old.stamp == stamp
+            else _attempt_row(name, stamp, _read_execution(fs, record))
+        )
+        rows.append(_with_metrics(fs, fs.join(container, name), row, old))
     return rows
+
+
+def _with_metrics(
+    fs: FileSystem, attempt_dir: str, row: AttemptRow, old: AttemptRow | None
+) -> AttemptRow:
+    """*row* with its metric summary brought up to date from *old*'s."""
+    summary, offset = ({}, 0) if old is None else (old.metrics, old.metrics_end)
+    metrics, end = summarize_since(fs, attempt_dir, summary, offset)
+    if row.metrics == metrics and row.metrics_end == end:
+        return row
+    return row.model_copy(update={"metrics": metrics, "metrics_end": end})
 
 
 def _attempt_row(name: str, stamp: tuple[float, int], state: Execution) -> AttemptRow:
@@ -347,6 +375,7 @@ def _counts(below: Catalog) -> dict[str, object]:
         latest = attempts[-1] if attempts else None
         return {
             "attempts": len(attempts),
+            "metrics": {} if latest is None else latest.metrics,
             "latest": None
             if latest is None
             else LatestAttempt(
