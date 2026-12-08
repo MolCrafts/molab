@@ -15,7 +15,7 @@ source file (the residue scan that pins that is
 ``tests/test_workspace/test_no_knowledge_residue.py``).
 
 This is the mechanical enforcer of the rule documented in the
-``§ Layer charters → molab.workspace`` section of CLAUDE.md.
+``§ Layer charters → molab.workspace`` section of AGENTS.md.
 
 History: until 2026-05-09 this guard allowed ``molab.workflow``
 imports — that is the leak the rectification spec flushes out. The
@@ -99,7 +99,7 @@ def test_guard_detects_violation_when_simulated(prefix: str, tmp_path: Path) -> 
 def test_workspace_init_does_not_load_workflow_or_agent() -> None:
     """``import molab.workspace`` must not pull workflow/agent/knowledge into sys.modules.
 
-    Equivalent invariant from CLAUDE.md: workspace is the leaf — touching
+    Equivalent invariant from AGENTS.md: workspace is the leaf — touching
     it should never cascade an upstream module load.
     """
     import subprocess

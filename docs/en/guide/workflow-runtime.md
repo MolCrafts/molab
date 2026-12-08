@@ -33,7 +33,7 @@ The runtime also relies on the compiled workflow identity rather than on ad hoc 
 
 ## Where Persistent State Lives
 
-Workflow execution state — the `workflow.json` snapshot under `<run_dir>/executions/<exec_id>/` — is written through workspace's public `atomic_write_json` helper, not raw filesystem calls. The atomicity guarantee is workspace's, not a runtime-layer reinvention. This is the runtime side of the *workflow → workspace* dependency direction documented in CLAUDE.md. Resume is caller-driven: every node records its inputs and output by ref into the run's content-addressed `values/` store, and the caller (e.g. `molab run --resume`, or `--rerun --task NAME` for one node) builds the seeds with `read_attempt_seeds` and passes them as `execute(..., attempt_seeds=...)`. See [Workflow persistence](workflow-persistence.md#node-records).
+Workflow execution state — the `workflow.json` snapshot under `<run_dir>/executions/<exec_id>/` — is written through workspace's public `atomic_write_json` helper, not raw filesystem calls. The atomicity guarantee is workspace's, not a runtime-layer reinvention. This is the runtime side of the *workflow → workspace* dependency direction documented in AGENTS.md. Resume is caller-driven: every node records its inputs and output by ref into the run's content-addressed `values/` store, and the caller (e.g. `molab run --resume`, or `--rerun --task NAME` for one node) builds the seeds with `read_attempt_seeds` and passes them as `execute(..., attempt_seeds=...)`. See [Workflow persistence](workflow-persistence.md#node-records).
 
 ## Caching
 

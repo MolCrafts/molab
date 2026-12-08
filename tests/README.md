@@ -7,7 +7,7 @@ obey this contract; a PR that violates it gets the test deleted, not merged.
 
 **A behavior is tested exactly once, in the layer that owns it.**
 
-The layer DAG (`CLAUDE.md`) decides ownership: run semantics → `test_workspace`,
+The layer DAG (`AGENTS.md`) decides ownership: run semantics → `test_workspace`,
 graph execution → `test_workflow`, shared application verbs → `test_services`.
 `test_server` and `test_cli` test **shells only**: route registration, status-code
 domains, request validation/aliases, wire shapes, flag parsing, exit codes —

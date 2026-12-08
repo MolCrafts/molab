@@ -3,7 +3,7 @@
 ``Experiment.add_run`` / ``Project.add_experiment`` / ``Workspace.add_project``
 route through the single ``Folder._construct_child`` + ``add_folder`` path.
 ``add_*`` is idempotent on the slugified id — a hard workspace invariant
-(CLAUDE.md): the same slug must resolve to the same node whether warmed from
+(AGENTS.md): the same slug must resolve to the same node whether warmed from
 the in-memory child cache or reloaded on disk by a fresh instance.
 """
 
