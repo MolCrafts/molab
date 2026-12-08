@@ -1,5 +1,6 @@
 {
   "name": "@molcrafts/molab-dsh",
+  "license": "BSD-3-Clause",
   "version": "0.7.1",
   "description": "Session-scoped molab runs in the DSH sidebar",
   "type": "module",

@@ -85,6 +85,21 @@ class TestNamingARun:
         assert result.exit_code == 0, result.output
         assert len(json.loads(result.stdout)) == 2
 
+    def test_compare_finds_an_experiment_without_its_project(self, lab: Workspace) -> None:
+        lab.add_project("ml").add_experiment("fit").add_run(params={"T": 1})
+
+        result = _cli(lab, "runs", "compare", "-e", "tg", "--json")
+
+        assert result.exit_code == 0, result.output
+        runs = json.loads(result.stdout)["runs"]
+        assert sorted(run["parameters"]["T"] for run in runs) == [300, 400]
+
+    def test_compare_names_the_experiments_that_exist(self, lab: Workspace) -> None:
+        result = _cli(lab, "runs", "compare", "-p", "md", "-e", "nope")
+
+        assert result.exit_code == 1
+        assert "Experiments: tg" in result.stderr
+
 
 class TestJson:
     @pytest.mark.parametrize(

@@ -19,8 +19,8 @@ The only data surface left on the ``TaskContext`` itself is:
 
 There is no ``ctx.inputs`` / ``ctx.config`` / ``ctx.run_context`` and no
 ``ctx.deps``: a task cannot climb up to the Run or the workspace. Workspace
-helpers (``set_result`` / ``artifact`` / ``log``) live on the driver-side
-``RunContext`` instead.
+helpers (``set_result`` / ``register`` / ``log``) live on the driver-side
+``ExecutionContext`` instead.
 
 Run directly::
 
@@ -68,14 +68,15 @@ async def main() -> None:
     with run.start(profile_config=cfg) as ctx:
         execution_id = ctx.id
         result = await WorkflowRuntime().execute(compiled, run_context=ctx)
-        # Workspace helpers are driver-side, on the RunContext.
+        # Workspace helpers are driver-side, on the ExecutionContext.
         ctx.set_result("record", result.outputs["record"])
-        ctx.emit_artifact({"value": result.outputs["record"]}, name="record.json")
+        record = ctx.register({"value": result.outputs["record"]}, title="record.json")
         ctx.log("run").append(f"value={result.outputs['record']}")
 
     print(f"status:  {result.status}")
     print(f"outputs: {result.outputs}")
     print(f"result:  {run.get_result('record', execution_id=execution_id)}")
+    print(f"asset:   {record.ref}  {record.title}")
 
 
 if __name__ == "__main__":

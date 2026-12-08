@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from rich.table import Table
 
+from molab.cli._address import ExperimentOption, ProjectOption, experiment_of, project_of
 from molab.cli._common import console, rprint, status_color
 from molab.cli._out import err_console
 from molab.cli._target import TargetOption, open_workspace
@@ -36,13 +37,8 @@ def compare(
         list[str] | None,
         typer.Argument(help="Runs to compare, by id or directory name (default: every run)."),
     ] = None,
-    project: Annotated[
-        str | None, typer.Option("--project", "-p", help="Only this project (name or id).")
-    ] = None,
-    experiment: Annotated[
-        str | None,
-        typer.Option("--experiment", "-e", help="Only this experiment (needs --project)."),
-    ] = None,
+    project: ProjectOption = None,
+    experiment: ExperimentOption = None,
     where: Annotated[
         str | None,
         typer.Option(
@@ -72,15 +68,13 @@ def compare(
     if stat not in _STATS:
         err_console.print(f"[red]Error:[/red] --stat is one of {', '.join(_STATS)}")
         raise typer.Exit(1)
-    if experiment is not None and project is None:
-        err_console.print("[red]Error:[/red] --experiment needs --project")
-        raise typer.Exit(1)
     try:
         _target, fs, ws = open_workspace(target_spec, prefetch=True)
         scope = ws.root
-        if project is not None:
-            folder = ws.get_project(project)
-            scope = folder.get_experiment(experiment).path if experiment else folder.path
+        if experiment is not None:
+            scope = experiment_of(ws, project, experiment).path
+        elif project is not None:
+            scope = project_of(ws, project).path
         hits = query_runs(fs, scope, where=where, order_by=sort or (), limit=None)
     except (FileNotFoundError, LookupError, ValueError, WorkspaceFormatError) as exc:
         err_console.print(f"[red]Error:[/red] {exc}")

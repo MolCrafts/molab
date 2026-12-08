@@ -1,5 +1,6 @@
 {
   "name": "molab-workflow-preview",
+  "license": "BSD-3-Clause",
   "displayName": "Molab Workflow Preview",
   "description": "Preview a molab workflow.json IR as an interactive DAG, reusing the molab UI workflow components.",
   "version": "0.1.0",

@@ -1,7 +1,8 @@
 {
   "name": "molab",
+  "license": "BSD-3-Clause",
   "version": "0.0.1",
-  "description": "Workflow and agent platform for research experiment management",
+  "description": "Experiment workspace for computational simulation",
   "private": true,
   "workspaces": [
     "apps/*",

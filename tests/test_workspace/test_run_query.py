@@ -149,4 +149,4 @@ class TestCli:
     def test_a_bad_filter_or_scope_is_an_error(self, sweep: Workspace) -> None:
         assert self._invoke(sweep, "--where", "loss < 1").exit_code == 1
         assert self._invoke(sweep, "-p", "nope").exit_code == 1
-        assert self._invoke(sweep, "-e", "a").exit_code == 1
+        assert self._invoke(sweep, "-e", "nope").exit_code == 1

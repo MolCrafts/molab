@@ -2,10 +2,10 @@
 
 Matches ``docs/en/guide/workspace-architecture.md``.
 
-Molab persists every entity as a small JSON file alongside the payloads
-it produces. This example seeds a realistic workspace and then prints
-the on-disk tree with per-file sizes so you can see exactly where
-catalog, manifest, artifact, log, and checkpoint bytes live.
+Molab keeps every level of the tree as a directory with an ``index.md``
+record, next to the files a run produces. This example creates a workspace,
+executes one run and prints the on-disk tree with per-file sizes, so you can
+see where the records, the registered asset, the log and the checkpoint live.
 
 Run directly::
 
@@ -39,7 +39,7 @@ async def main() -> None:
     run = exp.list_runs()[0]
     with run.start() as ctx:
         result = await WorkflowRuntime().execute(compiled, run_context=ctx)
-        ctx.emit_artifact(result.outputs["task"], name="metrics.json")
+        ctx.register(result.outputs["task"], title="metrics.json")
         ctx.log("run").append("epoch 1 complete")
         ctx.checkpoint("epoch-1", data={"step": 1})
 

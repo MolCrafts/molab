@@ -144,4 +144,4 @@ If you are still iterating on basic workflow semantics, local execution is usual
 
 ## Runnable Example
 
-`examples/operations/molq.py` composes the same `SubmitHandler` object the CLI would build for `--scheduler slurm` and prints the worker command plus the normalised `executor_info` payload — no cluster required.
+`examples/operations/scheduler_molq.py` composes the same `SubmitHandler` object the CLI would build for `--scheduler slurm --cluster hpc` and prints the worker command plus the normalised `executor_info` payload — no cluster required.
