@@ -154,14 +154,21 @@ def dry_run_workflow_document(
         except subprocess.TimeoutExpired as exc:
             raise ValueError("source preview exceeded 60 seconds") from exc
         reports = json.loads(preview.stdout)
+        # The preview reports paths from the enclosing workspace (a scoped serve is below it).
+        from molab.workspace.workspace import Workspace
+
+        served = Path(str(workspace.root))
+        enclosing = Workspace.enclosing_root(served)
+        base = Path(enclosing) if enclosing is not None else served
+        code_path = Path(str(experiment.resolve())).relative_to(base).as_posix()
         for report in reports:
-            if report["experiment"]["path"] == path:
+            if report["experiment"]["path"] == code_path:
                 report["experiment"]["id"] = experiment.id
                 report["registered_runs"] = [
                     {"params": run.parameters} for run in experiment.list_runs()
                 ]
                 return WorkflowDryRunResponse.model_validate(report)
-        raise ValueError(f"source does not declare experiment {path}")
+        raise ValueError(f"source does not declare experiment {code_path}")
     document = experiment.workflow_document
     if document is None:
         raise ExperimentNotFoundError(f"{experiment_id} (no workflow document)")
