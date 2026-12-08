@@ -77,7 +77,7 @@ const parseExperimentView = (raw: string | undefined): ExperimentView | undefine
 };
 
 const parseProjectView = (raw: string | undefined): ProjectView | undefined => {
-  if (raw === "experiments" || raw === "assets") return raw;
+  if (raw === "experiments" || raw === "knowledge" || raw === "assets") return raw;
   // attention / timeline / settings left the project in L02: their links open the Overview.
   return undefined;
 };
@@ -204,7 +204,7 @@ export const buildSelectionFromLocation = (
   }
 
   const projectViewMatch = pathname.match(
-    /^\/projects\/([^/]+)\/(experiments|assets|attention|timeline|settings)$/,
+    /^\/projects\/([^/]+)\/(experiments|knowledge|assets|attention|timeline|settings)$/,
   );
   if (projectViewMatch) {
     return {

@@ -37,7 +37,7 @@ import {
   NO_FILTER,
   type OverviewFilter,
 } from "@/app/dashboard/overviewFilter";
-import { Gauges, Verdict } from "@/app/renderers/experiment/ExperimentOverview";
+import { Gauges, Verdict } from "@/app/dashboard/scopeGauges";
 import {
   type NamedGroup,
   outcomeByGroup,

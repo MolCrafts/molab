@@ -74,7 +74,7 @@ export const failureHeadline = (input: {
 };
 
 export const failureRecovery = (selection: FailureSelection | null): string => {
-  if (!selection) return "Files lists this attempt's files and stderr.";
-  if (selection.kind === "file") return `Read ${selection.path} in Files.`;
-  return "Read stderr in Files.";
+  if (!selection) return "Artifacts lists this attempt's files and its log.";
+  if (selection.kind === "file") return `Read ${selection.path} in Artifacts.`;
+  return "Read stderr in Artifacts.";
 };

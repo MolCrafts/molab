@@ -1,113 +1,61 @@
 /**
- * Experiment Overview (Figma L03-1, L03-2, L03-8): level 2 is one verdict line
- * — the runs' worst latest status, “1 failed · 1 interrupted of 12 runs”, and
- * what is still active — whose counts open Runs filtered to them; level 3 is
- * one line naming what the runs that need attention share. Then three gauges
- * (Success, In flight, Duration) and two charts: the outcome by a swept
- * parameter (or by task) and the key result on the swept axis. An experiment
- * with no runs says what is missing, in order.
+ * Experiment Overview: the shared Overview template with runs as its children.
+ * Level 2 is one verdict line — the runs' worst latest status, "1 failed · 1
+ * interrupted of 12 runs", what is still active — whose counts open Runs
+ * filtered to them. Then the headline tiles, the three gauges (Success, In
+ * flight, Duration) and two charts (the outcome by a swept parameter or by
+ * task, and the key result on the swept axis); a two-parameter sweep adds its
+ * status grid. Then when the runs ran, the latest runs beside what needs
+ * attention and the experiment's definition. An experiment with no runs says
+ * what is missing.
  */
-import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Button, Link, makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ChoiceToggle,
-  DialLegend,
-  DurationRange,
+  DataTable,
+  type DataTableColumn,
   formatSpan,
   GaugeSection,
-  Instrument,
-  InstrumentStrip,
   MixChart,
-  OverviewCanvas,
-  quantile,
+  OverviewTemplate,
+  ParamChip,
+  Schedule,
   StatusGlyphLegend,
-  SuccessDial,
   SweepChart,
-  UnitMeter,
 } from "@/app/components/entity";
 import { EmptyState } from "@/app/components/entity/EmptyState";
-import { durationPointsOf, inFlightMarks, useOpenRun } from "@/app/dashboard/dashboardWidgets";
+import { Gauges, Verdict } from "@/app/dashboard/scopeGauges";
+import type { PreviewTarget } from "@/app/preview/target";
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
 import {
+  attentionItems,
+  definitionOf,
+  overviewTiles,
+  type RunListRow,
+  runListRows,
+  scheduleItems,
+} from "@/app/renderers/experiment/experimentOverviewModel";
+import { varyingAxes } from "@/app/renderers/experiment/experimentRuns";
+import {
   declaredCellCount,
-  type ExperimentVerdict,
   experimentVerdict,
   outcomeByParameter,
 } from "@/app/renderers/experiment/experimentStory";
+import { RunStatusHeatmap } from "@/app/renderers/experiment/RunStatusHeatmap";
+import { heatmapLayout } from "@/app/renderers/experiment/runHeatmap";
 import { useTaskOutcome } from "@/app/renderers/experiment/useTaskOutcome";
 import { experimentSweep, keyMetric } from "@/app/renderers/run/runCompare";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { countStatuses, isActiveStatus } from "@/app/status/vocabulary";
+import { experimentWorkflowLabel } from "@/app/state/api";
+import { statusWord } from "@/app/status/vocabulary";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { formatDateTime } from "@/lib/datetime";
 
 const useLayoutStyles = makeStyles({
-  button: {
-    borderRadius: tokens.borderRadiusMedium,
-    "&:hover": {
-      textDecorationLine: "underline",
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-  },
-  section: {
-    minWidth: "0",
-    "& > :not(:last-child)": {
-      marginBlockEnd: tokens.spacingVerticalXS,
-    },
-  },
-  row: {
-    display: "flex",
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-  },
-  h2: {
-    minWidth: "0",
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
-    "@media (width >= 40rem)": {
-      overflow: "hidden",
-      textOverflow: "ellipsis",
-      whiteSpace: "nowrap",
-    },
-  },
-  linkText: {
-    fontWeight: tokens.fontWeightSemibold,
-  },
-  verdictLinkText: {
-    color: tokens.colorNeutralForeground2,
-  },
-  verdictLinkText2: {
-    color: tokens.colorNeutralForeground1,
-  },
-  verdictLinkText3: {
-    marginLeft: "auto",
-    flexShrink: "0",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground1,
-  },
-  label: {
-    marginLeft: tokens.spacingHorizontalXXL,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
-  },
-  gaugesRow: {
-    display: "flex",
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalL,
-  },
   grid: {
     display: "grid",
     minWidth: "0",
@@ -125,11 +73,45 @@ const useLayoutStyles = makeStyles({
   statusGlyphLegend: {
     paddingTop: tokens.spacingVerticalL,
   },
+  dashboard: {
+    display: "grid",
+    minWidth: "0",
+    gap: tokens.spacingVerticalXXL,
+  },
+  schedule: {
+    maxHeight: "20rem",
+    overflow: "auto",
+  },
+  mono: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  quiet: {
+    color: tokens.colorNeutralForeground2,
+  },
+  number: {
+    fontVariantNumeric: "tabular-nums",
+  },
+  status: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  more: {
+    paddingTop: tokens.spacingVerticalS,
+  },
 });
 
 const TASK_AXIS = "\u0000task";
 const RUN_WORDING = { unit: ["run", "runs"] } as const;
 const TASK_WORDING = { unit: ["task", "tasks"] } as const;
+/** Rows the Overview lists before it hands over to the Runs view. */
+const LISTED_RUNS = 7;
+/** Constant parameters named before the rest are counted. */
+const LISTED_CONSTANTS = 8;
 
 export interface ExperimentOverviewProps {
   experiment: ExperimentSummary;
@@ -139,158 +121,86 @@ export interface ExperimentOverviewProps {
   /** The rows are a truncated page. */
   partial: boolean;
   hasWorkflow: boolean;
+  /** The workflow's tasks in order, when its graph is known. */
+  taskLabels?: readonly string[];
+  /** Switch to the Runs view, filtered (`status:failed`, `<parameter>:<value>`). */
   onOpenRuns: (filter?: string) => void;
   onPreviewRun: (runId: string) => void;
+  onOpenRun: (runId: string) => void;
+  previewTargetOf: (runId: string) => PreviewTarget;
   onOpenWorkflow: () => void;
   onNewRun: () => void;
 }
 
-const LinkText = ({
-  children,
-  onClick,
-  className,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  className?: string;
-}): JSX.Element => {
+const Quiet = ({ children }: { children: ReactNode }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
-  return onClick ? (
-    <Button
-      appearance="transparent"
-      type="button"
-      onClick={onClick}
-      className={mergeClasses(layoutStyles.button, className)}
-    >
-      {children}
-    </Button>
-  ) : (
-    <span className={className}>{children}</span>
-  );
+  return <span className={layoutStyles.quiet}>{children}</span>;
 };
 
-/** Level 2 and 3. The counts are links to the Runs they count. Shared with the project (L02). */
-export const Verdict = ({
-  verdict,
-  onOpenRuns,
-}: {
-  verdict: ExperimentVerdict;
-  onOpenRuns: (filter?: string) => void;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  // Icon OR text (retrofit R3): the glyph carries the status; the subject says what.
-  const quiet = verdict.state === "planned" || verdict.state === "empty";
-  return (
-    <section aria-label={`${verdict.word} ${verdict.subject}`} className={layoutStyles.section}>
-      <div className={layoutStyles.row}>
-        <StatusIcon status={verdict.status} />
-        <h2 className={layoutStyles.h2}>
-          <LinkText
-            className={mergeClasses(
-              layoutStyles.linkText,
-              quiet ? layoutStyles.verdictLinkText : layoutStyles.verdictLinkText2,
-            )}
-            onClick={
-              verdict.subjectFilter
-                ? () => onOpenRuns(verdict.subjectFilter ?? undefined)
-                : undefined
-            }
-          >
-            {verdict.subject}
-          </LinkText>
-        </h2>
-        {verdict.aside ? (
-          <LinkText
-            className={layoutStyles.verdictLinkText3}
-            onClick={
-              verdict.asideFilter ? () => onOpenRuns(verdict.asideFilter ?? undefined) : undefined
-            }
-          >
-            {verdict.aside}
-          </LinkText>
-        ) : null}
-      </div>
-      {verdict.evidence ? (
-        <p className={layoutStyles.label} title={verdict.evidence}>
-          {verdict.evidence}
-        </p>
-      ) : null}
-    </section>
-  );
+/** A revision id short enough for a row; the whole id is in its title. */
+const shortId = (id: string): string => {
+  const body = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
+  return body.length > 12 ? body.slice(0, 12) : body;
 };
 
-/** Success · In flight · Duration, over the runs' latest attempts. Shared with the project (L02). */
-export const Gauges = ({
-  runs,
-  rows,
-  partial,
-  onOpenRuns,
-  label = "Experiment gauges",
-  showRunDetails = false,
-}: {
-  label?: string;
-  showRunDetails?: boolean;
-  /** Each run with its latest status. */
-  runs: readonly { status: string }[];
-  rows: readonly WorkspaceRunRow[];
-  partial: boolean;
-  onOpenRuns: (filter?: string) => void;
-}): JSX.Element => {
+const useListColumns = (): DataTableColumn<RunListRow>[] => {
   const layoutStyles = useLayoutStyles();
-
-  const counts = useMemo(() => countStatuses(runs.map((run) => run.status)), [runs]);
-  const durations = useMemo(() => durationPointsOf(rows).map((point) => point.seconds), [rows]);
-  const median = useMemo(
-    () =>
-      durations.length > 0
-        ? quantile(
-            [...durations].sort((left, right) => left - right),
-            0.5,
-          )
-        : null,
-    [durations],
-  );
-  const marks = useMemo(() => inFlightMarks(rows, median), [rows, median]);
-  const openRun = useOpenRun(rows);
-  // In flight is running + queued; a run that was never submitted is charted with
-  // queued but is not in flight (the verdict's "n active" counts the same runs).
-  const inFlight = useMemo(() => runs.filter((run) => isActiveStatus(run.status)).length, [runs]);
-  const queued = inFlight - counts.running;
-  return (
-    <InstrumentStrip label={label}>
-      <Instrument>
-        <span className={layoutStyles.gaugesRow}>
-          <SuccessDial counts={counts} onPick={(status) => onOpenRuns(`status:${status}`)} />
-          <DialLegend counts={counts} unit={["run", "runs"]} partial={partial} />
+  return [
+    {
+      key: "run",
+      header: "Run",
+      cell: (row) => (
+        <span className={layoutStyles.mono} title={row.title}>
+          {row.title}
         </span>
-      </Instrument>
-      <Instrument
-        title="In flight"
-        figure={inFlight}
-        caption={`${counts.running} running · ${queued} queued`}
-        onSelect={() => onOpenRuns("status:running,queued")}
-        selectLabel={`In flight: ${counts.running} running, ${queued} queued runs. Open them`}
-      >
-        {showRunDetails && (
-          <UnitMeter
-            emptyLabel="Idle"
-            label={`${counts.running} running, ${queued} queued`}
-            marks={marks}
-            reference={median !== null && counts.running > 0 ? 0.5 : undefined}
-            onPick={openRun}
-          />
-        )}
-      </Instrument>
-      <Instrument
-        title="Duration"
-        figure={median === null ? "—" : formatSpan(median)}
-        caption={median === null ? undefined : `median of ${durations.length} finished`}
-      >
-        {showRunDetails && median !== null && <DurationRange seconds={durations} />}
-      </Instrument>
-    </InstrumentStrip>
-  );
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (row) => (
+        <span className={layoutStyles.status}>
+          <StatusBadge status={row.status} />
+          {statusWord(row.status)}
+        </span>
+      ),
+    },
+    {
+      key: "attempt",
+      header: "Attempt",
+      cell: (row) =>
+        row.attempt === null ? (
+          <Quiet>—</Quiet>
+        ) : (
+          <span
+            className={layoutStyles.mono}
+            title={row.retried ? "Not the first attempt of this run" : undefined}
+          >
+            {row.attempt}
+            {row.retried ? " · retried" : ""}
+          </span>
+        ),
+    },
+    {
+      key: "started",
+      header: "Started",
+      cell: (row) => (
+        <span className={layoutStyles.number} title={row.startedAt ?? undefined}>
+          {formatDateTime(row.startedAt)}
+        </span>
+      ),
+    },
+    {
+      key: "duration",
+      header: "Duration",
+      align: "right",
+      cell: (row) => (
+        <span className={layoutStyles.number}>
+          {row.seconds === null ? "—" : formatSpan(row.seconds)}
+        </span>
+      ),
+    },
+  ];
 };
 
 /** Outcome by a swept parameter or by task, and the key result on the swept axis. */
@@ -421,11 +331,16 @@ export const ExperimentOverview = ({
   rows,
   partial,
   hasWorkflow,
+  taskLabels = [],
   onOpenRuns,
   onPreviewRun,
+  onOpenRun,
+  previewTargetOf,
   onOpenWorkflow,
   onNewRun,
 }: ExperimentOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  const columns = useListColumns();
   const verdict = useMemo(
     () =>
       experimentVerdict(
@@ -439,20 +354,62 @@ export const ExperimentOverview = ({
       ),
     [runs, experiment.parameterSpace],
   );
+  const axes = useMemo(() => varyingAxes(runs), [runs]);
+  const tiles = useMemo(
+    () => overviewTiles(runs, axes, experiment.parameterSpace),
+    [runs, axes, experiment.parameterSpace],
+  );
+  const listRows = useMemo(() => runListRows(runs), [runs]);
+  const attention = useMemo(() => attentionItems(runs), [runs]);
+  const definition = useMemo(() => definitionOf(runs, axes), [runs, axes]);
+  const grid = useMemo(() => {
+    const [first, second] = axes;
+    return axes.length === 2 && first && second ? heatmapLayout(runs, first, second) : null;
+  }, [runs, axes]);
+  const timeline = useMemo(
+    () =>
+      scheduleItems(runs).map((item) => ({
+        ...item,
+        render: (children: ReactNode) => (
+          <Link
+            as="button"
+            appearance="subtle"
+            aria-label={`Open run ${item.label}`}
+            onClick={() => onOpenRun(item.id)}
+          >
+            {children}
+          </Link>
+        ),
+      })),
+    [runs, onOpenRun],
+  );
+
+  const listed = listRows.slice(0, LISTED_RUNS);
+  const constants = definition.constant.slice(0, LISTED_CONSTANTS);
+  const workflowName = experimentWorkflowLabel(experiment);
+
   return (
-    <OverviewCanvas>
-      {runs.length > 0 && <Verdict verdict={verdict} onOpenRuns={onOpenRuns} />}
-      {runs.length === 0 ? (
-        <EmptyState
-          title="No runs yet"
-          action={
-            <Button appearance="primary" onClick={hasWorkflow ? onNewRun : onOpenWorkflow}>
-              {hasWorkflow ? "New run" : "Open workflow"}
-            </Button>
-          }
-        />
-      ) : (
-        <>
+    <OverviewTemplate
+      label="Experiment overview"
+      lead={runs.length > 0 ? <Verdict verdict={verdict} onOpenRuns={onOpenRuns} /> : undefined}
+      tiles={tiles.map((tile) => ({
+        ...tile,
+        onSelect: tile.key === "status" && runs.length > 0 ? () => onOpenRuns() : undefined,
+      }))}
+      empty={
+        runs.length === 0 ? (
+          <EmptyState
+            title="No runs yet"
+            action={
+              <Button appearance="primary" onClick={hasWorkflow ? onNewRun : onOpenWorkflow}>
+                {hasWorkflow ? "New run" : "Open workflow"}
+              </Button>
+            }
+          />
+        ) : undefined
+      }
+      dashboard={
+        <div className={layoutStyles.dashboard}>
           <Gauges
             showRunDetails
             runs={runs}
@@ -466,8 +423,119 @@ export const ExperimentOverview = ({
             onOpenRuns={onOpenRuns}
             onPreviewRun={onPreviewRun}
           />
-        </>
-      )}
-    </OverviewCanvas>
+        </div>
+      }
+      structure={
+        grid
+          ? {
+              readout: `${grid.rowKey} × ${grid.columnKey}`,
+              children: <RunStatusHeatmap layout={grid} onOpen={onPreviewRun} />,
+            }
+          : undefined
+      }
+      timeline={{
+        readout: "latest attempt of each run",
+        children: (
+          <div className={layoutStyles.schedule}>
+            <Schedule
+              items={timeline}
+              empty={<p className={layoutStyles.chartsText}>No run has started yet.</p>}
+            />
+          </div>
+        ),
+      }}
+      list={{
+        title: "Runs",
+        readout: `${listRows.length} · latest first`,
+        action: (
+          <Link as="button" onClick={() => onOpenRuns()}>
+            Compare in Runs
+          </Link>
+        ),
+        children: (
+          <>
+            <DataTable
+              columns={columns}
+              data={listed}
+              getRowKey={(row) => row.id}
+              getRowLabel={(row) => `${row.title} · ${statusWord(row.status)}`}
+              getRowPreview={(row) => previewTargetOf(row.id)}
+              onRowActivate={(row) => onOpenRun(row.id)}
+              empty={<Quiet>No runs</Quiet>}
+            />
+            {listRows.length > listed.length ? (
+              <div className={layoutStyles.more}>
+                <Link as="button" onClick={() => onOpenRuns()}>
+                  Show all {listRows.length}
+                </Link>
+              </div>
+            ) : null}
+          </>
+        ),
+      }}
+      attention={attention.map((item) => ({
+        ...item,
+        onSelect: () => onOpenRun(item.key),
+      }))}
+      definition={{
+        rows: [
+          {
+            key: "varies",
+            label: "Varies",
+            value:
+              definition.varies.length === 0 ? (
+                <Quiet>nothing</Quiet>
+              ) : (
+                definition.varies.map((axis) => (
+                  <ParamChip key={axis.key} name={axis.key} value={`${axis.count} values`} />
+                ))
+              ),
+          },
+          {
+            key: "constant",
+            label: "Constant",
+            value:
+              constants.length === 0 ? (
+                <Quiet>nothing</Quiet>
+              ) : (
+                <>
+                  {constants.map((parameter) => (
+                    <ParamChip key={parameter.key} name={parameter.key} value={parameter.value} />
+                  ))}
+                  {definition.constant.length > constants.length ? (
+                    <Quiet>+{definition.constant.length - constants.length}</Quiet>
+                  ) : null}
+                </>
+              ),
+          },
+          {
+            key: "workflow",
+            label: "Workflow",
+            value:
+              workflowName || taskLabels.length > 0 ? (
+                <span className={layoutStyles.mono} title={taskLabels.join(" → ")}>
+                  {[workflowName, taskLabels.join(" → ")].filter(Boolean).join(" · ")}
+                </span>
+              ) : (
+                <Quiet>none bound</Quiet>
+              ),
+          },
+          {
+            key: "revision",
+            label: "Revision",
+            value:
+              definition.revisions.length === 0 ? (
+                <Quiet>—</Quiet>
+              ) : definition.revisions.length === 1 ? (
+                <span className={layoutStyles.mono} title={definition.revisions[0]}>
+                  {shortId(definition.revisions[0] ?? "")}
+                </span>
+              ) : (
+                `${definition.revisions.length} revisions`
+              ),
+          },
+        ],
+      }}
+    />
   );
 };
