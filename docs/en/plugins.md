@@ -77,7 +77,7 @@ therefore produces its WAL on its own.
 The entry-point groups below are the third-party channels (CLI
 subcommands, server routes, UI bundles).
 
-molab ships **three completely independent** plugin channels so a
+molab ships **four independent** plugin channels so a
 downstream Python package can extend molab without forking it or
 re-bundling the frontend:
 
@@ -86,6 +86,7 @@ re-bundling the frontend:
 | **CLI** | New subcommands under ``molab <yourcmd>`` | Python process at startup | ``molab.cli_plugins`` |
 | **Server** | Routers on the ``/api`` surface + lifespan hooks | Python process, per ``create_app`` | ``molab.server_plugins`` |
 | **UI** | Dynamic-imported React bundle in the SPA | Browser, on demand | ``molab.ui_plugins`` |
+| **Knowledge classes** | New document classes (``class:`` values) | Python process, when ``molab.knowledge`` is imported | ``molab.knowledge_classes`` |
 
 A package may contribute any of them, all of them, or none. The
 channels do **not** share an entry point, a contract, or an API
@@ -245,6 +246,24 @@ The current expected version is
 ``molab.plugins.server.SERVER_PLUGIN_API_VERSION``. Version mismatches
 are skipped with a warning, and a ``register`` that raises is caught so
 one broken plugin cannot take the whole API down.
+
+## Adding knowledge classes
+
+A package adds document classes by naming each class under the
+``molab.knowledge_classes`` entry-point group:
+
+```toml
+[project.entry-points."molab.knowledge_classes"]
+SafetyNote = "my_package.knowledge:SafetyNote"
+```
+
+The value is a subclass of a built-in class (``Note`` for an unsourced
+document, or a sourced class such as ``Plan``), and its class name is the
+``class:`` value documents spell. It goes through the same frontmatter field
+validation, write refusals and ``molab validate`` rules as the built-in
+classes; a field model extends the parent's. A class that fails to load, is
+not a ``Concept`` subclass or reuses a built-in name is skipped with a
+warning.
 
 ## Adding a UI bundle
 
