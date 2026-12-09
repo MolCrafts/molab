@@ -1,0 +1,407 @@
+import {
+  Badge,
+  Button,
+  makeStyles,
+  mergeClasses,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  ProgressBar,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  CloudOffRegular,
+  DismissRegular,
+  ErrorCircle16Filled,
+  LaptopRegular,
+  ServerRegular,
+} from "@fluentui/react-icons";
+import { useQuery } from "@tanstack/react-query";
+import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
+import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
+import type { ServedWorkspaceSummary } from "@/app/types";
+import { toast } from "@/components/ui/toast";
+import { useStatusMessage } from "@/hooks/useStatusMessage";
+import { reportStatus } from "@/lib/status-report";
+
+import { parseHostQualifiedLabel } from "@/lib/workspace-path";
+
+export interface WorkbenchStatusStripProps {
+  className?: string;
+  isRefreshing?: boolean;
+  /**
+   * Called once when a remote index walk finishes (phase → done) so the
+   * shell can re-fetch projects after a background link/refresh.
+   */
+  onRemoteIndexReady?: () => void;
+  /** Active served workspace for the connection-status popover. */
+  activeWorkspace?: ServedWorkspaceSummary | null;
+  /**
+   * Reconnect / re-auth (remote OTP) or hard refresh. Icon-only control in
+   * the connection popover — no label text.
+   */
+  onReconnect?: () => void;
+  /** Right-aligned plugin status-bar items. */
+  extras?: ReactNode;
+  /**
+   * Runs that need attention (failed / interrupted). Zero hides the item;
+   * the click opens the workspace Runs table filtered to them (L00).
+   */
+  attention?: { count: number; onOpen: () => void } | null;
+  /** When the workspace was last read; shown while nothing else is reporting. */
+  lastSyncedAt?: Date | null;
+  loadFailed?: boolean;
+}
+
+const LOADING_TIP = "Loading workspace…";
+
+const relativeAge = (since: Date, now: number): string => {
+  const seconds = Math.max(0, Math.round((now - since.getTime()) / 1000));
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+};
+
+interface CacheStatus {
+  cached: boolean;
+  ready?: boolean | null;
+  indexing?: boolean | null;
+  phase: string;
+  total: number;
+  done: number;
+  percent: number | null;
+  message: string;
+}
+
+const useStyles = makeStyles({
+  strip: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    paddingInline: tokens.spacingHorizontalS,
+    gap: tokens.spacingHorizontalS,
+    backgroundColor: tokens.colorNeutralBackground2,
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  offline: { backgroundColor: tokens.colorStatusDangerBackground1 },
+  activity: {
+    display: "flex",
+    alignItems: "center",
+    flex: "1 1 0",
+    minWidth: 0,
+    gap: tokens.spacingHorizontalS,
+  },
+  text: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  progress: { minWidth: "5rem", flexGrow: 1, maxWidth: "12rem" },
+  surface: {
+    display: "grid",
+    gap: tokens.spacingVerticalS,
+    maxWidth: "24rem",
+    overflowWrap: "anywhere",
+  },
+});
+function isRemoteIndexing(body: CacheStatus | null): boolean {
+  if (!body?.cached) return false;
+  // "counting" kept for back-compat with older servers; current code skips it.
+  return body.phase === "counting" || body.phase === "fetching" || body.indexing === true;
+}
+
+function connectionHeadline(args: {
+  busy: boolean;
+  unreachable: boolean;
+  needsAuth: boolean;
+  hasWorkspace: boolean;
+}): {
+  label: string;
+  color: "subtle" | "danger" | "informative" | "success";
+} {
+  if (args.needsAuth) {
+    return { label: "Verification code", color: "subtle" };
+  }
+  if (args.unreachable) {
+    return { label: "Not connected", color: "danger" };
+  }
+  if (args.busy) {
+    return { label: "Syncing", color: "informative" };
+  }
+  if (!args.hasWorkspace) {
+    return { label: "No workspace", color: "subtle" };
+  }
+  return { label: "Connected", color: "success" };
+}
+
+export const WorkbenchStatusStrip = ({
+  className,
+  isRefreshing = false,
+  onRemoteIndexReady,
+  activeWorkspace = null,
+  onReconnect,
+  extras,
+  attention = null,
+  lastSyncedAt = null,
+  loadFailed = false,
+}: WorkbenchStatusStripProps): JSX.Element => {
+  const styles = useStyles();
+  const { activity, dismissActivity } = useStatusMessage();
+  const cacheQuery = useQuery({
+    queryKey: ["remote-cache-status", getWorkspaceQueryScope(), activeWorkspace?.key],
+    enabled: Boolean(activeWorkspace?.isRemote && !activeWorkspace.unreachable),
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/workspace/cache/status", { signal });
+      if (!response.ok) throw new Error(`Remote index unavailable (${response.status})`);
+      return (await response.json()) as CacheStatus;
+    },
+    refetchInterval: (query) =>
+      query.state.status !== "error" && isRemoteIndexing(query.state.data ?? null) ? 200 : 2000,
+    refetchIntervalInBackground: false,
+  });
+  const cacheStatus =
+    !cacheQuery.isError && !activeWorkspace?.unreachable && cacheQuery.data?.cached
+      ? cacheQuery.data
+      : null;
+  const [statusOpen, setStatusOpen] = useState(false);
+  const wasIndexing = useRef(false);
+  const lastReportedPhase = useRef<string>("");
+
+  // Only reporting is an effect; Query owns fetching, cancellation and visibility.
+  useEffect(() => {
+    const body = cacheStatus;
+    const active = isRemoteIndexing(body) && !cacheQuery.isError && !activeWorkspace?.unreachable;
+    if (active && body) {
+      const percent = body.percent ?? (body.total > 0 ? (100 * body.done) / body.total : 0);
+      const signature = `${body.phase}:${body.done}:${body.total}:${percent}`;
+      if (signature !== lastReportedPhase.current) {
+        lastReportedPhase.current = signature;
+        reportStatus(body.message || "Syncing remote tree…", "info", percent);
+      }
+    } else if (wasIndexing.current) {
+      lastReportedPhase.current = "";
+      if (body?.phase === "done" && !cacheQuery.isError) {
+        reportStatus("Remote index ready", "success");
+        onRemoteIndexReady?.();
+      } else if (body?.phase === "error") {
+        toast.error(
+          "Remote indexing stopped.",
+          body.message || "The remote file index could not be completed.",
+        );
+      }
+    }
+    wasIndexing.current = active;
+  }, [cacheStatus, cacheQuery.isError, activeWorkspace?.unreachable, onRemoteIndexReady]);
+
+  // Generic workspace bootstrap / manual refresh — keep the strip busy for the
+  // full fetch. progress=0 is sticky in the status bus; the strip maps 0 →
+  // indeterminate so the bar shimmers instead of freezing as a zero-width fill.
+  const wasRefreshing = useRef(false);
+  // The tip on the line now, so the end of a load clears only its own tip.
+  const activityText = useRef(activity.text);
+  activityText.current = activity.text;
+  useEffect(() => {
+    if (isRemoteIndexing(cacheStatus)) {
+      // Remote index owns the line — keep refresh edge tracking in sync so we
+      // don't fire a stale "ready" tip when the local fetch ends mid-index.
+      wasRefreshing.current = isRefreshing;
+      return;
+    }
+    if (isRefreshing) {
+      if (!wasRefreshing.current) {
+        // progress=0 keeps the tip sticky (no 5s auto-clear); strip treats 0
+        // as indeterminate so the bar shimmers instead of freezing at 0%.
+        reportStatus(LOADING_TIP, "info", 0);
+      }
+      wasRefreshing.current = true;
+      return;
+    }
+    if (wasRefreshing.current) {
+      wasRefreshing.current = false;
+      // A finished load says nothing (retrofit R4: no “Workspace ready”); clear
+      // only the bootstrap tip — a warning that landed mid-refresh stays.
+      if (activityText.current === LOADING_TIP) dismissActivity();
+    }
+  }, [isRefreshing, cacheStatus, dismissActivity]);
+
+  const remoteBusy = isRemoteIndexing(cacheStatus);
+  const remotePercent: number | undefined = (() => {
+    if (!remoteBusy || !cacheStatus) return undefined;
+    if (cacheStatus.phase === "counting") return undefined; // indeterminate
+    if (cacheStatus.percent != null && Number.isFinite(cacheStatus.percent)) {
+      return cacheStatus.percent;
+    }
+    if (cacheStatus.total > 0) {
+      return (100 * cacheStatus.done) / cacheStatus.total;
+    }
+    return undefined;
+  })();
+
+  const hasBusActivity = activity.text.length > 0;
+  const showRemote = remoteBusy;
+  const showSyncing = isRefreshing && !remoteBusy;
+  const loading = showRemote || showSyncing;
+
+  // Prefer live bus text (includes reportStatus progress suffix); fall back
+  // to remote message / generic syncing.
+  const lineText = hasBusActivity
+    ? activity.text
+    : showRemote
+      ? cacheStatus?.message ||
+        (cacheStatus?.phase === "counting"
+          ? "Counting remote files…"
+          : cacheStatus && cacheStatus.total > 0
+            ? `Syncing remote tree (${cacheStatus.done}/${cacheStatus.total})…`
+            : "Syncing remote tree…")
+      : showSyncing
+        ? "Loading workspace…"
+        : "";
+
+  // Determinate only when we know a real percent; counting / generic load →
+  // indeterminate. Treat progress 0 as "started, unknown fraction" so the bar
+  // never freezes as a zero-width determinate fill.
+  const rawProgress: number | undefined = hasBusActivity ? activity.progress : remotePercent;
+  const lineProgress: number | undefined =
+    rawProgress !== undefined && rawProgress > 0 ? rawProgress : undefined;
+
+  const showProgressTrack = loading || lineProgress !== undefined;
+  const indeterminate =
+    loading &&
+    (lineProgress === undefined ||
+      cacheStatus?.phase === "counting" ||
+      (showSyncing && !remoteBusy));
+
+  const isAlert = hasBusActivity && activity.type === "warning";
+  const busy = Boolean(isRefreshing || remoteBusy);
+  const unreachable = loadFailed || Boolean(activeWorkspace?.unreachable);
+  const needsAuth = Boolean(activeWorkspace?.needsAuth);
+  const connection = connectionHeadline({
+    busy,
+    unreachable,
+    needsAuth,
+    hasWorkspace: Boolean(activeWorkspace),
+  });
+  const WorkspaceIcon =
+    unreachable && !needsAuth
+      ? CloudOffRegular
+      : activeWorkspace?.isRemote
+        ? ServerRegular
+        : LaptopRegular;
+  const disconnected = unreachable && !needsAuth;
+
+  const host = activeWorkspace ? parseHostQualifiedLabel(activeWorkspace.label)?.host : null;
+  const connectionLabel = unreachable
+    ? "Not connected"
+    : activeWorkspace?.isRemote
+      ? `SSH: ${host ?? "Remote"}`
+      : activeWorkspace
+        ? "Local"
+        : "Open folder";
+
+  const reconnectLabel = needsAuth
+    ? "Enter verification code"
+    : unreachable
+      ? "Reconnect"
+      : "Reload";
+  return (
+    <footer
+      data-shell-region="statusbar"
+      className={mergeClasses(styles.strip, disconnected && styles.offline, className)}
+    >
+      <Popover
+        open={statusOpen}
+        onOpenChange={(_, data) => setStatusOpen(data.open)}
+        positioning="above-start"
+      >
+        <PopoverTrigger disableButtonEnhancement>
+          <Button
+            size="small"
+            appearance="subtle"
+            icon={<WorkspaceIcon />}
+            aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
+          >
+            {connectionLabel}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface aria-label="Connection status" className={styles.surface}>
+          <strong>{connectionLabel}</strong>
+          <Badge color={connection.color}>{connection.label}</Badge>
+          {activeWorkspace && (
+            <code>
+              {parseHostQualifiedLabel(activeWorkspace.label)?.root ?? activeWorkspace.label}
+            </code>
+          )}
+          {onReconnect && (
+            <Button
+              onClick={() => {
+                setStatusOpen(false);
+                onReconnect();
+              }}
+            >
+              {reconnectLabel}
+            </Button>
+          )}
+        </PopoverSurface>
+      </Popover>
+      <div role="status" aria-live="polite" className={styles.activity}>
+        {lineText ? (
+          <>
+            <span key={activity.pulse} title={lineText} className={styles.text}>
+              {lineText}
+            </span>
+            {isAlert && (
+              <Tooltip content="Dismiss status" relationship="label">
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  aria-label="Dismiss status"
+                  icon={<DismissRegular />}
+                  onClick={dismissActivity}
+                />
+              </Tooltip>
+            )}
+          </>
+        ) : (
+          !unreachable &&
+          lastSyncedAt && (
+            <span title={lastSyncedAt.toLocaleTimeString()}>
+              Synced {relativeAge(lastSyncedAt, Date.now())}
+            </span>
+          )
+        )}
+        {showProgressTrack && (
+          <ProgressBar
+            className={styles.progress}
+            aria-label="Workspace progress"
+            max={100}
+            value={
+              indeterminate || lineProgress === undefined
+                ? undefined
+                : Math.min(100, Math.max(0, lineProgress))
+            }
+          />
+        )}
+        {remoteBusy && cacheStatus && cacheStatus.total > 0 && cacheStatus.phase !== "counting" ? (
+          <span>
+            {cacheStatus.done}/{cacheStatus.total}
+          </span>
+        ) : (
+          lineProgress !== undefined && !indeterminate && <span>{Math.round(lineProgress)}%</span>
+        )}
+      </div>
+      {!unreachable && attention && attention.count > 0 && (
+        <Button
+          size="small"
+          appearance="subtle"
+          icon={<ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />}
+          aria-label={`${attention.count} runs need attention`}
+          onClick={attention.onOpen}
+        >
+          {attention.count}
+        </Button>
+      )}
+      {extras}
+    </footer>
+  );
+};

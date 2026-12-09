@@ -1,0 +1,28 @@
+{
+  "name": "@molcrafts/molab-plugin",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Molab workbench plugin contracts, host modules and run data hooks",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
+    "./externals": "./src/externals.ts",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@fluentui/react-components": "9.75.3",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "@molcrafts/ui-conformance": "file:../../vendor/molcrafts-ui/molcrafts-ui-conformance-0.2.0-alpha.0.tgz"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "check:ui": "molcrafts-ui-conformance"
+  }
+}
