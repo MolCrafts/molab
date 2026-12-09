@@ -3,12 +3,13 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
  * Attempts view (Figma L04-7): one row per attempt, newest first — status · id ·
  * mode · based on · target · started · time · tasks reused / run. A click
  * previews the attempt (L12); a double-click or ↵ selects it for the page, and
- * every view then follows it. Below the list, what the page's attempt left:
- * its failure, products, files, workflow graph and executor.
+ * every view then follows it. Below the list, the page's attempt: its failure,
+ * workflow graph and executor. What it wrote is in Artifacts.
  */
 
 import {
   Button,
+  Link,
   makeStyles,
   mergeClasses,
   shorthands,
@@ -21,7 +22,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { type JSX, type KeyboardEvent, useMemo, useState } from "react";
+import { type JSX, type KeyboardEvent, useMemo } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
 import { EmptyState, formatSpan, PropertyList } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
@@ -33,10 +34,7 @@ import {
   failureRecovery,
   preferredFailureOutput,
 } from "@/app/renderers/run/executionFailure";
-import { RunExecutionOutputs } from "@/app/renderers/run/RunExecutionOutputs";
 import { attemptSeconds, attemptTarget, clockOf } from "@/app/renderers/run/runStory";
-import { TaskProductList } from "@/app/renderers/run/TaskProductList";
-import { taskProducts } from "@/app/renderers/run/taskProducts";
 import { PruneDialog } from "@/app/runs/PruneDialog";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
@@ -46,11 +44,14 @@ import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
-import { useContributionGeneration } from "@/lib/contribution-runtime";
 import type { ExecutionRowData } from "@/lib/contribution-types";
-import { filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 
 const useLayoutStyles = makeStyles({
+  artifactsLink: {
+    margin: "0",
+    fontSize: tokens.fontSizeBase300,
+    color: tokens.colorNeutralForeground2,
+  },
   h3: {
     borderBottomStyle: "solid",
     borderBottomWidth: "1px",
@@ -128,17 +129,6 @@ const useLayoutStyles = makeStyles({
     paddingInline: tokens.spacingHorizontalXXL,
     paddingTop: tokens.spacingVerticalXXXL,
     paddingBottom: tokens.spacingVerticalXXL,
-  },
-  files: {
-    display: "flex",
-    height: "28rem",
-    minHeight: "0",
-    flexDirection: "column",
-  },
-  runAttemptsPanelContent: {
-    minHeight: "0",
-    flex: "1",
-    paddingTop: tokens.spacingVerticalM,
   },
   workflow: {
     display: "flex",
@@ -254,7 +244,8 @@ interface RunAttemptsPanelProps {
   onInspectTask: (taskId: string, runId: string) => void;
   onOpenWorkflow?: () => void;
   outputs: ExecutionOutputsResponse | null;
-  logsError: string | null;
+  /** Open the Artifacts view: the files and log of the page's attempt. */
+  onOpenArtifacts?: () => void;
   onPromoted?: () => void;
 }
 
@@ -270,7 +261,7 @@ export const RunAttemptsPanel = ({
   onInspectTask,
   onOpenWorkflow,
   outputs,
-  logsError,
+  onOpenArtifacts,
   onPromoted,
 }: RunAttemptsPanelProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
@@ -307,20 +298,6 @@ export const RunAttemptsPanel = ({
       : "Failed to load execution workflow"
     : null;
   const graphLoading = journal.isLoading;
-  const [pinned, setPinned] = useState<{ executionId: string; path: string } | null>(null);
-  const pinnedPath =
-    pinned && selected && pinned.executionId === selected.executionId ? pinned.path : null;
-  const contributionGeneration = useContributionGeneration();
-  const products = useMemo(() => {
-    void contributionGeneration;
-    return graph && selected
-      ? taskProducts(
-          graph.task_configs,
-          selected.executionId,
-          (name) => filePreviewPluginRegistry.getPluginForFile(name, name) !== null,
-        )
-      : [];
-  }, [contributionGeneration, graph, selected]);
   const taskFailure = failedTask(graph);
   const headline = selected
     ? failureHeadline({ status: selected.status, error: selected.error, task: taskFailure })
@@ -477,28 +454,12 @@ export const RunAttemptsPanel = ({
             />
           ) : null}
 
-          <TaskProductList
-            products={products}
-            activePath={pinnedPath}
-            onOpen={(path) => setPinned({ executionId: selected.executionId, path })}
-          />
-
-          <section aria-label="Files" className={layoutStyles.files}>
-            <SectionHead title={`Files of ${selected.executionId}`} />
-            <div className={layoutStyles.runAttemptsPanelContent}>
-              <RunExecutionOutputs
-                fill
-                assetGroupLabel="Registered by this attempt"
-                preferred={pinnedPath ? { kind: "file", path: pinnedPath } : failureSelection}
-                outputs={outputs}
-                error={logsError}
-                projectId={run.projectId}
-                experimentId={run.experimentId}
-                runId={run.id}
-                selectedExecutionId={selected.executionId}
-              />
-            </div>
-          </section>
+          {onOpenArtifacts ? (
+            <p className={layoutStyles.artifactsLink}>
+              <Link onClick={onOpenArtifacts}>Open Artifacts</Link>
+              <span> for the files and log of {selected.executionId}.</span>
+            </p>
+          ) : null}
 
           <section
             aria-label="Workflow"

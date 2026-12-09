@@ -869,6 +869,49 @@ HARVEST_TARGETS: MappingProxyType[str, type[_SourcedKnowledge]] = MappingProxyTy
 )
 """The classes a run can be harvested into."""
 
+#: Entry-point group through which a package adds knowledge classes. Each entry
+#: point names one :class:`Concept` subclass; its class name is the
+#: ``class:`` value documents spell. A plugin class goes through the same
+#: frontmatter validation and ``molab validate`` rules as the built-in ones.
+KNOWLEDGE_CLASS_PLUGINS: Final = "molab.knowledge_classes"
+
+_LOG = logging.getLogger(__name__)
+
+
+def _register_plugin_classes() -> None:
+    """Merge the classes registered under :data:`KNOWLEDGE_CLASS_PLUGINS` into the class table.
+
+    A class must be a :class:`Concept` subclass and must not reuse a built-in
+    name. A plugin that fails to load, or offers anything else, is skipped
+    with a warning: it never stops molab from opening the built-in documents.
+    """
+    from importlib import metadata
+
+    builtin = set(_PRODUCTS)
+    for entry in metadata.entry_points().select(group=KNOWLEDGE_CLASS_PLUGINS):
+        try:
+            klass = entry.load()
+        except Exception as error:  # a broken plugin must not break molab
+            _LOG.warning("knowledge class plugin %s failed to load: %s", entry.value, error)
+            continue
+        if not (isinstance(klass, type) and issubclass(klass, Concept)):
+            _LOG.warning(
+                "knowledge class plugin %s is not a Concept subclass; skipped", entry.value
+            )
+            continue
+        name = klass.__name__
+        if name in builtin:
+            _LOG.warning(
+                "knowledge class plugin %s reuses the built-in class name %s; skipped",
+                entry.value,
+                name,
+            )
+            continue
+        _PRODUCTS[name] = klass
+
+
+_register_plugin_classes()
+
 
 __all__ = [
     "Decision",

@@ -54,7 +54,7 @@ export interface ExperimentVerdict {
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-const firstLine = (text: string | null | undefined): string | null =>
+export const firstLine = (text: string | null | undefined): string | null =>
   text
     ?.split("\n")
     .find((line) => line.trim())

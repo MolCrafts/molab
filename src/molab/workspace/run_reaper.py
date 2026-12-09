@@ -11,7 +11,7 @@ Schema v2: a :class:`Run` is immutable intent; the "live" unit is a physical
 :data:`~molab.workspace.domain.ACTIVE_EXECUTION_STATUSES`. Reaping seals each
 stale active Execution as ``FAILED`` — it never mutates the Run definition.
 
-Policy (CLAUDE.md, "Run status x verb selection"):
+Policy (AGENTS.md, "Run status x verb selection"):
 
 * **Not started** (``queued``, no ``alive`` yet) — left alone. A missing
   heartbeat means the worker has not claimed the attempt.

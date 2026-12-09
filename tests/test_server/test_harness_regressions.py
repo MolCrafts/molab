@@ -66,3 +66,41 @@ if __name__ == "__main__":
     assert stored.json()["source"] == "stored"
     assert len(stored.json()["runs"]) == 2
     assert {path: path.read_bytes() for path in Path(ws.root).rglob("index.md")} == before
+
+
+def test_source_preview_works_when_a_project_is_served(fresh_run) -> None:
+    """A project-scoped serve previews a script that names its hosts from the workspace."""
+    from fastapi.testclient import TestClient
+
+    from molab.server.app import create_app
+    from molab.server.dependencies import set_workspace_path_override
+
+    ws, experiment, _run = fresh_run
+    workflow = Workflow(name="preview")
+
+    @workflow.task
+    def sample() -> int:
+        return 1
+
+    script = Path(experiment.resolve()) / "workflow.py"
+    script.write_text(f"""from molab import Workspace, Workflow
+wf = Workflow(name="preview")
+@wf.task
+def sample(): return 1
+Workspace({str(ws.root)!r}).get_project("p").get_experiment("e").define(wf, params={{"model": ["dry"]}})
+""")
+    experiment.bind_workflow(
+        "code",
+        entrypoint="workflow.py:wf",
+        document=workflow.compile().to_graph_ir().model_dump(mode="json"),
+    )
+    url = f"/api/projects/-/experiments/{experiment.id}/workflow/dry-run?source=code"
+    set_workspace_path_override(Path(str(experiment.project.resolve())))
+    try:
+        with TestClient(create_app(serve_static=False)) as client:
+            response = client.get(url)
+    finally:
+        set_workspace_path_override(None)
+    assert response.status_code == 200, response.text
+    assert response.json()["source"] == "code"
+    assert response.json()["runs"] == [{"params": {"model": "dry"}}]

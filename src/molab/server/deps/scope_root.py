@@ -66,9 +66,11 @@ class ScopeRoot:
         """Resolve a ``molab:`` reference without leaving the serve boundary.
 
         A served workspace resolves as :meth:`Workspace.find`. Below it, a
-        project, experiment, run, execution or artifact resolves only at or
-        under the served node; anything else is not found. Assets are not
-        resolvable from a node below the workspace.
+        project, experiment, run, execution, artifact or asset resolves only
+        at or under the served node; anything else is not found. An asset
+        resolves when a host at or below the served node owns it (a served
+        project's own assets and its experiments'; a served experiment's own);
+        a served run is not an asset host, so it resolves none.
 
         Raises:
             InvalidRefError: *ref* is not a canonical reference.
@@ -85,6 +87,12 @@ class ScopeRoot:
             return self.folder.find(ref)
         parsed = parse_ref(ref) if isinstance(ref, str) else ref
         if parsed.asset_id is not None:
+            for host in (*descendants(self.folder, Project), *descendants(self.folder, Experiment)):
+                if isinstance(host, (Project, Experiment)):
+                    try:
+                        return host.assets.get(parsed.asset_id)
+                    except KeyError:
+                        continue
             raise RefNotFoundError(parsed, "asset", parsed.asset_id)
         if parsed.project_id is not None:
             for project in descendants(self.folder, Project):

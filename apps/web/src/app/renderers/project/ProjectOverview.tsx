@@ -1,10 +1,11 @@
 /**
- * Project Overview (Figma L02-1, L02-6): the experiment Overview one level up.
- * A verdict over every run of the project — whose counts open the workspace
- * Runs filtered to this project — and one line naming the experiment the runs
- * needing attention sit in; then the three gauges, the outcome by experiment
- * (a bar previews its experiment) and the duration by experiment. A project
- * with nothing run says what to do first.
+ * Project Overview: the shared Overview template with experiments as its
+ * children. The verdict over every run of the project — whose counts open the
+ * workspace Runs filtered to this project — then headline tiles, the three
+ * gauges, the outcome by experiment (a bar previews its experiment) and the
+ * duration by experiment; when each experiment ran; the experiments themselves
+ * beside what needs attention and the project's definition. A project with
+ * nothing run says what to do first.
  */
 import {
   Button,
@@ -17,23 +18,39 @@ import { CircleFilled, CircleRegular } from "@fluentui/react-icons";
 import { Fragment, type JSX, type ReactNode, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
+  CopyButton,
+  DataTable,
+  type DataTableColumn,
+  type DataTableRowAction,
+  EMPTY_COPY,
   EmptyState,
   formatSpan,
   GaugeSection,
   MixChart,
-  OverviewCanvas,
+  OverviewTemplate,
   quantile,
+  Schedule,
   spanScale,
 } from "@/app/components/entity";
-import { durationSeriesBy } from "@/app/dashboard/dashboardWidgets";
+import { durationSeriesBy, EmptyLine } from "@/app/dashboard/dashboardWidgets";
+import { Gauges } from "@/app/dashboard/scopeGauges";
 import { runPath } from "@/app/entities/paths";
-import { Gauges } from "@/app/renderers/experiment/ExperimentOverview";
+import {
+  attentionOf,
+  type ExperimentFacts,
+  experimentSpansOf,
+  overviewTilesOf,
+  pendingTiles,
+  projectFactsOf,
+} from "@/app/renderers/project/projectModel";
 import { outcomeByGroup, type ScopeRun, scopeVerdict } from "@/app/renderers/scopeStory";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
+import { statusWord } from "@/app/status/vocabulary";
 import type { ExperimentSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatRelative } from "@/lib/format-time";
 
 const useLayoutStyles = makeStyles({
   project: {
@@ -94,6 +111,39 @@ const useLayoutStyles = makeStyles({
     "@media (min-width: 120rem)": { gridTemplateColumns: "1fr" },
   },
   steps: { display: "grid", maxWidth: "32rem" },
+  cellText: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground1,
+  },
+  cellStatus: {
+    display: "inline-flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  quiet: {
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  mono: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  span: {
+    display: "block",
+    width: "100%",
+    height: "auto",
+    padding: "0",
+    justifyContent: "stretch",
+    textAlign: "start",
+    fontWeight: tokens.fontWeightRegular,
+  },
   step: {
     minHeight: "36px",
     borderBlockEndWidth: "1px",
@@ -113,6 +163,7 @@ const useLayoutStyles = makeStyles({
 const RUN_WORDING = { unit: ["run", "runs"] } as const;
 
 export interface ProjectOverviewProps {
+  projectId: string;
   experiments: readonly ExperimentSummary[];
   /** Each run of the project with its latest status (from the run inventory). */
   runs: readonly ScopeRun[];
@@ -121,19 +172,31 @@ export interface ProjectOverviewProps {
   partial: boolean;
   /** The run inventory has not answered yet. */
   loading: boolean;
+  /** Documents in the project; null while the list is loading. */
+  knowledgeCount: number | null;
+  /** Project assets; null while the list is loading. */
+  assetCount: number | null;
+  /** The actions a row of the experiments list offers. */
+  experimentActions?: (experimentId: string) => DataTableRowAction<ExperimentFacts>[];
   onOpenRuns: (filter?: string) => void;
+  onOpenRun: (run: WorkspaceRunRow) => void;
   onPreviewExperiment: (experimentId: string) => void;
   onOpenExperiment: (experimentId: string) => void;
   newExperiment: ReactNode;
 }
 
 export const ProjectOverview = ({
+  projectId,
   experiments,
   runs,
   rows,
   partial,
   loading,
+  knowledgeCount,
+  assetCount,
+  experimentActions,
   onOpenRuns,
+  onOpenRun,
   onPreviewExperiment,
   onOpenExperiment,
   newExperiment,
@@ -163,126 +226,257 @@ export const ProjectOverview = ({
   );
   const axis = spanScale(durations.flatMap(({ min, max }) => [min, max]));
   const failed = rows.find((row) => row.id === verdict.attention[0]);
-  return (
-    <OverviewCanvas>
-      {loading ? (
-        <WorkbenchOperationState
-          kind="loading"
-          density="compact"
-          title="Loading runs…"
-          skeletonRows={3}
-        />
-      ) : runs.length === 0 ? (
-        <div className={layoutStyles.summary}>
-          <EmptyState
-            title={experiments.length ? "No runs" : "No experiments"}
-            action={
-              experiments[0] ? (
-                <Button appearance="primary" onClick={() => onOpenExperiment(experiments[0].id)}>
-                  Open {experiments[0].name}
-                </Button>
+  const facts = useMemo(() => projectFactsOf(experiments, rows), [experiments, rows]);
+  const spans = useMemo(() => experimentSpansOf(facts), [facts]);
+  const attention = useMemo(
+    () => attentionOf(rows, new Map(runs.map((run) => [run.id, run.errorMessage]))),
+    [rows, runs],
+  );
+
+  const experimentColumns: DataTableColumn<ExperimentFacts>[] = [
+    {
+      key: "name",
+      flexible: true,
+      header: "Experiment",
+      cell: (fact) => (
+        <span className={layoutStyles.cellText} title={fact.name}>
+          {fact.name}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (fact) => (
+        <span className={layoutStyles.cellStatus}>
+          <StatusIcon status={fact.status} />
+          {statusWord(fact.status)}
+        </span>
+      ),
+    },
+    {
+      key: "runs",
+      header: "Runs",
+      align: "right",
+      cell: (fact) => <span className={layoutStyles.quiet}>{fact.runCount}</span>,
+    },
+    {
+      key: "activity",
+      header: "Last activity",
+      align: "right",
+      cell: (fact) => (
+        <span className={layoutStyles.quiet}>
+          {fact.lastActivityAt === null
+            ? "—"
+            : formatRelative(new Date(fact.lastActivityAt).toISOString())}
+        </span>
+      ),
+    },
+    {
+      key: "wall",
+      header: "Wall time",
+      align: "right",
+      cell: (fact) => (
+        <span className={layoutStyles.quiet}>
+          {fact.wallSeconds === null ? "—" : formatSpan(fact.wallSeconds)}
+        </span>
+      ),
+    },
+  ];
+
+  const empty = loading ? (
+    <WorkbenchOperationState
+      kind="loading"
+      density="compact"
+      title="Loading runs…"
+      skeletonRows={3}
+    />
+  ) : runs.length === 0 ? (
+    <div className={layoutStyles.summary}>
+      <EmptyState
+        title={experiments.length ? "No runs" : "No experiments"}
+        action={
+          experiments[0] ? (
+            <Button appearance="primary" onClick={() => onOpenExperiment(experiments[0].id)}>
+              Open {experiments[0].name}
+            </Button>
+          ) : (
+            newExperiment
+          )
+        }
+      />
+      {!experiments.length && (
+        <ol className={layoutStyles.steps} aria-label="First steps">
+          {["Create an experiment", "Add a workflow", "Start a run"].map((step, index) => (
+            <li
+              key={step}
+              className={layoutStyles.step}
+              aria-current={index === 0 ? "step" : undefined}
+            >
+              {index === 0 ? (
+                <CircleFilled color={tokens.colorBrandForeground1} aria-hidden />
               ) : (
-                newExperiment
-              )
-            }
-          />
-          {!experiments.length && (
-            <ol className={layoutStyles.steps} aria-label="First steps">
-              {["Create an experiment", "Add a workflow", "Start a run"].map((step, index) => (
-                <li
-                  key={step}
-                  className={layoutStyles.step}
-                  aria-current={index === 0 ? "step" : undefined}
-                >
-                  {index === 0 ? (
-                    <CircleFilled color={tokens.colorBrandForeground1} aria-hidden />
-                  ) : (
-                    <CircleRegular aria-hidden />
-                  )}
-                  {step}
-                </li>
-              ))}
-            </ol>
+                <CircleRegular aria-hidden />
+              )}
+              {step}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  ) : undefined;
+
+  const dashboard = (
+    <div className={layoutStyles.project}>
+      <div className={layoutStyles.summary}>
+        <div className={layoutStyles.headline}>
+          <StatusIcon status={verdict.status} />
+          <Subtitle2 as="h2">{verdict.subject}</Subtitle2>
+          {verdict.aside && <span className={layoutStyles.active}>{verdict.aside}</span>}
+          {failed && (
+            <Link
+              className={layoutStyles.link}
+              to={runPath(failed.projectId, failed.experimentId, failed.id)}
+            >
+              {failed.experimentName} · {runLabel(failed)}
+            </Link>
           )}
         </div>
-      ) : (
-        <div className={layoutStyles.project}>
-          <div className={layoutStyles.summary}>
-            <div className={layoutStyles.headline}>
-              <StatusIcon status={verdict.status} />
-              <Subtitle2 as="h2">{verdict.subject}</Subtitle2>
-              {verdict.aside && <span className={layoutStyles.active}>{verdict.aside}</span>}
-              {failed && (
-                <Link
-                  className={layoutStyles.link}
-                  to={runPath(failed.projectId, failed.experimentId, failed.id)}
-                >
-                  {failed.experimentName} · {runLabel(failed)}
-                </Link>
-              )}
+        <Gauges
+          runs={runs}
+          rows={rows}
+          partial={partial}
+          onOpenRuns={onOpenRuns}
+          label="Project gauges"
+        />
+      </div>
+      <div className={layoutStyles.charts}>
+        <GaugeSection title="Outcome by experiment">
+          <MixChart
+            groups={groups}
+            label="Outcome by experiment"
+            onPick={onPreviewExperiment}
+            wording={RUN_WORDING}
+          />
+        </GaugeSection>
+        <GaugeSection title="Duration by experiment">
+          {durations.length ? (
+            <div className={layoutStyles.ranges}>
+              {durations.map(({ id, label, min, max, median }) => {
+                const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
+                return (
+                  <Fragment key={id}>
+                    <FluentLink
+                      appearance="subtle"
+                      as="button"
+                      className={layoutStyles.experiment}
+                      onClick={() => onPreviewExperiment(id)}
+                    >
+                      {label}
+                    </FluentLink>
+                    <span
+                      role="img"
+                      aria-label={description}
+                      title={description}
+                      className={layoutStyles.track}
+                    >
+                      <span
+                        className={layoutStyles.interval}
+                        style={{
+                          left: `${100 * axis.at(min)}%`,
+                          width: `${100 * (axis.at(max) - axis.at(min))}%`,
+                        }}
+                      />
+                      <span
+                        className={layoutStyles.median}
+                        style={{ left: `${100 * axis.at(median)}%` }}
+                      />
+                    </span>
+                    <span>{formatSpan(median)}</span>
+                  </Fragment>
+                );
+              })}
             </div>
-            <Gauges
-              runs={runs}
-              rows={rows}
-              partial={partial}
-              onOpenRuns={onOpenRuns}
-              label="Project gauges"
-            />
-          </div>
-          <div className={layoutStyles.charts}>
-            <GaugeSection title="Outcome by experiment">
-              <MixChart
-                groups={groups}
-                label="Outcome by experiment"
-                onPick={onPreviewExperiment}
-                wording={RUN_WORDING}
-              />
-            </GaugeSection>
-            <GaugeSection title="Duration by experiment">
-              {durations.length ? (
-                <div className={layoutStyles.ranges}>
-                  {durations.map(({ id, label, min, max, median }) => {
-                    const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
-                    return (
-                      <Fragment key={id}>
-                        <FluentLink
-                          appearance="subtle"
-                          as="button"
-                          className={layoutStyles.experiment}
-                          onClick={() => onPreviewExperiment(id)}
-                        >
-                          {label}
-                        </FluentLink>
-                        <span
-                          role="img"
-                          aria-label={description}
-                          title={description}
-                          className={layoutStyles.track}
-                        >
-                          <span
-                            className={layoutStyles.interval}
-                            style={{
-                              left: `${100 * axis.at(min)}%`,
-                              width: `${100 * (axis.at(max) - axis.at(min))}%`,
-                            }}
-                          />
-                          <span
-                            className={layoutStyles.median}
-                            style={{ left: `${100 * axis.at(median)}%` }}
-                          />
-                        </span>
-                        <span>{formatSpan(median)}</span>
-                      </Fragment>
-                    );
-                  })}
-                </div>
-              ) : (
-                <EmptyState density="compact" title="No finished runs" />
-              )}
-            </GaugeSection>
-          </div>
-        </div>
-      )}
-    </OverviewCanvas>
+          ) : (
+            <EmptyState density="compact" title="No finished runs" />
+          )}
+        </GaugeSection>
+      </div>
+    </div>
+  );
+
+  return (
+    <OverviewTemplate
+      label="Project overview"
+      tiles={loading ? pendingTiles() : runs.length === 0 ? [] : overviewTilesOf(facts)}
+      empty={empty}
+      dashboard={dashboard}
+      timeline={{
+        readout: `${spans.length} ${spans.length === 1 ? "experiment" : "experiments"}`,
+        children: (
+          <Schedule
+            items={spans.map((span) => ({
+              ...span,
+              render: (row: ReactNode) => (
+                <Button
+                  appearance="subtle"
+                  aria-label={`Open experiment ${span.label}`}
+                  onClick={() => onOpenExperiment(span.id)}
+                  className={layoutStyles.span}
+                >
+                  {row}
+                </Button>
+              ),
+            }))}
+            empty={<EmptyLine>No run has started yet.</EmptyLine>}
+          />
+        ),
+      }}
+      list={{
+        title: "Experiments",
+        readout: `${experiments.length}`,
+        children: (
+          <DataTable
+            columns={experimentColumns}
+            data={facts.experiments}
+            getRowKey={(fact) => fact.id}
+            getRowLabel={(fact) => `Experiment ${fact.name}`}
+            onRowActivate={(fact) => onOpenExperiment(fact.id)}
+            getRowPreview={(fact) => ({ kind: "experiment", projectId, experimentId: fact.id })}
+            rowActions={experimentActions ? (fact) => experimentActions(fact.id) : undefined}
+            empty={<EmptyState title={EMPTY_COPY.experiments.title} />}
+          />
+        ),
+      }}
+      attention={attention.map((item) => {
+        const run = rows.find((row) => row.id === item.runId);
+        return {
+          key: item.key,
+          title: item.title,
+          reason: item.reason,
+          status: item.status,
+          onSelect: run ? () => onOpenRun(run) : undefined,
+        };
+      })}
+      definition={{
+        rows: [
+          { key: "experiments", label: "Experiments", value: experiments.length },
+          { key: "knowledge", label: "Knowledge", value: knowledgeCount ?? "…" },
+          { key: "assets", label: "Assets", value: assetCount ?? "…" },
+          {
+            key: "id",
+            label: "Id",
+            value: (
+              <>
+                <span className={layoutStyles.mono} title={projectId}>
+                  {projectId}
+                </span>
+                <CopyButton value={projectId} label="project id" />
+              </>
+            ),
+          },
+        ],
+      }}
+    />
   );
 };

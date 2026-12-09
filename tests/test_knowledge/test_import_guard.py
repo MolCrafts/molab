@@ -50,7 +50,7 @@ ABSOLUTE_BANS: tuple[str, ...] = (
 #: Allowed only inside a function body or an ``if TYPE_CHECKING:`` block.
 WORKSPACE_PREFIX = "molab.workspace"
 
-#: Layer-0 primitives knowledge may import anywhere (CLAUDE.md, knowledge charter).
+#: Layer-0 primitives knowledge may import anywhere (AGENTS.md, knowledge charter).
 LAYER0_ALLOWED: tuple[str, ...] = (
     "molab.fs",
     "molab.gitignore",

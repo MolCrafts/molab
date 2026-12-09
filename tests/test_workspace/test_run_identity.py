@@ -93,7 +93,7 @@ class TestIdentityIsNeverThePath:
         """Moving the defining script must not change what a run *is*.
 
         The workflow is the experiment's property (reached through
-        ``experiment_revision_id``); a locator is a file path, and CLAUDE.md's
+        ``experiment_revision_id``); a locator is a file path, and AGENTS.md's
         identity law forbids folding a path into identity.
         """
         ws = Workspace(root=tmp_path / "lab")

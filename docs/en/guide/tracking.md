@@ -85,6 +85,8 @@ Every method also takes `wall_time=` and `tags=`, and returns the record it wrot
 
 **Where it shows up.** The run's **MolPlot** tab gives each key its own card, by record type. A scalar is a series tile with its chart. A histogram is a bar chart of the latest step, with a slider over the steps it was written at. A text key lists its entries newest first, each one folding. A JSON key shows its latest value as a folding tree, with a step picker. An image key is a gallery in step order, with the step and caption under each thumbnail; clicking one opens it in the image viewer. The thumbnails are read through the attempt's file route, so only an attempt-relative path (what `image` records) can be shown. The tab's badge counts keys of every type. Charts thin scalars and histograms to one point every 10 000 steps per key; text, JSON and image records are never thinned.
 
+In a workflow task, attach `progress_total` to a metric sample when its step counts completed units of work. For example, `ctx.metrics.scalar("density", density, step, tags={"unit": "g/cm³", "progress_total": steps})` updates both the density chart and the task node's progress. The monitor groups samples by the task tag molab supplies. Without a reported total, the node shows its status and elapsed time.
+
 ### From a workflow task
 
 A task body reaches the same writer as `ctx.metrics`:
@@ -102,6 +104,15 @@ Each record written inside a task carries `tags.task`, the task's name, so same-
 **Where it shows up.** When records carry `tags.task`, the MolPlot tab shows a row of task chips (`all` and one per task). Picking a task narrows every card, of every type, to the records that task wrote.
 
 Without molab (no execution is current), `ctx.metrics` keeps the records in memory instead, as `ctx.metrics.records`, and `image` records only the reference. The same body runs either way.
+
+A task can report any named scalar at its own sampling interval. For example, in a simulation's sampling callback:
+
+```python
+ctx.metrics.scalar("density", density_g_cm3, step, tags={"unit": "g/cm³"})
+ctx.metrics.scalar("total_energy", energy_eV, step, tags={"unit": "eV"})
+```
+
+The first sample creates the series. The run page's monitor follows its steps, latest values and Vega curves. It shows the attempt's reported scalars by default, checks for new samples every five seconds while the attempt is active and reads the last samples when it finishes. Other plottable sources remain available in the source selector. Final figures and summary values appear under **结果** (Results).
 
 ### Node-cache replay
 

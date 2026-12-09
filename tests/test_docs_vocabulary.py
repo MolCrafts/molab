@@ -18,14 +18,11 @@ SRC = ROOT / "src" / "molab"
 ROOTS: dict[str, Path] = {
     "docs/en": ROOT / "docs" / "en",
     "docs/zh": ROOT / "docs" / "zh",
-    "CLAUDE.md": ROOT / "CLAUDE.md",
-    ".claude/notes": ROOT / ".claude" / "notes",
+    "AGENTS.md": ROOT / "AGENTS.md",
+    ".agents/skills": ROOT / ".agents" / "skills",
 }
 
-# Decision log: dated historical facts. architecture.md is scanned.
-EXCLUDED: dict[str, str] = {
-    ".claude/notes/notes.md": "decision log: dated historical facts",
-}
+EXCLUDED: dict[str, str] = {}
 
 RETIRED: dict[str, re.Pattern[str]] = {
     "assets-manifest": re.compile(
@@ -160,7 +157,7 @@ def _doc_files(roots: dict[str, Path] | None = None) -> list[Path]:
             [root] if root.is_file() else [path for path in root.rglob("*") if path.is_file()]
         )
         for path in candidates:
-            if path.suffix != ".md" and path.name != "CLAUDE.md":
+            if path.suffix != ".md" and path.name != "AGENTS.md":
                 continue
             real = path.resolve()
             if real in seen:

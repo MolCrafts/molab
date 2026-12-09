@@ -9,6 +9,7 @@ import type {
   ApiRunResponse,
   AssetOrigin,
   AssetSummary,
+  ExecutionRecordSummary,
   ExperimentSummary,
   ProjectSummary,
   RunSummary,
@@ -121,6 +122,22 @@ export const experimentWorkflowLabel = (
   experiment: Pick<ExperimentSummary, "workflowFile" | "workflowEntrypoint">,
 ): string => experiment.workflowFile || experiment.workflowEntrypoint || "";
 
+/** One attempt record of the run API as the web app holds it. */
+export const executionSummary = (
+  rec: NonNullable<ApiRunResponse["executions"]>[number],
+): ExecutionRecordSummary => ({
+  executionId: rec.id,
+  mode: rec.mode,
+  createdAt: rec.createdAt,
+  startedAt: rec.startedAt ?? null,
+  finishedAt: rec.finishedAt ?? null,
+  status: rec.status,
+  basedOnExecutionId: rec.basedOnExecutionId ?? null,
+  executor: rec.executor ?? {},
+  environment: rec.environment ?? {},
+  error: rec.error ?? null,
+});
+
 export const mapRuns = (
   projectId: string,
   experimentId: string,
@@ -188,18 +205,7 @@ export const mapRuns = (
       workflowSnapshot: run.workflow ?? null,
       startedAt: firstStarted,
       finishedAt: run.finished ?? null,
-      executionHistory: executions.map((rec) => ({
-        executionId: rec.id,
-        mode: rec.mode,
-        createdAt: rec.createdAt,
-        startedAt: rec.startedAt ?? null,
-        finishedAt: rec.finishedAt ?? null,
-        status: rec.status,
-        basedOnExecutionId: rec.basedOnExecutionId ?? null,
-        executor: rec.executor ?? {},
-        environment: rec.environment ?? {},
-        error: rec.error ?? null,
-      })),
+      executionHistory: executions.map(executionSummary),
       errorMessage:
         lastError && typeof lastError.message === "string"
           ? lastError.message

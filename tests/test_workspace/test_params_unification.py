@@ -1,6 +1,6 @@
 """``params`` is the one spelling for parameter dicts across the factories.
 
-Frozen interface-naming contract (CLAUDE.md): ``Experiment.add_run(params=...)``
+Frozen interface-naming contract (AGENTS.md): ``Experiment.add_run(params=...)``
 and ``Project.add_experiment(params=...)`` share the one keyword.
 
 Explicit-``id`` honouring and slug idempotency of the ``add_*`` factories are

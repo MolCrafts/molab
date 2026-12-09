@@ -3,7 +3,6 @@
 References:
 - spec:       ``.claude/specs/workspace-context-01-assembler.md``
 - acceptance: ``.claude/specs/workspace-context-01-assembler.acceptance.md``
-- design:     ``.claude/notes/integration.md`` §1
 """
 
 from __future__ import annotations
