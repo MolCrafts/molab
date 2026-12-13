@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from molab.workspace import Workspace
-from molab.workspace.domain import ExecutionStatus
+from molab.workspace.domain import ExecutionMode, ExecutionStatus
 
 
 class TestRunContextLifecycle:
@@ -26,6 +26,24 @@ class TestRunContextLifecycle:
             assert run.status_summary.active == 1
             assert run.executions[-1].status is ExecutionStatus.RUNNING
             assert ctx.id
+
+    def test_session_belongs_to_the_submission_even_on_a_different_worker(self, run, monkeypatch):
+        monkeypatch.setenv("DSH_SESSION_ID", "session-a")
+        queued = run.create_execution(executor={"backend": "molq"})
+        monkeypatch.setenv("DSH_SESSION_ID", "session-b")
+        with run.start(execution_id=queued.id):
+            pass
+        with run.start(mode=ExecutionMode.RERUN):
+            pass
+        monkeypatch.delenv("DSH_SESSION_ID")
+        with run.start(mode=ExecutionMode.RERUN):
+            pass
+        assert [e.executor.get("dsh_session_id") for e in run.executions] == [
+            "session-a",
+            "session-b",
+            None,
+        ]
+        assert run.execution(queued.id).executor["backend"] == "molq"
 
     def test_clean_exit_marks_succeeded(self, run):
         with run.start():
