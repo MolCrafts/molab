@@ -10,7 +10,7 @@ import contextlib
 import json
 from collections.abc import Generator, Mapping, Sequence
 from datetime import datetime
-from os import PathLike
+from os import PathLike, environ
 from pathlib import Path  # local-FS path for RunContext (LLM/worker-local I/O)
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -87,6 +87,15 @@ RETRYABLE_STATUSES: frozenset[str] = frozenset(status.value for status in FAILED
 TERMINAL_STATUSES: frozenset[str] = frozenset(
     status.value for status in TERMINAL_EXECUTION_STATUSES
 )
+
+
+def _submission_executor(executor: dict[str, JSONValue] | None) -> dict[str, JSONValue]:
+    """Keep the submitting DSH session on this attempt, including queue submissions."""
+    facts = dict(executor or {})
+    session = environ.get("DSH_SESSION_ID")
+    if session:
+        facts["dsh_session_id"] = session
+    return facts
 
 
 # ── Cross-layer run-execution seam ──────────────────────────────────────────
@@ -943,7 +952,7 @@ class Run(Folder):
             moves=moves,
             mode=mode,
             based_on_execution_id=based_on_execution_id,
-            executor=executor,
+            executor=_submission_executor(executor),
             environment=environment,
             error=error,
             digest=digest,
@@ -1090,7 +1099,7 @@ class Run(Folder):
             mode=mode,
             created_by=created_by or _system_agent(),
             based_on_execution_id=predecessor,
-            executor=dict(executor or {}),
+            executor=_submission_executor(executor),
             environment={**profile_environment, **extra},
             bypass_cache=bypass_cache,
             source=manifest,
