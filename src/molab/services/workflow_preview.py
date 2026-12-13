@@ -34,11 +34,26 @@ def preview_workflow_script(script: Path, root: Path) -> list[dict[str, JSONValu
     from molab.workspace.workspace import set_cli_root_override
 
     reports: list[dict[str, JSONValue]] = []
+    # *root* is the served node. A scoped serve (a project or an experiment) is below
+    # its workspace, and a script names its hosts from the workspace down
+    # (``Workspace(root).get_project(...)``), so mirror the served node's chain from
+    # the enclosing workspace, and nothing outside the served node.
+    served = Path(root).resolve()
+    enclosing = Workspace.enclosing_root(served)
+    root = Path(enclosing) if enclosing is not None else served
     existing = Workspace(root)
-    structure = [
-        (project.name, [exp.name for exp in project.list_experiments()])
-        for project in existing.list_projects()
-    ]
+    structure = []
+    for project in existing.list_projects():
+        project_dir = Path(str(project.resolve())).resolve()
+        if served != root and not served.is_relative_to(project_dir):
+            continue
+        names = [
+            exp.name
+            for exp in project.list_experiments()
+            if served in (root, project_dir)
+            or served.is_relative_to(Path(str(exp.resolve())).resolve())
+        ]
+        structure.append((project.name, names))
     with tempfile.TemporaryDirectory(prefix="molab-dry-run-") as scratch:
         # Valid source scripts may use get_project/get_experiment. Mirror only
         # these empty hosts; copying historical runs would pollute the sweep.

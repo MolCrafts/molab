@@ -21,7 +21,7 @@ engine's materialization layer after the body returns.
 
 The context is frozen: it is a plain class (NOT a pydantic model — ``inputs``
 carries arbitrary live task outputs such as numpy arrays or PyO3 objects that a
-pydantic model would try to validate/copy; per CLAUDE.md live-value containers
+pydantic model would try to validate/copy; per AGENTS.md live-value containers
 are plain classes). Attribute assignment raises.
 """
 

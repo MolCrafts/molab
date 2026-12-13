@@ -10,20 +10,21 @@ import { ArrowDownloadRegular, OpenRegular } from "@fluentui/react-icons";
 import { assetsApi } from "@/api";
 import { EmptyState } from "@/app/components/entity/EmptyState";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
- * Run Overview (Figma L04-1…L04-4): level 2 is one verdict line — the status
- * word in its colour, what it is about, the elapsed time; level 3 is one line
- * of evidence that expands in place to the error and "Open in Logs at line N".
- * Then the attempt's tasks on a clock and one comparison chart: this run among
- * its siblings on the swept axis. A success adds what it registered. No
- * tallies, no cards. Everything reads the attempt the page shows.
+ * Run Overview: the shared `OverviewTemplate` with the run's workflow tasks as
+ * its children. The lead is one verdict line — the status word in its colour,
+ * what it is about, the elapsed time — and one line of evidence that expands
+ * in place to the error and "Open in Logs at line N". The headline tiles, the
+ * tasks by status, in dependency order and on the attempt's clock follow; the
+ * dashboard holds this run among its siblings on the swept axis and, for a
+ * success, what it registered. Then the task list, what needs attention and
+ * the run's definition. Everything reads the attempt the page shows.
  */
 
 import {
   ArrowSyncRegular,
-  BookOpenRegular,
   ChevronDownRegular,
   ChevronRightRegular,
   DocumentTextRegular,
@@ -39,15 +40,38 @@ import {
   useState,
 } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
-import { OverviewCanvas, SweepChart } from "@/app/components/entity";
+import {
+  CopyButton,
+  DataTable,
+  type DataTableColumn,
+  DialLegend,
+  formatSpan,
+  type OverviewAttentionItem,
+  type OverviewDefinitionRow,
+  OverviewTemplate,
+  ParamChip,
+  SuccessDial,
+  SweepChart,
+} from "@/app/components/entity";
 import { type ComparedRun, keyMetric, sweepOf } from "@/app/renderers/run/runCompare";
 import {
+  clockOf,
   clockWindow,
   errorLine,
   resultFigures,
   runVerdict,
-  taskClock,
 } from "@/app/renderers/run/runStory";
+import {
+  overviewTiles,
+  type RunTask,
+  runAttention,
+  runDefinition,
+  runTasks,
+  shortHash,
+  structureReadout,
+  taskClockRows,
+  taskCounts,
+} from "@/app/renderers/run/runTasks";
 import { TaskClock } from "@/app/renderers/run/TaskClock";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { runLabel } from "@/app/runs/runTitle";
@@ -309,18 +333,6 @@ const useLayoutStyles = makeStyles({
   siblingsContent: {
     maxWidth: "44rem",
   },
-  citedByRow: {
-    display: "flex",
-    minWidth: "0",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalS,
-    rowGap: "4px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  citedByRow2: workbenchLayout.inlineDetails,
   citedByText: {
     color: tokens.colorBrandForeground1,
     "&:hover": {
@@ -330,6 +342,86 @@ const useLayoutStyles = makeStyles({
       outlineStyle: "solid",
       outline: "2px solid var(--colorStrokeFocus2)",
     },
+  },
+  dial: {
+    display: "flex",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalL,
+  },
+  structure: {
+    margin: "0",
+    padding: "0",
+    listStyleType: "none",
+  },
+  structureRow: {
+    display: "flex",
+    height: "24px",
+    width: "100%",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  structureButton: {
+    justifyContent: "flex-start",
+    paddingInline: "0",
+    textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
+    borderRadius: tokens.borderRadiusMedium,
+    "&:hover": {
+      backgroundColor: tokens.colorNeutralBackground1Hover,
+    },
+  },
+  structureStep: {
+    width: "1rem",
+    flexShrink: "0",
+    textAlign: "right",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  structureName: {
+    minWidth: "0",
+    flex: "1",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground1,
+  },
+  structureQuiet: {
+    flexShrink: "0",
+    color: tokens.colorNeutralForeground2,
+  },
+  structureDuration: {
+    width: "2.5rem",
+    flexShrink: "0",
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  mono: {
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  truncatedMono: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: tokens.fontFamilyMonospace,
+  },
+  quiet: {
+    color: tokens.colorNeutralForeground2,
+  },
+  taskStatus: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  figure: {
+    fontVariantNumeric: "tabular-nums",
   },
   runOverviewText2: {
     fontSize: tokens.fontSizeBase300,
@@ -624,40 +716,112 @@ const Siblings = ({
   );
 };
 
-const CitedBy = ({
-  run,
-  onOpenKnowledge,
-}: {
-  run: RunSummary;
-  onOpenKnowledge?: (path: string) => void;
-}): JSX.Element | null => {
-  const layoutStyles = useLayoutStyles();
+const durationOf = (task: RunTask): string =>
+  task.seconds === null ? "—" : formatSpan(task.seconds);
 
-  const citations = useQuery(
-    entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
-  );
-  const rows = citations.data ?? [];
-  if (rows.length === 0) return null;
+const startedOf = (task: RunTask): string =>
+  task.start === null ? "—" : (clockOf(new Date(task.start).toISOString()) ?? "—");
+
+/** The workflow as a list in dependency order; a number opens each step, its parallel tasks follow. */
+const Structure = ({
+  tasks,
+  onPreviewTask,
+}: {
+  tasks: readonly RunTask[];
+  onPreviewTask?: (taskId: string) => void;
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
   return (
-    <p className={layoutStyles.citedByRow}>
-      <BookOpenRegular aria-hidden className={layoutStyles.chevron} />
-      Cited by
-      {rows.map((row, index) => (
-        <span key={row.path} className={layoutStyles.citedByRow2}>
-          <Button
-            appearance="transparent"
-            type="button"
-            title={`${row.role} · ${row.path}`}
-            onClick={() => onOpenKnowledge?.(row.path)}
-            className={layoutStyles.citedByText}
-          >
-            {row.title}
-          </Button>
-          {index < rows.length - 1 ? <span aria-hidden>·</span> : null}
-        </span>
-      ))}
-    </p>
+    <ol aria-label="Tasks in dependency order" className={layoutStyles.structure}>
+      {tasks.map((task, index) => {
+        const opensStep = tasks[index - 1]?.level !== task.level;
+        const row = (
+          <>
+            <span className={layoutStyles.structureStep}>{opensStep ? task.level + 1 : ""}</span>
+            <StatusIcon status={task.status} />
+            <span className={layoutStyles.structureName}>{task.label}</span>
+            {task.executor ? (
+              <span className={layoutStyles.structureQuiet}>{task.executor}</span>
+            ) : null}
+            <span className={layoutStyles.structureDuration}>{durationOf(task)}</span>
+          </>
+        );
+        const title =
+          task.upstream.length > 0
+            ? `${task.label} · after ${task.upstream.join(", ")}`
+            : task.label;
+        return (
+          <li key={task.id}>
+            {onPreviewTask ? (
+              <Button
+                appearance="transparent"
+                type="button"
+                title={title}
+                onClick={() => onPreviewTask(task.id)}
+                className={mergeClasses(layoutStyles.structureRow, layoutStyles.structureButton)}
+              >
+                {row}
+              </Button>
+            ) : (
+              <div title={title} className={layoutStyles.structureRow}>
+                {row}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
+};
+
+const TaskName = ({ task }: { task: RunTask }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <span className={layoutStyles.mono}>{task.label}</span>;
+};
+
+const TaskStatus = ({ task }: { task: RunTask }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <span className={layoutStyles.taskStatus}>
+      <StatusIcon status={task.status} />
+      {STATUS[task.status].word}
+      {task.reusedFrom ? <span className={layoutStyles.quiet}>from {task.reusedFrom}</span> : null}
+    </span>
+  );
+};
+
+const Figure = ({ children }: { children: string }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <span className={layoutStyles.figure}>{children}</span>;
+};
+
+const TASK_COLUMNS: DataTableColumn<RunTask>[] = [
+  { key: "task", header: "Task", cell: (task) => <TaskName task={task} /> },
+  { key: "status", header: "Status", cell: (task) => <TaskStatus task={task} /> },
+  { key: "executor", header: "Executor", cell: (task) => task.executor ?? "—" },
+  { key: "started", header: "Started", cell: (task) => <Figure>{startedOf(task)}</Figure> },
+  {
+    key: "duration",
+    header: "Duration",
+    align: "right",
+    cell: (task) => <Figure>{durationOf(task)}</Figure>,
+  },
+];
+
+const Chips = ({ entries }: { entries: readonly { key: string; value: string }[] }): ReactNode => {
+  const layoutStyles = useLayoutStyles();
+  return entries.length === 0 ? (
+    <span className={layoutStyles.quiet}>none</span>
+  ) : (
+    entries.map((entry) => (
+      <ParamChip key={entry.key} name={`${entry.key} =`} value={entry.value} />
+    ))
+  );
+};
+
+const Note = ({ children }: { children: ReactNode }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return <p className={layoutStyles.runOverviewText2}>{children}</p>;
 };
 
 export const RunOverview = ({
@@ -718,52 +882,220 @@ export const RunOverview = ({
     [run, history, attempt],
   );
   const verdict = runVerdict(scoped, graph, now, figures);
-  const rows = useMemo(() => taskClock(graph, attempt, now), [graph, attempt, now]);
+  const tasks = useMemo(
+    () => runTasks(graph, journal.data, attempt, now),
+    [graph, journal.data, attempt, now],
+  );
+  const counts = useMemo(() => taskCounts(tasks), [tasks]);
+  const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
   const succeeded = verdict.status === "succeeded";
   const outputsList = succeeded ? outputRows(outputs, openIn) : [];
 
-  return (
-    <OverviewCanvas>
-      {attempt ? (
-        <Verdict
-          attemptMenu={attemptMenu}
-          run={run}
-          attempt={attempt}
-          verdict={verdict}
-          onOpenView={onOpenView}
-        />
+  const { siblings } = useRunSiblings(run);
+  const definition = useMemo(() => {
+    const self: ComparedRun = {
+      id: run.id,
+      title: runLabel(run),
+      parameters: run.parameters ?? {},
+      status: run.status,
+    };
+    return runDefinition(
+      self,
+      siblings.filter((sibling) => sibling.id !== run.id),
+      tasks,
+      history,
+    );
+  }, [run, siblings, tasks, history]);
+  const citations = useQuery(
+    entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
+  );
+  const citedBy = citations.data ?? [];
+
+  // The attempt's own error is the lead's verdict, expandable there; it is not repeated here.
+  const attention: OverviewAttentionItem[] = runAttention(tasks, attempt, history)
+    .filter((item) => !attempt || item.key !== `attempt:${attempt.executionId}`)
+    .map((item) => {
+      const target = item.target;
+      return {
+        key: item.key,
+        title: item.title,
+        reason: item.reason,
+        status: item.status,
+        onSelect:
+          target.kind === "task"
+            ? onPreviewTask && (() => onPreviewTask(target.taskId))
+            : onOpenView && (() => onOpenView("executions")),
+      };
+    });
+
+  const rows: OverviewDefinitionRow[] = [
+    { key: "varies", label: "Varies", value: <Chips entries={definition.varies} /> },
+    { key: "constant", label: "Constant", value: <Chips entries={definition.constant} /> },
+    {
+      key: "workflow",
+      label: "Workflow",
+      value: definition.workflow ? (
+        <span className={layoutStyles.truncatedMono} title={definition.workflow}>
+          {definition.workflow}
+        </span>
       ) : (
-        <EmptyState
-          title="No attempts yet"
-          action={
-            <Button appearance="primary" onClick={onStart}>
-              Start run
-            </Button>
-          }
-        />
-      )}
+        <span className={layoutStyles.quiet}>—</span>
+      ),
+    },
+    {
+      key: "attempts",
+      label: "Attempts",
+      value:
+        definition.attempts.length === 0 ? (
+          <span className={layoutStyles.quiet}>none</span>
+        ) : (
+          definition.attempts.map((entry) => (
+            <span key={entry} className={layoutStyles.mono}>
+              {entry}
+            </span>
+          ))
+        ),
+    },
+    ...(run.definitionHash
+      ? [
+          {
+            key: "hash",
+            label: "Definition hash",
+            value: (
+              <>
+                <span className={layoutStyles.mono} title={run.definitionHash}>
+                  {shortHash(run.definitionHash)}
+                </span>
+                <CopyButton value={run.definitionHash} label="definition hash" />
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(citedBy.length > 0
+      ? [
+          {
+            key: "cited",
+            label: "Cited by",
+            value: citedBy.map((row) => (
+              <Button
+                key={row.path}
+                appearance="transparent"
+                size="small"
+                type="button"
+                title={`${row.role} · ${row.path}`}
+                onClick={() => onOpenKnowledge?.(row.path)}
+                className={layoutStyles.citedByText}
+              >
+                {row.title}
+              </Button>
+            )),
+          },
+        ]
+      : []),
+  ];
 
-      {attempt ? (
-        <Section title="Tasks" readout={clockWindow(rows)}>
-          {journal.isPending ? (
-            <Pending label="Reading the attempt's journal" />
-          ) : rows.length > 0 ? (
-            <TaskClock rows={rows} onPreviewTask={onPreviewTask} />
+  const none =
+    attempt !== null && journal.isPending ? (
+      <Pending label="Reading the attempt's journal" />
+    ) : (
+      <Note>This attempt recorded no tasks.</Note>
+    );
+  const taskWord = `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`;
+
+  return (
+    <OverviewTemplate
+      label="Run overview"
+      lead={
+        attempt ? (
+          <Verdict
+            attemptMenu={attemptMenu}
+            run={run}
+            attempt={attempt}
+            verdict={verdict}
+            onOpenView={onOpenView}
+          />
+        ) : null
+      }
+      tiles={overviewTiles(attempt, tasks, now)}
+      dashboard={
+        <>
+          <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />
+          {outputsList.length > 0 ? (
+            <Section title="Outputs">
+              <Outputs rows={outputsList} onPreviewAsset={onPreviewAsset} onOpenView={onOpenView} />
+            </Section>
+          ) : null}
+        </>
+      }
+      status={{
+        readout: tasks.length > 0 ? taskWord : undefined,
+        children:
+          tasks.length > 0 ? (
+            <div className={layoutStyles.dial}>
+              <SuccessDial counts={counts} />
+              <DialLegend counts={counts} unit={["task", "tasks"]} />
+            </div>
           ) : (
-            <p className={layoutStyles.runOverviewText2}>This attempt recorded no tasks.</p>
-          )}
-        </Section>
-      ) : null}
-
-      <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />
-
-      {outputsList.length > 0 ? (
-        <Section title="Outputs">
-          <Outputs rows={outputsList} onPreviewAsset={onPreviewAsset} onOpenView={onOpenView} />
-        </Section>
-      ) : null}
-
-      <CitedBy run={run} onOpenKnowledge={onOpenKnowledge} />
-    </OverviewCanvas>
+            none
+          ),
+      }}
+      structure={{
+        readout: structureReadout(tasks) ?? undefined,
+        children:
+          tasks.length > 0 ? <Structure tasks={tasks} onPreviewTask={onPreviewTask} /> : none,
+      }}
+      timeline={{
+        readout: clockWindow(clock) ?? undefined,
+        children:
+          tasks.length > 0 ? <TaskClock rows={clock} onPreviewTask={onPreviewTask} /> : none,
+      }}
+      list={{
+        title: "Tasks",
+        readout: tasks.length > 0 ? taskWord : undefined,
+        action: onOpenView ? (
+          <Button appearance="transparent" size="small" onClick={() => onOpenView("artifacts")}>
+            Open Artifacts
+          </Button>
+        ) : undefined,
+        children: (
+          <DataTable
+            columns={TASK_COLUMNS}
+            data={tasks}
+            getRowKey={(task) => task.id}
+            getRowLabel={(task) => `Open task ${task.label}`}
+            getRowPreview={(task) => ({
+              kind: "task",
+              taskId: task.id,
+              runId: run.id,
+              projectId: run.projectId,
+              experimentId: run.experimentId,
+              ...(attempt ? { executionId: attempt.executionId } : {}),
+            })}
+            onRowActivate={onPreviewTask ? (task) => onPreviewTask(task.id) : undefined}
+            empty={none}
+          />
+        ),
+      }}
+      attention={attention}
+      definition={{
+        readout: run.experimentRevisionId
+          ? `revision ${shortHash(run.experimentRevisionId)}`
+          : undefined,
+        rows,
+      }}
+      empty={
+        attempt ? undefined : (
+          <EmptyState
+            title="No attempts yet"
+            action={
+              <Button appearance="primary" onClick={onStart}>
+                Start run
+              </Button>
+            }
+          />
+        )
+      }
+    />
   );
 };

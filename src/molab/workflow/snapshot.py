@@ -25,6 +25,7 @@ import functools
 import hashlib
 import inspect
 import json
+import linecache
 import sys
 import sysconfig
 import textwrap
@@ -106,23 +107,51 @@ def _stable_config_default(obj: object) -> JSONValue:
     return f"<{type(obj).__module__}.{type(obj).__qualname__}>"
 
 
-@functools.lru_cache(maxsize=4096)
 def _normalized_source_hash(code: CodeType) -> str | None:
-    """Memoized AST-normalized source hash for a code object.
+    """AST-normalized source hash for a code object, memoized per file content.
 
-    The hash depends only on the body's source, and a code object is a stable
-    identity for it, so the (expensive) ``inspect.getsource`` + AST parse +
-    normalize + sha256 runs once per code object rather than once per
-    ``TaskSnapshot.from_task_body`` call (``codec.ir_to_spec`` re-snapshots
-    every task on every IR deserialization). Returns ``None`` when source is
-    unavailable so the caller can fall back to a bytecode/identity hash.
+    The key is the code object plus its file's content digest, not the code
+    object alone: a same-size edit within one mtime tick can make Python load
+    stale bytecode whose code object equals the previous one, and a code-only
+    key would then return the old hash although the source changed. Returns
+    ``None`` when source is unavailable so the caller can fall back to a
+    bytecode/identity hash.
     """
+    return _source_hash_for(code, _file_digest(code.co_filename))
+
+
+def _file_digest(filename: str) -> str | None:
+    if not filename or filename.startswith("<"):
+        return None
     try:
-        source = inspect.getsource(code)
+        return hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+@functools.lru_cache(maxsize=4096)
+def _source_hash_for(code: CodeType, _digest: str | None) -> str | None:
+    try:
+        source = _fresh_getsource(code)
         normalized = _normalize_ast(source)
     except (OSError, TypeError, SyntaxError):
         return None
     return hashlib.sha256(normalized.encode()).hexdigest()[:32]
+
+
+def _fresh_getsource(obj: object) -> str:
+    """``inspect.getsource`` from the file's current bytes.
+
+    ``linecache`` revalidates by ``(size, mtime)``; a same-size edit within one
+    mtime tick (coarse or identical mtimes on network and overlay filesystems)
+    would return the old lines and keep the old code hash, so the entry is
+    re-read first.
+    """
+    code = getattr(obj, "__code__", obj)
+    filename = getattr(code, "co_filename", None)
+    if isinstance(filename, str) and filename and not filename.startswith("<"):
+        linecache.updatecache(filename)
+    return inspect.getsource(obj)  # ty: ignore[invalid-argument-type]
 
 
 def _normalize_ast(source: str) -> str:
@@ -350,27 +379,39 @@ def _index_bindings(tree: ast.Module) -> _Bindings:
     }
 
 
-@functools.lru_cache(maxsize=256)
-def _module_bindings(file: str, _stamp: tuple[int, int]) -> _Bindings:
-    """Memoized :func:`_index_bindings` of *file*.
+_BINDINGS_MEMO: dict[tuple[str, str], _Bindings] = {}
+_BINDINGS_MEMO_MAX = 256
 
-    ``_stamp`` is the file's ``(mtime_ns, size)``: part of the cache key only,
-    so an edit on disk is re-indexed while an unchanged file is parsed once.
+
+def _module_bindings(file: str, source: bytes) -> _Bindings:
+    """Memoized :func:`_index_bindings` of *file*, keyed by its content digest.
+
+    The key is the bytes' SHA-256, not ``(mtime, size)``: a same-size edit
+    within one mtime tick (coarse or identical mtimes on network and overlay
+    filesystems) would otherwise keep the old index and the old code hash.
     """
+    key = (file, hashlib.sha256(source).hexdigest())
+    hit = _BINDINGS_MEMO.get(key)
+    if hit is not None:
+        return hit
     try:
-        tree = ast.parse(Path(file).read_text(encoding="utf-8"), filename=file)
-    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
-        return {}
-    return _index_bindings(tree)
+        tree = ast.parse(source.decode("utf-8"), filename=file)
+        value = _index_bindings(tree)
+    except (SyntaxError, UnicodeDecodeError, ValueError):
+        value = {}
+    if len(_BINDINGS_MEMO) >= _BINDINGS_MEMO_MAX:
+        _BINDINGS_MEMO.pop(next(iter(_BINDINGS_MEMO)))
+    _BINDINGS_MEMO[key] = value
+    return value
 
 
 def _bindings_of(file: str) -> _Bindings:
-    """The binding index of *file* as it is on disk now (one ``stat`` per call)."""
+    """The binding index of *file* as it is on disk now (one read per call)."""
     try:
-        stat = Path(file).stat()
+        source = Path(file).read_bytes()
     except OSError:
         return {}
-    return _module_bindings(file, (stat.st_mtime_ns, stat.st_size))
+    return _module_bindings(file, source)
 
 
 def _constant_json_default(obj: object) -> object:
@@ -639,7 +680,7 @@ class TaskSnapshot(BaseModel):
         # always a valid ``JSONValue`` (non-serializable args land as their str).
         config_clean: dict[str, JSONValue] = json.loads(config_raw)
         try:
-            source = inspect.getsource(fn) if callable(fn) else ""
+            source = _fresh_getsource(fn) if callable(fn) else ""
         except (OSError, TypeError):
             source = ""
         code_hash = cls._hash_callable(fn, identity, task_id)
@@ -676,7 +717,7 @@ class TaskSnapshot(BaseModel):
             # Callable without a code object (e.g. a class / callable instance):
             # hash its source directly (rare, not on the re-snapshot hot path).
             try:
-                source = inspect.getsource(fn)
+                source = _fresh_getsource(fn)
                 normalized = _normalize_ast(source)
                 own_hash = hashlib.sha256(normalized.encode()).hexdigest()[:32]
                 return _fold_dependencies(own_hash, fn)

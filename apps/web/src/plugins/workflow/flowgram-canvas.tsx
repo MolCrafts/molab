@@ -10,7 +10,7 @@ const useLayoutStyles = makeStyles({
   },
 });
 
-export type { CanvasTools, FlowgramCanvasProps } from "./flowgram-canvas-impl";
+export type { CanvasTools, FlowgramCanvasProps, NodeReadout } from "./flowgram-canvas-impl";
 
 const Impl = lazy(() =>
   import("./flowgram-canvas-impl").then((mod) => ({ default: mod.FlowgramCanvas })),

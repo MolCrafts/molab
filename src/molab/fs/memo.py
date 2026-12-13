@@ -15,7 +15,7 @@ Through :class:`~molab.workspace.fs_cached.CachedRemoteFS` a ``stat``
 of a pinned entry is a local index lookup, so the same policy is free on a
 remote workspace — no separate "pin" mode is needed.
 
-Law check (CLAUDE.md "One source of truth"): nothing here is persisted.  The
+Law check (AGENTS.md "One source of truth"): nothing here is persisted.  The
 memo is a cache *of* the authoritative file, validated against that file's
 stat on every read and dropped by the writers on the same instance
 (:meth:`invalidate`).  It is never consulted as truth on its own.

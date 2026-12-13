@@ -1,9 +1,12 @@
 /**
  * The experiment page (Figma L03): views Overview · Runs (n) · Params ·
- * Workflow · Notebook, a rule, then Assets. The state's primary action and
- * ⋯ sit at the right of the editor tab row. The Runs filter lives in the URL
- * (`…/runs?filter=status:failed,interrupted`), so the Overview's verdict can
- * open exactly the runs it counts.
+ * Workflow · Notebook, a rule, then Assets. Overview and Runs are the two
+ * templates every entity level shares (`OverviewTemplate`, `ExploreTemplate`),
+ * with runs as their children. The state's primary action and ⋯ sit at the
+ * right of the editor tab row. The Runs filters live in the URL — the text
+ * (`…/runs?filter=status:failed,interrupted`) and a parameter with one of its
+ * values (`&param=alpha&value=2`) — so the Overview can open exactly the runs
+ * it counts and a link keeps what was narrowed.
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
 import {
@@ -28,12 +31,13 @@ import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { experimentPath } from "@/app/entities/paths";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { usePreview } from "@/app/preview/PreviewContext";
+import type { PreviewTarget } from "@/app/preview/target";
 import { ExperimentStructures } from "@/app/renderers/ExperimentStructures";
 import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
 import { ExperimentEditorActions } from "@/app/renderers/experiment/ExperimentEditorActions";
 import { ExperimentOverview } from "@/app/renderers/experiment/ExperimentOverview";
 import { ExperimentParams } from "@/app/renderers/experiment/ExperimentParams";
-import { ExperimentRunsTable } from "@/app/renderers/experiment/ExperimentRunsTable";
+import { ExperimentRuns } from "@/app/renderers/experiment/ExperimentRuns";
 import { UnboundWorkflow } from "@/app/renderers/experiment/UnboundWorkflow";
 import { runLabel } from "@/app/runs/runTitle";
 import { isEditorDirty, useDirtyEditors } from "@/app/shell/dirtyEditors";
@@ -122,8 +126,9 @@ export const ExperimentViewer = ({
   const experimentId = selection.objectId;
   const experiment = snapshot.experiments.find((e) => e.id === experimentId);
   const projectId = experiment?.projectId || "";
-  const activeTab: ExperimentView =
-    selection.objectType === "experiment" ? (selection.experimentView ?? "overview") : "overview";
+  // A view this page does not have (an old link) opens the Overview.
+  const askedView = selection.objectType === "experiment" ? selection.experimentView : undefined;
+  const activeTab: ExperimentView = askedView && VIEWS.includes(askedView) ? askedView : "overview";
 
   const setEntityTab = useCallback(
     (value: string) => {
@@ -172,6 +177,20 @@ export const ExperimentViewer = ({
         const params = new URLSearchParams(previous);
         if (next) params.set("filter", next);
         else params.delete("filter");
+        return params;
+      },
+      { replace: true },
+    );
+  const parameter = searchParams.get("param");
+  const parameterValue = searchParams.get("value");
+  const setParameterFilter = (nextParameter: string | null, nextValue: string | null): void =>
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (nextParameter) params.set("param", nextParameter);
+        else params.delete("param");
+        if (nextParameter && nextValue !== null) params.set("value", nextValue);
+        else params.delete("value");
         return params;
       },
       { replace: true },
@@ -249,6 +268,14 @@ export const ExperimentViewer = ({
     });
   };
 
+  const previewTargetOf = (runId: string): PreviewTarget => ({
+    kind: "run",
+    runId,
+    projectId,
+    experimentId,
+  });
+  const openRun = (runId: string): void => preview.open(previewTargetOf(runId));
+
   const overview = overviewError ? (
     <ErrorBar sentence="Could not load experiment activity." detail={overviewError} />
   ) : !runsComplete && runs.length === 0 ? (
@@ -265,8 +292,11 @@ export const ExperimentViewer = ({
       rows={scopeRows}
       partial={truncated || !runsComplete}
       hasWorkflow={hasWorkflow}
+      taskLabels={(workflowGraph?.task_configs ?? []).map((task) => task.label || task.id)}
       onOpenRuns={openRuns}
       onPreviewRun={previewRun}
+      onOpenRun={openRun}
+      previewTargetOf={previewTargetOf}
       onOpenWorkflow={() => setEntityTab("workflow")}
       onNewRun={() => setCreateRunOpen(true)}
     />
@@ -285,11 +315,14 @@ export const ExperimentViewer = ({
       icon: TableRegular,
       count: runs.length,
       content: (
-        <ExperimentRunsTable
+        <ExperimentRuns
           runs={runs}
           experimentId={experimentId}
           filter={filter}
           onFilterChange={setFilter}
+          parameter={parameter}
+          value={parameterValue}
+          onParameterChange={setParameterFilter}
           onNewRun={() => setCreateRunOpen(true)}
           onPreview={previewRun}
           onOpen={(run, background) =>

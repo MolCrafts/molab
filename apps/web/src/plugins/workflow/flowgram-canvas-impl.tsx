@@ -34,7 +34,7 @@ import {
 } from "@fluentui/react-icons";
 import { createContext, type JSX, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeStatus, type StatusTone, statusSpec } from "@/app/status/vocabulary";
-import { WorkflowNode } from "@/components/workbench";
+import { type WorkflowNodeProps as NodeChromeProps, WorkflowNode } from "@/components/workbench";
 import {
   buildFlowgramDocument,
   type FlowgramDocument,
@@ -145,6 +145,15 @@ const useLayoutStyles = makeStyles({
  */
 const NodeDataContext = createContext<Map<string, Partial<FlowgramNodeData>>>(new Map());
 
+/** What a live canvas says about a node: its title, status, execution readout, selection. */
+export type NodeReadout = Pick<NodeChromeProps, "title" | "status" | "execution" | "selected">;
+
+/**
+ * Live readouts keyed by task id. Updating them re-renders the node bodies and
+ * keeps the canvas, its layout and its viewport mounted.
+ */
+const ReadoutContext = createContext<ReadonlyMap<string, NodeReadout> | undefined>(undefined);
+
 /**
  * Lets a `SubWorkflow` node ask the canvas to open its inner graph in a
  * read-only drill-down dialog. Undefined outside a `FlowgramCanvas`.
@@ -155,6 +164,8 @@ const SubworkflowExpandContext = createContext<
 
 export interface FlowgramCanvasProps {
   document: FlowgramDocument;
+  /** Live presentation only. Updating readouts keeps the canvas and viewport mounted. */
+  nodeReadouts?: ReadonlyMap<string, NodeReadout>;
   /** Called with a task id when its node is clicked. */
   onNodeClick?: (taskId: string) => void;
   /** When true the canvas is editable (drag / connect / add / remove). */
@@ -206,9 +217,10 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
   const expandSubworkflow = useContext(SubworkflowExpandContext);
   const data = nodeDataById.get(render.id) ?? {};
   const taskId = data.taskId ?? render.id;
+  const readout = useContext(ReadoutContext)?.get(taskId);
   const role = (data.role ?? "task") as "input" | "output" | "task";
   // A definition has no status; a run's canvas shows each task's.
-  const status = definition ? null : (data.status ?? "pending");
+  const status = definition ? null : (readout?.status ?? data.status ?? "pending");
   const parallel = data.parallel ?? false;
   const subworkflow = data.subworkflow;
   const failed = status !== null && normalizeStatus(status) === "failed";
@@ -219,7 +231,9 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
   return (
     <div className={layoutStyles.content} title={titleTip}>
       <WorkflowNode
-        title={data.title ?? taskId}
+        title={readout?.title ?? data.title ?? taskId}
+        execution={readout?.execution}
+        selected={readout?.selected}
         taskType={data.taskType ?? data.subtitle ?? null}
         status={status}
         canvasRole={role}
@@ -377,6 +391,7 @@ const CanvasToolsBridge = ({
 
 export const FlowgramCanvas = ({
   document,
+  nodeReadouts,
   onNodeClick,
   editable = false,
   onChange,
@@ -516,40 +531,42 @@ export const FlowgramCanvas = ({
 
   return (
     <SubworkflowExpandContext.Provider value={(taskId, inner) => setExpanded({ taskId, inner })}>
-      <DefinitionContext.Provider value={definition}>
-        <NodeDataContext.Provider value={nodeDataById}>
-          <div
-            data-workflow-canvas=""
-            className={mergeClasses(
-              layoutStyles.flowgramCanvasContent,
-              definition ? "molab-definition" : "",
-              className ?? "",
-            )}
-          >
-            <FreeLayoutEditorProvider {...editorProps}>
-              {onTools ? <CanvasToolsBridge editable={editable} onTools={onTools} /> : null}
-              <div
-                className={mergeClasses(
-                  layoutStyles.flowgramCanvasContent2,
-                  !layoutReady && layoutStyles.flowgramCanvasContent3,
-                )}
-                aria-hidden={!layoutReady}
-              >
-                <EditorRenderer />
-              </div>
-              {onTools ? null : <FlowgramCanvasControls editable={editable} />}
-              {!layoutReady && (
-                <div
-                  role="status"
-                  className={layoutStyles.layingOutWorkflow}
-                  aria-busy="true"
-                  aria-label="Laying out workflow"
-                />
+      <ReadoutContext.Provider value={nodeReadouts}>
+        <DefinitionContext.Provider value={definition}>
+          <NodeDataContext.Provider value={nodeDataById}>
+            <div
+              data-workflow-canvas=""
+              className={mergeClasses(
+                layoutStyles.flowgramCanvasContent,
+                definition ? "molab-definition" : "",
+                className ?? "",
               )}
-            </FreeLayoutEditorProvider>
-          </div>
-        </NodeDataContext.Provider>
-      </DefinitionContext.Provider>
+            >
+              <FreeLayoutEditorProvider {...editorProps}>
+                {onTools ? <CanvasToolsBridge editable={editable} onTools={onTools} /> : null}
+                <div
+                  className={mergeClasses(
+                    layoutStyles.flowgramCanvasContent2,
+                    !layoutReady && layoutStyles.flowgramCanvasContent3,
+                  )}
+                  aria-hidden={!layoutReady}
+                >
+                  <EditorRenderer />
+                </div>
+                {onTools ? null : <FlowgramCanvasControls editable={editable} />}
+                {!layoutReady && (
+                  <div
+                    role="status"
+                    className={layoutStyles.layingOutWorkflow}
+                    aria-busy="true"
+                    aria-label="Laying out workflow"
+                  />
+                )}
+              </FreeLayoutEditorProvider>
+            </div>
+          </NodeDataContext.Provider>
+        </DefinitionContext.Provider>
+      </ReadoutContext.Provider>
 
       <Dialog open={expanded !== null} onOpenChange={(_, { open }) => !open && setExpanded(null)}>
         <DialogSurface className={layoutStyles.dialogSurface}>

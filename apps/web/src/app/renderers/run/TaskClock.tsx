@@ -49,6 +49,17 @@ const useLayoutStyles = makeStyles({
       outline: "2px solid var(--colorStrokeFocus2)",
     },
   },
+  taskClockLabel: {
+    display: "flex",
+    height: "24px",
+    minWidth: "0",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: "4px",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground1,
+  },
   label: {
     minWidth: "0",
     overflow: "hidden",
@@ -94,16 +105,24 @@ export const TaskClock = ({
       >
         {rows.map((row) => (
           <li key={row.key} className={layoutStyles.li}>
-            <Button
-              appearance="transparent"
-              type="button"
-              title={row.tip}
-              onClick={() => onPreviewTask?.(row.key)}
-              className={layoutStyles.taskClockRow}
-            >
-              <StatusIcon status={row.status} />
-              <span className={layoutStyles.label}>{row.label}</span>
-            </Button>
+            {onPreviewTask ? (
+              <Button
+                appearance="transparent"
+                type="button"
+                title={row.tip}
+                onClick={() => onPreviewTask(row.key)}
+                className={layoutStyles.taskClockRow}
+              >
+                <StatusIcon status={row.status} />
+                <span className={layoutStyles.label}>{row.label}</span>
+              </Button>
+            ) : (
+              // Without a preview to open, the name is a label, not a control.
+              <span title={row.tip} className={layoutStyles.taskClockLabel}>
+                <StatusIcon status={row.status} />
+                <span className={layoutStyles.label}>{row.label}</span>
+              </span>
+            )}
           </li>
         ))}
       </ul>

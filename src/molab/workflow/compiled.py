@@ -12,7 +12,7 @@ compiler derives in one pass:
 
 It is a **plain class**, not a ``pydantic.BaseModel``: it holds live task
 callables, which makes this a runtime container by definition (per the
-CLAUDE.md "Pydantic vs plain class" rule). It is immutable by discipline —
+AGENTS.md "Pydantic vs plain class" rule). It is immutable by discipline —
 construct it via :meth:`Workflow.compile` and do not mutate it.
 
 Execution (``execute`` / ``start`` / ``run_on``) lives on the runtime, not

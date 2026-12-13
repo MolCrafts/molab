@@ -244,6 +244,8 @@ export interface ExperimentRunsTableProps {
   compareDisabledReason: string | null;
   onCompare: (runs: readonly RunSummary[]) => void;
   onChanged: () => void;
+  /** The filter field; off when the page filters the runs before they reach the table. */
+  showFilter?: boolean;
 }
 
 export const ExperimentRunsTable = ({
@@ -257,6 +259,7 @@ export const ExperimentRunsTable = ({
   compareDisabledReason,
   onCompare,
   onChanged,
+  showFilter = true,
 }: ExperimentRunsTableProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
@@ -416,35 +419,37 @@ export const ExperimentRunsTable = ({
           />
         ) : (
           <>
-            <Input
-              appearance="underline"
-              contentBefore={<FilterRegular aria-hidden className={layoutStyles.icon} />}
-              type="search"
-              aria-label="Filter runs"
-              placeholder="Filter"
-              value={filter}
-              onChange={(event) => onFilterChange(event.target.value)}
-              className={layoutStyles.filterField}
-              input={{ className: layoutStyles.filterRuns }}
-              contentAfter={
-                filter ? (
-                  <Tooltip content="Clear filter" relationship="label">
-                    <Button
-                      onClick={() => onFilterChange("")}
-                      appearance="subtle"
-                      size="small"
-                      aria-label="Clear filter"
-                      icon={
-                        <DismissRegular
-                          aria-hidden
-                          className={layoutStyles.experimentRunsTableIcon}
-                        />
-                      }
-                    />
-                  </Tooltip>
-                ) : null
-              }
-            />
+            {showFilter ? (
+              <Input
+                appearance="underline"
+                contentBefore={<FilterRegular aria-hidden className={layoutStyles.icon} />}
+                type="search"
+                aria-label="Filter runs"
+                placeholder="Filter"
+                value={filter}
+                onChange={(event) => onFilterChange(event.target.value)}
+                className={layoutStyles.filterField}
+                input={{ className: layoutStyles.filterRuns }}
+                contentAfter={
+                  filter ? (
+                    <Tooltip content="Clear filter" relationship="label">
+                      <Button
+                        onClick={() => onFilterChange("")}
+                        appearance="subtle"
+                        size="small"
+                        aria-label="Clear filter"
+                        icon={
+                          <DismissRegular
+                            aria-hidden
+                            className={layoutStyles.experimentRunsTableIcon}
+                          />
+                        }
+                      />
+                    </Tooltip>
+                  ) : null
+                }
+              />
+            ) : null}
             <Tooltip content="Compact rows" relationship="label">
               <ToggleButton
                 appearance="subtle"

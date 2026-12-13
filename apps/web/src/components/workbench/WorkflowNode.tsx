@@ -2,6 +2,7 @@ import {
   Button,
   makeStyles,
   mergeClasses,
+  ProgressBar,
   shorthands,
   Text,
   tokens,
@@ -30,6 +31,21 @@ const useStyles = makeStyles({
     ...shorthands.borderColor(tokens.colorBrandStroke1),
     backgroundColor: tokens.colorBrandBackground2,
   },
+  readout: {
+    display: "grid",
+    gap: tokens.spacingVerticalXXS,
+    minWidth: "0",
+  },
+  readoutText: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground2,
+  },
+  percent: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontVariantNumeric: "tabular-nums",
+  },
   failed: {
     ...shorthands.borderColor(tokens.colorStatusDangerBorder1),
     backgroundColor: tokens.colorStatusDangerBackground1,
@@ -46,6 +62,15 @@ export interface WorkflowNodeProps {
   error?: string | null;
   selected?: boolean;
   onActivate?: () => void;
+  /**
+   * What the node is doing in a running attempt: elapsed time, and the
+   * progress its task reported (`current` of `total` steps) when it did.
+   * Replaces the task type line.
+   */
+  execution?: {
+    elapsed: string | null;
+    progress?: { current: number; total: number };
+  };
   footer?: ReactNode;
   className?: string;
   density?: "default" | "compact";
@@ -60,11 +85,14 @@ export const WorkflowNode = ({
   error,
   selected,
   onActivate,
+  execution,
   footer,
   className,
   density,
 }: WorkflowNodeProps): JSX.Element => {
   const styles = useStyles();
+  const progress = execution?.progress;
+  const percent = progress ? Math.floor((progress.current / progress.total) * 100) : null;
   const classes = mergeClasses(
     styles.node,
     (canvasRole || density === "compact") && styles.compact,
@@ -77,8 +105,32 @@ export const WorkflowNode = ({
       <span className={styles.row}>
         <Text weight="semibold">{title}</Text>
         {status && <StatusBadge status={status} />}
+        {percent !== null && <span className={styles.percent}>{percent}%</span>}
       </span>
-      {taskType && <code>{taskType}</code>}
+      {execution ? (
+        <span className={styles.readout}>
+          {progress && (
+            <ProgressBar
+              value={progress.current / progress.total}
+              aria-label={`${title}: ${progress.current} of ${progress.total} steps`}
+            />
+          )}
+          {(progress || execution.elapsed) && (
+            <span className={styles.readoutText}>
+              {[
+                progress
+                  ? `${progress.current.toLocaleString()} / ${progress.total.toLocaleString()} steps`
+                  : null,
+                execution.elapsed,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
+        </span>
+      ) : (
+        taskType && <code>{taskType}</code>
+      )}
       {subworkflow && (
         <span>
           <BranchRegular /> Subflow

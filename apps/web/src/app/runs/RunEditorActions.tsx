@@ -21,17 +21,19 @@ import {
 } from "@fluentui/react-components";
 import {
   BranchCompareRegular,
+  LinkRegular,
   MoreHorizontalRegular,
   PlayRegular,
   StopRegular,
 } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useHref, useNavigate, useSearchParams } from "react-router-dom";
 import { runsApi } from "@/api";
 import { usePermissions } from "@/app/auth";
 import { itemKey } from "@/app/compare/types";
 import { useCompareSet } from "@/app/compare/useCompareSet";
 import { HarvestDialog } from "@/app/components/HarvestDialog";
+import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
 import { canCancel, canHarvest, canResume } from "@/app/runs/runLifecycle";
 import { shortcut } from "@/app/shell/keys";
@@ -104,6 +106,22 @@ export function RunEditorActions({
   const { writeDeniedReason } = usePermissions();
   const compare = useCompareSet();
   const navigate = useNavigate();
+  // The page's own link: the attempt it shows when the URL names one.
+  const [searchParams] = useSearchParams();
+  const runHref = useHref(
+    runPath(run.projectId, run.experimentId, run.id, undefined, {
+      attempt: searchParams.has("attempt") ? pageExecutionId : null,
+    }),
+  );
+  const copyLink = async (): Promise<void> => {
+    const url = new URL(runHref, window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Run link copied");
+    } catch {
+      window.prompt("Copy this run link", url);
+    }
+  };
   const [dialog, setDialog] = useState<NewAttemptRequest | null>(null);
   const [harvesting, setHarvesting] = useState(false);
   const history = run.executionHistory;
@@ -191,6 +209,14 @@ export function RunEditorActions({
 
   return (
     <div className={layoutStyles.row}>
+      <Tooltip content="Copy run link" relationship="label">
+        <Button
+          appearance="subtle"
+          size="small"
+          icon={<LinkRegular />}
+          onClick={() => void copyLink()}
+        />
+      </Tooltip>
       {primary}
       <Menu>
         <Tooltip content="More actions" relationship="label">

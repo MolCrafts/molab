@@ -24,7 +24,7 @@ another directory (macOS resolves ``/home/...`` to
 ``/System/Volumes/Data/home/...``). A remote tree's git state is unknown.
 
 The workspace layer must not import upstream molab layers (see the layer DAG in
-CLAUDE.md / ``test_import_guard``); this module uses only the stdlib and
+AGENTS.md / ``test_import_guard``); this module uses only the stdlib and
 workspace-local types.
 
 A captured file's name is its path relative to the entrypoint's directory,

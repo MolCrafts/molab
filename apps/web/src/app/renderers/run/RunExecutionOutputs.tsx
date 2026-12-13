@@ -21,6 +21,7 @@ import {
   runFileBytesQueryOptions,
   runFileTextQueryOptions,
 } from "@/app/state/entityQueries";
+import { LOG_STREAMS, type LogStream, logFileOf } from "@/app/state/executionLog";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { formatBytes } from "@/lib/format-bytes";
@@ -169,7 +170,20 @@ interface RunExecutionOutputsProps {
   preferredTitle?: string | null;
   /** The user picked a node in this attempt's tree. */
   onUserPick?: () => void;
+  /**
+   * Open one of the attempt's log streams in the log view. When given, the
+   * attempt's `run.log` / `stdout.log` / `stderr.log` and the StdIO entries
+   * open there instead of previewing as plain text.
+   */
+  onOpenLog?: (stream: LogStream) => void;
 }
+
+/** The log stream an StdIO entry stands for (`runtime` is the attempt's run.log). */
+const STDIO_STREAM: Record<"stdout" | "stderr" | "runtime", LogStream> = {
+  stdout: "stdout",
+  stderr: "stderr",
+  runtime: "run",
+};
 
 const formatSize = (size: number | null | undefined): string | undefined =>
   size == null ? undefined : formatBytes(size);
@@ -237,6 +251,7 @@ export const RunExecutionOutputs = ({
   preferredExecutionId = null,
   preferredTitle = null,
   onUserPick,
+  onOpenLog,
   assetGroupLabel = "Run products",
 }: RunExecutionOutputsProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
@@ -415,7 +430,7 @@ export const RunExecutionOutputs = ({
     id: `stdio:${name}`,
     label: name,
     icon: WindowConsoleRegular,
-    onSelect: () => choose({ kind: "stdio", name }),
+    onSelect: () => (onOpenLog ? onOpenLog(STDIO_STREAM[name]) : choose({ kind: "stdio", name })),
   }));
 
   const nodes: TreeNode[] = [
@@ -435,7 +450,13 @@ export const RunExecutionOutputs = ({
             id: "files",
             label: "Attempt files",
             icon: FolderRegular,
-            children: buildFileTree(files, (path) => choose({ kind: "file", path })),
+            children: buildFileTree(files, (path) => {
+              const stream = onOpenLog
+                ? LOG_STREAMS.find((item) => logFileOf(item) === path)
+                : undefined;
+              if (stream && onOpenLog) onOpenLog(stream);
+              else choose({ kind: "file", path });
+            }),
           } satisfies TreeNode,
         ]
       : []),

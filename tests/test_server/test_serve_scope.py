@@ -381,6 +381,12 @@ class TestServeScopeHttp:
             assert "workspace.root" not in (alone / "index.md").read_text()
 
 
+def other_input(tmp_path: Path) -> Path:
+    path = tmp_path / "input.txt"
+    path.write_text("input")
+    return path
+
+
 class TestScopedFind:
     """A served node resolves refs at or below itself, so sourced documents can be written."""
 
@@ -401,6 +407,40 @@ class TestScopedFind:
                     },
                 )
                 assert response.status_code == 201, response.text
+
+    def test_assets_at_or_below_the_served_node_resolve(
+        self, client_at: tuple, tmp_path: Path
+    ) -> None:
+        """An asset a served project (or its experiment) owns is a valid source; others are not."""
+        from molab.server.deps.scope_root import ScopeRoot
+        from molab.workspace.errors import RefNotFoundError
+        from molab.workspace.scope import open_serve_root
+
+        _ws, alpha, experiment, run, beta, open_at = client_at
+        payload = tmp_path / "paper.pdf"
+        payload.write_bytes(b"%PDF-1.4 paper")
+        own = alpha.assets.import_asset("Paper", payload)
+        below = experiment.assets.import_asset("Input", other_input(tmp_path))
+        other = tmp_path / "other.txt"
+        other.write_text("other")
+        foreign = beta.assets.import_asset("Other", other)
+        root = ScopeRoot(open_serve_root(Path(str(alpha.resolve()))))
+        assert root.find(f"molab:asset/{own.id}").id == own.id
+        assert root.find(f"molab:asset/{below.id}").id == below.id
+        with pytest.raises(RefNotFoundError):
+            root.find(f"molab:asset/{foreign.id}")
+        with pytest.raises(RefNotFoundError):
+            ScopeRoot(open_serve_root(Path(str(experiment.resolve())))).find(
+                f"molab:asset/{own.id}"
+            )
+        with pytest.raises(RefNotFoundError):
+            ScopeRoot(open_serve_root(Path(str(run.resolve())))).find(f"molab:asset/{below.id}")
+        with open_at(Path(str(alpha.resolve()))) as client:
+            response = client.post(
+                "/api/knowledge/doc",
+                json={"name": "Paper", "cls": "Literature", "sources": [f"molab:asset/{own.id}"]},
+            )
+        assert response.status_code == 201, response.text
 
     @pytest.mark.parametrize("cls", ["Plan", "Observation", "Note"])
     def test_an_omitted_host_is_the_served_node(self, client_at: tuple, cls: str) -> None:

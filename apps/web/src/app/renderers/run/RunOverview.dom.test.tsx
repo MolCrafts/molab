@@ -210,7 +210,7 @@ describe("RunAttemptsPanel", () => {
           onPreviewExecution={() => undefined}
           onInspectTask={() => undefined}
           outputs={outputs}
-          logsError={null}
+          onOpenArtifacts={() => undefined}
         />
       </QueryClientProvider>,
     );
@@ -226,13 +226,15 @@ describe("RunAttemptsPanel", () => {
     expect(html.getAllByRole("row")[1]?.textContent).toContain("e02");
     expect(html.getByRole("row", { name: /e01/, selected: true })).toBeDefined();
     expect(html.container.textContent).toContain("resume");
-    const files = (html.container.textContent ?? "").indexOf("Files of e01");
+    // What the attempt wrote lives in Artifacts; the panel links there.
+    expect(html.container.textContent).not.toContain("Files of e01");
+    expect(html.getByRole("button", { name: "Open Artifacts" })).toBeDefined();
+    const link = (html.container.textContent ?? "").indexOf("Open Artifacts");
     const workflow = (html.container.textContent ?? "").lastIndexOf("Workflow");
-    expect(files).toBeGreaterThan(-1);
-    expect(workflow).toBeGreaterThan(files);
+    expect(workflow).toBeGreaterThan(link);
   });
 
-  it("leads a failed attempt with its error and opens stderr", () => {
+  it("leads a failed attempt with its error and points at Artifacts", () => {
     const html = panel(
       [execution("e01", "failed", "initial", { type: "WorkflowError", message: "scheduler died" })],
       "e01",
@@ -243,8 +245,7 @@ describe("RunAttemptsPanel", () => {
     fireEvent.click(html.getByRole("button", { name: "Details" }));
     const details = html.getByRole("alert");
     expect(details.textContent).toContain("WorkflowError: scheduler died");
-    expect(details.textContent).toContain("Read stderr in Files.");
-    expect(html.container.textContent).toContain("traceback line");
+    expect(details.textContent).toContain("Read stderr in Artifacts.");
   });
 
   it("says what each attempt did with its tasks", () => {

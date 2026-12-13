@@ -17,6 +17,48 @@ describe("workbench layout contract", () => {
     expect(coreNav).toContain("explorer: SettingsExplorer");
   });
 
+  it("keeps the workspace Overview a verdict and the shared scope gauges (L01)", () => {
+    const workspaceOverview = readWebSource("app/dashboard/WorkspaceOverview.tsx");
+    expect(workspaceOverview).toContain('from "@/app/dashboard/scopeGauges"');
+    expect(workspaceOverview).toContain("<Verdict");
+    expect(workspaceOverview).toContain("<Gauges");
+  });
+
+  it("draws a project, an experiment and a run through the same two templates", () => {
+    // One Overview: lead, tiles, the level's own gauges, then the children, attention, definition.
+    for (const overview of [
+      "app/renderers/project/ProjectOverview.tsx",
+      "app/renderers/experiment/ExperimentOverview.tsx",
+      "app/renderers/run/RunOverview.tsx",
+    ]) {
+      const source = readWebSource(overview);
+      expect(source).toContain("<OverviewTemplate");
+      // A level supplies content; the frame is the template's.
+      expect(source).not.toMatch(/<OverviewCanvas/);
+    }
+
+    // One Explore view: a filter panel that decides what the right side draws.
+    for (const explore of [
+      "app/renderers/project/ProjectExperiments.tsx",
+      "app/renderers/experiment/ExperimentRuns.tsx",
+      "app/renderers/run/RunMetrics.tsx",
+    ]) {
+      expect(readWebSource(explore)).toContain("<ExploreTemplate");
+    }
+
+    // Each viewer mounts both.
+    const project = readWebSource("app/renderers/ProjectViewer.tsx");
+    const experiment = readWebSource("app/renderers/ExperimentViewer.tsx");
+    const run = readWebSource("app/renderers/RunViewer.tsx");
+    expect(project).toContain("<ProjectOverview");
+    expect(project).toContain("<ProjectExperiments");
+    expect(project).toContain("<ProjectKnowledge");
+    expect(experiment).toContain("<ExperimentOverview");
+    expect(experiment).toContain("<ExperimentRuns");
+    expect(run).toContain("<RunOverview");
+    expect(run).toContain("<RunMetrics");
+  });
+
   it("gives Compare a page frame and a single matrix scrollport", () => {
     const pane = readWebSource("app/compare/ComparePane.tsx");
     const table = readWebSource("app/compare/CompareTable.tsx");

@@ -626,6 +626,9 @@ def serve(
         set_workspace_path_override,
     )
 
+    # Requests to a shared server belong to its clients, even when a DSH
+    # session launched the service. Its workers must not inherit that session.
+    os.environ.pop("DSH_SESSION_ID", None)
     use_tunnel = tunnel
     # Default bind: loopback; tunnel forces 127.0.0.1 unless user set --host.
     if host is None:

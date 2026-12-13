@@ -77,7 +77,7 @@ class RunLike(Protocol):
 
     Defining the contract here as a Protocol — instead of importing the
     workspace ``Run`` class — is what lets the workflow layer remain
-    independent of the workspace layer (CLAUDE.md § *Workflow ↔ pydantic-graph
+    independent of the workspace layer (AGENTS.md § *Workflow ↔ pydantic-graph
     boundary*). Members are read-only properties so the concrete ``Run`` (whose
     ``id`` is a property) structurally satisfies the protocol.
     """

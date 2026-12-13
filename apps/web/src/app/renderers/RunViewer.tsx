@@ -1,10 +1,14 @@
+import { Button } from "@fluentui/react-components";
 import {
+  BoxRegular,
+  DataLineRegular,
+  FolderRegular,
+  GaugeRegular,
   HistoryRegular,
   OptionsRegular,
   PlayCircleRegular,
   PulseRegular,
   PuzzlePieceRegular,
-  WindowConsoleRegular,
 } from "@fluentui/react-icons";
 import type { RunAttempt } from "@molcrafts/molab-plugin";
 import { RunViewHostProvider } from "@molcrafts/molab-plugin";
@@ -13,22 +17,25 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
-import { EntityPage } from "@/app/components/entity";
+import { EmptyState, EntityPage } from "@/app/components/entity";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { RunAttemptsPanel } from "@/app/renderers/RunAttemptsPanel";
-import { RunLogsPanel } from "@/app/renderers/RunLogsPanel";
+import { RunArtifacts } from "@/app/renderers/run/RunArtifacts";
+import { RunAssets } from "@/app/renderers/run/RunAssets";
 import { RunAttemptChip } from "@/app/renderers/run/RunAttemptChip";
+import { RunMetrics } from "@/app/renderers/run/RunMetrics";
+import { ExecutionMonitor } from "@/app/renderers/run/RunMonitor";
 import { type OpenInView, RunOverview } from "@/app/renderers/run/RunOverview";
 import { RunParams } from "@/app/renderers/run/RunParams";
 import { runResultExecution } from "@/app/renderers/run/runStory";
+import { LOG_VIEW, METRICS_PLOT_VIEW, runTabOf } from "@/app/renderers/run/runTabs";
 import { useRunViewHost, useRunViews } from "@/app/renderers/run/useRunViews";
 import { type RunRendererProps, useRunViewer } from "@/app/renderers/useRunViewer";
 import { RunEditorActions } from "@/app/runs/RunEditorActions";
 import { runLabel } from "@/app/runs/runTitle";
 import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { experimentWorkflowLabel } from "@/app/state/api";
-import { journalRefetchInterval } from "@/app/state/entityQueries";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { matchesMatcher } from "@/lib/file-type-discovery";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
@@ -90,19 +97,6 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       executionId: selectedExecutionId,
     };
   }, [run, compareWorkspace, project?.name, experiment?.name, selectedExecutionId]);
-
-  const runCoords = useMemo(
-    () =>
-      run && selectedExecutionId
-        ? {
-            projectId: run.projectId,
-            experimentId: run.experimentId,
-            runId: run.id,
-            executionId: selectedExecutionId,
-          }
-        : null,
-    [run, selectedExecutionId],
-  );
 
   // L14: plugin views get the page's attempt from the host, never choose it.
   const baseAttempt = useMemo((): RunAttempt | null => {
@@ -176,6 +170,29 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   const stop = (execution: (typeof history)[number]): void =>
     void confirmAndStopExecution({ run, execution, confirm, onStopped: props.onRefresh });
 
+  const previewRun = (runId: string): void => {
+    const sibling = props.snapshot.runs.find((item) => item.id === runId);
+    preview.preview({
+      kind: "run",
+      runId,
+      projectId: sibling?.projectId ?? run.projectId,
+      experimentId: sibling?.experimentId ?? run.experimentId,
+    });
+  };
+  // The contributed view that draws the metrics in full stays a tab; Metrics opens it.
+  const plotTab = runViewTabs.find((tab) => tab.contribution.id === METRICS_PLOT_VIEW) ?? null;
+  const startFirst = (
+    <EmptyState
+      title="No attempts yet"
+      action={
+        <Button appearance="primary" onClick={startRun}>
+          Start run
+        </Button>
+      }
+    />
+  );
+  const shownTab = runTabOf(activeTab);
+
   const attemptMenu = (
     <RunAttemptChip
       history={run.executionHistory}
@@ -198,15 +215,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
           openIn={openIn}
           onOpenView={openView}
           onPreviewTask={(taskId) => inspectTask(taskId, run.id)}
-          onPreviewRun={(runId) => {
-            const sibling = props.snapshot.runs.find((item) => item.id === runId);
-            preview.preview({
-              kind: "run",
-              runId,
-              projectId: sibling?.projectId ?? run.projectId,
-              experimentId: sibling?.experimentId ?? run.experimentId,
-            });
-          }}
+          onPreviewRun={previewRun}
           onPreviewAsset={(assetId) => preview.preview({ kind: "asset", assetId })}
           onOpenKnowledge={(path) => setSelection({ objectType: "knowledge", objectId: path })}
         />
@@ -227,6 +236,74 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       ),
     },
     {
+      value: "metrics",
+      label: "Metrics",
+      icon: DataLineRegular,
+      content: (
+        <RunMetrics
+          run={run}
+          attempt={attempt}
+          outputs={outputs}
+          plotView={
+            plotTab
+              ? {
+                  label: plotTab.contribution.label,
+                  onOpen: () => openView(plotTab.contribution.id),
+                }
+              : null
+          }
+          onPreviewRun={previewRun}
+        />
+      ),
+    },
+    {
+      value: "monitor",
+      label: "Monitor",
+      icon: GaugeRegular,
+      content: selectedExecutionId ? (
+        <ExecutionMonitor
+          key={`${run.id}:${selectedExecutionId}`}
+          ids={[run.projectId, run.experimentId, run.id, selectedExecutionId]}
+        />
+      ) : (
+        startFirst
+      ),
+    },
+    {
+      value: "artifacts",
+      label: "Artifacts",
+      icon: FolderRegular,
+      content: (
+        <RunArtifacts
+          run={run}
+          attempt={attempt}
+          outputs={outputs}
+          outputsError={outputsError}
+          view={activeTab === LOG_VIEW ? "log" : "files"}
+          onViewChange={(next) => openView(next === "log" ? LOG_VIEW : "artifacts")}
+          onStart={startRun}
+          logLine={activeTab === LOG_VIEW ? logLine : null}
+          isRunResult={runAttempt?.isRunResult ?? false}
+          onOpenFile={attemptDir ? openAttemptPath : undefined}
+        />
+      ),
+    },
+    {
+      value: "assets",
+      label: "Assets",
+      icon: BoxRegular,
+      content: (
+        <RunAssets
+          run={run}
+          attempt={attempt}
+          outputs={outputs}
+          outputsError={outputsError}
+          assets={props.snapshot.assets}
+          onOpenAsset={(assetId) => setSelection({ objectType: "asset", objectId: assetId })}
+        />
+      ),
+    },
+    {
       value: "executions",
       label: "Attempts",
       icon: HistoryRegular,
@@ -243,7 +320,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
           }
           onInspectTask={inspectTask}
           outputs={outputs}
-          logsError={outputsError}
+          onOpenArtifacts={() => openView("artifacts")}
           onPromoted={props.onRefresh}
           onOpenWorkflow={
             workflow
@@ -255,21 +332,6 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
                   })
               : undefined
           }
-        />
-      ),
-    },
-    {
-      value: "logs",
-      label: "Logs",
-      icon: WindowConsoleRegular,
-      content: (
-        <RunLogsPanel
-          onStart={startRun}
-          key={`${run.id}:${selectedExecutionId ?? "none"}`}
-          execution={runCoords}
-          live={journalRefetchInterval(attempt?.status) !== false}
-          line={logLine}
-          onOpenFile={attemptDir ? openAttemptPath : undefined}
         />
       ),
     },
@@ -316,7 +378,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
               setActiveTab("overview");
               setSelection({ objectType: "run", objectId: run.id });
             }}
-            onOpenLogs={() => openView("logs")}
+            onOpenLogs={() => openView(LOG_VIEW)}
             onHarvested={(path) => {
               void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
               if (path) setSelection({ objectType: "knowledge", objectId: path });
@@ -325,10 +387,10 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
             onRequestHandled={clearCreateRequest}
           />
         }
-        activeTab={activeTab}
+        activeTab={shownTab}
         onActiveTabChange={(value) => openView(value)}
         tabs={tabs}
-        tabsTrailing={activeTab === "overview" ? undefined : attemptMenu}
+        tabsTrailing={shownTab === "overview" ? undefined : attemptMenu}
       />
       {confirmDialog}
     </>

@@ -201,6 +201,13 @@ describe("project navigation", () => {
     });
   });
 
+  it("routes the project Knowledge view", () => {
+    expect(projectPath("p 1", "knowledge")).toBe("/projects/p%201/knowledge");
+    expect(
+      buildSelectionFromLocation("/projects/p/knowledge", new URLSearchParams()),
+    ).toMatchObject({ objectType: "project", objectId: "p", projectView: "knowledge" });
+  });
+
   it("opens the Overview for the views that left the project (L02)", () => {
     for (const view of ["attention", "timeline", "settings"]) {
       expect(

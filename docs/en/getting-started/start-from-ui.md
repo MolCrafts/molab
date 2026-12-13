@@ -163,6 +163,11 @@ takes the run's **Parameters (JSON)**, and lets you pick a **Target**:
 
 ## 7. Monitor a run
 
+**Overview** is the first tab on the experiment page. In **Experiment → Runs**,
+choose a parameter and a value to narrow the list. **All** clears the value
+selection. The parameter choice combines with the text filter, and the URL
+retains both filters.
+
 Click any run in the tree to open the run page:
 
 - **Overview** — run id, project, experiment, parameters, results,
