@@ -37,7 +37,7 @@ import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
 import { ExperimentEditorActions } from "@/app/renderers/experiment/ExperimentEditorActions";
 import { ExperimentOverview } from "@/app/renderers/experiment/ExperimentOverview";
 import { ExperimentParams } from "@/app/renderers/experiment/ExperimentParams";
-import { ExperimentRuns } from "@/app/renderers/experiment/ExperimentRuns";
+import { ExperimentRuns } from "@/app/renderers/experiment/ExperimentRunsPanel";
 import { UnboundWorkflow } from "@/app/renderers/experiment/UnboundWorkflow";
 import { runLabel } from "@/app/runs/runTitle";
 import { isEditorDirty, useDirtyEditors } from "@/app/shell/dirtyEditors";

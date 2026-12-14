@@ -8,7 +8,7 @@ import { AuthProvider } from "@/app/auth";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
 import { attempt, grid, run } from "./__fixtures__/runs";
 import { ExperimentOverview } from "./ExperimentOverview";
-import { ExperimentRuns } from "./ExperimentRuns";
+import { ExperimentRuns } from "./ExperimentRunsPanel";
 
 afterEach(cleanup);
 
