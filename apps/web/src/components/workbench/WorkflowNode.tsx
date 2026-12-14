@@ -64,12 +64,13 @@ export interface WorkflowNodeProps {
   onActivate?: () => void;
   /**
    * What the node is doing in a running attempt: elapsed time, and the
-   * progress its task reported (`current` of `total` steps) when it did.
+   * progress its task reported (`current` of `total` units, `steps` unless
+   * `unit` names them) when it did.
    * Replaces the task type line.
    */
   execution?: {
     elapsed: string | null;
-    progress?: { current: number; total: number };
+    progress?: { current: number; total: number; unit?: string };
   };
   footer?: ReactNode;
   className?: string;
@@ -112,14 +113,14 @@ export const WorkflowNode = ({
           {progress && (
             <ProgressBar
               value={progress.current / progress.total}
-              aria-label={`${title}: ${progress.current} of ${progress.total} steps`}
+              aria-label={`${title}: ${progress.current} of ${progress.total} ${progress.unit ?? "steps"}`}
             />
           )}
           {(progress || execution.elapsed) && (
             <span className={styles.readoutText}>
               {[
                 progress
-                  ? `${progress.current.toLocaleString()} / ${progress.total.toLocaleString()} steps`
+                  ? `${progress.current.toLocaleString()} / ${progress.total.toLocaleString()} ${progress.unit ?? "steps"}`
                   : null,
                 execution.elapsed,
               ]

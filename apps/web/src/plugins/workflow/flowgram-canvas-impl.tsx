@@ -168,6 +168,19 @@ export interface FlowgramCanvasProps {
   nodeReadouts?: ReadonlyMap<string, NodeReadout>;
   /** Called with a task id when its node is clicked. */
   onNodeClick?: (taskId: string) => void;
+  /**
+   * A task to keep in view, such as the one running now. When the whole graph
+   * fits only below a readable zoom, the canvas shows this node at 100%,
+   * centred, and centres it again each time `focus` changes; a graph that fits
+   * readably is left fitted.
+   */
+  focus?: string | null;
+  /**
+   * Auto-layout settings: `rankdir` "TB" lays the graph out top to bottom
+   * (default "LR"); `ranksep` and `nodesep` set the gaps between ranks and
+   * between nodes of a rank, in pixels.
+   */
+  layout?: { rankdir?: "LR" | "TB"; ranksep?: number; nodesep?: number };
   /** When true the canvas is editable (drag / connect / add / remove). */
   editable?: boolean;
   /**
@@ -357,6 +370,30 @@ const withOwnData = (edited: FlowgramDocument, source: FlowgramDocument): Flowgr
   };
 };
 
+/** Below this zoom a node's readout (status, progress, elapsed) cannot be read. */
+const READABLE_ZOOM = 0.75;
+
+/** Keeps `focus` in view at a readable zoom once the layout has settled (inside the provider). */
+const FocusBridge = ({ focus, ready }: { focus: string; ready: boolean }): null => {
+  const ctx = useClientContext();
+  const easing = !useReducedMotion();
+  // Decided once, from the fitted layout: whether the whole graph is readable as fitted.
+  const fitsRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    fitsRef.current ??= ctx.playground.config.zoom >= READABLE_ZOOM;
+    const node = ctx.document.getNode(focus);
+    if (fitsRef.current || !node) return;
+    void ctx.playground.config.scrollToView({
+      entities: [node],
+      zoom: 1,
+      scrollToCenter: true,
+      easing,
+    });
+  }, [ctx, focus, ready, easing]);
+  return null;
+};
+
 /** Publishes the live playground tools to the host (inside the provider). */
 const CanvasToolsBridge = ({
   editable,
@@ -393,6 +430,8 @@ export const FlowgramCanvas = ({
   document,
   nodeReadouts,
   onNodeClick,
+  focus,
+  layout,
   editable = false,
   onChange,
   definition = false,
@@ -408,6 +447,9 @@ export const FlowgramCanvas = ({
   // (document, editable).
   const onNodeClickRef = useRef(onNodeClick);
   onNodeClickRef.current = onNodeClick;
+  // Read when the layout runs, like the callbacks: a new object does not reload the document.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   // Layout also moves nodes. Start recording user edits after it completes.
@@ -466,10 +508,19 @@ export const FlowgramCanvas = ({
       },
       isFlowingLine: (_ctx, line) => lineStatus(line).flowing,
       setLineClassName: (_ctx, line) => `molab-edge-${lineStatus(line).tone}`,
-      // Generic nodes: flowgram auto-assigns a default input + output port
-      // (see free-layout-core) so links connect without a custom registry.
+      // Generic nodes: one input and one output port, so links connect without
+      // a custom registry. Top to bottom, they sit on the top and bottom edges.
       getNodeDefaultRegistry(type) {
-        return { type, meta: {} };
+        if (layoutRef.current?.rankdir !== "TB") return { type, meta: {} };
+        return {
+          type,
+          meta: {
+            defaultPorts: [
+              { type: "input", location: "top" },
+              { type: "output", location: "bottom" },
+            ],
+          },
+        };
       },
       materials: {
         renderDefaultNode: (props: WorkflowNodeProps) => (
@@ -502,7 +553,9 @@ export const FlowgramCanvas = ({
           }
         : {}),
       async onAllLayersRendered(ctx) {
-        await ctx.tools.autoLayout();
+        await ctx.tools.autoLayout(
+          layoutRef.current ? { layoutConfig: layoutRef.current } : undefined,
+        );
         if (ctx.document.disposed) return;
         await fitGraphToPane(ctx);
         if (ctx.document.disposed) return;
@@ -544,6 +597,7 @@ export const FlowgramCanvas = ({
             >
               <FreeLayoutEditorProvider {...editorProps}>
                 {onTools ? <CanvasToolsBridge editable={editable} onTools={onTools} /> : null}
+                {focus ? <FocusBridge focus={focus} ready={layoutReady} /> : null}
                 <div
                   className={mergeClasses(
                     layoutStyles.flowgramCanvasContent2,
