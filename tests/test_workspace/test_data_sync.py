@@ -41,7 +41,7 @@ def _git(*args: str, cwd: Path | None = None) -> None:
 def machines(tmp_path: Path) -> dict[str, Path]:
     """A's workspace with history and a data remote, plus a bare git origin."""
     origin = tmp_path / "origin.git"
-    _git("init", "--bare", "-q", str(origin))
+    _git("init", "--bare", "-b", "main", "-q", str(origin))
     root = tmp_path / "a"
     ws = Workspace(root, name="lab")
     ws.materialize()

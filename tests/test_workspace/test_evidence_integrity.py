@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextvars
 import warnings
+from unittest.mock import patch
 
 import pytest
 
@@ -133,7 +134,7 @@ class TestAChildAroundTheSeal:
                 child.register(b"x", title="late.bin")
         child.close()
 
-    def test_a_file_staged_between_fold_and_seal_is_named(self, run, monkeypatch, capsys) -> None:
+    def test_a_file_staged_between_fold_and_seal_is_named(self, run, monkeypatch) -> None:
         real_fold = ExecutionContext._fold_staged
 
         def fold_then_stage(ctx: ExecutionContext) -> None:
@@ -143,9 +144,9 @@ class TestAChildAroundTheSeal:
             child.close()
 
         monkeypatch.setattr(ExecutionContext, "_fold_staged", fold_then_stage)
-        with run.start():
+        with patch("molab.workspace.execution_context._logger.warning") as warning, run.start():
             pass
-        assert "staged after the fold, not recorded: too-late.bin" in capsys.readouterr().err
+        assert "staged after the fold, not recorded: too-late.bin" in warning.call_args.args[0]
 
     def test_a_child_on_another_host_is_refused(self, run, monkeypatch) -> None:
         with run.start() as ctx:

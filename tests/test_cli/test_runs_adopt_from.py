@@ -100,7 +100,7 @@ def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked:
     checked = runner.invoke(app, ["check", "tree", str(lab)])
     assert checked.exit_code == 0, checked.output
     # No error; the one warning says the result came from a job molab did not see run.
-    assert "0 error(s), 1 warning(s)" in checked.output
+    assert "0 error(s), 1 warning(s)" in " ".join(checked.output.split())
     assert "experiment.adopted_results" in checked.output
 
 

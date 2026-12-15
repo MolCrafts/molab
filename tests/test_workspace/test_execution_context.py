@@ -22,6 +22,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -596,8 +597,11 @@ class TestExecutionContextResults:
         assert len(results) == 1
         assert json.loads(_payload(run, results[0])) == {"k": None}
 
-    def test_externally_sealed_records_no_results(self, run: Run, capsys) -> None:
-        with run.start() as ctx:
+    def test_externally_sealed_records_no_results(self, run: Run) -> None:
+        with (
+            patch("molab.workspace.execution_context._logger.warning") as warning,
+            run.start() as ctx,
+        ):
             execution_id = ctx.id
             ctx.set_result("k", 1)
             run.cancel(ctx.id)
@@ -605,7 +609,7 @@ class TestExecutionContextResults:
         assert [asset for asset in _produced(run, execution_id) if asset.title == "results"] == []
         # The sealed evidence is left as sealed; the drop is reported on this process's log.
         assert {check.state for check in run.check_evidence(execution_id)} == {"intact"}
-        assert "not recorded: results" in capsys.readouterr().err
+        assert "not recorded: results" in warning.call_args.args[0]
 
     def test_set_result_docstring_states_exit_persistence(self) -> None:
         doc = ExecutionContext.set_result.__doc__
