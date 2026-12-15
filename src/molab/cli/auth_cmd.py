@@ -15,6 +15,7 @@ from typing import Annotated, cast
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import JsonOption, emit_json, err_console
 from molab.services.auth import (
     DEFAULT_ADMIN_USERNAME,
     AuthError,
@@ -31,7 +32,7 @@ auth_app = typer.Typer(
 
 users_app = typer.Typer(
     name="users",
-    help="Manage the local user store (~/.molab/auth/users.json).",
+    help="Manage the local user store (~/.molcrafts/.molab/auth/users.json).",
     no_args_is_help=True,
 )
 auth_app.add_typer(users_app, name="users")
@@ -118,19 +119,19 @@ def auth_login(
 
     When the user store is empty, creates *user* as admin (bootstrap).
     Otherwise verifies the password and stores a CLI session token under
-    ``~/.molab/auth/cli_session``.
+    ``~/.molcrafts/.molab/auth/cli_session``.
     """
     service = get_auth_service()
     service.ensure_layout()
     password = _password_from_flags(password_stdin=password_stdin)
     if not password:
-        rprint("[red]Error:[/red] empty password")
+        err_console.print("[red]Error:[/red] empty password")
         raise typer.Exit(1)
 
     existing = service.get_user(user)
     if existing is None:
         if service.has_users() and not create:
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] user {user!r} does not exist. "
                 "Pass [cyan]--create[/cyan] or "
                 f"[cyan]molab auth users create -u {user}[/cyan]."
@@ -138,7 +139,7 @@ def auth_login(
             raise typer.Exit(1)
         # Bootstrap or explicit create.
         if role not in VALID_ROLES:
-            rprint(f"[red]Error:[/red] invalid role {role!r}")
+            err_console.print(f"[red]Error:[/red] invalid role {role!r}")
             raise typer.Exit(1)
         try:
             if not service.has_users():
@@ -146,7 +147,7 @@ def auth_login(
             else:
                 created = service.create_user(user, password, role=cast(AuthRole, role))
         except AuthError as exc:
-            rprint(f"[red]Error:[/red] {exc.message}")
+            err_console.print(f"[red]Error:[/red] {exc.message}")
             raise typer.Exit(1) from exc
         rprint(
             f"[green]OK[/green] created user [cyan]{created.username}[/cyan] role={created.role}"
@@ -155,7 +156,7 @@ def auth_login(
     try:
         authed, session = service.login(user, password)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     _save_cli_session_id(session.session_id)
     rprint(f"[green]OK[/green] logged in as [cyan]{authed.username}[/cyan] ({authed.role})")
@@ -185,11 +186,22 @@ def auth_logout(
 
 
 @auth_app.command("status")
-def auth_status() -> None:
+def auth_status(as_json: JsonOption = False) -> None:
     """Show auth enable flag and the active CLI account."""
     service = get_auth_service()
     sid = _load_cli_session_id()
     state = service.status(sid, enabled=is_auth_enabled())
+    if as_json:
+        session = service.resolve_session(sid)
+        emit_json(
+            {
+                "enabled": is_auth_enabled(),
+                "users": service.users.count(),
+                "user": None if session is None else session.username,
+                "role": None if session is None else session.role,
+            }
+        )
+        return
     rprint(f"auth.enabled (process): {is_auth_enabled()}")
     rprint(f"users on disk: {service.users.count()}")
     if state.authenticated and state.user is not None:
@@ -215,14 +227,14 @@ def auth_switch(
         typer.Option("--password-stdin", help="Read password from stdin."),
     ] = False,
 ) -> None:
-    """Switch the active CLI account (gh auth switch)."""
+    """Switch the active CLI account."""
     service = get_auth_service()
     password = _password_from_flags(password_stdin=password_stdin)
     sid = _load_cli_session_id()
     try:
         authed, session = service.switch(sid, user, password)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     _save_cli_session_id(session.session_id)
     rprint(f"[green]OK[/green] switched to [cyan]{authed.username}[/cyan]")
@@ -234,7 +246,7 @@ def auth_token() -> None:
     sid = _load_cli_session_id()
     token = get_auth_service().token_for(sid)
     if not token:
-        rprint("[red]Error:[/red] not logged in")
+        err_console.print("[red]Error:[/red] not logged in")
         raise typer.Exit(1)
     # stdout only the token — scripts pipe this (gh auth token style).
     sys.stdout.write(token + "\n")
@@ -246,7 +258,7 @@ def auth_refresh() -> None:
     sid = _load_cli_session_id()
     record = get_auth_service().refresh(sid)
     if record is None:
-        rprint("[red]Error:[/red] not logged in")
+        err_console.print("[red]Error:[/red] not logged in")
         raise typer.Exit(1)
     _save_cli_session_id(record.session_id)
     rprint(f"[green]OK[/green] session refreshed (expires {record.expires_at})")
@@ -281,7 +293,7 @@ def users_create(
 ) -> None:
     """Create a user in the local store."""
     if role not in VALID_ROLES:
-        rprint(f"[red]Error:[/red] invalid role {role!r}")
+        err_console.print(f"[red]Error:[/red] invalid role {role!r}")
         raise typer.Exit(1)
     password = _password_from_flags(password_stdin=password_stdin)
     ws = [w.strip() for w in (workspaces or "*").split(",") if w.strip()]
@@ -290,7 +302,7 @@ def users_create(
             user, password, role=cast(AuthRole, role), workspaces=ws
         )
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] created {created.username} role={created.role}")
 
@@ -299,10 +311,11 @@ def users_create(
 def users_delete(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Delete a local user."""
     try:
         get_auth_service().delete_user(user)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] deleted {user}")
 
@@ -312,13 +325,14 @@ def users_set_role(
     user: Annotated[str, typer.Option("--user", "-u")],
     role: Annotated[str, typer.Argument(help="admin | operator | viewer")],
 ) -> None:
+    """Set a user's role."""
     if role not in VALID_ROLES:
-        rprint(f"[red]Error:[/red] invalid role {role!r}")
+        err_console.print(f"[red]Error:[/red] invalid role {role!r}")
         raise typer.Exit(1)
     try:
         updated = get_auth_service().set_role(user, cast(AuthRole, role))
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] {updated.username} role={updated.role}")
 
@@ -328,10 +342,11 @@ def users_set_workspaces(
     user: Annotated[str, typer.Option("--user", "-u")],
     keys: Annotated[list[str], typer.Argument(help="Workspace keys or *")],
 ) -> None:
+    """Set the workspaces a user may open."""
     try:
         updated = get_auth_service().set_workspaces(user, keys)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] {updated.username} workspaces={','.join(updated.workspaces)}")
 
@@ -341,11 +356,12 @@ def users_passwd(
     user: Annotated[str, typer.Option("--user", "-u")],
     password_stdin: Annotated[bool, typer.Option("--password-stdin")] = False,
 ) -> None:
+    """Set a user's password."""
     password = _password_from_flags(password_stdin=password_stdin)
     try:
         get_auth_service().set_password(user, password)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] password updated for {user}")
 
@@ -354,10 +370,11 @@ def users_passwd(
 def users_disable(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Disable a user's sign-in without deleting the user."""
     try:
         get_auth_service().set_disabled(user, True)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] disabled {user}")
 
@@ -366,9 +383,10 @@ def users_disable(
 def users_enable(
     user: Annotated[str, typer.Option("--user", "-u")],
 ) -> None:
+    """Re-enable a disabled user."""
     try:
         get_auth_service().set_disabled(user, False)
     except AuthError as exc:
-        rprint(f"[red]Error:[/red] {exc.message}")
+        err_console.print(f"[red]Error:[/red] {exc.message}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] enabled {user}")

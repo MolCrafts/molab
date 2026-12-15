@@ -28,8 +28,7 @@ class RunStatus(StrEnum):
 
     Lives here (the workspace schema source of truth) rather than in
     ``run.py`` so the run-lifecycle collaborators can import it without a
-    circular ``run.py`` dependency. Re-exported from ``run.py`` for
-    backward compatibility (``from molab.workspace.run import RunStatus``).
+    circular ``run.py`` dependency.
     """
 
     PENDING = "pending"
@@ -56,8 +55,8 @@ class RunStatus(StrEnum):
 #      unify-folder-abstraction chain) carries an explicit ``updated_at``
 #      because filesystem ``mtime`` is unreliable across rsync / git
 #      checkout / cross-host copy and can't anchor the global folder
-#      index. The deviation is scoped to the new ``FolderMetadata`` model;
-#      legacy entity metadata above keeps the mtime-based design.
+#      index. The deviation is scoped to ``FolderMetadata``; the entity
+#      metadata above keeps the mtime-based design.
 
 
 class FolderMetadata(BaseModel, frozen=True):
@@ -111,11 +110,20 @@ class WorkspaceMetadata(BaseModel, frozen=True):
     ``type`` is the OKF concept kind. It lives in the root ``index.md`` record.
     """
 
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     id: str
     name: str
     type: str = "workspace.root"
     created_at: UtcDatetime = Field(default_factory=utc_now)
     targets: list[ComputeTarget] = Field(default_factory=list)
+    data_remote: str | None = None
+    """Where asset bytes too big for git are pushed and fetched (G14).
+
+    An absolute local path or a molq destination ``cluster:/path``; a
+    content-addressed store (:mod:`molab.workspace.data_store`). Kept in the
+    record so a collaborator's clone knows where its bytes are.
+    """
 
 
 class ProjectMetadata(BaseModel, frozen=True):
@@ -123,6 +131,8 @@ class ProjectMetadata(BaseModel, frozen=True):
 
     ``type`` lives in the project's ``index.md`` record.
     """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     name: str
@@ -151,12 +161,11 @@ class ExperimentMetadata(BaseModel, frozen=True):
     exactly one reference, either the ``workflow_entrypoint`` locator or
     the opaque IR in ``workflow.ir.json``.
 
-    ``model_config`` ignores extra fields so records written
-    by older molab versions (which may carry now-removed keys like
-    ``workflow``) still load cleanly.
+    An unknown key is refused (a record an older molab wrote does not load,
+    there is no version stamp: the shape is the format).
     """
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     name: str
@@ -169,8 +178,7 @@ class ExperimentMetadata(BaseModel, frozen=True):
     revision_created_at: UtcDatetime = Field(default_factory=utc_now)
     definition_hash: str
 
-    # Association record. ``None`` is unbound, or a legacy experiment
-    # written before the kind existed. The IR itself stays opaque.
+    # Association record. ``None`` is unbound. The IR itself stays opaque.
     workflow_kind: WorkflowKind | None = None
     # THE workflow locator for every Run of this experiment: the
     # ``"<file>:<qualname>"`` coordinate a worker re-imports to rebuild the
@@ -201,7 +209,7 @@ class RunMetadata(BaseModel, frozen=True):
     Execution.
     """
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
     type: str = "workspace.run"

@@ -849,7 +849,7 @@ class TestReconcileSubmission:
 
         run, transport = _submit_remote(monkeypatch, tmp_path)
         transport.texts["/executions/e01/execution.json"] = json.dumps(
-            {"schema_version": 4, **run.execution("e01").model_dump(mode="json")}
+            run.execution("e01").model_dump(mode="json")
         )
         _install_refreshing_molq(monkeypatch, state="failed")
 
@@ -877,7 +877,6 @@ class TestReconcileSubmission:
         local = run.execution("e01")
         transport.texts["/executions/e01/execution.json"] = json.dumps(
             {
-                "schema_version": 4,
                 **local.model_dump(mode="json"),
                 "status": "running",
                 "started_at": "2026-01-01T00:00:01Z",

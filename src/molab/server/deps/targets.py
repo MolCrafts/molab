@@ -15,7 +15,7 @@ def get_workspace_target_registry():  # noqa: ANN201 — return type stated in d
     """Return the process-singleton :class:`WorkspaceTargetRegistry`.
 
     The registry is server-process scope (lives at
-    ``~/.molab/workspace_targets.json`` in production) so it must
+    ``~/.molcrafts/.molab/workspace_targets.json`` in production) so it must
     exist *before* any workspace is open.  Tests should override this
     dependency via ``app.dependency_overrides`` rather than touching
     the singleton.

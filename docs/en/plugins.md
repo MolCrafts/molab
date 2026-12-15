@@ -3,9 +3,9 @@
 ## Scientific data vs plugins (dependency DAG)
 
 **A molab Run is not a MolRec record.** The Run is a workspace *host*
-(``index.md`` definition only, per-execution ``alive`` heartbeat, execution
+(``index.md`` definition only, per-attempt ``execution.json``, execution
 ``out/``, ``source/``). Scientific packages are **MolRec** products
-landed under the run or written beside it. Do not treat ``run.json`` as
+landed under the run or written beside it. Do not treat the run's ``index.md`` record as
 MolRec ``status/`` / ``meta/``.
 
 Latest molrec L4 (see molrec ``docs/spec/storage.md``):
@@ -15,7 +15,7 @@ molrec (protocol)  — never imported; products follow the spec by convention
                       ↓
               molab / molvis / molplot  (the layers that obey and evolve it)
                       ↓
-              molab Run (host: run.json + alive — not a Record)
+              molab Run (host: index.md + execution.json — not a Record)
                       ↓
    host metrics / plots (plugin activation by suffix):
      *.mlp.jsonl       live WAL at executions/<id>/metrics.mlp.jsonl
@@ -54,7 +54,7 @@ ingest does not write MolRec ``meta`` / ``status``.
 
 ```bash
 # CLI (same core as the API)
-molab runs ingest-metrics <project> <experiment> <run_id>
+molab runs ingest-metrics <run_id>
 ```
 
 ```http

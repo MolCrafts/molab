@@ -1,4 +1,4 @@
-"""Tree data model for the ``molab explore`` TUI.
+"""Tree data model for the ``molab workspace explore`` TUI.
 
 Owns everything the explorer knows about a workspace *before* any
 rendering happens: the :class:`TreeNode` dataclass, the tree builder
@@ -72,21 +72,8 @@ def _short_id(full: str) -> str:
 
 
 def _short_exec_label(exec_id: str) -> str:
-    """Format an execution id for the tree: ``eNN`` renders as ``exec-eNN``.
-
-    A legacy ``exec-<id>[-N]`` id is shortened to ``exec-<6char>[#N]``.
-    """
-    body = exec_id
-    if body.startswith("exec-"):
-        body = body[5:]
-    # Split attempt suffix like "...-2"
-    attempt = ""
-    if "-" in body:
-        parts = body.rsplit("-", 1)
-        if parts[1].isdigit():
-            body = parts[0]
-            attempt = f"#{parts[1]}"
-    return f"exec-{_short_id(body)}{attempt}"
+    """Format an execution id for the tree: ``eNN`` renders as ``exec-eNN``."""
+    return f"exec-{exec_id}"
 
 
 # ── Tree builder ──────────────────────────────────────────────────────────────

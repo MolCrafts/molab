@@ -4,7 +4,7 @@ An Asset is one registered file: one id, one content, one ref `molab:asset/<id>`
 
 The record and the payload live together under the workspace, a project, or an experiment: `assets/<slot>/asset.json` plus the payload file beside it. An import's slot is its title (`assets/brief/`); an attempt's product is slotted by run (`assets/model-pbix-br--network-data/`). A slot never grows a `-2` suffix. Sealing an attempt commits its run's slots, so the tree is clean afterwards. A run does not store a second product record. "What did this attempt register?" is `run.produced_assets(execution_id=None)`: the latest attempt when no id is given, none for a run that has not run.
 
-Files a task writes under `out/<task>/` or `work/` are not assets until something registers them. Logs, `traceback.txt`, `alive`, and `metrics.mlp.jsonl` are evidence of the attempt. `ctx.checkpoint` writes a file under `checkpoints/` and returns a path.
+Files a task writes under `out/<task>/` or `work/` are not assets until something registers them. Logs, `traceback.txt` and `metrics.mlp.jsonl` are evidence of the attempt. `ctx.checkpoint` writes a file under `checkpoints/` and returns a path.
 
 ## Register
 
@@ -46,7 +46,7 @@ produced = run.produced_assets()
 payload = produced[0].content  # digest and size; the file is asset.file
 ```
 
-`{scope}.assets` is that scope's repository. A record that still has `versions/`, or an `asset.json` with no `origin`, raises `UnmigratedAssetError`. Readers do not rewrite it. `molab init` may mint a new id for bytes that should be kept.
+`{scope}.assets` is that scope's repository. An `asset.json` that does not validate (an older molab wrote it) raises `WorkspaceFormatError`. Nothing rewrites it: before 1.0 the on-disk format changes without a migration path, so re-register the bytes.
 
 ## Knowledge
 

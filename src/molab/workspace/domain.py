@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from molab._typing import JSONValue
 
@@ -84,29 +84,6 @@ class RunStatusSummary(BaseModel):
 ADOPTED_EVIDENCE_KIND: Final = "adopted"
 
 
-def _evidence_kind(item: object) -> object:
-    """The ``kind`` of one evidence entry, as stored (a mapping) or as a model."""
-    return item.get("kind") if isinstance(item, Mapping) else getattr(item, "kind", None)
-
-
-def _reads_as_adopted(record: Mapping[str, object]) -> bool:
-    """Whether a stored attempt record with no ``observed`` key is an adopted one."""
-    evidence = record.get("evidence")
-    if isinstance(evidence, Sequence) and any(
-        _evidence_kind(item) == ADOPTED_EVIDENCE_KIND for item in evidence
-    ):
-        return True
-    # ``adopt`` writes one sealed record whose creation is its start, with no
-    # environment and no workflow; an attempt molab starts is created first.
-    return (
-        record.get("sealed_at") is not None
-        and not record.get("environment")
-        and record.get("workflow_hash") is None
-        and record.get("created_at") is not None
-        and record.get("created_at") == record.get("started_at")
-    )
-
-
 class EvidenceRef(BaseModel):
     """Integrity descriptor for execution evidence that is not an Artifact."""
 
@@ -116,6 +93,47 @@ class EvidenceRef(BaseModel):
     rel_path: str
     digest: str
     size: int
+
+
+class InputPin(BaseModel):
+    """Which bytes of one input asset an attempt started with.
+
+    A run names its inputs by asset id, and an asset's bytes can be replaced
+    in place under the same id. The pin is the asset's digest at the moment
+    the attempt started, so a later replacement shows the attempt consumed
+    other bytes than the asset now holds (``molab history status``).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    asset_id: str
+    digest: str
+
+
+EvidenceState = Literal["intact", "late_output", "changed", "missing"]
+
+
+class EvidenceCheck(BaseModel):
+    """What one sealed evidence file looks like now, against its :class:`EvidenceRef`.
+
+    The seal's digest covers the file's first ``size`` bytes, so integrity is
+    a property of that prefix:
+
+    * ``intact`` — the prefix matches and nothing follows it;
+    * ``late_output`` — the prefix matches and ``late_bytes`` were appended
+      after the seal (a body that printed on after a ``cancel`` or the reaper
+      sealed its attempt, or a child inside its seal-check window); the
+      sealed evidence is unchanged;
+    * ``changed`` — the prefix no longer matches: the evidence was rewritten;
+    * ``missing`` — the file is gone or shorter than the sealed prefix.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: str
+    rel_path: str
+    state: EvidenceState
+    late_bytes: int = 0
 
 
 class SourceFile(BaseModel):
@@ -227,32 +245,17 @@ class Execution(BaseModel):
 
     ``sha256:...`` over the task code and the edges. It changes when that
     graph changes. A start-time fact written by ``ExecutionRepository.start``;
-    always ``None`` on a QUEUED record. Records written before this field
-    was named ``workflow_hash`` stored the same value as ``workflow_digest``.
+    always ``None`` on a QUEUED record.
     """
+    inputs: tuple[InputPin, ...] = ()
+    """The digest of each of the run's input assets when this attempt started.
 
-    @model_validator(mode="before")
-    @classmethod
-    def _accept_legacy_workflow_hash(cls, data: object) -> object:
-        """Read ``workflow_digest`` from an older ``execution.json``.
-
-        Product lists, checkpoint ids, and observed-input ids from the
-        removed artifact record, and the removed ``sealed_commit``, are
-        dropped on read. A sealed record is never rewritten to remove them.
-        The product ids were never asset ids; the bytes stay in the attempt
-        directory until someone imports them as an asset.
-        """
-        if not isinstance(data, dict):
-            return data
-        migrated = dict(data)
-        if "workflow_digest" in migrated:
-            migrated.setdefault("workflow_hash", migrated.pop("workflow_digest"))
-        migrated.pop("workflow_digest", None)
-        for key in ("artifacts", "checkpoint_artifact_id", "observed_input_ids", "sealed_commit"):
-            migrated.pop(key, None)
-        if "observed" not in migrated and _reads_as_adopted(migrated):
-            migrated["observed"] = False
-        return migrated
+    A start-time fact written by ``ExecutionRepository.start``, in the order
+    of the run's ``inputs``. An input that did not resolve to an asset is not
+    pinned (the workflow then fails on it). Empty, and left out of
+    ``execution.json``, when the run names no inputs and for an adopted
+    attempt, which molab did not see start.
+    """
 
     evidence: tuple[EvidenceRef, ...] = ()
     observed: bool = True
@@ -508,12 +511,15 @@ __all__ = [
     "AssetOrigin",
     "AssetScope",
     "ContentRef",
+    "EvidenceCheck",
     "EvidenceRef",
+    "EvidenceState",
     "Execution",
     "ExecutionMode",
     "ExecutionOrigin",
     "ExecutionStatus",
     "ImportOrigin",
+    "InputPin",
     "RunStatusSummary",
     "SourceFile",
     "SourceManifest",

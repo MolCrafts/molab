@@ -1,4 +1,4 @@
-"""Operator config (``~/.molab/config.json``) — the file loader and writer.
+"""Operator config (``~/.molcrafts/.molab/config.json``) — the file loader and writer.
 
 The loader is shared: the CLI (``molab config``), the server (tunnel
 settings, ``molab.server.tunnel.settings``) and :mod:`molab.services.auth`
@@ -20,10 +20,12 @@ from typing import Any
 
 from mollog import get_logger
 
+from molab.paths import user_dir
+
 logger = get_logger(__name__)
 
 #: Canonical on-disk operator config file (shared with ``molab config``).
-OPERATOR_CONFIG_PATH = Path.home() / ".molab" / "config.json"
+OPERATOR_CONFIG_PATH = user_dir() / "config.json"
 
 
 def load_operator_config(path: Path | None = None) -> dict[str, Any]:

@@ -100,7 +100,7 @@ A `Report` is defined by its purpose (telling readers), not by its length: a
 result written up at length is still a `Finding`.
 
 A file whose `class:` is absent or names no class is not a document: it is not
-listed, searched or opened, and `molab validate` reports it (`knowledge.class`).
+listed, searched or opened, and `molab check tree` reports it (`knowledge.class`).
 
 ### A Goal is a portable completion contract
 
@@ -139,7 +139,7 @@ Shear thinning of molten NaCl~\cite{petravic2003}.
 Each `\cite` key is the file name of a `Literature` document in the
 manuscript's level or a level above it (the project, then the workspace root).
 That is its `cites` edge, so the Literature lists the Manuscript among its
-backlinks. A key no Literature document answers is a `molab validate` error
+backlinks. A key no Literature document answers is a `molab check tree` error
 (`knowledge.citation`). The bibliography has no file of its own:
 `molab knowledge bib DOC --out references.bib` writes it from those documents
 (`@article` when the Literature has a venue, `@misc` otherwise) and refuses to
@@ -161,12 +161,12 @@ key the class does not declare (a delegation record, `holds_under`, a Todo's
 narrative. A link to an attempt's record file
 (`runs/<run>/executions/<x>/execution.json`) becomes that execution's `molab:`
 ref, which is what anchors a `Report` or `Finding`. A declared key whose value
-the class refuses is left for `molab validate` to report.
+the class refuses is left for `molab check tree` to report.
 
 Beside its fields, every document's frontmatter carries the same keys:
 `class`, `name`, `created_by`, `created_at`, `tags`. A key the class does not
 declare, or a value its fields refuse (a `verdict` outside its vocabulary), is
-refused on write and reported by `molab validate` (`knowledge.fields`); it is
+refused on write and reported by `molab check tree` (`knowledge.fields`); it is
 never replaced by the default. A class's fields are a pydantic model, so a
 subclass extends its parent's.
 
@@ -178,10 +178,10 @@ take these as plain strings; given none, a sourced class names its host.
 
 A `Report` or a `Finding` rests on registered bytes: it must link at least one
 `molab:` asset, run or execution. A write that does not is refused (422 over
-HTTP), and `molab validate` reports a hand-written one (`knowledge.unanchored`).
+HTTP), and `molab check tree` reports a hand-written one (`knowledge.unanchored`).
 
 That is one instance of a general rule: a write is refused exactly when
-`molab validate` would report an error for the document it leaves. Besides an
+`molab check tree` would report an error for the document it leaves. Besides an
 unanchored `Report` or `Finding`, that is a frontmatter its class refuses
 (`knowledge.fields`), a `localhost` or loopback link (`knowledge.ephemeral_link`),
 a numbered name such as `notes-v2` (`knowledge.versioned_name`), and page
@@ -190,7 +190,7 @@ markup — `<!doctype`, `<html>`, `<head>`, `<body>`, `<iframe>`, `<script>` or
 `.html` document is the one meant to be a page). Nothing is written; over HTTP
 the write is 422 and the message names each rule and the offending text. The
 one rule that reads more than one document, `knowledge.stage` (below), is
-reported by `molab validate` and the end-of-session check but refuses no write,
+reported by `molab check tree` and the end-of-session check but refuses no write,
 so a Todo may be written before its Roadmap.
 Moving or renaming a document still relinks the documents that point at it,
 even one that already breaks a rule.
@@ -229,7 +229,7 @@ file of a run that never succeeded measure nothing. A `met` or `missed`
 typed by hand must agree with the measurements beside it, or the write is
 refused (`knowledge.fields`); `evaluate` measures over one that does not.
 
-`molab validate` then reads more than the document, so these rules are
+`molab check tree` then reads more than the document, so these rules are
 reported and refuse no write:
 
 | Rule | What it reports |
@@ -398,7 +398,7 @@ A task body cannot call it: `TaskContext` has no path up to the Run. After
 `molab run`, list the parts with `molab knowledge parts`.
 
 ```console
-$ molab knowledge parts <run-id> --path .
+$ molab knowledge parts <run-id> -ws .
 ```
 
 ## Layering
@@ -437,7 +437,7 @@ for hit in wiki.search("cooling").hits:
     print(hit.entry.title)
 ```
 
-`qualify_run_id` stays as the permanent qualifier for a legacy bare run id. A source that is not the workspace uses its registered root as the container.
+`qualify_run_id` turns a bare run id a person types into its `molab:` ref. A source that is not the workspace uses its registered root as the container.
 If a wiki's documents sit under `<wiki>/knowledges/`, re-register that directory
 as the source root: `molab knowledge sources remove <name>`, then
 `molab knowledge sources add <name> <wiki>/knowledges`.
@@ -468,6 +468,26 @@ read. The document page's header switches between them; an old version opens
 read-only. A figure cited as `molab:asset/<id>` shows the asset's current
 bytes, not the bytes at that version. Versions need a local workspace with git;
 without one the document still reads, it simply has no versions.
+
+## In the web UI: the Knowledge Map
+
+In the web UI, knowledge files are browsed under **Workspace → Project →
+Experiment**. Select a project in the explorer to open its Knowledge Map editor tab;
+**Knowledge Map** previews that project's documents plus their connected workspace
+knowledge (plans, hypotheses and references), while retaining
+the file browser. The Files explorer also offers **Open Knowledge Map**, and a
+project page has a **Knowledge Map** action. Select a document in the map
+for its excerpt and references; open the document to return to its page.
+Node icons and colors identify document types. A solid blue workflow arrow runs
+from the source document to the work derived from it. Dashed arrows follow the
+direction of support, contradiction, citation or reference. **Filters** lets
+you show or hide document types, relation types and individual arrows. Right-click
+a node to hide it or focus on its neighbours. The preview lists **Origins** and
+**Used by** with shortest-path step counts for `derived_from` relations. The
+**Open Knowledge Map** action on a project document opens its Knowledge Map
+with that document selected. The offline NVE showcase includes a synthetic
+plan → observation → findings → report chain, conflicting
+evidence, an external citation, an asset/run source and a missing reference.
 
 ## Next
 

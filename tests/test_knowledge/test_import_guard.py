@@ -56,6 +56,7 @@ LAYER0_ALLOWED: tuple[str, ...] = (
     "molab.gitignore",
     "molab.ids",
     "molab.path",
+    "molab.paths",
     "molab.atomicio",
     "molab._typing",
     "molab.frontmatter",

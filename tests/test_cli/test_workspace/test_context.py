@@ -1,4 +1,4 @@
-"""``molab context`` consumes the services knowledge projection.
+"""``molab workspace context`` consumes the services knowledge projection.
 
 knowledge-crossref-07: the CLI defines no projection of its own — it hands the
 complete ``WorkspaceContext`` from ``molab.services.knowledge_context`` to
@@ -66,7 +66,7 @@ class TestContextRendersKnowledgeRows:
         ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")
         seen = _record(monkeypatch)
 
-        result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
+        result = CliRunner().invoke(app, ["workspace", "context", "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
         assert len(seen) == 1
@@ -78,7 +78,7 @@ class TestContextRendersKnowledgeRows:
     def test_prints_the_knowledge_count(self, tmp_path: Path) -> None:
         ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")
 
-        result = CliRunner().invoke(app, ["context", "--workspace", str(ws.root)])
+        result = CliRunner().invoke(app, ["workspace", "context", "--workspace", str(ws.root)])
 
         assert result.exit_code == 0, result.output
         assert "knowledge:   2" in result.stdout

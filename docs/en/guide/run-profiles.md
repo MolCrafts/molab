@@ -115,7 +115,7 @@ Before execution begins, `molab run` writes profile information into the run met
 }
 ```
 
-This matters for two reasons. First, different profiles of the same experiment become distinct run identities instead of colliding in the same run directory. Second, replay and debugging stay grounded in real metadata: you can inspect `run.json`, recover the exact merged config, and understand which execution slice produced the artifacts on disk.
+This matters for two reasons. First, different profiles of the same experiment become distinct run identities instead of colliding in the same run directory. Second, replay and debugging stay grounded in real metadata: you can inspect the attempt's `execution.json`, recover the exact merged config, and understand which execution slice produced the artifacts on disk.
 
 That same persisted metadata feeds other user-visible behaviors. The run monitor can distinguish profiles, replay tooling can reconstruct the chosen config, and task code running under `molab execute RUN_DIR` binds its parameters from the same config payload the original run used.
 

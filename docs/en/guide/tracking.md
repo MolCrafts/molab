@@ -55,6 +55,8 @@ with run.start() as ctx:
     ctx.log("stdout").tail(20)  # the last 20 lines
 ```
 
+**Nothing lands after the seal.** The seal records a digest of each log's first `size` bytes. Once an attempt is sealed — by its own exit, or from another process by `molab runs cancel` or the reaper while the body still runs — a print or a log line is dropped with one warning, and an exit after an external seal writes nothing more into the attempt (what it did not record is named in the process's own log). `run.check_evidence("e01")` checks each sealed file: `intact`, `late_output` (bytes after the sealed prefix, which is unchanged), `changed` or `missing`.
+
 **Where it shows up.** A run's **Logs** tab shows one attempt's logs, one stream at a time: `stdout`, `stderr` (in red) or `run`. It reads each stream incrementally through `…/logs/{stream}?offset=`, polls only while the attempt is active, and follows the bottom unless you have scrolled up. A stream with nothing in it says so ("No stderr captured."). The browser keeps the last 2 MB of a stream; past that, the head is dropped and a link opens the whole `stdout.log`, `stderr.log` or `run.log`.
 
 ## Metrics
@@ -120,6 +122,43 @@ When an attempt runs a task, the node cache stores the metric records the task w
 
 **Where it shows up.** A series or card that holds replayed records carries a small "replayed from e01" marker, naming the attempt that measured them.
 
+### Comparing runs
+
+Each attempt's scalar metrics are summarized in its experiment's catalog: for
+every key, the latest value (the one at the largest step), the minimum, the
+maximum and the count. `molab runs compare` reads those summaries, so a
+thousand runs are compared without opening their logs. It filters and sorts
+the way MLflow's `search_runs` does:
+
+```bash
+molab runs compare -p md -e tg --sort "-metrics.density"
+molab runs compare --where "params.T >= 350 and metrics.pe:max > -4640" --stat max -m pe
+molab runs compare RUN_ID RUN_ID --json
+```
+
+The table shows each run's status, the parameters that differ between the
+runs and one column per metric. Parameters that every run shares appear once,
+under the table. A filter is a list of clauses joined by `and`, each one
+`FIELD OP VALUE`:
+
+| Field | Meaning |
+|---|---|
+| `params.KEY` | a run parameter |
+| `metrics.KEY` | the latest value of a metric (`metrics.KEY:min`, `:max`, `:count` for the others) |
+| `status`, `attempts`, `dir` | the run's status, its number of attempts, its directory name |
+
+`OP` is one of `=` `!=` `<` `<=` `>` `>=`. A value is a number, a quoted
+string, `true` / `false` / `null`, or a bare word. A run that lacks the field,
+or holds a value of another type, does not match. A sort key is `FIELD`, or
+`-FIELD` (or `FIELD desc`) for descending, and runs that lack it come last.
+A run's metrics are those of its latest attempt, the same attempt its status
+comes from.
+
+From Python, the same query is
+`molab.workspace.run_query.query_runs(workspace.fs, experiment.path, where=..., order_by=[...])`.
+`compare_runs(hits)` splits the parameters into those that vary and those
+that do not.
+
 ## Commands
 
 `CommandTask` captures its child's stdout and stderr. Inside an execution it also appends them to `stdout.log` / `stderr.log` when the command returns, whether it succeeded or failed. The task's return value is unchanged.
@@ -137,7 +176,7 @@ Code that is not a molab task gets the same surface through `molab.track()`. It 
         assert molab.track() is ctx
     ```
 
-2. **The process is a child of a molab execution** (`MOLAB_EXECUTION_DIR` is set): it returns an attached tracker, current for the whole process, and `with` does nothing. Prints go to the parent attempt's `stdout.log` / `stderr.log` and metrics to its `artifacts/metrics.mlp.jsonl`, each appended with `O_APPEND`, and every record carries `tags.task` from `MOLAB_TASK`. An artifact is only *staged*: copied into `work/_molab/staged/<n>-<basename>` with one line in `work/_molab/artifacts.jsonl`. The parent records the staged artifacts at `artifacts/<name>` when it seals, with `metadata.staged_by="child"` and `metadata.task`; the child never writes `execution.json`. Attaching to a sealed attempt raises. The child re-reads the seal at most every 5 seconds before a write, and after it a print or a metric is dropped with one warning (never an exception), while `emit_artifact` raises. Launch a child from your own code by merging `child_env()` into its environment:
+2. **The process is a child of a molab execution** (`MOLAB_EXECUTION_DIR` is set): it returns an attached tracker, current for the whole process, and `with` does nothing. Prints go to the parent attempt's `stdout.log` / `stderr.log` and metrics to its `metrics.mlp.jsonl`, each appended with `O_APPEND`, and every record carries `tags.task` from `MOLAB_TASK`. A registered file is only *staged*: copied into `work/_molab/staged/<n>-<basename>` with one line in `work/_molab/staged.jsonl`. The parent registers the staged files as assets when it exits, tagged `staged_by=child`; the child never writes `execution.json`. Attaching to a sealed attempt raises, and so does attaching from a host other than the owner's: appends from several hosts to one file are not safe on a network filesystem, so there you unset `MOLAB_EXECUTION_DIR`, track into an offline directory and fold it in with `molab runs adopt`. The child re-reads the seal at most every 5 seconds before a print or a metric, and after it the write is dropped with one warning (never an exception); `register` re-reads the seal every time and raises once it is sealed. A file staged after the parent folded the manifest is named in the parent's log, not recorded. Launch a child from your own code by merging `child_env()` into its environment:
 
     ```python
     import os
@@ -191,7 +230,7 @@ Code that is not a molab task gets the same surface through `molab.track()`. It 
     The directory holds `stdout.log`, `stderr.log`, `artifacts/metrics.mlp.jsonl`, the staged files and their manifest under `work/_molab/`, and `work/_molab/track.json` (start time, host, pid, argv, Python, working directory). Its `finished_at` is written at interpreter exit, by `t.close()`, or when a `with` around the tracker exits. Fold it into a run afterwards:
 
     ```bash
-    molab runs adopt tg cooling rate=10 --from runs/rate-10 --params '{"rate": 10}'
+    molab runs adopt rate=10 -p tg -e cooling --from runs/rate-10 --params '{"rate": 10}'
     ```
 
     The adopted attempt is sealed with `stdout.log` / `stderr.log` at its root, the WAL registered as the `molplot.metrics` Artifact, and each staged file at `artifacts/<name>` as an Artifact (`metadata.staged_by="offline"`). The start and finish come from `track.json` unless you pass `--started` / `--finished`. Everything else in the directory (`work/`) stays where it is. A refused adoption, for example two files landing on the same name, moves everything back. In Python the same thing is `run.adopt_execution(started_at=…, finished_at=…, tracked="runs/rate-10")`.

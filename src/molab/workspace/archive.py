@@ -56,7 +56,7 @@ def archive_folder_zip(folder: Folder) -> bytes:
                 try:
                     mtime = fs.stat(path).mtime
                     info.date_time = time.localtime(mtime)[:6]
-                except Exception:
+                except OSError:  # no mtime: the zip entry keeps its default date
                     pass
                 zf.writestr(info, data)
 

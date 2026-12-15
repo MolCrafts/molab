@@ -29,7 +29,7 @@ from .base import (
     _reconstruct,
     _record_payload,
 )
-from .entity_record import EntityRecord, read_record
+from .entity_record import read_record
 from .errors import RunExistsError, RunNotFoundError
 from .folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_RUN_KIND, Folder, register_entity_class
 from .fs import PathArg
@@ -41,27 +41,23 @@ if TYPE_CHECKING:
     from .domain import Asset
     from .experiment import Experiment
 
-# Re-exported for backward compatibility — the canonical definition now
-# lives in ``.models`` so the run-lifecycle collaborators can import it
-# without a circular ``run.py`` dependency.
 from .domain import (
     ACTIVE_EXECUTION_STATUSES,
     FAILED_EXECUTION_STATUSES,
     TERMINAL_EXECUTION_STATUSES,
+    EvidenceCheck,
     Execution,
     ExecutionMode,
     ExecutionStatus,
+    InputPin,
     RunStatusSummary,
 )
-from .execution_context import (
-    _PROFILE_KEYS,
-    RunContext,
-    _creation_environment,
-    _system_agent,
-)
+from .execution_context import RunContext
 from .execution_dirs import JOBS, OUT, SOURCE
-from .execution_repository import _START_TIME_KEYS, ExecutionRepository
-from .history import MOLAB_DIR, AgentRef
+from .execution_environment import _PROFILE_KEYS, _creation_environment, _system_agent
+from .execution_fields import _START_TIME_KEYS
+from .execution_repository import ExecutionRepository
+from .history import AgentRef
 from .source_snapshot import SourceCaptureError, copy_sources, source_manifest
 
 _logger = get_logger(__name__)
@@ -71,7 +67,6 @@ __all__ = [
     "TERMINAL_STATUSES",
     "Run",
     "RunContext",
-    "RunStatus",
     "RunWorkflowExecutor",
     "set_run_executor",
 ]
@@ -376,9 +371,11 @@ class Run(Folder):
         return cls.from_record(child_dir, parent, cls._require_record(child_dir, parent))
 
     @classmethod
-    def from_record(cls, child_dir: PathArg, parent: Folder, record: EntityRecord) -> Run:
-        """Rebuild a Run from a record its caller already read (one read per run)."""
-        meta = _load_metadata(RunMetadata, record.canonical)
+    def from_record(
+        cls, child_dir: PathArg, parent: Folder, canonical: Mapping[str, JSONValue]
+    ) -> Run:
+        """Rebuild a Run from the canonical zone its caller already read (one read per run)."""
+        meta = _load_metadata(RunMetadata, canonical, where=child_dir)
         # Runs have no separate human name — ``RunMetadata`` only carries ``id``.
         folder_meta = FolderMetadata(
             id=meta.id,
@@ -432,6 +429,25 @@ class Run(Folder):
     def inputs(self) -> tuple[str, ...]:
         """Asset ids this run declares as inputs."""
         return self._entity_metadata.inputs
+
+    def input_pins(self) -> tuple[InputPin, ...]:
+        """The current digest of each input asset, in ``inputs`` order.
+
+        What an attempt records as it starts (``Execution.inputs``). An id
+        that names no asset is left out: the workflow fails on it with its
+        own error, and nothing here guesses.
+        """
+        if not self.inputs:
+            return ()
+        from .asset_repository import asset_by_id
+
+        workspace = self.experiment.project.workspace
+        pins: list[InputPin] = []
+        for asset_id in self.inputs:
+            asset = asset_by_id(workspace, asset_id)
+            if asset is not None:
+                pins.append(InputPin(asset_id=asset_id, digest=asset.content.digest))
+        return tuple(pins)
 
     @property
     def target(self) -> str | None:
@@ -634,13 +650,14 @@ class Run(Folder):
         d = self.run_dir
         self._disk().mkdir(d, parents=True, exist_ok=True)
         self.save()
+        from .scaffold import sync_level_scaffold
         from .scientific_repository import ScientificRepository
 
+        sync_level_scaffold(self)  # before the commit, so it carries the guide
         ScientificRepository(self.asset_host().resolve(), fs=self._disk()).record_run(
             self._definition_record(),
             experiment_id=self.ancestor_id(WORKSPACE_EXPERIMENT_KIND),
             path=self.run_dir,
-            also=self._parent_index_paths(),
         )
 
     def _move_target_id(self, new_name: str | None) -> str:
@@ -656,7 +673,6 @@ class Run(Folder):
     def save(self) -> None:
         with self._metadata_lock():
             self._write_run_record()
-        self._record_written()
 
     def persist_driver_context(self, context: dict[str, object]) -> None:
         """Reject the removed Run-level runtime state channel.
@@ -688,7 +704,7 @@ class Run(Folder):
         Raises:
             FileNotFoundError: No workspace root above *run_dir*, or no run
                 record in it.
-            UnmigratedLayoutError: *run_dir* still holds a legacy JSON record.
+            WorkspaceFormatError: *run_dir* holds a record file an older molab wrote.
             RunNotFoundError: No experiment in that workspace owns this run,
                 or the loaded run's directory is not *run_dir*.
         """
@@ -701,7 +717,7 @@ class Run(Folder):
         record = read_record(LocalFS(), str(run_path))
         if record is None or record.type != WORKSPACE_RUN_KIND:
             raise FileNotFoundError(f"no run record in {run_path}")
-        meta = _load_metadata(RunMetadata, record.canonical)
+        meta = _load_metadata(RunMetadata, record.canonical, where=run_path)
         ws = Workspace.load(root)
         for project in ws.list_projects():
             for experiment in project.list_experiments():
@@ -931,8 +947,8 @@ class Run(Folder):
             moves.append((log, "run.log"))
         moves.extend((item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source)
         from .domain import ExecutionOrigin
-        from .execution_repository import STDIO_FILES
-        from .tracking import read_tracked
+        from .execution_fields import STDIO_FILES
+        from .tracking_staging import read_tracked
 
         staged: list[tuple[str, str, str | None, dict[str, str]]] = []
         if tracked is not None:
@@ -1146,12 +1162,23 @@ class Run(Folder):
         """
         return self._bound(self._execution_repository().get(execution_id))
 
+    def check_evidence(self, execution_id: str) -> list[EvidenceCheck]:
+        """Check one sealed attempt's evidence files against its seal.
+
+        See :meth:`ExecutionRepository.check_evidence`: ``intact``,
+        ``late_output`` (written after the seal; the sealed prefix is
+        unchanged), ``changed`` or ``missing`` per file.
+
+        Raises:
+            KeyError: No attempt ``execution_id`` exists under this run.
+        """
+        return self._execution_repository().check_evidence(execution_id)
+
     def execution_dir(self, execution_id: str) -> Path:
         """The directory of one attempt of this run: ``executions/<id>``.
 
         Pure path arithmetic delegated to the repository's layout, so the
-        layout is defined once; nothing is created. A legacy UUID-shaped id
-        is accepted as an opaque id.
+        layout is defined once; nothing is created.
 
         Args:
             execution_id: The attempt id (``e01``).
@@ -1230,28 +1257,23 @@ class Run(Folder):
         return payload_path_for(self.experiment.project.workspace, asset_id)
 
     def machine_dir(self) -> Path:
-        """This run's machine-state directory: ``<workspace>/.molab/runs/<run-id>``.
+        """This run's machine-state directory: ``<run>/.molab``.
 
-        Machine state a person never opens; it can be deleted whole and is
-        keyed by run id. The directory is not created here (nor is the run
-        directory); a user creates it when it first writes.
+        Machine state a person never opens: the run's locks and the workflow
+        node cache (``cache/``). It moves with the run's directory and can be
+        deleted whole. Nothing is created here (nor is the run directory); a
+        user creates it when it first writes.
 
-        Contract: only *content-addressed* state may live here, i.e. state
-        whose key is a content digest so that one key always means one
-        computed result (e.g. the workflow node cache keyed by
-        ``snapshot.key`` + ``inputs_hash``). Legacy 16-hex run ids can repeat
-        across experiments and such runs share this directory; the sharing is
-        harmless only for content-addressed state. Identity-sensitive state
-        must not live here: no locks, no owner / heartbeat, no per-run
-        counters or markers, nothing that belongs to *this run* rather than
-        to the content. Locks stay under ``.molab/locks/`` and attempt facts
-        in ``executions/eNN/execution.json``.
+        The node cache under it is content-addressed: its key is
+        ``snapshot.key`` + ``inputs_hash``, so one key always means one
+        computed result. Attempt facts stay in ``executions/eNN/execution.json``.
 
         Returns:
             The directory as a :class:`pathlib.Path`.
         """
-        root = str(self.experiment.project.workspace.root)
-        return Path(self._disk().join(root, MOLAB_DIR, RUN_CONTAINER, self.id))
+        from .machine import machine_dir
+
+        return machine_dir(self.run_dir)
 
     def execute(
         self,
@@ -1273,7 +1295,7 @@ class Run(Folder):
         (``run.execution(execution_id)``). Folds the driver dance —
         ``run.start()`` context, workflow-runtime dispatch, asyncio plumbing —
         into a single synchronous call on the same execution path ``molab run``
-        uses (RunContext lifecycle: status machine, ``alive`` heartbeat).
+        uses (RunContext lifecycle: status machine, directory heartbeat).
         *workflow* is a ``CompiledWorkflow``, an uncompiled ``Workflow``
         (auto-compiled), or ``None`` to resolve the experiment's bound
         workflow through the run-executor seam. Returns a
@@ -1374,9 +1396,12 @@ class Run(Folder):
 
     def _execution_repository(self) -> ExecutionRepository:
         host = self.asset_host()
+        # ``resolve``, not ``run_dir``: path math only. ``run_dir`` stats (and
+        # lazily creates) the directory on every call, and the repository
+        # creates ``executions/`` itself before it writes.
         return ExecutionRepository(
             host.resolve(),
-            self.run_dir,
+            self.resolve(),
             run_id=self.id,
             project_id=self.experiment.project.id,
             fs=self._disk(),
@@ -1388,17 +1413,12 @@ class Run(Folder):
     def _metadata_lock(self) -> Generator[None]:
         """Advisory inter-process lock guarding the run record's read-modify-write.
 
-        The lock file lives under the workspace's ``.molab/locks/`` — machine
-        state never sits in a scientific directory. Degrades to a no-op when
-        the workspace is not a lockable local path (remote filesystems,
-        non-POSIX platforms) — see
-        :func:`molab.workspace._file_lock.file_lock`.
+        The lock is ``run.lock`` in the run's own ``.molab/`` (:mod:`.machine`),
+        beside the record lock the write itself takes inside it.
         """
-        from ._file_lock import file_lock
+        from .machine import level_lock
 
-        locks = Path(str(self.experiment.project.workspace.root)) / ".molab" / "locks"
-        locks.mkdir(parents=True, exist_ok=True)
-        with file_lock(locks / f"{self.id}.run.lock"):
+        with level_lock(self._disk(), self.run_dir, "run.lock"):
             yield
 
     def _reload_metadata_from_disk(self) -> None:
@@ -1414,7 +1434,9 @@ class Run(Folder):
             record = read_record(self._disk(), self.run_dir)
             if record is None or record.type != WORKSPACE_RUN_KIND:
                 return
-            self._entity_metadata = _load_metadata(RunMetadata, record.canonical)
+            self._entity_metadata = _load_metadata(
+                RunMetadata, record.canonical, where=self.run_dir
+            )
         except Exception:
             _logger.debug(f"run {self.id}: could not reload its record; keeping in-memory copy")
 
@@ -1425,7 +1447,7 @@ class Run(Folder):
         """Write only logical Run definition fields to the ``index.md`` record.
 
         Operational state and results are persisted by an Execution, not here.
-        The derived ``index:`` block and the narrative body are kept.
+        The narrative body is kept.
         """
         self._write_record(self._canonical_record())
 
@@ -1463,4 +1485,3 @@ class Run(Folder):
             self._reload_metadata_from_disk()
             self.metadata = self.metadata.model_copy(update=updates)
             self._write_run_record()
-        self._record_written()

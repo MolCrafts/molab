@@ -189,7 +189,7 @@ class TestWorkspaceInfo:
         with served(ws, raise_server_exceptions=False) as client:
             blocked = client.get("/api/workspace/info")
         assert blocked.status_code == 409, blocked.text
-        assert blocked.json()["error"]["code"] == "MIGRATION_REQUIRED"
+        assert blocked.json()["error"]["code"] == "WORKSPACE_FORMAT"
         assert "molab migrate" not in blocked.json()["error"]["message"]
 
 

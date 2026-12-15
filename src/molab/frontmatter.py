@@ -18,6 +18,7 @@ Layer 0: stdlib, pyyaml and :mod:`molab.fs` only.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -28,15 +29,22 @@ if TYPE_CHECKING:
 
 FENCE = "---"
 
-#: The key written last, so a person reading the head sees the record first.
-_LAST_KEY = "index"
-
 _HEAD_CHUNK = 4096
 
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
 
 
-class _Loader(yaml.SafeLoader):
+#: libyaml's parser when PyYAML was built with it, else the pure-Python one.
+#: Same documents, same values: tag resolution stays in Python either way, so
+#: the timestamp rule below applies to both. The C parser is what keeps a
+#: workspace of thousands of records readable in seconds (G9).
+if TYPE_CHECKING:
+    _SafeLoader = yaml.SafeLoader
+else:
+    _SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _Loader(_SafeLoader):
     """Safe loader that leaves ISO timestamps as strings."""
 
 
@@ -46,12 +54,18 @@ _Loader.yaml_implicit_resolvers = {
 }
 
 
-class _Dumper(yaml.SafeDumper):
-    """Safe dumper; block style, sequences indented under their key, no anchors."""
+#: libyaml's emitter when available (G9: a 10k-row head in 0.37 s,
+#: not 2.5 s). It writes a block sequence at its key's indentation
+#: (``tags:\n- a``), which is plain YAML and what the pure-Python fallback
+#: writes too, so the text does not depend on how PyYAML was built.
+if TYPE_CHECKING:
+    _SafeDumper = yaml.SafeDumper
+else:
+    _SafeDumper = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
-    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
-        del indentless
-        super().increase_indent(flow, False)
+
+class _Dumper(_SafeDumper):
+    """Safe dumper; block style, no anchors."""
 
     def ignore_aliases(self, data: object) -> bool:  # noqa: ARG002
         # Two rows sharing one params dict must not come out as ``&id001``.
@@ -59,6 +73,10 @@ class _Dumper(yaml.SafeDumper):
 
 
 _Dumper.add_representer(tuple, lambda dumper, data: dumper.represent_list(list(data)))
+
+
+#: A line that is exactly the fence (``\r`` tolerated), from a line start.
+_CLOSING_FENCE = re.compile(rf"(?m)^{re.escape(FENCE)}\r?$")
 
 
 def _close(text: str) -> tuple[int, int, int] | None:
@@ -72,15 +90,16 @@ def _close(text: str) -> tuple[int, int, int] | None:
     first = text.find("\n")
     if first < 0 or text[:first].rstrip("\r") != FENCE:
         return None
-    head_start = pos = first + 1
-    while True:
-        nl = text.find("\n", pos)
-        line_end = len(text) if nl < 0 else nl
-        if text[pos:line_end].rstrip("\r") == FENCE:
-            return head_start, pos, len(text) if nl < 0 else nl + 1
-        if nl < 0:
-            return None
-        pos = nl + 1
+    head_start = first + 1
+    # One C-speed scan for the closing line (G9: a Python loop over every line
+    # of a 1000-row head dominated a walk of a large workspace).
+    found = _CLOSING_FENCE.search(text, head_start)
+    if found is None:
+        return None
+    end = found.end()
+    if end < len(text) and text[end] == "\n":
+        return head_start, found.start(), end + 1
+    return head_start, found.start(), end
 
 
 def _parse(raw: str) -> dict[str, object] | None:
@@ -115,16 +134,12 @@ def split(text: str) -> tuple[dict[str, object], str]:
 def dump(meta: Mapping[str, object], body: str) -> str:
     """Render *meta* + *body* as a markdown file with a YAML fence.
 
-    Keys keep their order, except ``index``, which is written last. Empty
-    *meta* returns *body* unchanged (no fence).
+    Keys keep their order. Empty *meta* returns *body* unchanged (no fence).
     """
     if not meta:
         return body
-    ordered = {key: value for key, value in meta.items() if key != _LAST_KEY}
-    if _LAST_KEY in meta:
-        ordered[_LAST_KEY] = meta[_LAST_KEY]
     head = yaml.dump(
-        ordered,
+        dict(meta),
         Dumper=_Dumper,
         sort_keys=False,
         allow_unicode=True,
@@ -135,11 +150,13 @@ def dump(meta: Mapping[str, object], body: str) -> str:
 
 
 def read_head(fs: FileSystem, path: PathArg) -> dict[str, object] | None:
-    """Read the frontmatter of *path* without reading its body.
+    """Read the frontmatter of *path* without its body.
 
     Reads growing windows from the start of the file until the closing fence
     is in hand. A missing file, a file that does not open with a fence, or an
     unterminated head returns ``None``; broken YAML returns ``{}``.
+
+    The head is what a reader looks up; the body is never read.
     """
     chunk = _HEAD_CHUNK
     data = b""

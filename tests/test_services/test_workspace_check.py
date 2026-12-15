@@ -17,13 +17,12 @@ import pytest
 from molab import frontmatter, htmldoc
 from molab.knowledge import Note
 from molab.knowledge.write import write_knowledge
+from molab.services.path_check import check_command, check_path
 from molab.services.workspace_check import (
     SNAPSHOT_TTL,
     Verdict,
     baseline_path,
     changed_scope,
-    check_command,
-    check_path,
     check_tree,
     check_workspace,
     snapshot,
@@ -42,7 +41,7 @@ VERDICT_KEYS = {
     "root",
     "issues",
 }
-ISSUE_KEYS = {"rule", "severity", "path", "hint"}
+ISSUE_KEYS = {"rule", "severity", "path", "hint", "detail"}
 
 
 @pytest.fixture
@@ -132,7 +131,10 @@ class TestCheckPathDeny:
         meta["index"] = {"parent": "../../index.md"}
         verdict = _verdict(index, frontmatter.dump(meta, body), "edit")
         _deny(verdict, "index.frontmatter")
-        assert verdict.command == "molab index write -p alpha -e sweep --run t=1 --from FILE"
+        assert (
+            verdict.command
+            == "molab workspace record write -p alpha -e sweep --run t=1 --from FILE"
+        )
 
     def test_an_unknown_record_change_is_refused(self, lab: dict[str, Any]) -> None:
         _deny(_verdict(lab["exp"] / "index.md", None, "edit"), "index.frontmatter")
@@ -143,7 +145,7 @@ class TestCheckPathDeny:
         assert verdict.command == "molab project create NAME"
         run_verdict = _verdict(lab["exp"] / "runs" / "new" / "index.md", "---\ntype: x\n---\n")
         _deny(run_verdict, "index.create")
-        assert run_verdict.command.startswith("molab runs create alpha sweep")
+        assert run_verdict.command.startswith("molab runs create -p alpha -e sweep")
 
     @pytest.mark.parametrize(
         "rel",
@@ -154,20 +156,18 @@ class TestCheckPathDeny:
         _deny(verdict, "asset.owned")
         assert verdict.command == "molab asset import NAME SRC --project alpha"
 
-    def test_a_legacy_record_file(self, lab: dict[str, Any]) -> None:
+    def test_a_former_record_file_is_a_stray(self, lab: dict[str, Any]) -> None:
         verdict = _verdict(lab["run"] / "run.json", "{}")
-        _deny(verdict, "layout.legacy_record")
-        assert "run.json is not a file in molab" in verdict.reason
-        assert verdict.command.startswith("molab runs create")
-        _deny(_verdict(lab["exp"] / "meta.json", "{}"), "layout.legacy_record")
-        _deny(_verdict(lab["root"] / "projects/alpha/project.json", "{}"), "layout.legacy_record")
+        _deny(verdict, "layout.stray")
+        assert "'run.json' is not a legal file at the run level" in verdict.reason
+        _deny(_verdict(lab["exp"] / "meta.json", "{}"), "layout.stray")
+        _deny(_verdict(lab["root"] / "projects/alpha/project.json", "{}"), "layout.stray")
 
     @pytest.mark.parametrize(
         "rel",
         [
             "execution.json",
             "workflow.json",
-            "alive",
             "run.log",
             "traceback.txt",
             "source/workflow.py",
@@ -227,7 +227,7 @@ class TestCheckPathAllow:
             "projects/alpha/experiments/sweep/scratch/x/run.json",
             "projects/alpha/experiments/sweep/scratch/y/meta.json",
             "projects/alpha/experiments/sweep/workflow.py",
-            "AGENTS.md",
+            # AGENTS.md: only outside its molab block (test_level_guides.py).
             "CLAUDE.md",
             ".gitignore",
             ".claude/settings.json",
@@ -515,12 +515,12 @@ class TestHygiene:
 
         ws = self._ws(tmp_path)
         sync_agent_files(ws)
-        assert "layout.guide_stale" not in {v.rule for v in check_workspace(ws).errors}
+        assert "agents.stale" not in {v.rule for v in check_workspace(ws).errors}
         guide = Path(str(ws.resolve())) / "AGENTS.md"
         guide.write_text(
             guide.read_text(encoding="utf-8").replace("Layout", "Old layout"), encoding="utf-8"
         )
-        assert "layout.guide_stale" in {v.rule for v in check_workspace(ws).errors}
+        assert "agents.stale" in {v.rule for v in check_workspace(ws).errors}
 
     def test_a_product_outside_its_run_slot_is_an_error(self, tmp_path: Path) -> None:
         ws = self._ws(tmp_path)
@@ -659,7 +659,7 @@ class TestMixedWorkflow:
             ctx.mark_failed("diverged")
         assert self._mixed(lab) == []
 
-    def test_an_unmigrated_experiment_is_left_to_the_layout_rules(
+    def test_a_former_record_file_is_left_to_the_layout_rules(
         self, lab: dict[str, Any], exp: Any
     ) -> None:
         self._ran(exp, 1, "sha256:" + "a" * 64)
@@ -667,7 +667,7 @@ class TestMixedWorkflow:
 
         report = check_workspace(lab["ws"])
 
-        assert "layout.legacy_record" in {item.rule for item in report.errors}
+        assert "layout.stray" in {item.rule for item in report.errors}
 
     def test_the_errors_only_report_skips_it(self, lab: dict[str, Any], exp: Any) -> None:
         self._ran(exp, 1, "sha256:" + "a" * 64)

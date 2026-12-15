@@ -7,14 +7,15 @@ from typing import Annotated
 
 import typer
 
-from molab.cli._app import app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
+from molab.cli.target_cmd import target_app
 from molab.workspace.fs_remote import RemoteFS
 from molab.workspace.target import LocalTarget
 
 
-@app.command()
+@target_app.command()
 def sync(
     source: Annotated[
         str | None,
@@ -60,7 +61,7 @@ def sync(
                 remote_path, str(local_path), recursive=True, delete=delete, dry_run=dry_run
             )
         except Exception as exc:
-            rprint(f"[red]Download failed:[/red] {exc}")
+            err_console.print(f"[red]Download failed:[/red] {exc}")
             raise typer.Exit(1) from exc
         rprint(f"[green]Pulled[/green] {target}:{remote_path} → {local_path}")
     else:
@@ -70,12 +71,12 @@ def sync(
                 str(local_path), remote_path, recursive=True, delete=delete, dry_run=dry_run
             )
         except Exception as exc:
-            rprint(f"[red]Upload failed:[/red] {exc}")
+            err_console.print(f"[red]Upload failed:[/red] {exc}")
             raise typer.Exit(1) from exc
         rprint(f"[green]Pushed[/green] {local_path} → {target}:{remote_path}")
 
 
-@app.command()
+@target_app.command()
 def push(
     local: Annotated[str, typer.Argument(help="Local file or directory to upload.")],
     remote: Annotated[
@@ -96,7 +97,7 @@ def push(
     assert isinstance(transport, RemoteFS)
     local_path = Path(local).expanduser().resolve()
     if not local_path.exists():
-        rprint(f"[red]Error:[/red] Local path not found: {local_path}")
+        err_console.print(f"[red]Error:[/red] Local path not found: {local_path}")
         raise typer.Exit(1)
 
     remote_rel = remote or local_path.name
@@ -106,12 +107,12 @@ def push(
     try:
         transport.upload(str(local_path), remote_path, recursive=recursive)
     except Exception as exc:
-        rprint(f"[red]Upload failed:[/red] {exc}")
+        err_console.print(f"[red]Upload failed:[/red] {exc}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] Uploaded to {target}:{remote_path}")
 
 
-@app.command()
+@target_app.command()
 def pull(
     remote: Annotated[str, typer.Argument(help="Remote file or directory to download.")],
     local: Annotated[
@@ -138,6 +139,6 @@ def pull(
     try:
         transport.download(remote_path, local_path, recursive=recursive)
     except Exception as exc:
-        rprint(f"[red]Download failed:[/red] {exc}")
+        err_console.print(f"[red]Download failed:[/red] {exc}")
         raise typer.Exit(1) from exc
     rprint(f"[green]OK[/green] Downloaded to {local_path}")

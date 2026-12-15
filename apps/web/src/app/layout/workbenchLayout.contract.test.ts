@@ -40,8 +40,8 @@ describe("workbench layout contract", () => {
     // One Explore view: a filter panel that decides what the right side draws.
     for (const explore of [
       "app/renderers/project/ProjectExperiments.tsx",
-      "app/renderers/experiment/ExperimentRuns.tsx",
-      "app/renderers/run/RunMetrics.tsx",
+      "app/renderers/experiment/ExperimentRunsPanel.tsx",
+      "app/renderers/run/RunMetricsPanel.tsx",
     ]) {
       expect(readWebSource(explore)).toContain("<ExploreTemplate");
     }

@@ -1,6 +1,7 @@
 import type { ZarrDirectorySource } from "./host-zarr";
 
 type Stage = typeof import("@molcrafts/molvis-stage");
+type Representation = ReturnType<Stage["findRepresentation"]>;
 type LoadFileContent = typeof import("@molcrafts/molvis-stage/io")["loadFileContent"];
 type MolvisApp = Parameters<LoadFileContent>[0];
 
@@ -27,7 +28,7 @@ export interface MolvisCore {
   loadFileContent: LoadFileContent;
   loadDirectory: DirectoryLoader | undefined;
   /** The stage's representation presets — the only models a view offers. */
-  representations: Stage["REPRESENTATIONS"];
+  representations: readonly Representation[];
   findRepresentation: Stage["findRepresentation"];
   ColorByPropertyModifier: Stage["ColorByPropertyModifier"];
 }
@@ -38,11 +39,16 @@ export const loadMolvisCore = async (): Promise<MolvisCore> => {
     import("@molcrafts/molvis-stage/io"),
   ]);
   const io = ioModule as unknown as MolvisIo;
+  // The pinned stage exposes an array. A newer sibling checkout exposes a registry reader.
+  const catalog: {
+    listRepresentations?: () => readonly Representation[];
+    REPRESENTATIONS?: readonly Representation[];
+  } = stage;
   return {
     mountMolvis: stage.mountMolvis,
     loadFileContent: io.loadFileContent,
     loadDirectory: directoryLoader(io),
-    representations: stage.REPRESENTATIONS,
+    representations: catalog.listRepresentations?.() ?? catalog.REPRESENTATIONS ?? [],
     findRepresentation: stage.findRepresentation,
     ColorByPropertyModifier: stage.ColorByPropertyModifier,
   };

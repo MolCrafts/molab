@@ -15,15 +15,15 @@ import pytest
 from typer.testing import CliRunner
 
 from molab.cli import app
-from molab.workspace import Workspace, tracking
-from molab.workspace.tracking import TRACK_RECORD, OfflineTracker
+from molab.workspace import Workspace, tracking_state
+from molab.workspace.tracking_staging import TRACK_RECORD, OfflineTracker
 
 runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
 def _no_process_tracker(monkeypatch):
-    monkeypatch.setattr(tracking, "_PROCESS", None)
+    monkeypatch.setattr(tracking_state, "_PROCESS", None)
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.1",
+            "runs", "adopt", "lr=0.1", "-p", "alpha", "-e", "sweep",
             "--from", str(tracked),
             "--params", '{"lr": 0.1}',
             "--json",
@@ -97,18 +97,18 @@ def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked:
     assert "staged_by" not in produced["loss.png"].tags
     assert Path(run.asset_path(produced["loss.png"].id)).read_bytes() == b"\x89PNG"
 
-    validate = runner.invoke(app, ["validate", "-ws", str(lab)])
-    assert validate.exit_code == 0, validate.output
+    checked = runner.invoke(app, ["check", "tree", str(lab)])
+    assert checked.exit_code == 0, checked.output
     # No error; the one warning says the result came from a job molab did not see run.
-    assert "0 error(s), 1 warning(s)" in validate.output
-    assert "experiment.adopted_results" in validate.output
+    assert "0 error(s), 1 warning(s)" in " ".join(checked.output.split())
+    assert "experiment.adopted_results" in checked.output
 
 
 def test_explicit_times_win_over_track_json(lab: Path, tracked: Path) -> None:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.2",
+            "runs", "adopt", "lr=0.2", "-p", "alpha", "-e", "sweep",
             "--from", str(tracked),
             "--params", '{"lr": 0.2}',
             "--started", "2026-10-01T10:00:00+00:00",
@@ -129,7 +129,19 @@ def test_a_bad_manifest_line_refuses_before_the_run_changes(lab: Path, tracked: 
 
     result = runner.invoke(
         app,
-        ["runs", "adopt", "alpha", "sweep", "lr=0.3", "--from", str(tracked), "-ws", str(lab)],
+        [
+            "runs",
+            "adopt",
+            "lr=0.3",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--from",
+            str(tracked),
+            "-ws",
+            str(lab),
+        ],
     )
     assert result.exit_code == 1
     assert "not JSON" in result.output
@@ -141,7 +153,7 @@ def test_a_missing_directory_is_refused(lab: Path, tmp_path: Path) -> None:
     result = runner.invoke(
         app,
         [
-            "runs", "adopt", "alpha", "sweep", "lr=0.4",
+            "runs", "adopt", "lr=0.4", "-p", "alpha", "-e", "sweep",
             "--from", str(tmp_path / "nope"),
             "--params", '{"lr": 0.4}',
             "-ws", str(lab),

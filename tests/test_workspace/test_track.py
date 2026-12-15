@@ -19,10 +19,11 @@ from pathlib import Path
 import pytest
 
 import molab
-from molab.workspace import Workspace, tracking
+from molab.workspace import Workspace, tracking, tracking_staging, tracking_state
 from molab.workspace.asset_repository import assets_produced_by
 from molab.workspace.domain import ExecutionOrigin, ExecutionStatus
-from molab.workspace.tracking import (
+from molab.workspace.tracking import print
+from molab.workspace.tracking_staging import (
     MANIFEST,
     STAGED_DIR,
     TRACK_DIR,
@@ -30,9 +31,8 @@ from molab.workspace.tracking import (
     AttachedTracker,
     OfflineTracker,
     StagedFile,
-    current,
-    print,
 )
+from molab.workspace.tracking_state import current
 
 T0 = datetime(2026, 10, 1, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
@@ -41,15 +41,15 @@ T1 = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 @pytest.fixture(autouse=True)
 def _no_process_tracker(monkeypatch):
     """Each test starts and ends with no process-wide tracker and no attach env."""
-    monkeypatch.delenv(tracking.EXECUTION_DIR_ENV, raising=False)
-    monkeypatch.delenv(tracking.TASK_ENV, raising=False)
-    monkeypatch.delenv(tracking.STDIO_CAPTURED_ENV, raising=False)
-    monkeypatch.setattr(tracking, "_PROCESS", None)
+    monkeypatch.delenv(tracking_staging.EXECUTION_DIR_ENV, raising=False)
+    monkeypatch.delenv(tracking_staging.TASK_ENV, raising=False)
+    monkeypatch.delenv(tracking_staging.STDIO_CAPTURED_ENV, raising=False)
+    monkeypatch.setattr(tracking_state, "_PROCESS", None)
     yield
-    leftover = tracking._PROCESS
-    if isinstance(leftover, tracking._StagingTracker):
+    leftover = tracking_state._PROCESS
+    if isinstance(leftover, tracking_staging._StagingTracker):
         leftover.close()
-    monkeypatch.setattr(tracking, "_PROCESS", None)
+    monkeypatch.setattr(tracking_state, "_PROCESS", None)
 
 
 def _in_fresh_context(fn, *args: object, **kwargs: object):
@@ -71,12 +71,12 @@ class TestSurface:
 
     def test_every_tracker_is_a_tracker(self, run, tmp_path) -> None:
         with run.start() as ctx:
-            assert isinstance(ctx, tracking.Tracker)
+            assert isinstance(ctx, tracking_state.Tracker)
             attached = AttachedTracker(ctx.execution_dir)
-            assert isinstance(attached, tracking.Tracker)
+            assert isinstance(attached, tracking_state.Tracker)
             attached.close()
         offline = OfflineTracker(tmp_path / "off")
-        assert isinstance(offline, tracking.Tracker)
+        assert isinstance(offline, tracking_state.Tracker)
         offline.close()
 
 
@@ -97,10 +97,10 @@ class TestDispatch:
 
     def test_case_2_env_attaches_and_with_is_a_no_op(self, run, monkeypatch) -> None:
         with run.start() as ctx:
-            monkeypatch.setenv(tracking.EXECUTION_DIR_ENV, str(ctx.execution_dir))
-            monkeypatch.setenv(tracking.TASK_ENV, "train")
+            monkeypatch.setenv(tracking_staging.EXECUTION_DIR_ENV, str(ctx.execution_dir))
+            monkeypatch.setenv(tracking_staging.TASK_ENV, "train")
 
-            def child() -> tracking.Tracker:
+            def child() -> tracking_state.Tracker:
                 with molab.track() as tracker:
                     pass
                 return tracker
@@ -276,8 +276,8 @@ class TestSealGuard:
         with run.start() as ctx:
             child = _in_fresh_context(AttachedTracker, ctx.execution_dir)
             child.write_stdio("stdout", "early\n")
-        monkeypatch.setattr(tracking, "SEAL_CHECK_SECONDS", 0.0)
-        tracking._bind_process(child)
+        monkeypatch.setattr(tracking_staging, "SEAL_CHECK_SECONDS", 0.0)
+        tracking_state._bind_process(child)
         stdout = ctx.execution_dir / "stdout.log"
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -293,7 +293,7 @@ class TestSealGuard:
 
     def test_a_write_inside_the_check_interval_is_not_re_read(self, run, monkeypatch) -> None:
         calls: list[Path] = []
-        real = tracking._read_sealed
+        real = tracking_staging._read_sealed
 
         def counting(path: Path) -> str | None:
             calls.append(path)
@@ -301,7 +301,7 @@ class TestSealGuard:
 
         with run.start() as ctx:
             child = _in_fresh_context(AttachedTracker, ctx.execution_dir)
-            monkeypatch.setattr(tracking, "_read_sealed", counting)
+            monkeypatch.setattr(tracking_staging, "_read_sealed", counting)
             for _ in range(5):
                 child.write_stdio("stdout", "x\n")
             child.close()
@@ -310,7 +310,7 @@ class TestSealGuard:
 
 class TestCapturedStdio:
     def test_a_captured_child_copies_no_print(self, run, monkeypatch) -> None:
-        monkeypatch.setenv(tracking.STDIO_CAPTURED_ENV, "1")
+        monkeypatch.setenv(tracking_staging.STDIO_CAPTURED_ENV, "1")
         with run.start() as ctx:
             child = _in_fresh_context(AttachedTracker, ctx.execution_dir)
             child.write_stdio("stdout", "dup\n")
@@ -323,11 +323,11 @@ class TestChildEnv:
         with run.start() as ctx:
             env = ctx.child_env()
             assert env == {
-                tracking.EXECUTION_DIR_ENV: str(ctx.execution_dir.absolute()),
-                tracking.TASK_ENV: "",
+                tracking_staging.EXECUTION_DIR_ENV: str(ctx.execution_dir.absolute()),
+                tracking_staging.TASK_ENV: "",
             }
-            with tracking.task_scope("md"):
-                assert ctx.child_env()[tracking.TASK_ENV] == "md"
+            with tracking_state.task_scope("md"):
+                assert ctx.child_env()[tracking_staging.TASK_ENV] == "md"
 
 
 class TestOfflineAdopt:
@@ -344,7 +344,7 @@ class TestOfflineAdopt:
 
     def test_tracked_directory_becomes_a_sealed_attempt(self, run, tmp_path) -> None:
         root = self._offline(tmp_path / "track")
-        layout = tracking.read_tracked(root)
+        layout = tracking_staging.read_tracked(root)
 
         record = run.adopt_execution(started_at=T0, finished_at=T1, tracked=root)
 

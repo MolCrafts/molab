@@ -20,6 +20,8 @@ from __future__ import annotations
 from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
+from .naming import MOLAB_DIR
+
 if TYPE_CHECKING:
     from .workspace import Workspace
 
@@ -36,7 +38,7 @@ ENV_DIR_PATTERNS: tuple[str, ...] = (
 )
 
 #: Directories the walk never enters: history and machine state.
-_SKIP = (".git", ".molab")
+_SKIP = (".git", MOLAB_DIR)
 
 
 def _is_env_name(name: str) -> bool:

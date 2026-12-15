@@ -13,7 +13,7 @@ Leftover ``*.mlp.zarr/`` and ``*.mlp.index.json`` are ignored.
 
 * Foreign dialects (event JSONL, CSV, LAMMPS log, …) convert
   into this module's writer and land in the WAL via :class:`FileStore`.
-* A molab Run is a workspace host (an ``index.md`` record + run-root ``alive``), not a
+* A molab Run is a workspace host (an ``index.md`` record + per-attempt ``execution.json``), not a
   MolRec record. Filename gate ``*.mlp.jsonl`` is the host surface; the WAL
   is not an asset.
 * :meth:`MetricsWriter.flush` does not densify.
@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import math
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -507,6 +507,83 @@ class MetricsWriter:
         """No-op: JSONL is the persist surface; there is no dense store."""
 
 
+#: How much of the WAL one read takes while scanning from a mark.
+_TAIL_CHUNK = 1 << 20
+
+
+class MetricsLogReader:
+    """Reads an attempt's ``metrics.mlp.jsonl`` from a byte offset (the ``MetricsLog`` seam).
+
+    Windowed through :meth:`FileSystem.read_range`, so the read costs what
+    was written since the mark, never the whole file. A line is parsed only
+    when it carries the task's tag as :class:`MetricsWriter` writes it.
+    """
+
+    def end(self, execution_dir: Path, *, fs: FileSystem) -> int:
+        try:
+            return fs.stat(fs.join(execution_dir, mlp_jsonl_name())).size
+        except FileNotFoundError:
+            return 0
+
+    def records_since(
+        self, execution_dir: Path, offset: int, *, task: str, fs: FileSystem
+    ) -> Iterator[MetricRecord]:
+        # The writer's own spelling of the tag (compact separators, no ASCII
+        # escaping), so a line for another task is never decoded.
+        needle = b'"task":' + json.dumps(task, ensure_ascii=False).encode("utf-8")
+        for line, _end in self._lines(execution_dir, offset, fs=fs):
+            if needle not in line:
+                continue
+            record = _parse_line(line)
+            if record is None:
+                continue
+            tags = record.get("tags")
+            if isinstance(tags, dict) and tags.get("task") == task:
+                yield record
+
+    def scan(
+        self, execution_dir: Path, offset: int, *, fs: FileSystem
+    ) -> tuple[list[MetricRecord], int]:
+        records: list[MetricRecord] = []
+        end = max(offset, 0)
+        for line, line_end in self._lines(execution_dir, offset, fs=fs):
+            end = line_end
+            record = _parse_line(line)
+            if record is not None:
+                records.append(record)
+        return records, end
+
+    def _lines(
+        self, execution_dir: Path, offset: int, *, fs: FileSystem
+    ) -> Iterator[tuple[bytes, int]]:
+        """Each whole line from *offset* on, with the offset just past it."""
+        path = fs.join(execution_dir, mlp_jsonl_name())
+        stop = self.end(execution_dir, fs=fs)
+        position = max(offset, 0)
+        start = position
+        carry = b""
+        while position < stop:
+            chunk = fs.read_range(path, position, min(_TAIL_CHUNK, stop - position))
+            if not chunk:
+                break
+            position += len(chunk)
+            *lines, carry = (carry + chunk).split(b"\n")
+            for line in lines:
+                start += len(line) + 1
+                yield line, start
+        # *carry* is a last line with no newline yet: a writer is mid-line.
+
+
+def _parse_line(line: bytes) -> MetricRecord | None:
+    stripped = line.strip()
+    if not stripped:
+        return None
+    try:
+        return validate_record(json.loads(stripped))
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError):
+        return None
+
+
 def _format_wall_time(wall_time: str | datetime | None) -> str:
     if isinstance(wall_time, datetime):
         return wall_time.isoformat()
@@ -522,6 +599,7 @@ __all__ = [
     "METRICS_ZARR_NAME",
     "MetricReadResult",
     "MetricRecord",
+    "MetricsLogReader",
     "MetricsWriter",
     "discover_mlp_jsonl",
     "has_metrics",

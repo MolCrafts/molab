@@ -88,7 +88,8 @@ def test_semantic_prefetch_batches_entity_metadata_without_payloads(
     molq_destination, tmp_path, monkeypatch
 ):
     from molab.workspace import Workspace
-    from molab.workspace.fs_cached import CachedRemoteFS, prefetch_workspace_indices
+    from molab.workspace.fs_cached import CachedRemoteFS
+    from molab.workspace.fs_prefetch import prefetch_workspace_indices
 
     client, _, cluster, root = molq_destination
     local = Workspace(root)
@@ -136,6 +137,6 @@ def test_remote_project_creation_and_guide_repair(molq_destination) -> None:
     guide = fs.join(directory, "AGENTS.md")
     fs.rm(guide)
 
-    assert sync_agent_files(ws).projects_updated == 1
+    assert sync_agent_files(ws).levels_updated == 1
     assert "(knowledges/goal.md)" in fs.read_text(guide)
-    assert sync_agent_files(ws).projects_updated == 0
+    assert sync_agent_files(ws).levels_updated == 0

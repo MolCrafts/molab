@@ -30,7 +30,7 @@ Semantics preserved from the prior pg-driven lowering:
   per-body capacity limiter, captures per-element failures without cancelling
   siblings, and publishes the index-ordered list before triggering the join —
   the engine owns the gather, so no partial-finalization handling exists;
-* per-node status persistence via :func:`.persistence.mark_task_status`:
+* per-node status persistence via :func:`.journal_writer.mark_task_status`:
   a task's inputs are recorded (by ref, :mod:`.node_record`) when it starts
   and its output when it completes;
 * ``state.excluded`` tasks never launch and never count for quiescence;
@@ -59,6 +59,7 @@ from ..types import (
     UnknownRouteError,
     WorkflowDeadlockError,
 )
+from .journal_writer import mark_task_status
 from .node import (
     END_TARGET,
     NO_OUTPUT,
@@ -72,7 +73,6 @@ from .node import (
 from .node_cache import flush_pending_cache, run_task_body_cached
 from .node_params import _resolve_dependent_params
 from .node_record import input_fields, output_fields
-from .persistence import mark_task_status
 
 if TYPE_CHECKING:
     from ..._typing import JSONValue

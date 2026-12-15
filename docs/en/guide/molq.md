@@ -103,7 +103,7 @@ The submitted job does not reimplement scheduling logic inside the cluster proce
 python -m molab.cli execute <run_dir>
 ```
 
-That worker command reconstructs the `RunContext` from `run.json`, re-imports the original workflow script, finds the matching workflow binding for the run, rebuilds the `Workflow`, and then executes it against the existing run directory.
+That worker command reconstructs the `RunContext` from the run's `index.md` record, re-imports the original workflow script, finds the matching workflow binding for the run, rebuilds the `Workflow`, and then executes it against the existing run directory.
 
 This is a key design point. Remote execution still goes through the same workflow and workspace abstractions as local execution:
 
@@ -130,7 +130,7 @@ Those responsibilities remain in the workflow layer, workspace layer, and CLI or
 
 When `molq` is installed, `molab.plugins.discover_ui_plugins()` also exposes a frontend-facing `molq` UI plugin descriptor. That descriptor tells the UI layer that scheduler-aware run viewers and monitor surfaces are available.
 
-On the CLI side, `molab run --block` can immediately open the run monitor after submission, and `molab explore` can later reopen the workspace explorer. Both rely on the normalized executor metadata that the plugin writes into the run metadata.
+On the CLI side, `molab run --block` can immediately open the run monitor after submission, and `molab workspace explore` can later reopen the workspace explorer. Both rely on the normalized executor metadata that the plugin writes into the run metadata.
 
 ## Appropriate Use Cases
 
@@ -144,4 +144,4 @@ If you are still iterating on basic workflow semantics, local execution is usual
 
 ## Runnable Example
 
-`examples/operations/molq.py` composes the same `SubmitHandler` object the CLI would build for `--scheduler slurm` and prints the worker command plus the normalised `executor_info` payload — no cluster required.
+`examples/operations/scheduler_molq.py` composes the same `SubmitHandler` object the CLI would build for `--scheduler slurm --cluster hpc` and prints the worker command plus the normalised `executor_info` payload — no cluster required.

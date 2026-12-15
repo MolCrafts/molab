@@ -1,4 +1,4 @@
-"""``molab monitor`` — job monitoring dashboard (TUI)."""
+"""``molab workspace monitor`` — job monitoring dashboard (TUI)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from typing import Annotated, Any
 
 import typer
 
-from molab.cli._app import app
+from molab.cli._app import workspace_app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, open_workspace
 
 
-@app.command()
+@workspace_app.command()
 def monitor(
     project: Annotated[
         str | None,
@@ -37,7 +38,7 @@ def monitor(
     try:
         _target, _fs, ws = open_workspace(target_spec, prefetch=True)
     except FileNotFoundError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         rprint("  Run [bold]molab init[/bold] to create one.")
         raise typer.Exit(1) from exc
 

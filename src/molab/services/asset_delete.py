@@ -9,8 +9,7 @@ journal is evidence, not a citation, so it does not block the delete.
 
 The slot directory is removed by :meth:`AssetRepository.remove`, the same call
 ``molab runs prune --superseded`` uses, and the removal is one ``AssetDeleted``
-history commit. Assets appear in no derived ``index:`` block, so nothing else
-is rebuilt.
+history commit. Nothing else names the asset, so nothing else is rewritten.
 
 It composes ``knowledge`` (the citation scan) with ``workspace``, so it lives
 in the service layer above both.

@@ -35,7 +35,7 @@ class ServedWorkspace:
             identifier (registry name or process-scoped slug from CLI SCP).
         remote_target: Optional inline :class:`WorkspaceTarget` for CLI
             ``-ws cluster:/path`` so serve does not have to persist into
-            ``~/.molab/workspace_targets.json``. When set, resolution prefers
+            ``~/.molcrafts/.molab/workspace_targets.json``. When set, resolution prefers
             this over the on-disk registry.
     """
 

@@ -117,18 +117,14 @@ class TestExecution:
         with pytest.raises(ValidationError):
             Execution.model_validate(data)
 
-    def test_legacy_product_keys_are_dropped(self) -> None:
+    @pytest.mark.parametrize(
+        "key", ["artifacts", "checkpoint_artifact_id", "observed_input_ids", "workflow_digest"]
+    )
+    def test_a_key_an_older_molab_wrote_is_refused(self, key: str) -> None:
         data = _legacy_execution_dict()
-        data["artifacts"] = [{"id": "old"}]
-        data["checkpoint_artifact_id"] = "cp"
-        data["observed_input_ids"] = ["in"]
-        data["workflow_digest"] = "sha256:abc"
-        ex = Execution.model_validate(data)
-        dumped = ex.model_dump()
-        assert "artifacts" not in dumped
-        assert "checkpoint_artifact_id" not in dumped
-        assert "observed_input_ids" not in dumped
-        assert ex.workflow_hash == "sha256:abc"
+        data[key] = "x"
+        with pytest.raises(ValidationError):
+            Execution.model_validate(data)
 
 
 def _agent() -> Any:

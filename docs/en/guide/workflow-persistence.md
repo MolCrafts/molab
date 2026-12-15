@@ -77,9 +77,9 @@ molab execute path/to/<params>/
 | `Workflow.workflow_hash` | derived | sha256 over `name + task topology`; stable across machines |
 | `TaskSnapshot.code_hash` | derived | sha256 over AST-normalized `execute()` source |
 | `TaskSnapshot.config_hash` | derived | sha256 over serialized task config |
-| `RunMetadata.workflow_hash.source` | `run.json` | path to the defining script |
-| `RunMetadata.workflow_hash.git_commit` | `run.json` | commit SHA at experiment-creation time |
-| `RunMetadata.config_hash` | `run.json` | sha256 over the merged profile dict |
+| `RunMetadata.definition_hash` | the run's `index.md` | the run's one reproducibility identity (revision, parameters, inputs) |
+| `Execution.workflow_hash` | `executions/eNN/execution.json` | the compiled workflow this attempt ran |
+| `Execution.environment.config_hash` | `executions/eNN/execution.json` | sha256 over the merged profile dict |
 
 Use these to group, compare, and replay runs.
 
@@ -87,30 +87,30 @@ Use these to group, compare, and replay runs.
 
 ```
 ./lab/
-├── workspace.json
-└── projects/<proj_id>/
-    ├── project.json
-    └── experiments/<exp_id>/
-        ├── experiment.json
+├── index.md                              ← workspace record
+└── projects/<project-slug>/
+    ├── index.md                          ← project record
+    └── experiments/<experiment-slug>/
+        ├── index.md                      ← experiment record
         └── runs/<key=value_…>/
-            ├── run.json                  ← logical definition only
+            ├── index.md                  ← run record: logical definition only
             │                                (params, definition_hash, revision links)
             ├── values/<sha256>.json|.pkl ← every task input/output, stored once,
             │                                shared by all attempts (a record, in git)
+            ├── .molab/                   ← locks and the node cache `cache/` (machine state, not in git)
             └── executions/e01/           ← one attempt; `e01` is its id
                 ├── execution.json        ← status, ownership, evidence, error, seal
-                ├── alive                 ← owner heartbeat is mtime
                 ├── workflow.json         ← per-node journal: status + input/output refs
                 ├── metrics.mlp.jsonl     ← evidence, beside run.log; not an asset
                 ├── out/<task>/
                 └── run.log               ← the attempt's one log
 ```
 
-A run's `run.json` is the logical definition. Status lives on each attempt's `execution.json`; the owner heartbeat is the mtime of that attempt's `alive` file. There is no sidecar of hot state next to `run.json`.
+A run's `index.md` record is the logical definition. Status lives on each attempt's `execution.json`. The owner heartbeat is the modification time of the attempt directory itself; there is no heartbeat file and no sidecar of hot state. The full specification is [Workspace format](../reference/workspace-format.md).
 
 ## Node Records
 
-After any attempt, molab knows what every task received and returned. Each task record in `executions/eNN/workflow.json` (journal schema 4) carries:
+After any attempt, molab knows what every task received and returned. Each task record in `executions/eNN/workflow.json` carries:
 
 - `input_refs` — written when the task **starts**, so a failed task keeps it: `{"upstream": {dep: ref}, "root": ref, "delivered": ref, "config": ref}` — each upstream output it consumed, its run parameters (root tasks), a trigger-delivered value, its effective config.
 - `output_ref` / `output_encoding` (`json` or `pickle`) / `output_preview` (pickled values) — on completion.

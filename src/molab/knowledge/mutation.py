@@ -43,8 +43,8 @@ def mutation(doc: Concept, event: str, summary: str) -> Generator[Mutation]:
 
     The lock is the workspace's per-record lock
     (:func:`molab.workspace.entity_record.record_lock`) keyed by *doc*'s path
-    when the verb starts, under the enclosing workspace's ``.molab/locks``;
-    outside a workspace, or on a non-local disk, the verb runs unlocked.
+    when the verb starts, in the ``.molab/`` of the host the document sits
+    on; outside a workspace the verb runs unlocked.
 
     After the body, one :meth:`molab.workspace.GitHistory.record` commit names
     *doc*'s path before and after the verb, the paths the body appended to
@@ -72,13 +72,14 @@ def mutation(doc: Concept, event: str, summary: str) -> Generator[Mutation]:
     from molab.workspace.entity_record import record_lock
     from molab.workspace.fs_local import LocalFS
 
-    from .location import enclosing_workspace_root
+    from .location import enclosing_workspace_root, host_of
 
     before = str(doc.path)
     change = Mutation(root=enclosing_workspace_root(before, fs=doc.fs))
     token = _ACTIVE.set(change)
     try:
-        with record_lock(doc.fs, before, change.root):
+        level = None if change.root is None else host_of(before)
+        with record_lock(doc.fs, before, level):
             yield change
     finally:
         _ACTIVE.reset(token)

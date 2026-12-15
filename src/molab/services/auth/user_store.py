@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from molab.services.auth.models import VALID_ROLES, AuthRole, AuthUser
 from molab.services.auth.passwords import hash_password
 
@@ -23,6 +25,14 @@ def _chmod(path: Path, mode: int) -> None:
         path.chmod(mode)
 
 
+class UserStoreError(RuntimeError):
+    """The user store on disk is unreadable or malformed; fix or remove the file."""
+
+    def __init__(self, path: Path, reason: str) -> None:
+        super().__init__(f"user store {path} {reason}; fix or remove the file")
+        self.path = path
+
+
 class UserStore:
     """Load / mutate the ``users.json`` table under an auth root."""
 
@@ -35,25 +45,31 @@ class UserStore:
         _chmod(self.root, 0o700)
 
     def load(self) -> dict[str, AuthUser]:
+        """Every user in the store; ``{}`` only when the file does not exist.
+
+        Raises:
+            UserStoreError: The file does not read, is not a JSON object of
+                user records, or holds a record that does not validate. Read
+                around, such a store would look empty (and let anyone
+                bootstrap an admin) and the next save would drop the records.
+        """
         if not self.path.exists():
             return {}
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return {}
-        if not isinstance(raw, dict):
-            return {}
-        users_raw = raw.get("users", raw)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise UserStoreError(self.path, f"does not read: {exc}") from exc
+        users_raw = raw.get("users", raw) if isinstance(raw, dict) else None
         if not isinstance(users_raw, dict):
-            return {}
+            raise UserStoreError(self.path, "is not a JSON object of user records")
         out: dict[str, AuthUser] = {}
-        for _key, value in users_raw.items():
-            if not isinstance(value, dict):
-                continue
+        for key, value in users_raw.items():
             try:
                 user = AuthUser.model_validate(value)
-            except Exception:
-                continue
+            except ValidationError as exc:
+                raise UserStoreError(
+                    self.path, f"user {key!r}: {exc.error_count()} invalid field(s)"
+                ) from exc
             out[user.username] = user
         return out
 

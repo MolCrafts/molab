@@ -39,17 +39,13 @@ _auth_service: AuthService | None = None
 
 def _session_ttl_hours_from_config() -> int:
     """Read ``auth.session_ttl_hours`` from operator config (default 7 days)."""
-    try:
-        from molab.services.operator_config import load_operator_config
+    from molab.services.operator_config import load_operator_config
 
-        cfg = load_operator_config()
-        auth = cfg.get("auth")
-        if isinstance(auth, dict):
-            raw = auth.get("session_ttl_hours")
-            if isinstance(raw, int | float) and int(raw) > 0:
-                return int(raw)
-    except Exception:
-        pass
+    auth = load_operator_config().get("auth")  # never raises: a bad file reads as {}
+    if isinstance(auth, dict):
+        raw = auth.get("session_ttl_hours")
+        if isinstance(raw, int | float) and int(raw) > 0:
+            return int(raw)
     return DEFAULT_SESSION_TTL_HOURS
 
 

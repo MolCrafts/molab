@@ -7,8 +7,10 @@ no state. ``check path`` / ``check command`` / ``check session`` are the
 questions that answer is built from, for a person or another agent to ask
 directly; ``--session`` makes molab remember what a session wrote, and
 ``check session`` holds the session to those files only. ``check tree``
-checks a whole workspace. Except for ``hook``, these print a verdict and exit
-0 whenever molab itself worked; the verdict's ``allowed`` decides. The rules
+checks a whole workspace, and is the one front door a person or CI uses: it
+exits 1 when the tree is refused (``--strict``: also on a warning). The
+others print a verdict and exit 0 whenever molab itself worked; the
+verdict's ``allowed`` decides. The rules
 live in :mod:`molab.services.workspace_check`, the session's write set in
 :mod:`molab.services.session_check`.
 """
@@ -22,6 +24,7 @@ from typing import Annotated
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 
 check_app = typer.Typer(
     help="Ask whether a write, a shell command, a session's files, or the tree keeps the workspace legal (agent hooks).",
@@ -45,8 +48,12 @@ def _emit(verdict: object, json_out: bool) -> None:
         rprint(f"  {verdict.reason}")
     if verdict.command:
         rprint(f"  use: {verdict.command}")
+    # Rule ids are printed bare: rich would eat a bracketed ``[layout.stray]``.
     for issue in verdict.issues:
-        rprint(f"  {issue.severity} {issue.rule} — {issue.path}")
+        detail = f": {issue.detail}" if issue.detail else ""
+        rprint(f"  {issue.severity} {issue.rule} — {issue.path}{detail}")
+        if issue.hint:
+            rprint(f"      [dim]hint:[/dim] {issue.hint}")
 
 
 @check_app.command("path")
@@ -65,17 +72,17 @@ def check_path(
 ) -> None:
     """Would this write keep the workspace legal? Refusals name the molab command to use."""
     from molab.services import session_check
-    from molab.services.workspace_check import check_path as _check
+    from molab.services.path_check import check_path as _check
 
     if op not in ("write", "edit"):
-        rprint(f"[red]Error:[/red] --op must be write or edit, got {op!r}")
+        err_console.print(f"[red]Error:[/red] --op must be write or edit, got {op!r}")
         raise typer.Exit(2)
     content = None
     if content_file is not None:
         try:
             content = content_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            rprint(f"[red]Error:[/red] cannot read --content-file: {exc}")
+            err_console.print(f"[red]Error:[/red] cannot read --content-file: {exc}")
             raise typer.Exit(1) from None
     if session is not None:
         _emit(session_check.check_path(session, path, op, content), json_out)
@@ -101,7 +108,7 @@ def check_command_cmd(
 ) -> None:
     """Would the files this command writes keep the workspace legal?"""
     from molab.services import session_check
-    from molab.services.workspace_check import check_command as _check
+    from molab.services.path_check import check_command as _check
 
     if session is not None:
         _emit(session_check.check_command(session, command, cwd), json_out)
@@ -136,10 +143,10 @@ def check_hook_cmd() -> None:
     try:
         event = json.loads(sys.stdin.read())
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] the hook event is not JSON: {exc}")
+        err_console.print(f"[red]Error:[/red] the hook event is not JSON: {exc}")
         raise typer.Exit(1) from None
     if not isinstance(event, dict):
-        rprint("[red]Error:[/red] the hook event is not a JSON object")
+        err_console.print("[red]Error:[/red] the hook event is not a JSON object")
         raise typer.Exit(1)
     said = answer(event)
     if said is not None:
@@ -161,13 +168,36 @@ def check_tree(
         bool,
         typer.Option("--new-only", help="Report only errors the workspace baseline did not have."),
     ] = False,
+    update_baseline: Annotated[
+        bool,
+        typer.Option("--update-baseline", help="Record the current errors as the baseline."),
+    ] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Also exit 1 on a warning.")] = False,
     json_out: Annotated[bool, typer.Option("--json", help="Print the verdict as JSON.")] = False,
 ) -> None:
-    """Check the enclosing workspace, whole or against a snapshot."""
+    """Check the enclosing workspace against the layout and knowledge laws.
+
+    Read-only unless it records a snapshot or the baseline. Exits 1 when the
+    tree is refused, so it drops into a pre-commit hook or a CI step. For a
+    remote workspace: ``molab target exec -- molab check tree``.
+    """
     from molab.services.workspace_check import check_tree as _check
 
-    chosen = sum((snapshot is not None, since is not None, new_only))
-    if chosen > 1:
-        rprint("[red]Error:[/red] pass at most one of --snapshot, --since, --new-only")
+    modes = (snapshot is not None, since is not None, new_only, update_baseline)
+    if sum(modes) > 1:
+        err_console.print(
+            "[red]Error:[/red] pass at most one of --snapshot, --since, --new-only, "
+            "--update-baseline"
+        )
         raise typer.Exit(2)
-    _emit(_check(directory, since=since, snapshot=snapshot, new_only=new_only), json_out)
+    verdict = _check(
+        directory,
+        since=since,
+        snapshot=snapshot,
+        new_only=new_only,
+        update_baseline=update_baseline,
+    )
+    _emit(verdict, json_out)
+    warned = any(issue.severity == "warning" for issue in verdict.issues)
+    if verdict.in_workspace and (not verdict.allowed or (strict and warned)):
+        raise typer.Exit(1)

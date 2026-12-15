@@ -157,32 +157,40 @@ class AttemptNotHomeError(ValueError):
     """
 
 
-class UnmigratedAssetError(RuntimeError):
-    """An on-disk asset record predates the unified schema.
+class WorkspaceFormatError(RuntimeError):
+    """A file on disk is not in the format this molab reads.
 
-    The message names the record and why it is unreadable. Readers raise
-    this and never rewrite the file.
+    Before 1.0 the on-disk format changes without a migration path, so a tree
+    an older molab wrote is refused, never upgraded. The message names the
+    file and what is wrong with it. The server maps this to HTTP 409
+    ``WORKSPACE_FORMAT``.
     """
 
-    def __init__(self, path: str, reason: str, *, workspace_root: str) -> None:
-        super().__init__(f"asset record {path!r} predates the unified asset schema ({reason})")
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(
+            f"{path!r} is not in the current molab format ({reason}). An older molab "
+            "wrote it; before 1.0 there is no migration path."
+        )
         self.path = path
         self.reason = reason
-        self.workspace_root = workspace_root
 
+    @classmethod
+    def invalid(cls, path: str, exc: Exception) -> WorkspaceFormatError:
+        """The error for a record that does not validate, naming its bad keys.
 
-class UnmigratedLayoutError(RuntimeError):
-    """A directory still holds a JSON record and no ``index.md`` record.
-
-    The message names the directory and the leftover files. Readers raise
-    this and never rewrite the file. The server maps it to HTTP 409
-    ``MIGRATION_REQUIRED``, like :class:`UnmigratedAssetError` (D83).
-    """
-
-    def __init__(self, directory: str, legacy: tuple[str, ...]) -> None:
-        super().__init__(f"{directory!r} still holds {', '.join(legacy)} and no index.md record")
-        self.directory = directory
-        self.legacy = legacy
+        *exc* is a pydantic ``ValidationError``; an unknown key (``extra``
+        forbidden) and a missing one are both named, at most five.
+        """
+        errors = getattr(exc, "errors", None)
+        if not callable(errors):
+            return cls(path, str(exc))
+        found = errors()
+        named = [
+            f"{'.'.join(str(part) for part in error.get('loc', ())) or '<root>'}: {error.get('msg', '')}"
+            for error in found[:5]
+        ]
+        more = f" (+{len(found) - 5} more)" if len(found) > 5 else ""
+        return cls(path, "; ".join(named) + more)
 
 
 __all__ = [
@@ -196,6 +204,5 @@ __all__ = [
     "RefNotFoundError",
     "RunExistsError",
     "RunNotFoundError",
-    "UnmigratedAssetError",
-    "UnmigratedLayoutError",
+    "WorkspaceFormatError",
 ]

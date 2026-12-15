@@ -11,7 +11,6 @@ from molab.workspace import Workspace
 from molab.workspace.domain import SourceManifest
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import SYSTEM_AGENT
-from tests.support.records import read_record, write_record
 
 IR = {
     "name": "demo",
@@ -180,18 +179,6 @@ class TestRunResponse:
         body = RunResponse.from_model(run)
         assert body.workflow is not None
         assert body.workflow.gitCommit is None
-
-    def test_snapshot_git_commit_is_not_read(self, tmp_path: Path) -> None:
-        ws = _ws(tmp_path)
-        exp = ws.add_project("p").add_experiment("e")
-        exp.bind_workflow("document", document=IR)
-        run = exp.add_run(params={"seed": 1})
-        payload = read_record(run.run_dir)
-        payload["workflow_snapshot"] = {"git_commit": "zzz"}
-        write_record(run.run_dir, payload)
-        fresh = Workspace(ws.root)
-        reloaded = fresh.get_project("p").get_experiment("e").get_run(run.id)
-        assert "zzz" not in RunResponse.from_model(reloaded).model_dump_json()
 
 
 def _agent():

@@ -52,8 +52,19 @@ RETIRED: dict[str, re.Pattern[str]] = {
     "recoverer-seam": re.compile(
         r"set_workflow_recoverer|get_workflow_recoverer|\bWorkflowRecoverer\b|PlanWorkflowRecoverer"
     ),
+    # G13: the heartbeat file, the derived index block and its commands, the
+    # central lock/run directories, and the former user directory.
+    "alive-file": re.compile(r"`alive`|``alive``|\balive (file|heartbeat)\b|executions/\*/alive"),
+    "index-block": re.compile(
+        r"`index:`|index\.children|index\.executions|index\.knowledges"
+        r"|molab workspace index\b|\bindex sync\b|layout\.guide_stale"
+    ),
+    "central-machine-dir": re.compile(r"\.molab/runs/|\.molab/locks\b"),
+    "former-user-dir": re.compile(r"~/\.molab\b"),
     "path-keyed-cache": re.compile(
-        r'run_dir/cache|run_dir / "cache"|\.molab/cache\b|ws\.cache|CacheFolder'
+        # The retired shape is a workspace-wide cache keyed by run path; a run's
+        # own ``<run>/.molab/cache/`` (G13) moves with the run and is not it.
+        r'run_dir/cache|run_dir / "cache"|(?<!<run>/)\.molab/cache\b|ws\.cache|CacheFolder'
     ),
     "concept-registry": re.compile(
         r"@concept_type|\bregister_concept_type\b|\bresolve_concept_type\b|\bconcept_type_of\b"
@@ -90,7 +101,7 @@ MIGRATE_LINE_EXEMPT = frozenset(
 
 SRC_RETIRED: dict[str, re.Pattern[str]] = {
     "run-path-id": re.compile(r"runs/run-|run-<"),
-    "path-keyed-cache": re.compile(r'run_dir / "cache"|run_dir/cache|\.molab/cache/'),
+    "path-keyed-cache": re.compile(r'run_dir / "cache"|run_dir/cache|(?<!<run>/)\.molab/cache/'),
     "children-index": re.compile(r"children[- ]index"),
     "agent-store": re.compile(r"molab\.agent\.mcp\.store"),
     "resume-reopens": re.compile(
@@ -303,7 +314,7 @@ class TestVocabularyDetectors:
             "bound_workflow_id",
             '`"workflow_snapshot": None`',
             "`ErrorInfo` (removed; read `Execution.error`)",
-            "`.molab/runs/<run-id>/cache/`",
+            "`<run>/.molab/cache/`",
             '`search(q, concept_type="Finding")`',
             "four execution modes",
             "read_journal",
@@ -346,6 +357,7 @@ class TestVocabularyDetectors:
 
     def test_source_negative_samples(self) -> None:
         assert _src_keys("`.molab/runs/<run-id>/cache/`") == []
+        assert _src_keys("`<run>/.molab/cache/`") == []
         assert _src_keys("knowledges/tg-index.md") == []
         assert _src_keys("four execution modes") == []
         assert _src_keys("reopen the workspace explorer") == []

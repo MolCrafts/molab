@@ -73,7 +73,7 @@ class TestRender:
     def test_every_context_call_resolves_on_both_contexts(self, ws: Workspace) -> None:
         from molab.workflow import TaskContext
         from molab.workspace.execution_context import ExecutionContext
-        from molab.workspace.tracking import BufferedMetrics, TrackedMetrics
+        from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
 
         assert isinstance(ExecutionContext.metrics, property)
         assert isinstance(TaskContext.metrics, property)
@@ -109,8 +109,9 @@ class TestRender:
 
         for directory in list_execution_dirs():
             assert f"{directory.name}/" in block
-        assert "index.children[].path" in block
-        assert "molab validate --new-only" in block
+        assert "index.children" not in block
+        assert "The tree is the index" in block
+        assert "molab check tree --new-only" in block
         assert "### Tools" in block
         assert "molplot for figures" in block
         assert "report that gap and continue" in block
@@ -179,7 +180,8 @@ class TestSync:
             assert goal.frontmatter()["class"] == "Goal"
         assert Goal(sdk, "goal").read() == Goal(cli, "goal").read()
         result = runner.invoke(
-            app, ["knowledge", "read", "projects/cli/knowledges/goal.md", "--path", str(ws.root)]
+            app,
+            ["knowledge", "read", "projects/cli/knowledges/goal.md", "--workspace", str(ws.root)],
         )
         assert result.exit_code == 0 and "Acceptance criteria" in result.output, result.output
         result = runner.invoke(
@@ -193,7 +195,7 @@ class TestSync:
                 "projects/cli",
                 "--class",
                 "Goal",
-                "--path",
+                "--workspace",
                 str(ws.root),
             ],
         )
@@ -218,12 +220,12 @@ class TestSync:
 
         assert ws.project("p").id == project.id
         assert not (root / "work").exists()
-        assert sync_agent_files(ws).projects_updated == 1
+        assert sync_agent_files(ws).levels_updated == 1
         assert (root / "work").is_dir()
         assert agents.read_bytes().startswith(b"Custom rules\r\n")
         assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "Custom memory."
         assert Path(goal.path).read_bytes() == contents
-        assert sync_agent_files(ws).projects_updated == 0
+        assert sync_agent_files(ws).levels_updated == 0
 
         agents.unlink()
         assert ws.add_project("p").id == project.id
@@ -239,18 +241,18 @@ class TestSync:
         note = Note(project, "goal")
         note.write("# My note\n")
 
-        assert sync_agent_files(ws).projects_updated == 1
+        assert sync_agent_files(ws).levels_updated == 1
         assert note.read() == "# My note\n"
         assert Goal(project, "project-goal").exists()
         assert "(knowledges/project-goal.md)" in (project.resolve() / "AGENTS.md").read_text(
             encoding="utf-8"
         )
-        assert sync_agent_files(ws).projects_updated == 0
+        assert sync_agent_files(ws).levels_updated == 0
 
     def test_portable_work_and_goal_edits_pass_workspace_checks(self, ws: Workspace) -> None:
         from molab.knowledge import Goal
         from molab.knowledge.validate import validate_knowledge
-        from molab.services.workspace_check import check_path
+        from molab.services.path_check import check_path
 
         project = ws.add_project("p")
         root = project.resolve()

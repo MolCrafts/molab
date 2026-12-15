@@ -15,6 +15,7 @@ from molab.services.auth import (
 )
 from molab.services.auth.passwords import hash_password, verify_password
 from molab.services.auth.policy import can_write, workspace_allowed
+from molab.services.auth.user_store import UserStoreError
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +32,30 @@ class TestPasswords:
         assert h.startswith("$argon2")
         assert verify_password(h, "s3cret")
         assert not verify_password(h, "wrong")
+
+
+class TestAMalformedStore:
+    """A store that does not read is refused, never read as empty (G3)."""
+
+    @pytest.mark.parametrize(
+        "content",
+        ["{not json", "[]", '{"users": {"x": {"username": "x"}}}'],
+        ids=["not-json", "not-an-object", "invalid-record"],
+    )
+    def test_is_refused_with_its_path(self, tmp_path: Path, content: str) -> None:
+        svc = AuthService()
+        svc.ensure_layout()
+        (svc.root / "users.json").write_text(content, encoding="utf-8")
+        with pytest.raises(UserStoreError, match=r"users\.json"):
+            svc.has_users()
+
+    def test_cannot_be_overwritten_by_a_bootstrap(self, tmp_path: Path) -> None:
+        svc = AuthService()
+        svc.bootstrap_admin("pw", username="admin")
+        store = svc.root / "users.json"
+        store.write_text(store.read_text(encoding="utf-8")[:-5], encoding="utf-8")
+        with pytest.raises(UserStoreError):
+            svc.bootstrap_admin("pw2", username="intruder")
 
 
 class TestUserStore:

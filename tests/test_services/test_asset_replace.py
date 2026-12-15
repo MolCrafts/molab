@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from molab.services.asset_replace import replace_asset
-from molab.services.workspace_check import check_path, check_workspace
+from molab.services.path_check import check_path
+from molab.services.workspace_check import check_workspace
 from molab.workspace import Workspace
 from molab.workspace.domain import Asset
 from molab.workspace.history import GitHistory
@@ -156,7 +157,9 @@ def test_failed_replacement_preserves_the_old_slot(tmp_path: Path, monkeypatch, 
     payload = ws.assets_at(original.scope).payload_path(asset_id)
     assert Path(payload).read_bytes() == b"<svg/>\n"
     assert sorted(p.name for p in directory.iterdir()) == ["asset.json", original.file]
-    assert list((Path(str(ws.root)) / ".molab" / "asset-replacements").iterdir()) == []
+    # Staging is in the host's own ``.molab/`` (``<host>/assets/<slug>`` → ``<host>``).
+    host = directory.parent.parent
+    assert list((host / ".molab" / "asset-replacements").iterdir()) == []
     assert GitHistory(ws.root).latest(entity_id=asset_id, event="AssetReplaced") is None
 
 

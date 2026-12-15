@@ -495,6 +495,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
                   ])}
                   document={canvas}
                   nodeReadouts={readouts}
+                  focus={selected?.id}
                   onNodeClick={selectTask}
                 />
               </div>

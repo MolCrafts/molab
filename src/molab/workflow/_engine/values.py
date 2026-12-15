@@ -104,7 +104,7 @@ def preview(value: Any) -> str:  # noqa: ANN401
     """A short ``repr`` of *value* for a record (never used to rebuild it)."""
     try:
         text = repr(value)
-    except Exception:
+    except Exception:  # broad-ok: a ``__repr__`` that raises is previewed as its type
         text = f"<{type(value).__name__}>"
     return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1] + "…"
 

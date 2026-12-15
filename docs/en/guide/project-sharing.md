@@ -64,7 +64,7 @@ The source token is written to a new mode-0600 file, never printed. The operator
 securely supplies the token to Alice's service configuration. It authorizes
 publication only, not browsing or share management.
 
-Example `~/.molab/sharing-worker.json`, owned by Alice with mode 0600:
+Example `~/.molcrafts/.molab/sharing-worker.json`, owned by Alice with mode 0600:
 
 ```json
 {
@@ -89,7 +89,7 @@ Have Open OnDemand or the approved site launcher run, **as Alice**:
 
 ```bash
 molab-sharing worker /project/alice/workspace \
-  --config /home/alice/.molab/sharing-worker.json --port 8081
+  --config /home/alice/.molcrafts/.molab/sharing-worker.json --port 8081
 ```
 
 Molab neither elevates privileges nor launches another user's process. Both
@@ -255,7 +255,7 @@ mount before retiring its configuration.
 A private, atomic cleanup intent records each unfinished file publication.
 Interrupted publications are removed on restart, including when a gateway
 commit response was lost. Unfinished server preparations expire into cleanup
-after one hour. Database schema v1 is migrated transactionally to v2 to add the
-Asset catalog; the existing metadata publication and grant records are retained.
+after one hour. The database has one schema version; before 1.0 a database
+another molab wrote is refused, not migrated.
 
 Editor grants, collaborative execution and Globus integration remain later work.

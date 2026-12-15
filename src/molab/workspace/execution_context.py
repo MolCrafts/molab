@@ -5,15 +5,11 @@ from __future__ import annotations
 import atexit
 import contextlib
 import json
-import os
-import platform
-import re
 import sys
 import threading
 import traceback
-from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from mollog import get_logger
@@ -29,34 +25,46 @@ from .domain import (
     ExecutionStatus,
 )
 from .execution_dirs import (
-    CHECKPOINTS,
     OUT,
     WORK,
     ExecutionDir,
     list_execution_dirs,
     resolve_execution_dir,
 )
-from .execution_repository import _START_TIME_KEYS, STDIO_FILES, ExecutionRepository
+from .execution_environment import (
+    _adopt_recorded_profile,
+    _recorded_config,
+    _start_environment,
+    _start_executor,
+    _system_agent,
+    profile_config_hash,
+)
+from .execution_fields import STDIO_FILES
+from .execution_repository import ExecutionRepository
+from .execution_writers import _CheckpointWriter, _ExecutionLogs, write_payload
 from .file_store import FileStore
 from .history import AgentRef
 from .metrics_seam import MetricRecord, create_metrics_writer
-from .run_heartbeat import HEARTBEAT_INTERVAL_SECONDS, touch_alive, unlink_alive
-from .tracking import (
+from .run_heartbeat import Heartbeat
+from .tracked_metrics import TrackedMetrics
+from .tracking import StdioFiles
+from .tracking_staging import (
     EXECUTION_DIR_ENV,
-    MANIFEST,
-    STAGED_DIR,
     TASK_ENV,
+    SealWatch,
     StagedFile,
-    StdioFiles,
+    fold_manifest,
+    manifest_entries,
+    staged_since,
+)
+from .tracking_state import (
     Stream,
-    TrackedMetrics,
     Tracker,
     bind,
     current,
     current_task,
     enter_task,
     exit_task,
-    manifest_entries,
     unbind,
 )
 
@@ -69,246 +77,13 @@ if TYPE_CHECKING:
 _logger = get_logger(__name__)
 
 
-_TITLE_SUFFIX = re.compile(r"\.[A-Za-z0-9]+")
-
-
-def _title_suffix(title: str) -> str:
-    """The title's last extension, when it is one file suffix.
-
-    In-memory bytes have no path of their own. The payload is named
-    ``payload`` plus this suffix, so a plugin can claim ``network.data``.
-    """
-    suffix = PurePosixPath(title.strip()).suffix
-    if _TITLE_SUFFIX.fullmatch(suffix):
-        return suffix.lower()
-    return ""
-
-
-def _register_filename(title: str, data: object) -> str:
-    """A filename for in-memory bytes registered under *title*."""
-    from .naming import entity_slug
-
-    slug = entity_slug(title, fallback="asset")
-    if isinstance(data, (bytes, bytearray)):
-        return f"{slug}{_title_suffix(title)}"
-    if isinstance(data, (dict, list)):
-        return f"{slug}.json"
-    return f"{slug}.txt"
-
-
-def _system_agent() -> AgentRef:
-    host = platform.node() or "local"
-    return AgentRef(
-        id=f"process:{host}:{os.getpid()}",
-        type="system",
-        name=f"Python {platform.python_version()} on {host}",
-    )
-
-
-def profile_config_hash(profile_config: ProfileConfig | None) -> str | None:
-    """Hash the effective configuration of a profile, or ``None`` when there is none.
-
-    The one ``config_hash`` rule: an Execution record's
-    ``environment.config_hash`` and the ``config_hash`` folded into a run's
-    ``definition_hash`` both come from here, so the two always agree for the
-    same profile.
-
-    The hash is content-only. It is ``ProfileConfig.content_hash()``, which
-    covers the configuration data and not the profile name: the name is a
-    label, recorded per attempt as ``environment.profile``, and is not part of
-    identity. Two profiles with the same content but different names therefore
-    hash the same. A name still marks the profile as present, so a named empty
-    profile hashes to the empty content's hash rather than ``None``.
-
-    Args:
-        profile_config: The active profile; ``None`` is treated as an empty,
-            unnamed one.
-
-    Returns:
-        ``profile_config.content_hash()`` when the profile has content or a
-        name, otherwise ``None``.
-    """
-    cfg = profile_config if profile_config is not None else ProfileConfig({}, name=None)
-    return cfg.content_hash() if len(cfg) > 0 or cfg.name else None
-
-
-_PROFILE_FACTS: dict[str, Callable[[ProfileConfig], JSONValue]] = {
-    "profile": lambda cfg: cfg.name,
-    "config": lambda cfg: cfg.to_dict(),
-    "config_hash": profile_config_hash,
-}
 """How each profile-derived environment key is computed at creation."""
 
-_PROFILE_KEYS: frozenset[str] = frozenset(_PROFILE_FACTS)
 """Environment keys that only ``profile_config`` may supply at creation."""
 
-_START_FACTS: dict[str, Callable[[], JSONValue]] = {
-    "python": lambda: sys.version,
-    "platform": platform.platform,
-    "host": platform.node,
-    "pid": os.getpid,
-}
 """How each start-time key (``_START_TIME_KEYS``) is read from this process."""
 
-_EXECUTOR_START_KEYS: frozenset[str] = frozenset({"host", "pid"})
 """The start-time keys a local starter also writes into ``executor``."""
-
-
-def _creation_environment(
-    profile_config: ProfileConfig | None,
-    *,
-    inherit_from: Execution | None = None,
-) -> dict[str, JSONValue]:
-    """Build the creation-time environment from the active profile.
-
-    The one home of the profile rule shared by every creator: every key in
-    ``_PROFILE_KEYS`` is always written, and ``config_hash`` is set only when
-    the profile has content or a name.
-
-    Inheritance (arch-own-03a, D57): with *profile_config* ``None`` and an
-    *inherit_from* predecessor, the three keys are copied verbatim from the
-    predecessor's recorded environment; a key it lacks is written as
-    ``None``. An explicit *profile_config* (even an empty one) always wins.
-
-    Args:
-        profile_config: The active profile; ``None`` means an empty, unnamed
-            one, or the predecessor's when *inherit_from* is given.
-        inherit_from: The predecessor whose recorded config a non-initial
-            attempt inherits when no profile is passed.
-
-    Returns:
-        A dict whose keys are exactly ``_PROFILE_KEYS``.
-    """
-    if profile_config is None and inherit_from is not None:
-        recorded = inherit_from.environment
-        return {key: recorded.get(key) for key in _PROFILE_FACTS}
-    cfg = profile_config if profile_config is not None else ProfileConfig({}, name=None)
-    return {key: fact(cfg) for key, fact in _PROFILE_FACTS.items()}
-
-
-def _recorded_config(environment: dict[str, JSONValue]) -> ProfileConfig:
-    """The profile an attempt runs with, projected from its recorded environment.
-
-    Args:
-        environment: The record's ``environment``.
-
-    Returns:
-        A :class:`ProfileConfig` built from the recorded ``config`` and
-        ``profile`` (empty and unnamed where they are missing).
-    """
-    recorded_config = environment.get("config")
-    recorded_profile = environment.get("profile")
-    return ProfileConfig(
-        dict(recorded_config) if isinstance(recorded_config, dict) else {},
-        name=recorded_profile if isinstance(recorded_profile, str) else None,
-    )
-
-
-def _start_environment() -> dict[str, JSONValue]:
-    """The start-time environment facts of the current process.
-
-    Returns:
-        A dict whose keys are exactly ``_START_TIME_KEYS``.
-    """
-    return {key: _START_FACTS[key]() for key in _START_TIME_KEYS}
-
-
-def _start_executor(environment: dict[str, JSONValue]) -> dict[str, JSONValue]:
-    """The start-time executor facts, taken from the start-time environment.
-
-    Args:
-        environment: The result of ``_start_environment``.
-
-    Returns:
-        ``kind`` (always ``"local"``) plus ``_EXECUTOR_START_KEYS`` from
-        *environment*.
-    """
-    return {"kind": "local", **{key: environment[key] for key in _EXECUTOR_START_KEYS}}
-
-
-class _BoundEvidenceLog:
-    """One evidence log of an attempt: ``run.log``, ``stdout.log`` or ``stderr.log``.
-
-    ``stdout`` / ``stderr`` append through the attempt's :class:`StdioFiles`,
-    the same handles and locks ``molab.print`` uses, so a line appended here
-    never splits a printed line (D92). ``run`` keeps its own file.
-    """
-
-    def __init__(
-        self,
-        path: Path,
-        *,
-        stdio: StdioFiles | None = None,
-        stream: Stream | None = None,
-    ) -> None:
-        self.path = path
-        self._stdio = stdio
-        self._stream = stream
-
-    def append(self, line: str) -> None:
-        payload = line if line.endswith("\n") else line + "\n"
-        if self._stdio is not None and self._stream is not None:
-            self._stdio.write(self._stream, payload, flush=True)
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(payload)
-
-    def tail(self, n: int = 100) -> list[str]:
-        if self._stdio is not None and self._stream is not None:
-            self._stdio.flush(self._stream)
-        if not self.path.exists():
-            return []
-        return self.path.read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
-
-
-class _ExecutionLogs:
-    """Execution evidence streams; these are deliberately not Artifacts."""
-
-    def __init__(self, execution_dir: Path, stdio: StdioFiles | None = None) -> None:
-        self._execution_dir = execution_dir
-        self._stdio = stdio
-
-    def __call__(self, name: str = "run") -> _BoundEvidenceLog:
-        if name not in {"run", "stdout", "stderr"}:
-            raise ValueError("Execution log name must be run, stdout, or stderr")
-        if name == "run" or self._stdio is None:
-            return _BoundEvidenceLog(self._execution_dir / f"{name}.log")
-        stream: Stream = "stdout" if name == "stdout" else "stderr"
-        return _BoundEvidenceLog(self._stdio.path(stream), stdio=self._stdio, stream=stream)
-
-
-class _CheckpointWriter:
-    """Write a resumable payload under ``checkpoints/``. It is not an asset."""
-
-    def __init__(self, context: ExecutionContext) -> None:
-        self._context = context
-
-    def __call__(
-        self,
-        name: str | None = None,
-        *,
-        data: dict[str, JSONValue] | None = None,
-        tags: dict[str, str] | None = None,
-    ) -> Path:
-        del tags
-        label = name or f"checkpoint-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')}"
-        path = self._context.get_dir(CHECKPOINTS.name) / f"{label}.json"
-        if path.exists():
-            raise ValueError(f"checkpoint label {label!r} already exists")
-        path.write_text(
-            json.dumps(
-                {
-                    "name": label,
-                    "created_at": datetime.now(UTC).isoformat(),
-                    "data": data or {},
-                },
-                indent=2,
-                sort_keys=True,
-            ),
-            encoding="utf-8",
-        )
-        return path
 
 
 class ExecutionContext:
@@ -406,9 +181,10 @@ class ExecutionContext:
         self._workflow_succeeded = False
         self._entered = False
         self._results: dict[str, TaskOutput] = {}
+        self._folded = 0  # manifest entries ``_fold_staged`` saw; later ones are reported
+        self._seal_watch: SealWatch | None = None
         self._register_lock = threading.Lock()
-        self._heartbeat_stop: threading.Event | None = None
-        self._heartbeat_thread: threading.Thread | None = None
+        self._heartbeat: Heartbeat | None = None
         self._metrics: TrackedMetrics | None = None
         self._stdio: StdioFiles | None = None
         self._tracking_token: Token[Tracker | None] | None = None
@@ -509,7 +285,7 @@ class ExecutionContext:
 
     @property
     def log(self) -> _ExecutionLogs:
-        return _ExecutionLogs(self.execution_dir, self._stdio)
+        return _ExecutionLogs(self.execution_dir, self._stdio, self._seal_watch)
 
     def write_stdio(self, stream: Stream, text: str, *, flush: bool = False) -> None:
         """Append *text* verbatim to this attempt's ``stdout.log`` / ``stderr.log``.
@@ -559,10 +335,13 @@ class ExecutionContext:
         """
         if self._metrics is None:
             store = FileStore(self.execution_dir, fs=self.run._disk())
-            sink = create_metrics_writer(
-                self.execution_dir,
-                lambda name, line: store.append(Path(name), line),
-            )
+
+            def append(name: str | Path, line: str) -> None:
+                # Dropped once the attempt is sealed, as an attached child's are.
+                if self.is_open():
+                    store.append(Path(name), line)
+
+            sink = create_metrics_writer(self.execution_dir, append)
             self._metrics = TrackedMetrics(
                 sink, register=self.register, execution_dir=self.execution_dir
             )
@@ -617,16 +396,22 @@ class ExecutionContext:
             environment=environment,
             executor=_start_executor(environment),
             workflow_hash=self._workflow_hash,
+            inputs=self.run.input_pins(),
         )
         self._execution_id = state.id
         self._execution_dir = self.run.execution_dir(state.id)
         self._prepare_execution_files()
-        self._stdio = StdioFiles(self.execution_dir, STDIO_FILES)
+        self._seal_watch = SealWatch(
+            Path(self._executions.state_path(state.id)),
+            "this process's later log lines and metrics (checkpoints and registrations are refused)",
+        )
+        self._stdio = StdioFiles(self.execution_dir, STDIO_FILES, watch=self._seal_watch)
         self.log("run").append(
             f"{datetime.now(UTC).isoformat()} execution started mode={state.mode.value}"
         )
         self._entered = True
-        self._start_heartbeat()
+        self._heartbeat = Heartbeat(self.run, self.id)
+        self._heartbeat.start()
         # Last, so a failure above never leaves a dead context current. No
         # task is current in a fresh execution, even one started in a task.
         self._tracking_token = bind(self)
@@ -646,12 +431,16 @@ class ExecutionContext:
             atexit.unregister(self._seal_at_exit)
             self._seal_at_exit_registered = False
         self._track_claim = False
-        # Stop touching, but leave the file until seal succeeds. A crash in
-        # the work below then still has a heartbeat the reaper can judge.
-        self._stop_heartbeat()
+        # Stop touching. A crash in the work below leaves the attempt claimed
+        # with an ageing directory, which the reaper judges.
+        if self._heartbeat is not None:
+            self._heartbeat.stop()
         # Before the seal: it hashes stdout.log / stderr.log into the evidence,
         # so the digests must cover the final bytes.
         self._release_stdio()
+        if self._executions.get(self.id).sealed:
+            self._exit_after_external_seal(exc_type)
+            return False
         if exc_type is not None:
             self._write_exception(exc_type, exc_val, exc_tb)
         status = (
@@ -666,9 +455,32 @@ class ExecutionContext:
             f"{datetime.now(UTC).isoformat()} execution finished status={status.value}"
         )
         self._executions.seal(self.id, status, error=self._failure)
-        self._remove_heartbeat()
+        if self._seal_watch is not None:
+            self._seal_watch.expire()
+        self._report_staged_after_fold()
         self._entered = False
         return False
+
+    def _exit_after_external_seal(self, exc_type: type[BaseException] | None) -> None:
+        """Leave an attempt another process sealed (a ``cancel``, the reaper).
+
+        Its evidence is frozen, so nothing more is written into it — not the
+        finish line, a traceback, staged files or results. What this exit
+        would have recorded is named in one warning on this process's log.
+        """
+        self._register_metrics()
+        pending = {
+            "a traceback": exc_type is not None,
+            "staged files": any(True for _ in manifest_entries(self.execution_dir)),
+            "results": bool(self._results),
+        }
+        dropped = ", ".join(name for name, present in pending.items() if present) or "nothing"
+        status = self._executions.get(self.id).status.value
+        _logger.warning(
+            f"Execution {self.id} was sealed {status} by another process before it exited; "
+            f"not recorded: {dropped}"
+        )
+        self._entered = False
 
     async def __aenter__(self) -> ExecutionContext:
         return self.__enter__()
@@ -713,6 +525,19 @@ class ExecutionContext:
         else:
             self.__exit__(None, None, None)
 
+    def is_open(self, *, fresh: bool = False) -> bool:
+        """Whether this attempt still takes writes: not sealed.
+
+        Before :meth:`__enter__` there is no watch and this reads ``True``;
+        every writer that calls it also requires an entered context.
+
+        A cancel or the reaper can seal the record while the body runs; from
+        then on nothing more is written into the attempt (CLAUDE.md: nothing
+        writes into a sealed attempt). The record is re-read at most every few
+        seconds; *fresh* re-reads it now.
+        """
+        return self._seal_watch is None or self._seal_watch.open(fresh=fresh)
+
     def register(
         self,
         data: object,
@@ -734,11 +559,13 @@ class ExecutionContext:
             The asset. ``asset.ref`` is ``molab:asset/<id>``.
 
         Raises:
-            RuntimeError: Called outside an execution.
+            RuntimeError: Called outside an execution, or the attempt is sealed.
             ValueError: In-memory *data* has no *title*.
         """
         if not self._entered:
             raise RuntimeError("register must be called inside an ExecutionContext")
+        if not self.is_open(fresh=True):
+            raise RuntimeError(f"cannot register: Execution {self.id} is sealed")
         if not title.strip():
             raise ValueError("register requires a title")
         source: Path
@@ -747,14 +574,7 @@ class ExecutionContext:
         elif isinstance(data, str) and Path(data).exists():
             source = Path(data)
         else:
-            source = self.get_dir(WORK.name) / _register_filename(title, data)
-            source.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(data, (bytes, bytearray)):
-                source.write_bytes(bytes(data))
-            elif isinstance(data, (dict, list)):
-                source.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
-            else:
-                source.write_text(str(data), encoding="utf-8")
+            source = write_payload(self.get_dir(WORK.name), title, data)
         origin = ExecutionOrigin(
             project_id=self.run.experiment.project.id,
             experiment_id=self.run.experiment.id,
@@ -873,22 +693,7 @@ class ExecutionContext:
             raise ValueError(
                 f"preallocated Execution {state.id!r} is {state.status.value}, not queued"
             )
-        env = state.environment
-        recorded = _recorded_config(env)
-        requested = self._requested_profile_config
-        if requested is not None:
-            wanted = _creation_environment(requested)
-            if (wanted["profile"], wanted["config_hash"]) != (
-                env.get("profile"),
-                env.get("config_hash"),
-            ):
-                raise ValueError(
-                    f"profile_config differs from the one Execution {state.id!r} was "
-                    f"created with (profile={env.get('profile')!r}, "
-                    f"config_hash={env.get('config_hash')!r}); an Execution runs only "
-                    "with the config recorded at its creation"
-                )
-        self._profile_config = recorded
+        self._profile_config = _adopt_recorded_profile(state, self._requested_profile_config)
         return state
 
     def _prepare_execution_files(self) -> None:
@@ -953,6 +758,7 @@ class ExecutionContext:
         be registered is logged in ``run.log`` and does not fail the attempt.
         """
         entries = list(manifest_entries(self.execution_dir))
+        self._folded = len(entries)
         if not entries:
             return
         if self._executions.get(self.id).sealed:
@@ -961,21 +767,25 @@ class ExecutionContext:
             )
             return
         previous = self._active_task_id
-        for number, entry in entries:
-            try:
-                if isinstance(entry, ValueError):
-                    raise entry
-                self._fold_one(entry)
-            except Exception as exc:
-                self.log("run").append(
-                    f"staged file {MANIFEST}:{number} not recorded: {type(exc).__name__}: {exc}"
-                )
+        fold_manifest(entries, self._fold_one, self.log("run").append)
         self._active_task_id = previous
 
+    def _report_staged_after_fold(self) -> None:
+        """Name files a child staged between the fold and the seal.
+
+        A child re-reads the seal before each ``register``, so one that
+        stages after the seal is refused; this covers the window before it.
+        The attempt is sealed by now, so the report goes to this process's
+        log, not into the attempt.
+        """
+        late = staged_since(self.execution_dir, self._folded)
+        if late:
+            _logger.warning(
+                f"Execution {self.id}: staged after the fold, not recorded: {', '.join(late)}"
+            )
+
     def _fold_one(self, entry: StagedFile) -> None:
-        staged = self.execution_dir / entry.staged
-        if staged.parent != self.execution_dir / STAGED_DIR or not staged.exists():
-            raise FileNotFoundError(f"{entry.staged} is not a staged file")
+        staged = entry.path_in(self.execution_dir)
         self._active_task_id = entry.task
         tags = dict(entry.tags)
         tags["staged_by"] = "child"
@@ -1000,47 +810,6 @@ class ExecutionContext:
         path = self.get_dir(WORK.name) / "results.json"
         path.write_text(json.dumps(self._results, indent=2, sort_keys=True), encoding="utf-8")
         self.register(path, title="results", media_type="application/json")
-
-    def _start_heartbeat(self) -> None:
-        touch_alive(self.run, self.id)
-        stop = threading.Event()
-        thread = threading.Thread(
-            target=self._heartbeat_loop,
-            args=(stop,),
-            name=f"molab-execution-heartbeat-{self.id}",
-            daemon=True,
-        )
-        self._heartbeat_stop = stop
-        self._heartbeat_thread = thread
-        thread.start()
-
-    def _stop_heartbeat(self) -> None:
-        if self._heartbeat_stop is not None:
-            self._heartbeat_stop.set()
-        if self._heartbeat_thread is not None:
-            self._heartbeat_thread.join(timeout=5)
-        self._heartbeat_stop = None
-        self._heartbeat_thread = None
-
-    def _heartbeat_loop(self, stop: threading.Event) -> None:
-        # A remote ``touch`` can fail transiently; one failure must not kill
-        # the thread, or the owner looks stale while it is still running.
-        while not stop.wait(HEARTBEAT_INTERVAL_SECONDS):
-            try:
-                touch_alive(self.run, self.id)
-            except Exception:
-                _logger.warning(
-                    f"heartbeat touch failed for execution {self.id}; retrying next interval",
-                    exc_info=True,
-                )
-
-    def _remove_heartbeat(self) -> None:
-        # Best effort: a leftover ``alive`` only ages into staleness, while a
-        # raise here would skip ``seal`` and mask the body's own exception.
-        try:
-            unlink_alive(self.run, self.id)
-        except Exception:
-            _logger.warning(f"could not remove heartbeat for execution {self.id}", exc_info=True)
 
 
 RunContext = ExecutionContext

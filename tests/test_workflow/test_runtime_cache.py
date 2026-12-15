@@ -119,11 +119,11 @@ class TestRuntimeCaching:
         with run.start() as ctx:
             result = await WorkflowRuntime().execute(compiled, run_context=ctx)
         assert result.outputs["step"] == 7
-        # Machine state keyed by run identity, never inside a scientific dir.
+        # The run's own machine state: it moves with the run's directory.
         root = Path(workspace.root)
-        assert run.machine_dir() == root / ".molab" / "runs" / run.id
+        assert run.machine_dir() == Path(run.run_dir) / ".molab"
         assert list((run.machine_dir() / "cache").glob("*.json"))
-        assert not (root / ".molab" / "cache").exists()
+        assert not (root / ".molab" / "runs").exists()
         assert not (Path(run.run_dir) / ".cache").exists()
         assert not (root / "cache").exists()
 

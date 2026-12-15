@@ -11,6 +11,8 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
 import molab.workspace
 import molab.workspace.models as workspace_models
 from molab.workspace.domain import ExecutionStatus
@@ -85,44 +87,6 @@ class TestRunMetadata:
         assert "heartbeat_at" not in fields
         assert "labels" not in fields
 
-    def test_legacy_heartbeat_at_and_labels_are_ignored(self) -> None:
-        meta = RunMetadata.model_validate(
-            {
-                "id": "r",
-                "status": "failed",
-                "definition_hash": "h",
-                "experiment_revision_id": "rev",
-                "heartbeat_at": "2026-01-01T00:00:00",
-                "labels": {"pid": "1", "host": "h"},
-            }
-        )
-        assert meta.id == "r"
-        assert not hasattr(meta, "status")
-        assert not hasattr(meta, "heartbeat_at")
-        assert not hasattr(meta, "labels")
-
-    def test_legacy_execution_era_dict_is_ignored(self) -> None:
-        meta = RunMetadata.model_validate(
-            {
-                "id": "r",
-                "definition_hash": "h",
-                "experiment_revision_id": "rev",
-                "status": "failed",
-                "owner_pid": 1,
-                "owner_host": "h",
-                "started_at": "2026-01-01T00:00:00",
-                "finished_at": None,
-                "error": {
-                    "type": "X",
-                    "message": "m",
-                    "timestamp": "2026-01-01T00:00:00",
-                },
-            }
-        )
-        assert meta.id == "r"
-        for name in _EXECUTION_ERA_FIELDS:
-            assert not hasattr(meta, name)
-
     def test_no_reader_of_execution_era_fields(self) -> None:
         assert _execution_era_metadata_reads("run.metadata.error")
         assert _execution_era_metadata_reads('getattr(run.metadata, "status", None)')
@@ -148,24 +112,19 @@ class TestRunMetadata:
         for name in _PROVENANCE_FIELDS:
             assert name not in fields, f"{name!r} lives on the Execution record"
 
-    def test_legacy_provenance_keys_are_ignored(self) -> None:
-        meta = RunMetadata.model_validate(
-            {
-                "id": "r",
-                "definition_hash": "h",
-                "experiment_revision_id": "rev",
-                "script": "/x.py",
-                "source_snapshot": {"dir": "source"},
-                "submit_cwd": "/tmp",
-                "profile": "cpu",
-                "config": {"cpus": 8},
-                "config_hash": "abc",
-                "executor_info": {"job_id": "j"},
-            }
-        )
-        assert meta.id == "r"
-        for name in _PROVENANCE_FIELDS:
-            assert not hasattr(meta, name)
+    @pytest.mark.parametrize(
+        "key",
+        ["status", "heartbeat_at", "labels", "owner_pid", "error", "script", "config_hash"],
+    )
+    def test_a_key_another_record_owns_is_refused(self, key: str) -> None:
+        """Attempt state and provenance live on ``execution.json``; a run
+        record that carries them (an older molab wrote it) does not load."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match=key):
+            RunMetadata.model_validate(
+                {"id": "r", "definition_hash": "h", "experiment_revision_id": "rev", key: 1}
+            )
 
     def test_run_has_no_update_provenance(self, run) -> None:
         assert not hasattr(run, "update_provenance")

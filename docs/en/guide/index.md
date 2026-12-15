@@ -16,7 +16,7 @@ When the question is "what did this run *mean*," go to [Knowledge and Cross-Refe
 
 ## Coding Agents
 
-When an agent such as Claude Code works in your workspace, read [Working with Coding Agents](agents.md). It covers the generated `AGENTS.md`, the legal paths an agent is given (`scratch/`, `molab runs adopt`, `molab index write`), and `molab check`, the one checker the harness hooks call.
+When an agent such as Claude Code works in your workspace, read [Working with Coding Agents](agents.md). It covers the generated `AGENTS.md`, the legal paths an agent is given (`scratch/`, `molab runs adopt`, `molab workspace record write`), and `molab check`, the one checker the harness hooks call.
 
 ## Operations and Scheduling
 

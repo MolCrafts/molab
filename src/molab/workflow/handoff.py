@@ -10,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from molab.workspace.machine import NODE_CACHE
+
 from .protocols import TaskOutput
 
 if TYPE_CHECKING:
@@ -18,8 +20,6 @@ if TYPE_CHECKING:
     from .cache import Caching
     from .compiled import CompiledWorkflow
     from .protocols import RunContextLike
-
-_NODE_CACHE_DIRNAME = "cache"
 
 
 def handoff_seeds(
@@ -76,7 +76,7 @@ def _cache_dir(run: object | None) -> Path | None:
     if not callable(machine_dir):
         return None
     try:
-        return Path(machine_dir()) / _NODE_CACHE_DIRNAME
+        return Path(machine_dir()) / NODE_CACHE
     except (TypeError, OSError):
         return None
 

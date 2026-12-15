@@ -39,7 +39,7 @@ Workflow execution state — the `workflow.json` snapshot under `<run_dir>/execu
 
 Cache persistence is pluggable. `Caching` orchestrates the cache policy (key derivation, format version, LRU eviction); the storage primitive is a `CacheStore` implementation supplied at construction time:
 
-- `FileCacheStore(`.molab/runs/<run-id>/cache/`)` — the default when you pass a `run_context`; the runtime builds this automatically. Task-result cache lives **under the run**, not at the workspace root.
+- `FileCacheStore(`<run>/.molab/cache/`)` — the default when you pass a `run_context`; the runtime builds this automatically. Task-result cache lives **under the run**, not at the workspace root.
 - `an explicit FileCacheStore` — an explicit workspace-wide cache folder. Execution does not auto-create it.
 - `FileCacheStore(path)` — any other directory. Useful when the caller has no run (e.g. ad-hoc scripts; the FastAPI server's process-local cache).
 

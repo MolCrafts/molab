@@ -3,7 +3,7 @@
 Each knowledge class names its own fields in ``FIELDS`` (``None``: none). A
 write that carries a key the class does not declare is refused before
 anything lands, a hand-written file that carries one is reported by
-``molab validate``, and a subclass's fields extend its parent's.
+``molab check tree``, and a subclass's fields extend its parent's.
 """
 
 from __future__ import annotations

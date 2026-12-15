@@ -16,10 +16,10 @@ Design notes:
 - ``EdgeRole`` is a relation *label*, **not** a concept *type*, so it is
   deliberately absent from ``knowledge/types.py``.
 - :data:`DEFAULT_EDGE_ROLE` (``"references"``) is the role assigned to any
-  legacy/untyped on-disk link — such a link is **defaulted, never dropped**
+  untyped link — such a link is **defaulted, never dropped**
   (the project "no silent fallback" rule).
-- The default role encodes to the bare label — byte-identical to the pre-role
-  output — so existing ``index.md`` files stay valid with zero migration. A
+- The default role encodes to the bare label, so a plain markdown link is a
+  ``references`` edge as written. A
   non-default role prefixes the ``@<role> `` sigil. A label that itself begins
   with a literal ``@<known-role> `` is therefore reinterpreted on read; concept
   names (validated slugs) never do this, and it is the only collision the
@@ -41,7 +41,7 @@ revises — is ``derived_from``.
 """
 
 DEFAULT_EDGE_ROLE: EdgeRole = "references"
-"""Role assigned to any legacy/untyped on-disk link — defaulted, never dropped."""
+"""Role assigned to any untyped link — defaulted, never dropped."""
 
 _EDGE_ROLES: frozenset[str] = frozenset(get_args(EdgeRole))
 
@@ -142,8 +142,8 @@ def encode_label(role: EdgeRole, label: str) -> str:
 def parse_role(label: str) -> tuple[EdgeRole, str]:
     """Recover ``(role, human_label)`` from a markdown link's label channel.
 
-    An absent or unrecognized sigil yields ``(DEFAULT_EDGE_ROLE, label)`` — the
-    legacy link is never dropped, only defaulted.
+    An absent or unrecognized sigil yields ``(DEFAULT_EDGE_ROLE, label)`` — an
+    untyped link is never dropped, only defaulted.
 
     Args:
         label: The raw text from a markdown link's ``[...]`` label channel.

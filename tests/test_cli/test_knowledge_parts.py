@@ -29,13 +29,15 @@ def _lab_with_hair(tmp_path: Path) -> tuple[Workspace, str]:
 def test_parts_prints_the_image(tmp_path: Path) -> None:
     workspace, run_id = _lab_with_hair(tmp_path)
 
-    listed = CliRunner().invoke(knowledge_app, ["parts", run_id, "--path", str(workspace.root)])
+    listed = CliRunner().invoke(
+        knowledge_app, ["parts", run_id, "--workspace", str(workspace.root)]
+    )
     assert listed.exit_code == 0, listed.output
     assert "hair\tmolab:asset/" in listed.output
     assert [p.name for p in Path(str(workspace.root)).rglob("knowledges/*.md")] == ["goal.md"]
 
 
 def test_parts_exits_when_the_path_is_not_a_workspace(tmp_path: Path) -> None:
-    result = CliRunner().invoke(knowledge_app, ["parts", "missing", "--path", str(tmp_path)])
+    result = CliRunner().invoke(knowledge_app, ["parts", "missing", "--workspace", str(tmp_path)])
     assert result.exit_code == 1
     assert "not a molab workspace" in result.output

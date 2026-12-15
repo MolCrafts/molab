@@ -16,7 +16,7 @@ A directory may be:
 * an SCP remote ``cluster:/path`` (lazy-download mirror via
   :class:`~molab.workspace.fs_cached.CachedRemoteFS`)
 * a registered workspace target ``@name`` (from
-  ``~/.molab/workspace_targets.json``)
+  ``~/.molcrafts/.molab/workspace_targets.json``)
 
 Molab project/run indexes require a full workspace layout; plain folders
 still serve file-tree / content routes with empty index views.
@@ -58,6 +58,7 @@ from mollog import get_logger
 
 from molab.cli._app import app
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 
 _log = get_logger("molab.tunnel")
 
@@ -105,7 +106,7 @@ def _local_served(resolved: Path, used_keys: set[str]) -> ServedWorkspace:
     from molab.server.dependencies import ServedWorkspace
 
     if resolved.exists() and not resolved.is_dir():
-        rprint(f"[red]Error:[/red] not a directory: {resolved}")
+        err_console.print(f"[red]Error:[/red] not a directory: {resolved}")
         raise typer.Exit(1)
     if not resolved.exists():
         resolved.mkdir(parents=True, exist_ok=True)
@@ -158,13 +159,13 @@ def _resolve_served(spec: str | Path, used_keys: set[str]) -> ServedWorkspace:
     if raw.startswith("@"):
         name = raw[1:]
         if not name:
-            rprint("[red]Error:[/red] empty workspace target name after @")
+            err_console.print("[red]Error:[/red] empty workspace target name after @")
             raise typer.Exit(1)
         registry = get_workspace_target_registry()
         try:
             target = registry.get(name)
         except KeyError as exc:
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] no workspace target named {name!r} "
                 f"(register via Settings / POST /api/workspace/targets)"
             )
@@ -181,7 +182,7 @@ def _resolve_served(spec: str | Path, used_keys: set[str]) -> ServedWorkspace:
         parsed = parse_target(raw)
     except TargetNeedsResolution as exc:
         # parse_target only raises this for ``@name`` — handled above.
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
 
     if isinstance(parsed, LocalTarget):
@@ -227,12 +228,9 @@ def _find_web_dir() -> Path | None:
         return None
 
     seeds: list[Path] = [Path(__file__).resolve()]
-    try:
-        from importlib import resources
+    from importlib import resources
 
-        seeds.append(Path(str(resources.files("molab"))).resolve())
-    except Exception:
-        pass
+    seeds.append(Path(str(resources.files("molab"))).resolve())
 
     seen: set[Path] = set()
     for seed in seeds:
@@ -264,7 +262,7 @@ def _start_web_dev_server(
     """
     npm = shutil.which("npm")
     if npm is None:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --dev needs npm on PATH "
             "(install Node.js, or unset --dev and use the bundled UI)."
         )
@@ -537,8 +535,8 @@ def serve(
             "--auth",
             help=(
                 "Require login for the HTTP API + UI (filesystem users under "
-                "~/.molab/auth/). Also on when auth.enabled is true in "
-                "~/.molab/config.json. Non-loopback --host refuses to start "
+                "~/.molcrafts/.molab/auth/). Also on when auth.enabled is true in "
+                "~/.molcrafts/.molab/config.json. Non-loopback --host refuses to start "
                 "without auth."
             ),
         ),
@@ -678,7 +676,7 @@ def serve(
     if dev:
         web_dir = _find_web_dir()
         if web_dir is None:
-            rprint(
+            err_console.print(
                 "[red]Error:[/red] --dev needs the molab source tree "
                 "(apps/web/package.json not found). Install from a checkout "
                 "with `pip install -e .`, or set MOLAB_WEB_DIR to the "
@@ -851,8 +849,10 @@ def _stop_tunnel(tunnel: TunnelBackend | None) -> None:
         return
     stop = getattr(tunnel, "stop", None)
     if callable(stop):
-        with contextlib.suppress(Exception):
+        try:
             stop()
+        except Exception:  # shutting down: report and carry on
+            _log.warning("the tunnel did not stop cleanly", exc_info=True)
 
 
 def _install_sse_wakeup_on_exit(
@@ -875,7 +875,7 @@ def _install_sse_wakeup_on_exit(
 
             signal_shutdown_server_plugins()
         except Exception:  # never block signal handling on a soft failure
-            pass
+            _log.warning("a server plugin failed to signal shutdown", exc_info=True)
         _stop_tunnel(tunnel)
         _stop_web_dev_server(web_proc)
         original(sig, frame)

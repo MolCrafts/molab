@@ -51,7 +51,7 @@ class TestPreviewDatasetPath:
         with served(ws, raise_server_exceptions=False) as client:
             response = client.get(f"/api/assets/{LEGACY_ID}/preview")
         assert response.status_code == 409, response.text
-        assert response.json()["error"]["code"] == "MIGRATION_REQUIRED"
+        assert response.json()["error"]["code"] == "WORKSPACE_FORMAT"
         assert "molab migrate" not in response.json()["error"]["message"]
 
 

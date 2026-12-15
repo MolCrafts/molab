@@ -146,10 +146,8 @@ class TestTitle:
         ],
     )
     def test_every_reader_agrees(self, tmp_path: Path, text: str, title: str) -> None:
-        from molab.fs import LocalFS
         from molab.knowledge import Knowledge
         from molab.knowledge.embed import summarize_entity
-        from molab.knowledge.index_section import section_rows
 
         container = tmp_path / "knowledges"
         container.mkdir()
@@ -158,7 +156,6 @@ class TestTitle:
 
         assert note.title() == title
         assert Knowledge(container).search("glass").hits[0].entry.title == title
-        assert section_rows(str(tmp_path), fs=LocalFS())[0]["title"] == title
         assert summarize_entity(note).title == title
 
     def test_an_html_page_title_follows_the_same_rule(self, tmp_path: Path) -> None:

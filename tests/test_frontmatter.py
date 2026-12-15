@@ -73,11 +73,10 @@ class TestRoundTrip:
 
         assert meta == {"created_at": "2026-10-04T12:00:00"}
 
-    def test_the_index_key_is_written_last(self) -> None:
+    def test_keys_keep_their_order(self) -> None:
         text = frontmatter.dump({"index": {"children": []}, "type": "t", "id": "x"}, "")
 
-        assert list(frontmatter.split(text)[0]) == ["type", "id", "index"]
-        assert text.index("index:") > text.index("id: x")
+        assert list(frontmatter.split(text)[0]) == ["index", "type", "id"]
 
     def test_the_top_level_is_block_style(self) -> None:
         text = frontmatter.dump({"type": "t", "id": "x"}, "")
@@ -134,14 +133,23 @@ class TestReadHead:
 
     def test_a_head_larger_than_one_window_is_read_whole(self, tmp_path: Path) -> None:
         path = tmp_path / "index.md"
-        rows = [{"name": f"run-{i}", "path": f"runs/run-{i}/index.md"} for i in range(500)]
-        path.write_text(frontmatter.dump({"type": "t", "index": {"children": rows}}, "body"))
+        tags = [f"tag-{i}" for i in range(2000)]
+        path.write_text(frontmatter.dump({"type": "t", "tags": tags}, "body"))
 
         head = frontmatter.read_head(LocalFS(), path)
 
-        assert head is not None
-        index = cast("dict[str, list[object]]", head["index"])
-        assert len(index["children"]) == 500
+        assert head is not None and head["tags"] == tags
+
+    def test_every_key_of_the_head_is_read(self, tmp_path: Path) -> None:
+        """No key is special: an ``index:`` an older molab wrote is read like any other."""
+        path = tmp_path / "index.md"
+        path.write_text("---\ntype: t\nindex:\n  children:\n  - name: a\nid: x\n---\n")
+
+        assert frontmatter.read_head(LocalFS(), path) == {
+            "type": "t",
+            "index": {"children": [{"name": "a"}]},
+            "id": "x",
+        }
 
     def test_missing_unfenced_and_unterminated_files_have_no_head(self, tmp_path: Path) -> None:
         fs = LocalFS()

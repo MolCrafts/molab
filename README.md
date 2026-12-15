@@ -1,174 +1,262 @@
-<div align="center">
+# molab
 
-<h1>
-  <img src=".github/assets/moko.svg" alt="" height="48" align="absmiddle">
-  &nbsp;molab
-</h1>
-
-<p><strong>A scientific-workflow platform for FAIR research</strong></p>
-
-<p>
-  <a href="https://img.shields.io/github/actions/workflow/status/MolCrafts/molab/test.yml?style=flat-square&logo=githubactions&logoColor=white&label=test"><img src="https://img.shields.io/github/actions/workflow/status/MolCrafts/molab/test.yml?style=flat-square&logo=githubactions&logoColor=white&label=test" alt="test"></a>
-  <img src="https://img.shields.io/badge/python-3.12%2B-blue?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+">
-  <img src="https://img.shields.io/badge/license-BSD--3--Clause-18432B?style=flat-square" alt="License">
-  <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=flat-square" alt="Ruff"></a>
-</p>
-
-<p>
-  <a href="docs/en/index.md"><b>Documentation</b></a> &nbsp;&middot;&nbsp;
-  <a href="#quick-start"><b>Quick start</b></a> &nbsp;&middot;&nbsp;
-  <a href="#molcrafts-ecosystem"><b>Ecosystem</b></a>
-</p>
-
-</div>
-
-molab turns a Python script of typed tasks into a tracked, reproducible experiment. It pairs a content-hashed workflow engine with a file-system-backed `Workspace → Project → Experiment → Run` hierarchy, profile-driven run variants, and optional cluster submission — then adds a knowledge layer that writes findings, reports and notes beside the runs they describe, and a FastAPI server with a bundled React UI.
-
-In the web UI, knowledge files are browsed under **Workspace → Project →
-Experiment**. Select a project in the explorer to open its Knowledge Map editor tab;
-**Knowledge Map** previews that project's documents plus their connected workspace
-knowledge (plans, hypotheses and references), while retaining
-the file browser. The Files explorer also offers **Open Knowledge Map**, and a
-project page has a **Knowledge Map** action. Select a document in the map
-for its excerpt and references; open the document to return to its page.
-Node icons and colors identify document types. A solid blue workflow arrow runs
-from the source document to the work derived from it. Dashed arrows follow the
-direction of support, contradiction, citation or reference. **Filters** lets
-you show or hide document types, relation types and individual arrows. Right-click
-a node to hide it or focus on its neighbours. The preview lists **Origins** and
-**Used by** with shortest-path step counts for `derived_from` relations. The
-**Open Knowledge Map** action on a project document opens its Knowledge Map
-with that document selected. The offline NVE showcase includes a synthetic
-plan → observation → findings → report chain, conflicting
-evidence, an external citation, an asset/run source and a missing reference. Tack's execution controls and its
-existing research entry point remain in Tack.
-
-
-> **Under active development.** Public APIs may change between minor releases.
+[![CI](https://img.shields.io/github/actions/workflow/status/MolCrafts/molab/test.yml?label=CI)](https://github.com/MolCrafts/molab/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
 ## Vision
 
-Research computation is rarely a single program — it is the same idea run many times, with different parameters, on different machines, until something works. The artifacts of that effort usually scatter: a script in one place, its outputs in another, the parameters in a notebook, the "which run was the good one" in someone's memory. molab exists to close that gap, so the definition of an experiment and the record of every execution are one connected object instead of folklore.
+A result should be easy to retrace from a sentence in a report to the exact
+calculation that supports it. molab keeps the evidence for a computational
+experiment in a workspace that researchers and agents can inspect together.
 
-It aspires to make reproducibility the default rather than a discipline. You write ordinary typed Python; molab captures the workflow's content hash, the resolved configuration, the artifacts, the errors, and the execution history, and writes them down atomically as the run happens. The same workflow runs locally for a smoke test and on a cluster for the real thing, without changing the science — only where the worker process launches.
+## Example
 
-What that unlocks is a research workflow you can trust and revisit: experiments that re-run exactly, runs that can be compared and resumed, and a workspace that stays browsable — from the CLI or a web UI — long after the original author has moved on.
-
-## Capabilities
-
-| Module | Capability |
-|--------|------------|
-| `molab.workflow`   | Task graph — write steps on `Workflow`, run them with `wf.run()`, freeze a digest with `wf.compile()`. A tracked run takes the same object (`run.execute(wf)`) |
-| `molab.workspace`  | File-system storage primitive — `Workspace → Project → Experiment → Run` `Folder` hierarchy, content-addressed assets, atomic JSON I/O, run lifecycle |
-| `molab.config`     | In-code process-global config — a live `molcfg.Config` kept as a process-level place to register runtime values in code (never from env) |
-| `molab.profile`    | File-based per-run config — `molcfg.yaml` loading and named profiles; resolves `defaults` + `profiles` into an immutable, content-hashed `ProfileConfig` |
-| `molab.services`   | Application-service layer between the shells and the domain layers — `operator_config` (read / write `~/.molab/config.json`), `auth`. CLI and server both call it and never each other, so a Python operation and a UI operation share one code path |
-| `molab.knowledge`  | Knowledge documents (`knowledges/<slug>.md`, path is identity) and the `@concept_type` registry — sits above `workspace` and reaches it only through function-body imports |
-| `molab.server`     | FastAPI app — REST routes for workspace, projects, experiments, runs, assets, execution, plus SSE streaming and bundled-SPA serving |
-| `molab.cli`        | `molab` command-line entry point — workspace init/info, run/execute, project / experiment / run / asset / target / session subcommands |
-| `molab.plugins`    | On-demand capability registry — `submit_molq` scheduler bridge (SLURM / PBS / LSF) and `gh` GitHub client; core stays dependency-light |
-| `molab.git`        | Thin async wrappers over the `git` binary — `ensure_clone` / `fetch` / `push` and `GitWorktreeManager` for per-experiment working dirs |
-| `apps/web/`         | React 19 + Rsbuild three-panel web client — navigation tree, entity viewers, inspector; compiled ahead of time and bundled into the wheel |
-| `apps/vsc-ext/`     | VS Code workflow-preview extension — reuses the web workflow canvas components |
-
-## Install
-
-Distribution name on PyPI will be **`molcrafts-molab`** (CLI / import: `molab`). Until the first publish, install from GitHub:
-
-```bash
-pip install "git+https://github.com/MolCrafts/molab"
-# or, with uv
-uv pip install "git+https://github.com/MolCrafts/molab"
-```
-
-Agents and their hooks call the `molab` command (`molab check`, `molab
-knowledge write`, `molab runs adopt`), so put it on `PATH` as a tool, not only
-inside a project environment:
-
-```bash
-uv tool install "git+https://github.com/MolCrafts/molab"      # or, from a checkout:
-uv tool install --editable /path/to/molab
-```
-
-Workspace metadata uses `.molab/`; user configuration is stored under `~/.molab/`.
-
-Requires Python >= 3.12. Core depends on `pydantic`, `pyyaml`, `typer`, `rich`, `fastapi`, `uvicorn`, `zarr`, and the MolCrafts libraries `mollog`, `molcfg`, `molq`, and `molpy` (the workflow engine is self-owned — `pydantic-graph` is no longer a dependency). Optional extras: `molcrafts-molab[molvis]` molvis snapshots, headless included; `molcrafts-molab[all]` bundles the optional extras, and `molcrafts-molab[dev]` pulls everything for development.
-
-Default `uv pip` / `pip` **does not** compile the React UI (no Node required). A published wheel already ships `src/molab/dist/`.
-
-## Serve the UI
-
-Three jobs — do not mix them. Full table: [Serve and rebuild the UI](docs/en/development/ui-serve.md).
-
-| Job | Command | Open |
-|-----|---------|------|
-| Daily checkout (HMR) | `uv pip install -e ".[dev]"` once, then `molab serve ./lab --dev` | printed **Dev UI** (`:5173`) |
-| Bundled SPA preview | `npm run build:web` then `molab serve ./lab` | `:8000` |
-| Wheel with UI | `uv pip install . -C build-web=true` | then `molab serve` on `:8000` |
-
-`--dev` starts `npm run dev:api` (real `/api` proxy). `npm run dev:web` is the MSW mock, not that path. After `npm run build:web` on an editable install, do **not** reinstall Python.
-
-## Quick start
+Create a workspace with `molab init lab`. This small workflow compares two
+temperatures using a toy calculation. The second task receives the first
+task’s output through the parameter named `simulate`.
 
 ```python
+import molab
 from molab.workflow import Workflow
 
-wf = Workflow(name="demo")
+wf = Workflow(name="nve")
 
 
 @wf.task
-async def fetch() -> list[float]:
-    return [1.0, 4.0, 9.0]
+def simulate(temperature: float = 300.0) -> float:
+    return -1.2 * temperature
 
 
-# A task receives an upstream's output by naming a parameter after that task —
-# ``reduce`` binds ``fetch``'s output to its ``fetch`` argument (there is no
-# ``ctx.inputs``: inputs are plain named parameters).
-@wf.task(depends_on=["fetch"])
-async def reduce(fetch: list[float]) -> float:
-    return sum(fetch)
+@wf.task(depends_on=["simulate"])
+def analyse(simulate: float) -> float:
+    return simulate / 1000
 
 
-result = wf.run()
-print(result.outputs)  # {'fetch': [1.0, 4.0, 9.0], 'reduce': 14.0}
+ws = molab.Workspace("./lab")
+experiment = ws.add_project("polymer").add_experiment("nve")
+for temperature in (300.0, 350.0):
+    run = experiment.add_run(params={"temperature": temperature})
+    run.execute(wf)
+    print(run.path.name, run.status_label)
 ```
 
-Attaching a workflow to a tracked `Workspace` experiment (`ws.add_project(...).add_experiment(...).define(wf, params=...)`), running it with `molcfg` profiles via `molab run`, and submitting to a cluster are covered in the docs.
+Each run is a directory named after its parameters, and each attempt is a
+directory below it:
+
+```text
+lab/projects/polymer/experiments/nve/runs/
+├── temperature=300/
+│   ├── index.md              the run: parameters and definition hash
+│   ├── values/               task inputs and outputs, content-addressed
+│   └── executions/e01/       one attempt
+│       ├── execution.json    status, executor, environment, seal
+│       ├── workflow.json     per-task journal, read by resume
+│       ├── run.log
+│       └── out/<task>/       files each task wrote
+└── temperature=350/
+```
+
+The same tree is read from the command line, and every step above is a commit
+in the workspace history:
+
+```bash
+molab runs list -ws lab -e nve --json
+molab history log -ws lab
+molab serve lab
+```
+
+## How a result keeps its history
+
+A run records the intended workflow and parameters. Each execution records one
+attempt, with its own status, logs and outputs. A retry leaves the earlier
+evidence available. Reports and findings cite the run, execution or registered
+file behind a conclusion.
+
+The directory tree is the index. Each level has an `index.md` record, and Git
+tracks the workspace history. The command line, Python API and web interface
+work with the same files.
+
+molab has not reached 1.0. Any release before 1.0 may change the Python
+interface and the on-disk format without a migration path.
+
+## Installing molab
+
+molab requires Python 3.12 or later. The distribution is named
+`molcrafts-molab` and is imported as `molab`; it has not yet been published to
+PyPI, so it is installed from GitHub together with
+[molq](https://github.com/MolCrafts/molq), which it requires at version 0.9
+or later:
+
+```bash
+pip install "git+https://github.com/MolCrafts/molq" "git+https://github.com/MolCrafts/molab"
+```
+
+Coding agents and their hooks call the `molab` command, which is therefore
+better installed as a tool on `PATH` than inside one project environment:
+
+```bash
+uv tool install --no-sources --with "git+https://github.com/MolCrafts/molq" "git+https://github.com/MolCrafts/molab"
+```
+
+`--no-sources` is needed with uv because `[tool.uv.sources]` in
+`pyproject.toml` points at sibling checkouts. The extra
+`molcrafts-molab[molvis]` adds headless molecular snapshots through
+[MolVis](https://github.com/MolCrafts/molvis). An installation from source does
+not compile the web interface unless it is requested with
+`-C build-web=true`; without it `molab serve` serves the HTTP API only. Files
+that belong to a person rather than to a workspace (operator configuration,
+sessions, the compute-target registry) are kept under `~/.molcrafts/.molab/`.
+
+## Building from source
+
+The Python package is built with uv, and the web interface with Node.js 22 and
+npm. `[tool.uv.sources]` resolves molpy, MolVis, mollog, molcfg and molq from
+checkouts placed next to this repository, at the commits recorded in
+`.github/partners.env`. Building molpy needs the Rust toolchain it pins, and
+molq needs Go for its `molq` binary. The web interface additionally imports
+the MolVis packages from the sibling checkout.
+
+```bash
+git clone https://github.com/MolCrafts/molab.git
+cd molab
+uv sync --extra dev
+uv run --no-sync pytest tests/ -q
+uv run --no-sync pytest tests/ -q -m integration
+npm install
+npm run build:web
+npm run typecheck
+npm test
+```
+
+`npm run build:web` writes the web interface to `src/molab/dist/`, from which
+`molab serve` serves it; `molab serve ./lab --dev` instead starts the
+interface with live reload against the running API.
+`python3 scripts/partners.py run -- uv run --extra dev pytest tests/ -q -m ""`
+runs the whole Python suite against the pinned partner commits, as CI does.
+See [Serve and rebuild the UI](docs/en/development/ui-serve.md) and the
+[development notes](docs/en/development/index.md).
 
 ## Documentation
 
-- [Getting Started](docs/en/getting-started/index.md) — runnable first workflow, tracked runs, CLI and profiles
-- [Concepts](docs/en/concept/index.md) — the workflow / workspace / plugin mental model
-- [Guide](docs/en/guide/index.md) — task & actor authoring, runtime, assets, server, molq
-- [Architecture](docs/en/architecture/index.md) — layer boundaries the code preserves
-- [Development](docs/en/development/index.md) — serve/rebuild the UI, compiler internals, task protocols
+The manual is kept in this repository and is built with Zensical from
+`zensical.toml`; a Chinese translation is under `docs/zh`.
 
-## MolCrafts ecosystem
+- [Getting started](docs/en/getting-started/index.md): a first workflow,
+  tracked runs, the command line and profiles, and starting from the web
+  interface
+- [Concepts](docs/en/concept/index.md): the workflow model, the workspace
+  model, assets and reproducibility, plugins
+- [Guide](docs/en/guide/index.md): task authoring, control flow, sweeps,
+  assets, knowledge, history and data, the server, molq submission, project
+  sharing and coding agents
+- [CLI reference](docs/en/reference/cli.md): every command and its conventions
+- [Workspace format](docs/en/reference/workspace-format.md): the on-disk
+  layout and the records
+- [Architecture](docs/en/architecture/index.md): the layers and the imports
+  allowed between them
+- [Examples](examples): runnable scripts for the guides
+- [Issue tracker](https://github.com/MolCrafts/molab/issues)
 
-| Project | Role |
-|---------|------|
-| [molpy](https://github.com/MolCrafts/molpy)     | Python toolkit — the shared molecular data model & workflow layer |
-| [molrs](https://github.com/MolCrafts/molrs)     | Rust core — molecular data structures & compute kernels (native + WASM) |
-| [molpack](https://github.com/MolCrafts/molpack) | Packmol-grade molecular packing (Rust + Python) |
-| [molvis](https://github.com/MolCrafts/molvis)   | WebGL molecular visualization & editing |
-| **molab** | Scientific-workflow platform for FAIR research — this repo |
-| [molnex](https://github.com/MolCrafts/molnex)   | Molecular machine-learning framework |
-| [molq](https://github.com/MolCrafts/molq)       | Unified job queue — local / SLURM / PBS / LSF |
-| [molcfg](https://github.com/MolCrafts/molcfg)   | Layered configuration library |
-| [mollog](https://github.com/MolCrafts/mollog)   | Structured logging, stdlib-compatible |
-| [molhub](https://github.com/MolCrafts/molhub)   | Molecular dataset hub |
-| [molrec](https://github.com/MolCrafts/molrec)   | Atomistic record specification |
+## Directory organization
+
+- [`src/molab`](src/molab): The Python package: `workflow`, `workspace`,
+  `knowledge`, `profile`, `services`, `plugins`, `sharing`, `server` and `cli`
+- [`apps/web`](apps/web): The web interface served by `molab serve`
+- [`apps/plugin`](apps/plugin): `@molcrafts/molab-plugin`, the authoring
+  interface for plugins of the web interface
+- [`apps/vsc-ext`](apps/vsc-ext): The VS Code extension that previews a
+  workflow graph
+- [`apps/dsh`](apps/dsh): `@molcrafts/molab-dsh`, the DeepSeek Harness sidebar
+  plugin
+- [`tests`](tests): The Python test suite, one directory per layer
+- [`examples`](examples): Example scripts
+- [`docs`](docs): Sources of the manual, in English and Chinese
+- [`regressions`](regressions): Scripts that replay the expected output of
+  past refactoring steps through the public interface
+- [`scripts`](scripts): OpenAPI dumps, the partner-pin resolver and a scale
+  benchmark
+- [`vendor`](vendor): Pinned archives of the MolCrafts user-interface packages
 
 ## Contributing
 
-Contributions are welcome — see the [development docs](docs/en/development/index.md) (including [serve and rebuild the UI](docs/en/development/ui-serve.md)) to get started.
+Contributions are welcome. The
+[development notes](docs/en/development/index.md) describe the CI tiers, the
+partner pins and the release procedure, and [`tests/README.md`](tests/README.md)
+states which layer owns which test. Changes are submitted as pull requests
+against the `dev` branch.
 
 ## License
 
-BSD-3-Clause — see [LICENSE](LICENSE).
+molab is distributed under the [BSD 3-Clause License](LICENSE).
 
-<hr>
+## Capabilities
 
-<div align="center">
-<sub>Crafted with 💚 by <a href="https://github.com/MolCrafts">MolCrafts</a></sub>
-</div>
+- Workflows
+  - Authoring: functions registered with `@wf.task`, `Task` and `Actor`
+    classes, synchronous and `async` bodies, streaming actors
+  - Control flow: parallel execution of independent tasks, `wf.branch`,
+    `wf.loop`, `wf.parallel` fan-out, sub-workflows
+  - Task executors: thread, process, inline
+  - Node cache: content-addressed, keyed by task source, configuration and
+    inputs
+  - External commands: `CommandTask`
+  - Export: JSON intermediate representation, Mermaid diagrams
+  - Dry run: `molab run --dry-run`
+- Workspace
+  - Hierarchy: Workspace, Project, Experiment, Run, each a directory whose
+    `index.md` frontmatter is its record
+  - Executions: numbered attempts (`e01`, `e02`) in the modes initial, rerun,
+    resume and reproduce; sealed records with evidence digests; resume from
+    the last completed task; rerun of selected tasks
+  - Parameter sweeps: `GridSpace`, `UniformSpace`, `RunSet`
+  - Assets: registered files addressed by content hash at workspace, project
+    or experiment scope; import of external data; lineage queries
+  - Metrics: scalar, histogram, text, JSON and image records in an
+    append-only log per attempt; run comparison with filter expressions over
+    parameters and metrics
+  - Run profiles: `molcfg.yaml` defaults, named profiles and overrides
+  - Adoption of jobs that ran outside molab: `molab runs adopt`
+  - Pruning of attempt working directories with the record kept
+  - Export: RO-Crate 1.1 archive of an experiment
+- History and data
+  - Git history: one commit per recorded fact, with typed trailers; log,
+    status, diff, push, pull and fetch through `molab history`
+  - Data remote: content-addressed store for asset bytes kept out of Git
+- Compute
+  - Local execution in the foreground or background
+  - Schedulers through molq: shell, SLURM, PBS, LSF
+  - Compute targets: local and remote targets, workspaces addressed as
+    `cluster:path`, reconciliation of remote attempts
+- Knowledge
+  - Document classes: `Note`, `Literature`, `Report`, `Finding`, `Plan`,
+    `Observation`, `Hypothesis`, `Decision`, `Goal`, `Roadmap`, `Milestone`,
+    `Todo`, `Manuscript`
+  - Formats: Markdown, HTML, and LaTeX for a `Manuscript`
+  - Typed links and backlinks; a `Report` or `Finding` is refused unless it
+    cites a run, an execution or an asset
+  - Search: BM25F keyword ranking over title, tags, path and body
+  - Literature: import from a file or a Zotero library; BibTeX output with
+    `molab knowledge bib`
+  - Milestone checks measured from the registered files of a run
+- Interfaces
+  - Python library
+  - `molab` command: `init`, `run`, `serve` and one group per noun; `--json`
+    output on every read command
+  - HTTP server: FastAPI REST interface with server-sent events, optional
+    login, public tunnels through cloudflared or zrok
+  - Web interface: projects, experiments, runs and attempts; run, resume,
+    rerun and cancel; logs, metric charts, structure views and knowledge
+    documents
+  - VS Code extension: preview of a workflow graph
+  - DeepSeek Harness sidebar plugin: the runs of a session
+  - Project sharing on multi-user clusters: `molab-sharing` gateway and
+    per-user worker
+- Coding agents
+  - A generated `AGENTS.md` guide at every level of the workspace
+  - `molab check`: `path`, `command`, `session`, `hook` and `tree` checks of
+    a write against the workspace layout
+- Extension points
+  - Entry-point groups: `molab.cli_plugins`, `molab.server_plugins`,
+    `molab.ui_plugins`
+  - Metric readers: entry-point group `molcrafts.metric_readers` on the
+    server, `MetricReaderContribution` in the web interface

@@ -1,9 +1,8 @@
-"""Per-Execution alive-file heartbeat (``molab.workspace.run_heartbeat``).
+"""The owner heartbeat is the attempt directory's mtime (``molab.workspace.run_heartbeat``).
 
-Ownership heartbeat is the mtime of an empty ``alive`` file inside one
-physical Execution directory, not a JSON field. ``touch_alive`` /
-``is_alive_stale`` / ``unlink_alive`` go through ``Folder._disk()``. A missing
-``alive`` is not stale. Refreshing the heartbeat must not rewrite the run's ``index.md``.
+There is no heartbeat file. The owner touches ``executions/eNN/`` itself; only a
+claimed attempt (running / finalizing) is judged, and refreshing the
+heartbeat never rewrites the run's ``index.md``.
 """
 
 from __future__ import annotations
@@ -16,12 +15,11 @@ from molab.workspace.domain import ExecutionMode
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import AgentRef
 from molab.workspace.run_heartbeat import (
-    ALIVE_NAME,
     HEARTBEAT_INTERVAL_SECONDS,
     HEARTBEAT_STALE_SECONDS,
-    is_alive_stale,
-    touch_alive,
-    unlink_alive,
+    heartbeat_age,
+    is_stale,
+    touch_attempt,
 )
 
 _TEST_AGENT = AgentRef(id="test", type="person", name="test")
@@ -38,93 +36,92 @@ def _repo(run) -> ExecutionRepository:
     )
 
 
-def _new_execution_id(run) -> str:
+def _queued(run) -> str:
     return _repo(run).create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT).id
 
 
-def _alive_path(run, execution_id: str) -> Path:
-    return Path(str(run.run_dir)) / "executions" / execution_id / ALIVE_NAME
+def _claimed(run) -> str:
+    execution_id = _queued(run)
+    _repo(run).start(execution_id)
+    return execution_id
 
 
-class TestTouchAlive:
-    def test_touch_creates_empty_file_and_updates_mtime(self, run) -> None:
-        assert ALIVE_NAME == "alive"
+def _attempt(run, execution_id: str) -> Path:
+    return Path(str(run.run_dir)) / "executions" / execution_id
+
+
+def _age(path: Path, seconds: float) -> None:
+    old = time.time() - seconds
+    os.utime(path, (old, old))
+
+
+class TestTouch:
+    def test_touch_refreshes_the_directory_and_writes_no_file(self, run) -> None:
         run.materialize()
-        execution_id = _new_execution_id(run)
-        alive = _alive_path(run, execution_id)
-        assert not alive.exists()
+        execution_id = _queued(run)
+        attempt = _attempt(run, execution_id)
+        before = sorted(p.name for p in attempt.iterdir())
+        _age(attempt, 10.0)
 
-        touch_alive(run, execution_id)
-        assert alive.is_file()
-        assert alive.stat().st_size == 0
+        touch_attempt(run, execution_id)
 
-        os.utime(alive, (alive.stat().st_mtime - 10.0, alive.stat().st_mtime - 10.0))
-        before = alive.stat().st_mtime
-        touch_alive(run, execution_id)
-        assert alive.stat().st_size == 0
-        assert alive.stat().st_mtime > before
+        assert heartbeat_age(run, execution_id) < 5.0
+        assert sorted(p.name for p in attempt.iterdir()) == before
+        assert not (attempt / "alive").exists()
 
-
-class TestIsAliveStale:
-    def test_missing_file_is_not_stale(self, run) -> None:
+    def test_a_gone_directory_has_no_age(self, run) -> None:
         run.materialize()
-        execution_id = _new_execution_id(run)
-        assert not _alive_path(run, execution_id).exists()
-        assert is_alive_stale(run, execution_id) is False
+        assert heartbeat_age(run, "e99") is None
 
-    def test_fresh_mtime_is_not_stale(self, run) -> None:
+
+class TestIsStale:
+    def test_a_fresh_claimed_attempt_is_not_stale(self, run) -> None:
         run.materialize()
-        execution_id = _new_execution_id(run)
-        touch_alive(run, execution_id)
-        assert is_alive_stale(run, execution_id) is False
+        execution_id = _claimed(run)
+        assert is_stale(run, run.execution(execution_id)) is False
 
-    def test_old_mtime_is_stale(self, run) -> None:
+    def test_an_old_claimed_attempt_is_stale(self, run) -> None:
         assert HEARTBEAT_STALE_SECONDS == 600.0
         run.materialize()
-        execution_id = _new_execution_id(run)
-        touch_alive(run, execution_id)
-        alive = _alive_path(run, execution_id)
-        old = time.time() - 601.0
-        os.utime(alive, (old, old))
-        assert is_alive_stale(run, execution_id) is True
+        execution_id = _claimed(run)
+        _age(_attempt(run, execution_id), 601.0)
+        assert is_stale(run, run.execution(execution_id)) is True
 
-
-class TestUnlinkAlive:
-    def test_unlink_removes_alive_and_is_idempotent(self, run) -> None:
+    def test_a_queued_attempt_is_never_stale(self, run) -> None:
+        """An HPC job may wait in its queue for hours before it claims."""
         run.materialize()
-        execution_id = _new_execution_id(run)
-        touch_alive(run, execution_id)
-        alive = _alive_path(run, execution_id)
-        assert alive.is_file()
-        unlink_alive(run, execution_id)
-        assert not alive.exists()
-        unlink_alive(run, execution_id)
-        assert not alive.exists()
+        execution_id = _queued(run)
+        _age(_attempt(run, execution_id), 86_400.0)
+        assert is_stale(run, run.execution(execution_id)) is False
+
+    def test_a_sealed_attempt_is_never_stale(self, run) -> None:
+        with run.start() as ctx:
+            execution_id = ctx.id
+        _age(_attempt(run, execution_id), 86_400.0)
+        assert is_stale(run, run.execution(execution_id)) is False
 
 
-class TestRefreshHeartbeat:
-    def test_heartbeat_touches_per_execution_alive_without_rewriting_the_run_record(
-        self, run
-    ) -> None:
+class TestOwnerHeartbeat:
+    def test_the_owner_touches_its_directory_without_rewriting_the_run_record(self, run) -> None:
         assert HEARTBEAT_INTERVAL_SECONDS == 30.0
-        ctx = run.start()
-        with ctx:
-            alive = Path(str(run.run_dir)) / "executions" / ctx.id / "alive"
-            run_json = Path(str(run.run_dir)) / "index.md"
-            assert alive.is_file()
-            assert alive.stat().st_size == 0
-            os.utime(alive, (alive.stat().st_mtime - 10.0, alive.stat().st_mtime - 10.0))
-            before_mtime = alive.stat().st_mtime
-            before_bytes = run_json.read_bytes()
+        with run.start() as ctx:
+            attempt = _attempt(run, ctx.id)
+            record = Path(str(run.run_dir)) / "index.md"
+            assert not (attempt / "alive").exists()
+            _age(attempt, 10.0)
+            before = record.read_bytes()
 
-            # One heartbeat beat refreshes the per-execution alive mtime.
-            touch_alive(run, ctx.id)
+            touch_attempt(run, ctx.id)  # one beat of the owner's thread
 
-            assert alive.stat().st_mtime > before_mtime
-            assert alive.stat().st_size == 0
-            assert run_json.read_bytes() == before_bytes
+            assert heartbeat_age(run, ctx.id) < 5.0
+            assert record.read_bytes() == before
 
-    def test_heartbeat_is_noop_before_execution_entered(self, experiment) -> None:
+    def test_a_sealed_attempt_leaves_no_heartbeat_file(self, run) -> None:
+        with run.start() as ctx:
+            pass
+        assert not (_attempt(run, ctx.id) / "alive").exists()
+
+    def test_nothing_is_written_before_the_context_is_entered(self, experiment) -> None:
         fresh = experiment.add_run(params={"lr": 9e-9})
-        fresh.start()  # constructed but not entered → no execution, no alive file
+        fresh.start()  # constructed but not entered: no attempt
         assert not (Path(str(fresh.run_dir)) / "executions").exists()

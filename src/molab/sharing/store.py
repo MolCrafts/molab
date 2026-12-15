@@ -84,10 +84,6 @@ CREATE TABLE audit_events (
  object_id TEXT NOT NULL, occurred_at TEXT NOT NULL, request_id TEXT NOT NULL,
  result TEXT NOT NULL CHECK(result = 'success')
 );
-PRAGMA user_version = 1;
-"""
-
-_ASSET_SCHEMA = """
 CREATE TABLE asset_shares (
  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES shared_projects(id),
  source_id TEXT NOT NULL REFERENCES sources(id), asset_id TEXT NOT NULL,
@@ -100,8 +96,14 @@ CREATE TABLE asset_shares (
 );
 CREATE INDEX asset_shares_project ON asset_shares(project_id, recipient_id);
 CREATE INDEX asset_shares_cleanup ON asset_shares(source_id, state);
-PRAGMA user_version = 2;
 """
+
+#: The one schema version this molab reads: the tables above, ``asset_shares``
+#: included. An older molab stamped 1 on the set without ``asset_shares``, so a
+#: number is never reused for another table set. Before 1.0 a database of
+#: another version is refused, never migrated.
+_SCHEMA_VERSION = 2
+_SCHEMA += f"PRAGMA user_version = {_SCHEMA_VERSION};\n"
 
 
 class SharingError(Exception):
@@ -149,14 +151,11 @@ class SharingStore:
                 # executescript commits implicitly; initialization is a local
                 # operator action, before the application starts serving.
                 conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
-                version = 1
-            if version == 1:
-                # Keep the migration in the same startup transaction.
-                for statement in _ASSET_SCHEMA.split(";"):
-                    if statement.strip():
-                        conn.execute(statement)
-            elif version != 2:
-                raise ValueError(f"unsupported sharing database version: {version}")
+            elif version != _SCHEMA_VERSION:
+                raise ValueError(
+                    f"unsupported sharing database version {version}; this molab reads "
+                    f"{_SCHEMA_VERSION} and does not migrate (pre-1.0)"
+                )
 
     @contextmanager
     def _transaction(self, *, write: bool = False) -> Generator[sqlite3.Connection]:

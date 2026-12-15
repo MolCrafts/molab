@@ -48,7 +48,9 @@ def _single_run(root: Path) -> Run:
 
 
 def _invoke(root: Path, script: str) -> tuple[int, BaseException | None, str]:
-    result = CliRunner().invoke(molab.cli.app, ["runs", "prune", "--path", str(root)], input=script)
+    result = CliRunner().invoke(
+        molab.cli.app, ["runs", "prune", "--workspace", str(root)], input=script
+    )
     return result.exit_code, result.exception, " ".join(result.output.split())
 
 
@@ -119,7 +121,7 @@ def _seal(run: Run, statuses: tuple[str, ...]) -> None:
 
 
 def _flags(root: Path, *flags: str) -> tuple[int, str]:
-    result = CliRunner().invoke(molab.cli.app, ["runs", "prune", "--path", str(root), *flags])
+    result = CliRunner().invoke(molab.cli.app, ["runs", "prune", "--workspace", str(root), *flags])
     return result.exit_code, " ".join(result.output.split())
 
 

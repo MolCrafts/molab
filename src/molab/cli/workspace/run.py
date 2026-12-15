@@ -1,79 +1,38 @@
-"""``molab {run,exec,shell}`` — execution commands."""
+"""``molab run`` — execute or submit an experiment's runs."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
-import traceback
-import uuid
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, NamedTuple, Protocol
+from typing import TYPE_CHECKING, Annotated
 
 import typer
-from molq import MolqError
-from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
 from molab._typing import JSONValue
 from molab.cli._app import app
-from molab.cli._common import console, reap_zombie_run, rprint
+from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
-from molab.profile import MolCfg, ProfileConfig, load_molcfg
-from molab.profile.loader import find_default_config
-from molab.workflow import default_binding_registry
-from molab.workspace.domain import ExecutionMode
-from molab.workspace.execution_context import profile_config_hash
-from molab.workspace.history import MOLAB_DIR
-from molab.workspace.run import RunStatus
-from molab.workspace.source_snapshot import SourceCaptureError
-from molab.workspace.target import LocalTarget, RemoteTarget
+from molab.profile import ProfileConfig
+from molab.workspace.target import LocalTarget
+
+from .dispatch import (
+    RunHandler,
+    _apply_overrides,
+    _dispatch_runs,
+    _make_local_inprocess_handler,
+    _resolve_profile,
+    _watch_path_for,
+)
 
 if TYPE_CHECKING:
     from molab.workspace.experiment import Experiment
     from molab.workspace.models import ComputeTarget
     from molab.workspace.project import Project
     from molab.workspace.run import Run
-    from molab.workspace.workspace import Workspace
-
-
-class RunHandler(Protocol):
-    """Dispatch one selected run: execute it in-process or submit it.
-
-    The dispatcher creates the run's QUEUED Execution record immediately
-    before the call and hands its id as *execution_id*. ``--resume`` creates
-    a new RESUME record based on the latest attempt; it does not reopen one.
-    The molq ``SubmitHandler`` satisfies this structurally.
-    """
-
-    def __call__(
-        self,
-        script: Path,
-        mol_run: Run,
-        experiment: Experiment,
-        project: Project,
-        /,
-        *,
-        execution_id: str,
-    ) -> None: ...
-
-
-class RunCandidate(NamedTuple):
-    """One prospective run of an experiment, before the skip/create rules.
-
-    Attributes:
-        existing_run: The run already on disk for this candidate, if any.
-        run_params: The run's parameters.
-        config_hash: The profile's identity contribution (``None`` for
-            declared runs, which are not profile-keyed).
-        seed_label: The replica seed shown to the user, if any.
-    """
-
-    existing_run: Run | None
-    run_params: dict[str, JSONValue]
-    config_hash: str | None
-    seed_label: str | None
 
 
 _SCRIPT_ARG = Annotated[
@@ -87,829 +46,6 @@ _SCRIPT_ARG = Annotated[
         resolve_path=True,
     ),
 ]
-
-
-# ── Config helpers ────────────────────────────────────────────────────────────
-
-
-def _coerce_value(raw: str) -> JSONValue:
-    if raw.lower() == "true":
-        return True
-    if raw.lower() == "false":
-        return False
-    try:
-        return int(raw)
-    except ValueError:
-        pass
-    try:
-        return float(raw)
-    except ValueError:
-        pass
-    return raw
-
-
-def _set_nested(d: dict[str, JSONValue], key_path: str, value: JSONValue) -> None:
-    parts = key_path.split(".")
-    node: dict[str, JSONValue] = d
-    for part in parts[:-1]:
-        existing = node.get(part)
-        if isinstance(existing, dict):
-            node = existing
-            continue
-        new_child: dict[str, JSONValue] = {}
-        node[part] = new_child
-        node = new_child
-    node[parts[-1]] = value
-
-
-def _apply_overrides(profile_cfg: ProfileConfig, overrides: list[str]) -> ProfileConfig:
-    if not overrides:
-        return profile_cfg
-    data = profile_cfg.to_dict()
-    for item in overrides:
-        if "=" not in item:
-            rprint(f"[red]Error:[/red] --set value {item!r} is not in KEY=VALUE format.")
-            raise typer.Exit(1)
-        key, _, raw = item.partition("=")
-        key = key.strip()
-        if not key:
-            rprint(f"[red]Error:[/red] --set value {item!r} has an empty key.")
-            raise typer.Exit(1)
-        _set_nested(data, key, _coerce_value(raw))
-    return ProfileConfig(data, name=profile_cfg.name)
-
-
-def _resolve_profile(config_path: Path | None, profile: str | None) -> ProfileConfig:
-    resolved_path: Path | None
-    if config_path is not None:
-        resolved_path = config_path
-    else:
-        resolved_path = find_default_config()
-    if resolved_path is None:
-        if profile is not None:
-            rprint(
-                f"[red]Error:[/red] --profile {profile!r} was requested but no config file found."
-            )
-            raise typer.Exit(1)
-        return ProfileConfig({}, name=None)
-    try:
-        cfg: MolCfg = load_molcfg(resolved_path)
-    except Exception as exc:
-        rprint(f"[red]Error:[/red] failed to load config {resolved_path}: {exc}")
-        raise typer.Exit(1)  # noqa: B904
-    try:
-        return cfg.resolve(profile)
-    except KeyError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1)  # noqa: B904
-
-
-# ── Replica dispatch ──────────────────────────────────────────────────────────
-
-
-def _watch_path_for(workspace_arg: Path | None, submitted: list[Run]) -> str:
-    root: Path | None = None
-    if workspace_arg is not None:
-        root = Path(workspace_arg)
-    elif submitted:
-        try:
-            root = Path(submitted[0].experiment.project.workspace.root)
-        except AttributeError:
-            root = None
-    if root is None:
-        return "."
-    root = root.resolve()
-    cwd = Path.cwd().resolve()
-    if root == cwd:
-        return "."
-    try:
-        return str(root.relative_to(cwd))
-    except ValueError:
-        return str(root)
-
-
-def _load_script_workspaces(
-    script: Path, workspace: Path | None, explicit_workspace: bool
-) -> tuple[list[Workspace], Path | None]:
-    """Import *script* and collect its ``me.entry()`` workspaces.
-
-    Root precedence: an explicit -ws flag is a STRONG override (wins over a
-    script-hardcoded root); otherwise infer the entry-script directory as a
-    WEAK override (only fills a rootless Workspace), falling back to cwd.
-    """
-    from molab.entry import infer_workspace_root, load_workspaces
-    from molab.workspace.workspace import set_cli_root_override
-
-    if explicit_workspace and workspace is not None:
-        override_path = Path(workspace).resolve()
-        set_cli_root_override(override_path, explicit=True)
-    else:
-        try:
-            override_path = infer_workspace_root(script)
-        except ValueError:
-            override_path = Path.cwd().resolve()
-        set_cli_root_override(override_path, explicit=False)
-    try:
-        workspaces = load_workspaces(script)
-    except Exception as exc:
-        rprint(f"[red]Error importing {script.name}:[/red] {exc}")
-        rprint(traceback.format_exc(), end="")
-        raise typer.Exit(1)  # noqa: B904
-    finally:
-        set_cli_root_override(None)
-
-    if not workspaces:
-        rprint(
-            "[red]Error:[/red] No me.entry() call found in script. Add [bold]me.entry(workspace)[/bold] at module level."
-        )
-        raise typer.Exit(1)
-    return workspaces, override_path
-
-
-def _experiment_candidates(
-    exp: Experiment, profile_cfg: ProfileConfig
-) -> tuple[list[RunCandidate], bool, int]:
-    """Build the prospective run list for one experiment.
-
-    Declared runs (any run without a ``replica`` parameter) are taken as they
-    are. Otherwise one candidate per seed is built; its identity is the
-    replica params plus :func:`profile_config_hash` of *profile_cfg*, looked up
-    through :meth:`Experiment.find_run`. Nothing is created here.
-
-    Args:
-        exp: The experiment to dispatch.
-        profile_cfg: The active profile.
-
-    Returns:
-        ``(candidates, use_declared_runs, total)``.
-    """
-    # Declared runs are the cells. Replica cells exist only when the
-    # experiment has none, so a later profile still gets its own run
-    # instead of adopting a previous replica.
-    declared_runs = exp.declared_runs()
-    use_declared_runs = len(declared_runs) > 0
-    total = len(declared_runs) if use_declared_runs else exp.n_replicas
-
-    candidates: list[RunCandidate]
-    if use_declared_runs:
-        candidates = [RunCandidate(run, dict(run.parameters), None, None) for run in declared_runs]
-    else:
-        config_hash = profile_config_hash(profile_cfg)
-        candidates = []
-        for cell in exp.replica_cells():
-            run_params = dict(cell)
-            seed = run_params["seed"]
-            existing = exp.find_run(run_params, config_hash=config_hash)
-            candidates.append(RunCandidate(existing, run_params, config_hash, str(seed)))
-    return candidates, use_declared_runs, total
-
-
-def _select_candidate_runs(
-    candidates: list[RunCandidate],
-    *,
-    exp: Experiment,
-    continue_verb: str | None,
-) -> list[tuple[Run, str]]:
-    """Apply the verb-specific skip/create rules and report each decision.
-
-    A plain run creates a missing replica run through
-    :meth:`Experiment.ensure_run` with the candidate's ``config_hash``;
-    ``--resume`` / ``--rerun`` never create one.
-
-    Args:
-        candidates: Output of :func:`_experiment_candidates`.
-        exp: The experiment the candidates belong to.
-        continue_verb: ``None`` (plain run), ``"resume"`` or ``"rerun"``.
-
-    Returns:
-        ``(run, label)`` for every run to dispatch.
-    """
-    selected_runs: list[tuple[Run, str]] = []
-    for existing, run_params, config_hash, seed_label in candidates:
-        mol_run = existing
-        status = mol_run.status_label if mol_run is not None else RunStatus.PENDING.value
-        if mol_run is not None and mol_run.status_summary.active > 0 and reap_zombie_run(mol_run):
-            status = RunStatus.FAILED.value
-            rprint(
-                f"  [yellow]![/yellow] {exp.name}  {mol_run.name} (stale 'running' run reaped -> failed)"
-            )
-        if continue_verb is not None:
-            # Neither verb creates a run. Resume keeps the retryable domain
-            # (a failed/cancelled/interrupted attempt, nothing active). Rerun
-            # opens a fresh attempt on any finished run, including one whose
-            # latest attempt succeeded; a live attempt still blocks it.
-            if mol_run is None:
-                rprint(f"  [dim]- {exp.id}  seed={seed_label} (no existing run, skipped)[/dim]")
-                continue
-            if continue_verb == "rerun":
-                if not mol_run.executions or mol_run.status_summary.active > 0:
-                    rprint(
-                        f"  [dim]- {exp.name}  {mol_run.name} ({status}, skipped — "
-                        "rerun needs a finished attempt and no active one)[/dim]"
-                    )
-                    continue
-            elif not mol_run.is_retryable:
-                rprint(
-                    f"  [dim]- {exp.name}  {mol_run.name} ({status}, skipped — "
-                    "resume only retries failed/cancelled runs)[/dim]"
-                )
-                continue
-        elif mol_run is not None:
-            # plain run: run only what has not run yet (pending).
-            # Leave succeeded / running / failed / cancelled alone —
-            # retrying a failure is an explicit --resume / --rerun.
-            if not mol_run.status_summary.not_started:
-                rprint(
-                    f"  [dim]- {exp.name}  {mol_run.name} ({status}, skipped — "
-                    "use --resume or --rerun to retry)[/dim]"
-                )
-                continue
-        else:
-            mol_run = exp.ensure_run(run_params, config_hash=config_hash)
-        label_text = f"seed={seed_label}" if seed_label is not None else mol_run.name
-        selected_runs.append((mol_run, label_text))
-        icon = "[cyan]>[/cyan]" if continue_verb is not None else "[dim]o[/dim]"
-        rprint(f"  {icon} {exp.name}  {label_text}")
-    return selected_runs
-
-
-def _create_dispatch_execution(
-    mol_run: Run,
-    *,
-    continue_verb: str | None,
-    fresh: bool,
-    profile_cfg: ProfileConfig,
-    script: Path,
-    submit_cwd: str,
-    selected_tasks: tuple[str, ...] = (),
-    task_executor: Mapping[str, JSONValue] | None = None,
-) -> str:
-    """Create the QUEUED Execution record one dispatched run will start.
-
-    The only place ``molab run`` creates a record. A plain run opens an
-    ``initial`` attempt (only not-started runs are selected); ``--rerun``
-    opens a ``rerun`` attempt based on the run's latest one; ``--resume``
-    opens a ``resume`` attempt based on that same latest attempt. Completed
-    nodes are seeded later, from the predecessor's recorded outputs, by
-    ``execution.execute``. ``--rerun --task NAME`` records the selection on
-    the attempt (``selected_tasks``): only those tasks execute, from the
-    inputs their predecessor recorded.
-
-    Args:
-        mol_run: The run about to be dispatched.
-        continue_verb: ``None`` (plain run), ``"resume"`` or ``"rerun"``.
-        fresh: Record that the attempt bypasses the workflow node cache.
-            Ignored for ``--resume``, which always records ``bypass_cache``
-            false.
-        profile_cfg: The profile the attempt runs under; recorded as its
-            ``profile`` / ``config`` / ``config_hash``.
-        script: The defining script; recorded as ``environment.script``.
-            The attempt captures the experiment's bound entrypoint as its
-            source, as every attempt does (``Run._create_execution``).
-        submit_cwd: The directory ``molab run`` was invoked from.
-        selected_tasks: The tasks a partial ``--rerun`` re-executes.
-        task_executor: ``--executor`` / ``--max-workers`` as the record's
-            ``executor.task_executor`` / ``executor.task_max_workers``.
-
-    Returns:
-        The new attempt's id (``e01``, ``e02``, …).
-
-    The dispatcher admits the attempt first (:func:`_admit`).
-
-    Raises:
-        ValueError: The workspace refuses this mode for this run (for
-            example a RESUME based on an attempt that already succeeded).
-            The dispatcher turns that into a skip.
-        typer.Exit: The script's source could not be captured (the attempt
-            is sealed FAILED by the workspace and the batch stops).
-    """
-    if continue_verb == "resume":
-        mode = ExecutionMode.RESUME
-        based_on: str | None = mol_run.executions[-1].id
-        bypass_cache = False
-    elif continue_verb == "rerun":
-        mode = ExecutionMode.RERUN
-        based_on = mol_run.executions[-1].id
-        bypass_cache = fresh
-    else:
-        mode = ExecutionMode.INITIAL
-        based_on = None
-        bypass_cache = fresh
-    entrypoint = script.resolve()
-    try:
-        record = mol_run._create_execution(
-            mode=mode,
-            predecessor=based_on,
-            bypass_cache=bypass_cache,
-            profile_config=profile_cfg,
-            environment={"script": str(entrypoint), "submit_cwd": submit_cwd},
-            selected_tasks=selected_tasks,
-            executor=dict(task_executor or {}),
-        )
-    except (SourceCaptureError, FileNotFoundError) as exc:
-        rprint(
-            f"[red]Error:[/red] could not capture the source of "
-            f"{mol_run.experiment.entrypoint_file} for run {mol_run.id}: {exc}"
-        )
-        raise typer.Exit(1) from exc
-    return record.id
-
-
-def _admit(
-    mol_run: Run,
-    exp: Experiment,
-    *,
-    continue_verb: str | None,
-    selected_tasks: tuple[str, ...],
-    profile_cfg: ProfileConfig,
-) -> None:
-    """Refuse, before its record exists, a resume or rerun that could not start.
-
-    :func:`molab.workflow.execute.admit_attempt` applies the seed rules the
-    start would apply: a ``--task`` the workflow lacks, or one whose upstream
-    has no usable recorded output, is refused here, so no attempt is created
-    and the run keeps its latest attempt. A plain run has nothing to admit.
-
-    Raises:
-        ValueError: The selection names a task the workflow does not have.
-        RunNotExecutableError: The predecessor's records cannot supply the
-            attempt.
-    """
-    if continue_verb is None:
-        return
-    from molab.workflow import compiled_workflow_for_experiment
-    from molab.workflow.execute import admit_attempt
-
-    admit_attempt(
-        mol_run,
-        compiled_workflow_for_experiment(exp),
-        mode=ExecutionMode.RESUME if continue_verb == "resume" else ExecutionMode.RERUN,
-        selected_tasks=selected_tasks,
-        profile_config=profile_cfg,
-    )
-
-
-def _execute_selected(
-    all_replicas: list[tuple[Run, Experiment, Project]],
-    run_handler: RunHandler,
-    script: Path,
-    *,
-    show_progress: bool,
-    continue_verb: str | None,
-    fresh: bool,
-    profile_cfg: ProfileConfig,
-    submit_cwd: str,
-    selected_tasks: tuple[str, ...] = (),
-    task_executor: Mapping[str, JSONValue] | None = None,
-) -> list[Run]:
-    """Run *run_handler* over every selected run, with optional progress bar.
-
-    Each run's Execution record is created on the line right before its
-    handler call, so a batch interrupted part-way leaves no QUEUED record on
-    the runs it never reached. An attempt that is not admitted
-    (:func:`_admit`), or whose mode the workspace refuses, prints a skip line
-    with the reason, creates nothing and does not call the handler; the
-    progress bar still advances. A source-capture ``RuntimeError`` is not
-    caught and still aborts the batch.
-
-    Args:
-        all_replicas: ``(run, experiment, project)`` for every selected run.
-        run_handler: Executes or submits one run.
-        script: The defining script.
-        show_progress: Draw a progress bar instead of per-run lines.
-        continue_verb: ``None`` (plain run), ``"resume"`` or ``"rerun"``.
-        fresh: Record that each attempt bypasses the workflow node cache.
-        profile_cfg: The profile each attempt runs under.
-        submit_cwd: The directory ``molab run`` was invoked from.
-        selected_tasks: The tasks a partial ``--rerun`` re-executes.
-        task_executor: The task-executor facts each record carries.
-
-    Returns:
-        The runs that were handed to *run_handler*, in order.
-
-    Raises:
-        typer.Exit: Exit code 1 when an attempt was not admitted and none was
-            dispatched.
-    """
-    from molab.workflow import RunNotExecutableError
-
-    refused = 0
-
-    def _dispatch_one(mol_run: Run, exp: Experiment, project: Project) -> bool:
-        nonlocal refused
-        try:
-            _admit(
-                mol_run,
-                exp,
-                continue_verb=continue_verb,
-                selected_tasks=selected_tasks,
-                profile_cfg=profile_cfg,
-            )
-        except (ValueError, RunNotExecutableError) as exc:
-            refused += 1
-            rprint(f"  [yellow]-[/yellow] {exp.name}  {mol_run.name} (skipped — {exc})")
-            return False
-        try:
-            execution_id = _create_dispatch_execution(
-                mol_run,
-                continue_verb=continue_verb,
-                fresh=fresh,
-                profile_cfg=profile_cfg,
-                script=script,
-                submit_cwd=submit_cwd,
-                selected_tasks=selected_tasks,
-                task_executor=task_executor,
-            )
-        except ValueError as exc:
-            rprint(f"  [dim]- {exp.name}  {mol_run.name} (skipped — {exc})[/dim]")
-            return False
-        run_handler(script, mol_run, exp, project, execution_id=execution_id)
-        return True
-
-    dispatched_runs: list[Run] = []
-    if show_progress and all_replicas:
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TextColumn("{task.completed}/{task.total}"),
-            TimeElapsedColumn(),
-            console=console,
-        ) as progress:
-            task_id = progress.add_task("running workflows", total=len(all_replicas))
-            for mol_run, exp, project in all_replicas:
-                progress.update(task_id, description=f"{exp.id} / {mol_run.id}")
-                if _dispatch_one(mol_run, exp, project):
-                    dispatched_runs.append(mol_run)
-                progress.advance(task_id)
-    else:
-        for mol_run, exp, project in all_replicas:
-            if _dispatch_one(mol_run, exp, project):
-                dispatched_runs.append(mol_run)
-                rprint(f"  [cyan]>[/cyan] dispatched {exp.name}  {mol_run.name}")
-    if refused and not dispatched_runs:
-        rprint(f"\n[red]Error:[/red] nothing ran — {refused} run(s) refused; no attempt created.")
-        raise typer.Exit(1)
-    return dispatched_runs
-
-
-def _refuse_unrecoverable(replicas: list[tuple[Run, Experiment, Project]]) -> None:
-    """Exit before submitting when a worker could not rebuild a run's workflow."""
-    from molab.workflow import can_recover_workflow
-
-    stuck = sorted({exp.name for run, exp, _project in replicas if not can_recover_workflow(run)})
-    if not stuck:
-        return
-    rprint(
-        "[red]Error:[/red] a scheduler worker re-imports the workflow, and these experiments "
-        f"record no importable locator: {', '.join(stuck)}.\n"
-        "  Keep the Workflow (or its compiled object) in a module-level variable of the "
-        "script, e.g. [bold]wf = Workflow(...)[/bold], and pass that to define()."
-    )
-    raise typer.Exit(1)
-
-
-def _dispatch_runs(
-    *,
-    script: Path,
-    profile_cfg: ProfileConfig,
-    continue_verb: str | None,
-    workspace: Path | None,
-    explicit_workspace: bool,
-    run_handler: RunHandler | None,
-    mode_label: str,
-    suppress_ok: bool = False,
-    dry_run: bool = False,
-    show_progress: bool = False,
-    fresh: bool = False,
-    require_recoverable: bool = False,
-    selected_tasks: tuple[str, ...] = (),
-    task_executor: Mapping[str, JSONValue] | None = None,
-    run_selectors: tuple[str, ...] = (),
-) -> tuple[int, list[Run]]:
-    """Select the runs of every bound experiment in *script* and dispatch them.
-
-    Args:
-        script: The defining script (imported for its ``me.entry`` workspaces).
-        profile_cfg: The active profile.
-        continue_verb: ``None`` (plain run), ``"resume"`` or ``"rerun"``.
-        workspace: The ``-ws`` root, if any.
-        explicit_workspace: Whether ``-ws`` was given explicitly.
-        run_handler: Executes or submits one run; ``None`` only selects.
-        mode_label: Human label for the dispatch mode.
-        suppress_ok: Leave the final OK line to the caller.
-        dry_run: Select (and create missing runs) but create no Execution.
-        show_progress: Draw a progress bar while dispatching.
-        fresh: Record that each new attempt bypasses the workflow node cache.
-        require_recoverable: Refuse, before any attempt is created, a run whose
-            workflow another process could not rebuild (a scheduler worker
-            re-imports the script; it cannot use this process's binding).
-        selected_tasks: The tasks a partial ``--rerun`` re-executes.
-        task_executor: The task-executor facts each record carries.
-        run_selectors: ``--run``: only the existing runs these name (an id or
-            a run directory name, resolved by ``Experiment.get_run``) are
-            considered; empty considers every run.
-
-    Returns:
-        ``(count, runs)``. Dry-run and select-only return the selected count.
-        A live dispatch returns how many runs were actually handed to the
-        handler; a creation skip is not counted.
-
-    Raises:
-        typer.Exit: Exit code 1 when a ``--run`` selector names no run of the
-            script's experiments; nothing is created.
-    """
-    workspaces, override_path = _load_script_workspaces(script, workspace, explicit_workspace)
-
-    total_dispatched = 0
-    all_replicas: list[tuple[Run, Experiment, Project]] = []
-    matched: set[str] = set()
-
-    for ws in workspaces:
-        if override_path is not None and ws.root == override_path:
-            rprint(f"[dim]--workspace override active: {ws.root}[/dim]")
-        for project in ws.list_projects():
-            for exp in project.list_experiments():
-                if default_binding_registry.for_experiment(exp) is None:
-                    continue
-                candidates, use_declared_runs, total = _experiment_candidates(exp, profile_cfg)
-                if run_selectors:
-                    named = {sel for sel in run_selectors if exp.has_run(sel)}
-                    matched |= named
-                    wanted = {exp.get_run(sel).id for sel in named}
-                    candidates = [
-                        item
-                        for item in candidates
-                        if item.existing_run is not None and item.existing_run.id in wanted
-                    ]
-                    if not candidates:
-                        continue
-                label = (
-                    f"[cyan]{continue_verb}[/cyan] + {mode_label}"
-                    if continue_verb is not None
-                    else mode_label
-                )
-                profile_display = profile_cfg.name or "(defaults)"
-                rprint(
-                    f"\n[bold]Experiment:[/bold] {exp.name}"
-                    f"\n  Script:    {script}"
-                    f"\n  Workspace: {ws.root}"
-                    f"\n  Project:   {project.name}"
-                    f"\n  Profile:   {profile_display}"
-                    f"\n  Runs:      {total} {'declared' if use_declared_runs else 'replicas'}"
-                    f"\n  Mode:      {label}"
-                )
-                selected_runs = _select_candidate_runs(
-                    candidates, exp=exp, continue_verb=continue_verb
-                )
-                all_replicas.extend((mol_run, exp, project) for mol_run, _label in selected_runs)
-                total_dispatched += len(selected_runs)
-
-    unmatched = [sel for sel in run_selectors if sel not in matched]
-    if unmatched:
-        rprint(
-            f"[red]Error:[/red] --run {', '.join(unmatched)} names no run of the "
-            "experiments this script defines; nothing was created."
-        )
-        raise typer.Exit(1)
-
-    if dry_run or run_handler is None:
-        if not suppress_ok:
-            rprint(f"\n[green]OK[/green] compiled workflow plan: {total_dispatched} run(s) ready.")
-        return total_dispatched, [mol_run for mol_run, _exp, _project in all_replicas]
-
-    if require_recoverable:
-        _refuse_unrecoverable(all_replicas)
-
-    dispatched_runs = _execute_selected(
-        all_replicas,
-        run_handler,
-        script,
-        show_progress=show_progress,
-        continue_verb=continue_verb,
-        fresh=fresh,
-        profile_cfg=profile_cfg,
-        submit_cwd=str(Path.cwd().resolve()),
-        selected_tasks=selected_tasks,
-        task_executor=task_executor,
-    )
-    dispatched_count = len(dispatched_runs)
-    if not suppress_ok:
-        verb = {"resume": "resumed", "rerun": "reran"}.get(continue_verb or "", "completed")
-        rprint(f"\n[green]OK[/green] {dispatched_count} runs {verb}.")
-    return dispatched_count, dispatched_runs
-
-
-def _make_local_inprocess_handler() -> RunHandler:
-    """Build the handler that executes one run in this process.
-
-    The handler starts the QUEUED record the dispatcher created.
-    ``execute_run`` reads that record's config, ``bypass_cache``, task
-    selection and, for a RESUME or partial RERUN record, the predecessor's
-    recorded values. A failed attempt is persisted and swallowed here so the
-    rest of the batch still runs; the result report reads the record
-    afterwards. A refusal known before the start was made before the record
-    was created; an attempt that still cannot start (its records changed
-    after it was admitted) is sealed failed with the reason.
-
-    Returns:
-        A :class:`RunHandler`.
-    """
-
-    def _handler(
-        _script: Path,
-        mol_run: Run,
-        experiment: Experiment,
-        _project: Project,
-        /,
-        *,
-        execution_id: str,
-    ) -> None:
-        from molab.workflow import (
-            RunFailedError,
-            RunNotExecutableError,
-            compiled_workflow_for_experiment,
-        )
-        from molab.workflow.execute import execute_run
-
-        spec = compiled_workflow_for_experiment(experiment)
-        try:
-            execute_run(spec, mol_run, execution_id=execution_id)
-        except RunFailedError:
-            return
-        except (RunNotExecutableError, ValueError) as exc:
-            rprint(f"  [red]x[/red] {experiment.name}  {mol_run.name}: {exc}")
-            _fail_unstarted(mol_run, execution_id, exc)
-
-    return _handler
-
-
-@app.command(name="execute", hidden=True)
-def execute(
-    run_dir: Annotated[
-        Path,
-        typer.Argument(
-            help="Run directory to execute (…/runs/<params>).",
-            exists=True,
-            file_okay=False,
-            dir_okay=True,
-            resolve_path=True,
-        ),
-    ],
-    execution_id: Annotated[
-        str,
-        typer.Option(
-            "--execution-id",
-            help="QUEUED Execution to start (created by the submitter).",
-        ),
-    ],
-    config: Annotated[
-        Path | None,
-        typer.Option(
-            "--config", "-c", help="Refused: the Execution record holds the config.", exists=True
-        ),
-    ] = None,
-    profile: Annotated[
-        str | None,
-        typer.Option("--profile", "-p", help="Refused: the Execution record holds the profile."),
-    ] = None,
-) -> None:
-    """Worker entry point — start one pre-created Execution in this process.
-
-    This is what the molq submit plugin launches on the scheduler:
-    ``python -m molab.cli execute <run_dir> --execution-id <eid>``. It starts
-    the QUEUED record the submitter created — workflow via
-    :func:`molab.workflow.compiled_workflow_for_run`, config / profile /
-    ``bypass_cache`` / task selection from the record; a RESUME record seeds
-    completed nodes from its ``based_on`` attempt's recorded outputs, and a
-    partial RERUN record (``selected_tasks``) runs only its selected tasks. ``--config`` / ``--profile`` are refused,
-    because the config that runs is the recorded one.
-
-    Args:
-        run_dir: The run's directory.
-        execution_id: The QUEUED attempt to start.
-        config: Refused when given.
-        profile: Refused when given.
-
-    Raises:
-        typer.Exit: Exit code 1 when the run cannot be found, an override is
-            given, the workflow cannot be recovered, the record is not a
-            startable QUEUED attempt, or the attempt does not succeed.
-    """
-    from molab.workflow import (
-        RunFailedError,
-        RunNotExecutableError,
-        WorkflowRecoveryError,
-        compiled_workflow_for_run,
-    )
-    from molab.workflow.execute import execute_run
-
-    run_obj, experiment = _open_run(Path(run_dir))
-    if config is not None or profile is not None:
-        rprint(
-            f"[red]Error:[/red] execution {execution_id} already records its config; "
-            "the config that runs is the recorded one."
-        )
-        raise typer.Exit(1)
-
-    from molab.workspace.workspace import set_cli_root_override
-
-    # The run's workspace is the only one this worker writes. A script that
-    # declares a root at module level (a path on the submitting machine, or
-    # one computed from its own location) resolves here while it is imported,
-    # as under an explicit ``-ws``.
-    set_cli_root_override(Path(str(experiment.project.workspace.root)), explicit=True)
-    try:
-        spec = compiled_workflow_for_run(run_obj)
-    except WorkflowRecoveryError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        _fail_unstarted(run_obj, execution_id, exc)
-        raise typer.Exit(1) from exc
-    finally:
-        set_cli_root_override(None)
-    default_binding_registry.bind(experiment, spec)
-
-    rprint(f"[dim]execute[/dim] run={run_obj.id} execution={execution_id}")
-    try:
-        execute_run(spec, run_obj, execution_id=execution_id)
-    except (RunNotExecutableError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        _fail_unstarted(run_obj, execution_id, exc)
-        raise typer.Exit(1) from None
-    except RunFailedError:
-        status = run_obj.execution(execution_id).status.value
-        rprint(
-            f"[red]FAILED[/red] execute run={run_obj.id} execution={execution_id} status={status}"
-        )
-        raise typer.Exit(1) from None
-    status = run_obj.execution(execution_id).status.value
-    rprint(
-        f"[green]OK[/green] execute complete run={run_obj.id} "
-        f"execution={execution_id} status={status}"
-    )
-
-
-def _fail_unstarted(run: Run, execution_id: str, exc: BaseException) -> None:
-    """Seal a still-QUEUED attempt FAILED with the reason it never started.
-
-    The worker is the only thing that would ever start it, so an attempt
-    left QUEUED here would wait forever. An attempt the worker already
-    started (or another process sealed) is left as it is.
-    """
-    from molab.workspace.domain import ExecutionStatus
-
-    try:
-        state = run.execution(execution_id)
-    except KeyError:
-        return
-    if state.status is not ExecutionStatus.QUEUED:
-        return
-    run._execution_repository().seal(
-        execution_id,
-        ExecutionStatus.FAILED,
-        error={"type": type(exc).__name__, "message": str(exc)},
-    )
-
-
-def _open_run(run_dir: Path) -> tuple[Run, Experiment]:
-    """Open the run stored at *run_dir* and its experiment.
-
-    Delegates to :meth:`molab.workspace.run.Run.load`. A missing workspace,
-    a run record with no id, or a run the workspace does not hold is exit 1.
-
-    Args:
-        run_dir: The run's directory.
-
-    Returns:
-        ``(run, experiment)``.
-
-    Raises:
-        typer.Exit: Exit code 1 when ``Run.load`` cannot open the run.
-    """
-    from pydantic import ValidationError
-
-    from molab.workspace.errors import RunNotFoundError
-    from molab.workspace.run import Run
-
-    run_dir = Path(run_dir).resolve()
-    try:
-        run = Run.load(run_dir)
-    except FileNotFoundError as exc:
-        if "workspace root" in str(exc):
-            rprint(f"[red]Error:[/red] no workspace root above {run_dir}.")
-        else:
-            rprint(f"[red]Error:[/red] index.md under {run_dir} is not a run record.")
-        raise typer.Exit(1) from None
-    except ValidationError:
-        rprint(f"[red]Error:[/red] index.md under {run_dir} has no run id.")
-        raise typer.Exit(1) from None
-    except RunNotFoundError as exc:
-        from molab.workspace import Workspace
-
-        root = Workspace.enclosing_root(run_dir) or run_dir
-        rprint(f"[red]Error:[/red] could not locate run {exc.entity_id} under {root}.")
-        raise typer.Exit(1) from None
-    return run, run.experiment
 
 
 def _spawn_background_local_run(
@@ -927,7 +63,9 @@ def _spawn_background_local_run(
     extra_args: tuple[str, ...] = (),
 ) -> None:
     """Spawn a detached local ``molab run`` worker for long-running jobs."""
-    log_dir = target_path / ".molab" / "background"
+    from molab.workspace.machine import BACKGROUND_LOGS, machine_path
+
+    log_dir = machine_path(target_path, BACKGROUND_LOGS)
     log_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = log_dir / f"{script.stem}-{stamp}.log"
@@ -984,7 +122,7 @@ def _select_backend(
     """
     backend_flags = sum(1 for f in (local, scheduler is not None, target_cli is not None) if f)
     if backend_flags > 1:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] Specify at most one backend flag (--local, --scheduler, --target)."
         )
         raise typer.Exit(1)
@@ -997,7 +135,7 @@ def _select_backend(
         try:
             selected_target = ws.get_target(target_cli)
         except KeyError as exc:
-            rprint(f"[red]{exc}[/red] — see `molab target list`.")
+            err_console.print(f"[red]{exc}[/red] — see `molab target list`.")
             raise typer.Exit(1) from exc
 
     if selected_target is not None:
@@ -1021,33 +159,19 @@ def _profile_mode_label(profile_cfg: ProfileConfig, backend: str) -> str:
     return f"{backend} profile={profile_label}"
 
 
-def _run_dry_run(
-    *,
-    script: Path,
-    profile_cfg: ProfileConfig,
-    continue_verb: str | None,
-    target_path: Path,
-    explicit_ws: bool,
-    run_selectors: tuple[str, ...] = (),
+def _dry_run_or_refuse(
+    script: Path, *, json_out: bool, target_spec: str, execution_flags: Mapping[str, bool]
 ) -> None:
-    """Compile/materialize the run plan without executing tasks."""
-    mode_label = "[blue]dry-run[/blue] compile-only"
-    n, runs = _dispatch_runs(
-        script=script,
-        profile_cfg=profile_cfg,
-        continue_verb=continue_verb,
-        workspace=target_path,
-        explicit_workspace=explicit_ws,
-        run_handler=None,
-        mode_label=mode_label,
-        dry_run=True,
-        run_selectors=run_selectors,
-    )
-    if runs:
-        watch_arg = _watch_path_for(target_path, runs)
-        rprint(f"[dim]Preview with: molab serve {watch_arg}[/dim]")
-    elif n == 0:
-        rprint("[dim]No runnable bound experiments found.[/dim]")
+    """``--dry-run``: the write-nothing preview, refused next to a flag that would execute."""
+    given = [flag for flag, on in execution_flags.items() if on]
+    if given:
+        err_console.print(
+            f"[red]Error:[/red] --dry-run previews a plain run; drop {', '.join(given)}."
+        )
+        raise typer.Exit(2)
+    from molab.cli.workspace.dry_run import dry_run
+
+    dry_run(script, json_out=json_out, target_spec=target_spec)
 
 
 def _failure_detail(run: Run) -> str | None:
@@ -1191,7 +315,7 @@ def _submit_to_scheduler(
     available_schedulers = supported_schedulers()
     if available_schedulers and selected_scheduler not in available_schedulers:
         supported_text = ", ".join(available_schedulers)
-        rprint(
+        err_console.print(
             f"[red]Error:[/red] Unsupported molq scheduler: {selected_scheduler!r}. Available: {supported_text}"
         )
         raise typer.Exit(1)
@@ -1208,7 +332,7 @@ def _submit_to_scheduler(
             python=worker_python,
         )
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     handler: RunHandler = submit_handler
     mode_label = _profile_mode_label(profile_cfg, f"[magenta]{selected_scheduler}[/magenta]")
@@ -1240,12 +364,12 @@ def _submit_to_scheduler(
         rprint(f"\n[dim]Submitted {n} runs. Opening monitor… (press q to close)[/dim]")
         RunMonitor(title=f"{script.stem}  [{mode_label}]").watch(submitted)
         rprint(f"\n[dim]Monitor closed. {n} runs are still executing (if any).[/dim]")
-        rprint(f"[dim]Reopen with:  molab monitor -t {watch_arg}[/dim]")
+        rprint(f"[dim]Reopen with:  molab workspace monitor -t {watch_arg}[/dim]")
     else:
         verb = {"resume": "resumed", "rerun": "reran"}.get(continue_verb or "", "submitted")
         rprint(f"\n[green]OK[/green] {n} runs {verb}.")
         if submitted:
-            rprint(f"[dim]Monitor runs with:  molab monitor -t {watch_arg}[/dim]")
+            rprint(f"[dim]Monitor runs with:  molab workspace monitor -t {watch_arg}[/dim]")
 
 
 # ── Commands ──────────────────────────────────────────────────────────────────
@@ -1265,11 +389,14 @@ def run(
         typer.Option(
             "--dry-run",
             help=(
-                "Compile/materialize the workspace and run plan without executing "
-                "tasks (missing runs are created). For a preview that writes nothing, "
-                "use `molab workflow dry-run`."
+                "Preview, writing nothing: per bound experiment, the workflow, its "
+                "tasks and waves, its branches and the run parameter sets."
             ),
         ),
+    ] = False,
+    json_out: Annotated[
+        bool,
+        typer.Option("--json", help="With --dry-run: one JSON object per bound experiment."),
     ] = False,
     bg: Annotated[
         bool,
@@ -1471,6 +598,24 @@ def run(
     target_spec: TargetOption = ".",
 ) -> None:
     """Execute the workflow(s) defined by *script*."""
+    if dry_run:
+        _dry_run_or_refuse(
+            script,
+            json_out=json_out,
+            target_spec=target_spec,
+            execution_flags={
+                "--bg": bg,
+                "--resume": resume,
+                "--rerun": rerun,
+                "--task": bool(tasks),
+                "--run": bool(runs),
+                "--fresh": fresh,
+            },
+        )
+        return
+    if json_out:
+        err_console.print("[red]Error:[/red] --json goes with --dry-run.")
+        raise typer.Exit(2)
     # An explicit -ws/--workspace flag (anything other than the "." cwd default)
     # is a strong root override; absence means infer the script's directory.
     explicit_ws = target_spec != "."
@@ -1481,26 +626,22 @@ def run(
         # cancel, …) is supported via ``-ws cluster:/path``; executing a local
         # script against a remote root still needs a remote-side driver
         # (submit / exec).  Keep the split explicit.
-        rprint(
+        err_console.print(
             "[red]Error:[/red] ``molab run`` executes the workflow in this process "
             "and requires a local workspace root."
         )
         rprint(
             "  To work with a remote workspace use "
-            "[bold]molab info/project/runs … -ws cluster:/path[/bold], "
-            "or [bold]molab exec -ws cluster:/path[/bold] to drive commands on the host."
+            "[bold]molab workspace info / project / runs … -ws cluster:/path[/bold], "
+            "or [bold]molab target exec -ws cluster:/path[/bold] to drive commands on the host."
         )
         raise typer.Exit(1)
 
-    if dry_run and bg:
-        rprint("[red]Error:[/red] --dry-run and --bg cannot be combined.")
-        raise typer.Exit(1)
-
     if resume and rerun:
-        rprint("[red]Error:[/red] --resume and --rerun are mutually exclusive.")
+        err_console.print("[red]Error:[/red] --resume and --rerun are mutually exclusive.")
         raise typer.Exit(1)
     if fresh and not rerun:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --fresh only applies together with --rerun "
             "(it bypasses cache reads for the new execution)."
         )
@@ -1508,7 +649,7 @@ def run(
     from molab.workflow._engine.executors import EXECUTORS
 
     if executor is not None and executor not in EXECUTORS:
-        rprint(f"[red]Error:[/red] --executor must be one of {', '.join(EXECUTORS)}.")
+        err_console.print(f"[red]Error:[/red] --executor must be one of {', '.join(EXECUTORS)}.")
         raise typer.Exit(1)
     task_executor: dict[str, JSONValue] = {}
     if executor is not None:
@@ -1517,7 +658,7 @@ def run(
         task_executor["task_max_workers"] = max_workers
     selected_tasks = tuple(dict.fromkeys(tasks or ()))
     if selected_tasks and not rerun:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] --task selects the tasks of a partial rerun and only "
             "applies together with --rerun."
         )
@@ -1537,7 +678,7 @@ def run(
 
     if bg:
         if not is_local:
-            rprint("[red]Error:[/red] --bg is only supported for local execution.")
+            err_console.print("[red]Error:[/red] --bg is only supported for local execution.")
             raise typer.Exit(1)
         _spawn_background_local_run(
             script=script,
@@ -1554,17 +695,6 @@ def run(
                 *(("--executor", executor) if executor else ()),
                 *(("--max-workers", str(max_workers)) if max_workers else ()),
             ),
-        )
-        return
-
-    if dry_run:
-        _run_dry_run(
-            script=script,
-            profile_cfg=profile_cfg,
-            continue_verb=continue_verb,
-            target_path=target.path,
-            explicit_ws=explicit_ws,
-            run_selectors=run_selectors,
         )
         return
 
@@ -1602,119 +732,3 @@ def run(
         task_executor=task_executor,
         run_selectors=run_selectors,
     )
-
-
-@app.command(name="exec")
-def exec_cmd(
-    command: Annotated[
-        list[str] | None, typer.Argument(help="Command to execute on the target")
-    ] = None,
-    cwd: Annotated[
-        str | None, typer.Option("--cwd", help="Working directory on the target")
-    ] = None,
-    timeout: Annotated[float | None, typer.Option("--timeout", help="Timeout in seconds")] = None,
-    account: Annotated[
-        str | None,
-        typer.Option("--account", "-A", help="Account / project name (remote target)."),
-    ] = None,
-    partition: Annotated[
-        str | None,
-        typer.Option("--partition", "-p", help="Partition / queue (remote target)."),
-    ] = None,
-    qos: Annotated[str | None, typer.Option("--qos", help="QOS (remote target).")] = None,
-    time: Annotated[
-        str | None,
-        typer.Option("--time", help="Job time limit, e.g. 00:05:00 (remote target)."),
-    ] = None,
-    target_spec: TargetOption = ".",
-) -> None:
-    """Execute a command on the workspace target (local or remote transport).
-
-    On a remote target the command is one scheduler job. A cluster that
-    needs an account or a partition gets it from ``-A`` / ``-p``, as
-    ``molab run`` does; a refused submission prints the scheduler's message.
-    """
-    target, _fs = resolve_workspace_target(target_spec)
-
-    cmd: list[str] = list(command) if command else []
-    if not cmd:
-        rprint("[red]Error:[/red] No command provided.")
-        raise typer.Exit(1)
-
-    if isinstance(target, RemoteTarget):
-        remote_cwd = cwd or target.path
-    else:
-        remote_cwd = cwd or str(target.path)
-
-    rprint(f"[dim]{'[' + str(target) + ']'} {' '.join(cmd)}[/dim]")
-    try:
-        if isinstance(target, RemoteTarget):
-            from molq import Execution, ExecutionUnit, JobSpec
-
-            from molab.plugins.submit_molq.submit import job_resources, job_scheduling
-            from molab.workspace.connection import get_client
-            from molab.workspace.targets import target_definition, to_filesystem
-
-            assert target.cluster_id is not None
-            # molq keeps the job's logs and receipts under its project root; a
-            # directory this exec owns, removed once the output is printed. It
-            # sits directly in the target root, so removing it leaves nothing.
-            target_fs = to_filesystem(target)
-            project_root = f"{target.path.rstrip('/')}/{MOLAB_DIR}-exec-{uuid.uuid4().hex}"
-            target_fs.mkdir(project_root, parents=True, exist_ok=True)
-            spec = JobSpec(
-                execution=Execution((ExecutionUnit.argv("main", cmd),), cwd=remote_cwd),
-                resources=job_resources({"time": time} if time is not None else {}),
-                scheduling=job_scheduling(
-                    {"queue": partition, "account": account, "qos": qos},
-                    "molab-exec",
-                    scheduler=str(target_definition(target)["scheduler"]),
-                ),
-            )
-            job = (
-                get_client(target.registry_id)
-                .cluster(target.cluster_id)
-                .submit(spec, project_root=project_root)
-            )
-            observation = job.wait(timeout=timeout or 3600)
-            for stream in ("stdout", "stderr"):
-                offset = 0
-                while True:
-                    chunk = job.logs(stream=stream, offset=offset)
-                    if chunk["text"]:
-                        rprint(chunk["text"], end="")
-                    if not chunk["bytes_read"]:
-                        break
-                    offset = chunk["next_offset"]
-            target_fs.rm(project_root, recursive=True)
-            if observation["snapshots"][0]["state"] != "succeeded":
-                raise typer.Exit(1)
-        else:
-            import subprocess
-
-            result = subprocess.run(cmd, cwd=remote_cwd, timeout=timeout, check=False)
-            if result.returncode:
-                raise typer.Exit(result.returncode)
-    except (OSError, ValueError) as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from exc
-    except MolqError as exc:
-        detail = exc.context.get("stderr")
-        rprint(f"[red]Error:[/red] {exc}" + (f"\n{str(detail).rstrip()}" if detail else ""))
-        raise typer.Exit(1) from exc
-
-
-@app.command()
-def shell(target_spec: TargetOption = ".") -> None:
-    """Open an interactive shell on the target (SSH for remote, $SHELL for local)."""
-    target, _fs = resolve_workspace_target(target_spec)
-
-    if isinstance(target, RemoteTarget):
-        rprint(
-            "[red]Interactive remote shells are unavailable. Use molab exec for a scheduled command.[/red]"
-        )
-        raise typer.Exit(1)
-    import subprocess
-
-    shell_bin = os.environ.get("SHELL", "bash")
-    subprocess.run([shell_bin], cwd=str(target.path), check=False)

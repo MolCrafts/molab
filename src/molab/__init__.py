@@ -1,4 +1,4 @@
-"""molab: Scientific-workflow platform for FAIR research.
+"""molab: git-native experiment workspace for computational simulation.
 
 Core packages:
     - ``molab.workspace``: File-system-backed experiment management
@@ -45,13 +45,16 @@ from molab.entry import entry
 from molab.param import GridSpace, ParamSpace, UniformSpace
 from molab.path import Path
 from molab.workspace.experiment import Experiment
-from molab.workspace.project import Project, _set_project_scaffold
+from molab.workspace.folder import Folder
+from molab.workspace.project import Project
 from molab.workspace.run import Run, RunContext, RunWorkflowExecutor, set_run_executor
+from molab.workspace.scaffold import set_level_scaffold
+from molab.workspace.tracking import print, track
 
 # The current execution and its stdio (D92). ``from molab import print``
 # shadows the builtin in the importing module on purpose (so does
 # ``from molab import *``); outside an execution it is the builtin.
-from molab.workspace.tracking import current, print, track
+from molab.workspace.tracking_state import current
 from molab.workspace.workspace import Workspace
 
 if TYPE_CHECKING:
@@ -148,15 +151,15 @@ _RUN_EXECUTOR: RunWorkflowExecutor = _LazyRunExecutor()
 set_run_executor(_RUN_EXECUTOR)
 
 
-def _sync_project_scaffold(project: Project) -> bool:
-    from molab.services.agent_guide import sync_project_files
+def _sync_level_scaffold(level: Folder) -> None:
+    from molab.services.agent_guide import sync_level_files
 
-    return sync_project_files(project)
+    sync_level_files(level)
 
 
-# Keep the workspace layer independent of the application that supplies the
-# project guide and owns the contents of the document container.
-_set_project_scaffold(_sync_project_scaffold, directories=frozenset({"knowledges"}))
+# Keep the workspace layer independent of the application that supplies each
+# level's agent guide and owns the contents of the document container.
+set_level_scaffold(_sync_level_scaffold, project_directories=frozenset({"knowledges"}))
 
 #: Process-global, in-code molab config — a live ``molcfg.Config``. The
 #: sanctioned place to register runtime values in code, never from environment

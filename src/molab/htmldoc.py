@@ -38,9 +38,6 @@ from collections.abc import Mapping
 #: The ``id`` of the script element that holds the record.
 RECORD_ID = "molab-record"
 
-#: The key written last, as :mod:`molab.frontmatter` does.
-_LAST_KEY = "index"
-
 _RECORD = re.compile(
     r"<script\b[^>]*\bid\s*=\s*([\"'])" + RECORD_ID + r"\1[^>]*>(?P<json>.*?)</script\s*>",
     re.IGNORECASE | re.DOTALL,
@@ -102,10 +99,7 @@ def split(text: str) -> tuple[dict[str, object], str]:
 
 def _record_json(meta: Mapping[str, object]) -> str:
     """*meta* as indented JSON that cannot end its script element early."""
-    ordered = {key: value for key, value in meta.items() if key != _LAST_KEY}
-    if _LAST_KEY in meta:
-        ordered[_LAST_KEY] = meta[_LAST_KEY]
-    raw = json.dumps(ordered, indent=2, ensure_ascii=False)
+    raw = json.dumps(dict(meta), indent=2, ensure_ascii=False)
     # ``</`` would close the script and ``<!--`` would open a comment state
     # inside it; both escapes are legal JSON and read back as the same string.
     return raw.replace("</", "<\\/").replace("<!--", "<\\u0021--")
@@ -114,7 +108,7 @@ def _record_json(meta: Mapping[str, object]) -> str:
 def dump(meta: Mapping[str, object], body: str, *, title: str = "") -> str:
     """Render *meta* + *body* as an HTML document; *body* is written verbatim.
 
-    Keys keep their order, except ``index``, which is written last.
+    Keys keep their order.
     """
     return (
         "<!doctype html>\n"

@@ -143,7 +143,7 @@ class Workspace(Folder):
 
         record = read_record(self.fs, resolved_raw)
         if record is not None and record.type == WORKSPACE_ROOT_KIND:
-            entity_meta = _load_metadata(WorkspaceMetadata, record.canonical)
+            entity_meta = _load_metadata(WorkspaceMetadata, record.canonical, where=resolved_raw)
         else:
             display_name = name if name is not None else self.fs.basename(resolved_raw)
             entity_meta = WorkspaceMetadata(id=generate_uuid7(), name=display_name)
@@ -151,8 +151,7 @@ class Workspace(Folder):
         # Workspace bypasses ``Folder.__init__`` because the human-readable
         # ``name`` may contain characters (e.g. spaces, uppercase) that the
         # ``_KIND_PATTERN`` validator rejects. The id is an owner-minted
-        # UUIDv7 (a legacy workspace keeps the slug already on disk); ``name``
-        # may contain any character.
+        # UUIDv7; ``name`` may contain any character.
         self._parent = None
         self._name = entity_meta.id
         self._kind = WORKSPACE_ROOT_KIND
@@ -242,9 +241,9 @@ class Workspace(Folder):
         Returns:
             ``<root>/.molab`` as a :class:`molab.path.Path`.
         """
-        from .history import MOLAB_DIR
+        from .machine import machine_dir
 
-        return Path(str(root)) / MOLAB_DIR
+        return Path(str(machine_dir(root)))
 
     @staticmethod
     def is_node_dir(path: PathArg, *, fs: FileSystem | None = None) -> bool:
@@ -324,7 +323,7 @@ class Workspace(Folder):
         record = read_record(self.fs, self.resolve())
         if record is None or record.type != WORKSPACE_ROOT_KIND:
             return None
-        return _load_metadata(WorkspaceMetadata, record.canonical)
+        return _load_metadata(WorkspaceMetadata, record.canonical, where=self.resolve())
 
     def _ensure_materialized(self) -> None:
         existing = self._read_entity_metadata()
@@ -346,11 +345,9 @@ class Workspace(Folder):
         )
 
     def _create_lock_path(self) -> _LocalPath:
-        from .history import MOLAB_DIR
+        from .machine import lock_path
 
-        lock_dir = self.fs.join(self.resolve(), MOLAB_DIR, "locks")
-        self.fs.mkdir(lock_dir, parents=True, exist_ok=True)
-        return _LocalPath(self.fs.join(lock_dir, "workspace.create.lock"))
+        return lock_path(self.fs, self.resolve(), "create.lock")
 
     def _persist_if_absent(self) -> None:
         """Write the root ``index.md`` record once. A lost race reloads the winner's id."""
@@ -363,7 +360,9 @@ class Workspace(Folder):
                 self._adopt_entity_metadata(existing)
                 return
             self._write_record(self._canonical_record())
-        self._record_written()
+        from .scaffold import sync_level_scaffold
+
+        sync_level_scaffold(self)
 
     # ── Properties (entity-specific) ─────────────────────────────────────
 
@@ -495,9 +494,6 @@ class Workspace(Folder):
     def _canonical_record(self) -> dict[str, JSONValue]:
         return _record_payload(self._entity_metadata)
 
-    def _lock_root(self) -> Path:
-        return self.resolve()
-
     def materialize(self) -> None:
         """Write workspace scaffold to disk."""
         root_str = self.resolve()
@@ -522,7 +518,6 @@ class Workspace(Folder):
                 )
                 self._adopt_entity_metadata(self._entity_metadata)
             self._write_record(self._canonical_record())
-        self._record_written()
 
     def find(self, ref: MolabRef | str) -> Project | Experiment | Run | Execution | Asset:
         """Resolve a ``molab:`` reference by walking entity ids.
@@ -583,7 +578,7 @@ class Workspace(Folder):
             )
         return resolve_below_experiment(experiments[0], parsed)
 
-    def folder_at(self, path: PathArg) -> Folder | None:
+    def folder_at(self, path: PathArg, *, memo: dict[str, Folder] | None = None) -> Folder | None:
         """The workspace, project, experiment or run whose directory is *path*.
 
         Workspace owns its layout, so this is where a directory is turned back
@@ -596,6 +591,10 @@ class Workspace(Folder):
 
         Args:
             path: A directory, absolute or as this workspace spells it.
+            memo: Folders already resolved in this walk, by directory; filled
+                as the walk goes. A caller resolving many hosts passes one
+                dict so each ancestor's record is read once (G9: otherwise
+                every run re-reads its experiment's record).
 
         Returns:
             The Folder, or ``None`` when *path* is outside this workspace or is
@@ -628,9 +627,15 @@ class Workspace(Folder):
             if parts[index] != container:
                 return None
             child_dir = disk.join(current.resolve(), container, parts[index + 1])
+            known = memo.get(child_dir) if memo is not None else None
+            if known is not None:
+                current = known
+                continue
             if read_type(disk, child_dir) != kind:
                 return None
             current = concept_from_dir(child_dir, current)
+            if memo is not None:
+                memo[child_dir] = current
         return current
 
     def write_meta(self) -> str:
@@ -646,7 +651,7 @@ class Workspace(Folder):
 
         Raises:
             FileNotFoundError: *root* has no workspace ``index.md`` record.
-            UnmigratedLayoutError: *root* still holds a legacy JSON record.
+            WorkspaceFormatError: *root* holds a record file an older molab wrote.
         """
         _fs = fs or LocalFS()
         root_str = str(_LocalPath(root).resolve()) if isinstance(_fs, LocalFS) else str(root)

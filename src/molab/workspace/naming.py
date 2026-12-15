@@ -52,7 +52,7 @@ SCRATCH_CONTAINER = "scratch"
 
 It sits beside ``runs/`` and holds nothing that is cited: a long job or a
 result becomes a run (``molab runs adopt`` records one that ran outside
-molab). It is gitignored, never listed as a child, and ``molab scratch
+molab). It is gitignored, never listed as a child, and ``molab experiment scratch
 clean`` empties it by age.
 """
 
@@ -80,6 +80,9 @@ CLAUDE_GUIDE_FILENAME = "CLAUDE.md"
 
 PROJECT_WORK_CONTAINER = "work"
 """Portable project files written by users and agents."""
+
+MOLAB_DIR = ".molab"
+"""Each level's machine state: its locks and the caches it can rebuild (:mod:`.machine`)."""
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._=+-]+")
 _COLLAPSE = re.compile(r"_{2,}")
@@ -169,6 +172,7 @@ __all__ = [
     "EXECUTION_CONTAINER",
     "EXPERIMENT_CONTAINER",
     "MAX_RUN_SLUG",
+    "MOLAB_DIR",
     "PROJECT_CONTAINER",
     "PROJECT_WORK_CONTAINER",
     "RUN_CONTAINER",

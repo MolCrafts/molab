@@ -7,10 +7,10 @@ procedures live as standard Agent Skills in `.agents/skills/`.
 
 ## What this is
 
-molab is a scientific-workflow platform for FAIR research — Python (FastAPI +
-a self-owned workflow engine) + TypeScript/React 19 UI, shipped as one wheel.
-The repository is mixed-language and the project is at the experimental stage;
-the architecture is layered (see `## Architecture`).
+molab is a git-native experiment workspace for computational simulation —
+Python (FastAPI + a self-owned workflow engine) + TypeScript/React 19 UI,
+shipped as one wheel. The repository is mixed-language and the project is at
+the experimental stage; the architecture is layered (see `## Architecture`).
 
 | Path | What |
 |---|---|
@@ -28,9 +28,13 @@ Architecture`.
 
 ### Hard invariants (do not change casually)
 
-- **One home per fact.** Each persisted fact has one canonical file.
-  Everything else is rebuilt on read, or is a cache under `.molab/` that can
-  be deleted whole.
+- **Before 1.0, no backward compatibility.** Every refactor may break the API
+  and the on-disk format. Write no migration, no legacy read path and no shim;
+  delete compatibility code you meet. A tree an older molab wrote is refused
+  with a clear error, never upgraded.
+- **One home per fact.** Each persisted fact has one canonical file. Everything
+  else is rebuilt on read, or is molab's intermediate state under a level's own
+  `.molab/`, which can be deleted whole without changing any experiment fact.
 - **References are ids, not paths.** A cross-subsystem reference is a `molab:`
   ref built by `molab.workspace.refs` (`MolabRef` / `parse_ref` / `REF_SCHEME`
   / `is_ref` / `ref_of`). No path is parsed back into an identity. A knowledge
@@ -41,10 +45,11 @@ Architecture`.
   params do. Harvest cites that ref. Workflow does not import knowledge; the
   ref is the link.
 - **The owner writes; everyone else asks.** Workspace writes each Folder's
-  `index.md` (its record, its derived `index:` block and its narrative, all
-  through `workspace.entity_record`, D88/D89) and `execution.json`, and asset
-  bytes. Workflow writes the journal and the node-cache contents. Knowledge
-  writes knowledge documents (`<host>/knowledges/<slug>.md` or `.html`).
+  `index.md` (its record and its narrative, both through
+  `workspace.entity_record`, D88; there is no derived block) and
+  `execution.json`, and asset bytes. Workflow writes the journal and the
+  node-cache contents. Knowledge writes knowledge documents
+  (`<host>/knowledges/<slug>.md` or `.html`).
 - **Only a public contract crosses a subsystem.** Workflow and knowledge do
   not import a workspace name that starts with `_`, and they do not assemble a
   workspace path. Workspace never imports workflow or knowledge, and it
@@ -64,84 +69,84 @@ Architecture`.
   asset ids. A new workspace's id (in the root `index.md` record) is a UUIDv7
   minted only for a new workspace, persisted create-if-absent at `materialize`
   (a handle that finds the root record already written adopts the id on disk)
-  and never rewritten afterwards. A legacy slug id is kept (D75). Workflow
-  computes `workflow_hash`.
-- **A cache is keyed by identity and covers every input.** The node cache
-  lives at `run.machine_dir() / "cache"`, which is
-  `.molab/runs/<run-id>/cache/`. The key covers the snapshot, the inputs, and
-  the effective config.
+  and never rewritten afterwards. Workflow computes `workflow_hash`.
+- **A cache is keyed by identity and covers every input.** The node cache lives
+  at `run.machine_dir() / "cache"`, which is `<run>/.molab/cache/` and moves
+  with the run's directory. The key covers the snapshot, the inputs, and the
+  effective config.
 - **MolRec layering:** molrec is a **protocol**, not a library — follow it by
   convention; **never `import molrec` in production** (a conformance suite, if
   added, is a test-only extra). A molab **Run is a host**, not a MolRec record
-  (its `index.md` record + run-root `alive` ≠ molrec `meta` / `status`).
-  Scientific packages follow the external spec (Zarr root). **Nobody owns a
-  format except the package that can parse it.** molrs owns the solver
+  (its `index.md` record + per-attempt `execution.json` ≠ molrec `meta` /
+  `status`). Scientific packages follow the external spec (Zarr root). **Nobody
+  owns a format except the package that can parse it.** molrs owns the solver
   formats; molplot displays and **registers no reader**, molab ships none
   either. **The frontend never asks Python about a format.** The server is a
-  filesystem to it: list an attempt's files, hand back bytes. Everything else
-  — which file is plottable, what the numbers mean — is decided in the browser
-  by a `MetricReaderContribution` (`format` / `patterns` / `claims(text)` /
-  `read(source, request)`) contributed by `plugins/molrs` (in
-  `apps/web/src/`), which parses via **molrs-wasm**. A chart therefore comes
-  straight from `log.lammps` with no server-side parsing, and adding a format
-  needs no server change. There is no `/molplot` read route and no format
-  endpoint; `molplot/ingest` (persist to the WAL) is the only server-side
-  format path that remains. `@molcrafts/molrs` is imported **only** through
-  `lib/molrs.ts` (one WASM instance; no plugin depends on another) and every
-  export is feature-detected, so a binding that predates an export disables
-  that format instead of crashing. Nothing is privileged — molab's own
-  `*.mlp.jsonl` is contributed like any other format. **The viewer sets the
-  resolution, in simulation steps**: molplot passes
-  `MetricReadRequest.stepInterval` ("a point every 10 000 steps") and each
-  reader thins **per series** on the step axis. Never per row — a solver's
-  thermo frequency changes between restart blocks (a real run here writes
-  every 576-1000 steps), so every Nth row samples one stretch of a run denser
-  than another, and the viewer would have to know a row count it cannot know.
-  A record with no step is a one-off scalar and is always kept. Readers cache
-  parsed tables by `path@revision` so a re-read re-slices instead of
-  re-parsing. Server-side, the same formats reach `ingest_run` through the
-  `molcrafts.metric_readers` entry-point group (molpy → molrs-python) — one
-  Rust parser, two bindings, never two implementations.
+  filesystem to it: list an attempt's files, hand back bytes. Everything else —
+  which file is plottable, what the numbers mean — is decided in the browser by
+  a `MetricReaderContribution` (`format` / `patterns` / `claims(text)` /
+  `read(source, request)`) contributed by `plugins/molrs` (in `apps/web/src/`),
+  which parses via **molrs-wasm**. A chart therefore comes straight from
+  `log.lammps` with no server-side parsing, and adding a format needs no server
+  change. There is no `/molplot` read route and no format endpoint;
+  `molplot/ingest` (persist to the WAL) is the only server-side format path
+  that remains. `@molcrafts/molrs` is imported **only** through `lib/molrs.ts`
+  (one WASM instance; no plugin depends on another) and every export is
+  feature-detected, so a binding that predates an export disables that format
+  instead of crashing. Nothing is privileged — molab's own `*.mlp.jsonl` is
+  contributed like any other format. **The viewer sets the resolution, in
+  simulation steps**: molplot passes `MetricReadRequest.stepInterval` ("a point
+  every 10 000 steps") and each reader thins **per series** on the step axis.
+  Never per row — a solver's thermo frequency changes between restart blocks (a
+  real run here writes every 576-1000 steps), so every Nth row samples one
+  stretch of a run denser than another, and the viewer would have to know a row
+  count it cannot know. A record with no step is a one-off scalar and is always
+  kept. Readers cache parsed tables by `path@revision` so a re-read re-slices
+  instead of re-parsing. Server-side, the same formats reach `ingest_run`
+  through the `molcrafts.metric_readers` entry-point group (molpy →
+  molrs-python) — one Rust parser, two bindings, never two implementations.
   `molab.plugins.metrics` still owns the *writing* surface
   (`executions/eNN/<stem>.mlp.jsonl` WAL, default `metrics.mlp.jsonl` beside
   `run.log`) through the `workspace.metrics_seam` inversion seam; ingest
-  persists reader output there and is always **optional**, and must exclude
-  its own destination or it reads the file it is appending to. Conventions
-  live in molab / molvis / molplot products, not UI-plugin patches. **Charts:
-  molplot only** — molvis opens structures (PDB / XYZ / dumps / `*.mrec` Zarr)
-  and claims no solver log, so no file is offered behind two tabs one of which
+  persists reader output there and is always **optional**, and must exclude its
+  own destination or it reads the file it is appending to. Conventions live in
+  molab / molvis / molplot products, not UI-plugin patches. **Charts: molplot
+  only** — molvis opens structures (PDB / XYZ / dumps / `*.mrec` Zarr) and
+  claims no solver log, so no file is offered behind two tabs one of which
   cannot draw it. There is no server-side log parser either: the `lammps-log`
   route and its `LammpsLogResponse` schema are gone, because a regex in a
   FastAPI handler is a second implementation of a format molrs already owns.
 - **Extension points.** Third-party packages attach through entry points —
-  `molab.cli_plugins` / `molab.server_plugins` / `molab.ui_plugins` — and
-  molab ships none:
-  - **CLI** — a `molab.cli_plugins` entry point names a CLI plugin object. A
-    plugin attaches to the app it is handed and **never reaches into another
-    package's command tree**.
-  - **Server** — a `molab.server_plugins` entry point names a server plugin
-    (`register` / `startup` / `signal_shutdown` / `shutdown`). Same process,
-    same port, same session cookie; `create_app` never names a route module it
-    does not own. **A plugin owns its wire**: its request/response models live
-    in its own package, not in molab's `server/schemas/`.
-  - **UI** — a `molab.ui_plugins` entry point names a UI bundle (served from
-    `/api/plugins/{id}`).
-  - **Inversion seams** — a lower layer exposes a registration function and a
-    higher layer (or the layer itself, lazily) installs the implementation, so
-    no arrow of the Layer DAG is reversed:
-    `molab.workspace.run.set_run_executor` (`Run.execute` / `RunSet.execute` /
-    `Run.get_result`; `molab/__init__` registers a lazy proxy that loads
-    `molab.workflow` on first call), `molab.workspace.metrics_seam`
-    (`set_metrics_writer_factory`; `molab.plugins.metrics` registers the
-    metrics WAL writer at `import molab`),
-    `molab.workspace.experiment.set_workflow_executor` (`Experiment.run`;
-    wired at `molab/entry.py` to `_execute_experiment`). Knowledge registers
-    no concept-created hook; that module was removed.
-  - **Named exception (D-1, drop-harness):** molab registers nothing in
-    `molab.cli_plugins` / `molab.server_plugins` after D86; the channels are
-    kept by user decision as public extension points (exercised by
-    `tests/test_plugins/test_cli_discovery.py` / `test_server_discovery.py`),
-    an explicit exception to "No speculative code in `src/`".
+  `molab.cli_plugins` / `molab.server_plugins` / `molab.ui_plugins` — and molab
+  ships none: - **CLI** — a `molab.cli_plugins` entry point names a CLI plugin
+  object. A plugin attaches to the app it is handed and **never reaches into
+  another package's command tree**. - **Server** — a `molab.server_plugins`
+  entry point names a server plugin (`register` / `startup` / `signal_shutdown`
+  / `shutdown`). Same process, same port, same session cookie; `create_app`
+  never names a route module it does not own. **A plugin owns its wire**: its
+  request/response models live in its own package, not in molab's
+  `server/schemas/`. - **UI** — a `molab.ui_plugins` entry point names a UI
+  bundle (served from `/api/plugins/{id}`). - **Inversion seams** — a lower
+  layer exposes a registration function and a higher layer (or the layer
+  itself, lazily) installs the implementation, so no arrow of the Layer DAG is
+  reversed: `molab.workspace.scaffold.set_level_scaffold` (each new level's
+  `AGENTS.md` and a project's starting documents; `molab/__init__` registers
+  `services.agent_guide.sync_level_files`),
+  `molab.workspace.run.set_run_executor` (`Run.execute` / `RunSet.execute` /
+  `Run.get_result`; `molab/__init__` registers a lazy proxy that loads
+  `molab.workflow` on first call), `molab.workspace.metrics_seam`
+  (`set_metrics_writer_factory` / `set_metrics_log`; `molab.plugins.metrics`
+  registers the metrics WAL writer and its windowed reader at `import molab`;
+  the node cache reads a task's records back from the WAL by `tags.task` — the
+  body's, a process worker's and a child's alike — and replays them on a hit),
+  `molab.workspace.experiment.set_workflow_executor` (`Experiment.run`; wired
+  at `molab/entry.py` to `_execute_experiment`). Knowledge registers no
+  concept-created hook; that module was removed. - **Named exception (D-1,
+  drop-harness):** molab registers nothing in `molab.cli_plugins` /
+  `molab.server_plugins` after D86; the channels are kept by user decision as
+  public extension points (exercised by
+  `tests/test_plugins/test_cli_discovery.py` / `test_server_discovery.py`), an
+  explicit exception to "No speculative code in `src/`".
 - **Layer DAG** (enforced by `tests/test_<layer>/test_import_guard.py`):
   `services → workflow + workspace`, `workflow → workspace`, and `knowledge →
   workspace` — the last **one-way and function-body only**. `molab.services`
@@ -160,46 +165,62 @@ Architecture`.
   same-level parallelism). `Workflow` / `TaskContext` / `WorkflowRuntime` are
   re-exported lazily at the top level — `import molab` must stay light (no
   `pydantic_graph` in `sys.modules`; the dependency itself was removed).
+- **CLI shape.** Fourteen top-level names: the verbs `init` / `run` / `serve`
+  and the groups `project` / `experiment` / `runs` / `asset` / `knowledge` /
+  `history` / `workspace` / `target` / `check` / `config` / `auth`. A command
+  lives in the group of the noun it acts on (`molab target exec`, `molab
+  workspace record write`, `molab experiment scratch clean`); a new top-level
+  name needs a reason no group gives. `molab run --dry-run` writes nothing.
+  **One spelling for every command** (`cli/_address.py`, `cli/_out.py`;
+  `docs/en/reference/cli.md`, pinned to the command tree by
+  `tests/test_cli/test_agent_access.py`): the workspace is `-ws` (never
+  `--path`); a project is `-p`; an experiment is `-e` (with `-p`, or unique
+  across projects); a run is one positional `RUN` (id, `molab:` ref or
+  directory, `run_of`), never `PROJECT EXPERIMENT RUN`; an attempt is `-x eNN`.
+  Every read command takes `--json` and prints one JSON document on stdout with
+  workspace-relative paths; every error goes to stderr (`err_console` / `fail`,
+  `Error:` plus the names that do exist), exit 1, and 2 for usage. `molab runs
+  logs RUN [--stream run|stdout|stderr|traceback]` reads an attempt's text logs
+  (`execution_fields.ATTEMPT_LOGS`).
 - **Interface naming contracts (frozen — reject new spellings).** `params` is
   the one kwarg spelling across the hierarchy (`add_experiment(params=…)` /
   `add_run(params=…)` / `run(wf, params=…)`). `cancel` is the stop verb (see
-  verb law); the operator config file is `~/.molab/config.json`
+  verb law); the operator config file is `~/.molcrafts/.molab/config.json`
   (`services/operator_config.py`: load / save / set — CLI, server and
   `services.auth` share one loader, the CLI (`molab config set`) is its only
   writer, and nothing is copied into `molab.config`). Knowledge documents use
-  `write` / `read` (not `set_body` / `body` / `write_head`). Run working
-  paths: `run.path` (alias `run.run_dir`) is the run root as `pathlib.Path`;
-  `workdir` is the current context's scratch (`RunContext.workdir` /
+  `write` / `read` (not `set_body` / `body` / `write_head`). Run working paths:
+  `run.path` (alias `run.run_dir`) is the run root as `pathlib.Path`; `workdir`
+  is the current context's scratch (`RunContext.workdir` /
   `TaskContext.workdir`) — never `work_dir`. The disk is `workspace.fs`
   (`FileSystem`: local / remote / cached) — Folders do not own a filesystem.
   User byte writes go through `folder.files` (`FileStore` rooted at that
   folder). Run identity (the run's `index.md` record) holds only the logical
   definition (params / `inputs` / `definition_hash` / revision links); hot
-  state lives in the per-attempt `executions/eNN/execution.json`
-  (`Execution`), and the owner heartbeat is the mtime of the per-Execution
-  `alive` file (missing is not stale). Framework byte writes under an attempt
-  go through one `FileStore`: `ctx.files.put` / `append` (atomic via
-  `molab.atomicio`) writes into `executions/eNN/work/`, the framework's
-  scratch tier (`ExecutionContext.files`, `execution_dirs.WORK`); task files
-  land in `executions/eNN/out/<task>/` through `TaskContext.workdir`; every
-  `index.md` record and `executions/eNN/workflow.json` / `execution.json` are
-  written atomically via `molab.atomicio`. A file worth citing is an Asset:
+  state lives in the per-attempt `executions/eNN/execution.json` (`Execution`),
+  and the owner heartbeat is the mtime of the attempt directory
+  `executions/eNN/` itself (no heartbeat file; only a claimed attempt is
+  judged). Framework byte writes under an attempt go through one `FileStore`:
+  `ctx.files.put` / `append` (atomic via `molab.atomicio`) writes into
+  `executions/eNN/work/`, the framework's scratch tier
+  (`ExecutionContext.files`, `execution_dirs.WORK`); task files land in
+  `executions/eNN/out/<task>/` through `TaskContext.workdir`; every `index.md`
+  record and `executions/eNN/workflow.json` / `execution.json` are written
+  atomically via `molab.atomicio`. A file worth citing is an Asset:
   `ctx.register(data, *, title, ...)` copies the bytes into the experiment's
   `assets/<slug>/` and returns the asset (`asset.ref` is `molab:asset/<id>`).
   The working file stays where the task wrote it. The same bytes registered
   again return the existing ref. Import external data with
-  `{scope}.import_asset`. Query with `{scope}.assets` and
-  `assets_produced_by`. The node cache stores that ref string under
-  `.molab/runs/<run-id>/cache/` and does not restore bytes. Do not add
-  `emit_artifact`, `register_artifact`, `data_assets`, `promote`, or
-  `ctx.find_asset`.
+  `{scope}.import_asset`. Query with `{scope}.assets` and `assets_produced_by`.
+  The node cache stores that ref string under `<run>/.molab/cache/` and does
+  not restore bytes. Do not add `emit_artifact`, `register_artifact`,
+  `data_assets`, `promote`, or `ctx.find_asset`.
 - **`Workspace → Project → Experiment → Run` is a `Folder` family.** Generic
   CRUD (`add_folder / get_folder / has_folder / list_folders / remove_folder`)
   plus typed semantic sugar per subclass (`add_project / add_experiment /
   add_run / …`). **There are no children-index files** — the directory tree
   *is* the index, so `list_folders` scans the container and nothing can drift
-  from disk; the derived `index:` block of a parent's `index.md` (D89) is
-  navigation sugar molab never reads to decide anything. `get_folder` /
+  from disk; a record holds no list of its children. `get_folder` /
   `has_folder` / `remove_folder` accept a directory name, a display name, or
   the entity's id. `add_project` / `add_experiment` are idempotent on display
   name; `add_run` is idempotent only on an explicit `id=` — every other call
@@ -367,23 +388,26 @@ host; it reaches `workspace` only through function-body imports.
   failure is logged as a warning and never fails the verb. The single layout
   literal is `KNOWLEDGE_CONTAINER`. Knowledge never spells the `molab:`
   scheme.
-- **Seven subclasses of `Knowledge`:** `Note`, `Literature`, `Report`,
-  `Finding`, `Plan`, `Observation`, `Hypothesis`. `Plan` is the one planning
-  document (question, scope, constraints); its work items live in its body.
-  **The class is the only type system.** Each class declares its own
-  frontmatter fields as `FIELDS` (a pydantic model with `extra="forbid"`, or
-  `None` for no fields): `Note` → `NoteFields` (`status`), `Literature` →
-  `LiteratureFields` (the bibliography), `Hypothesis` → `HypothesisFields`
-  (`verdict`); `Report` / `Finding` / `Plan` / `Observation` declare none.
+- **Thirteen classes of `Knowledge`** (`concepts._PRODUCTS` is the registry):
+  `Note`, `Literature`, `Report`, `Finding`, `Plan`, `Observation`,
+  `Hypothesis`, `Decision`, `Goal`, `Roadmap`, `Milestone`, `Todo`,
+  `Manuscript`. `Plan` is the one planning document (question, scope,
+  constraints); its work items live in its body. **The class is the only type
+  system.** Each class declares its own frontmatter fields as `FIELDS` (a
+  pydantic model with `extra="forbid"`, or `None` for no fields): `Note` →
+  `NoteFields` (`status`), `Literature` → `LiteratureFields` (the
+  bibliography), `Hypothesis` → `HypothesisFields` (`verdict`), and `Decision`
+  / `Roadmap` / `Milestone` / `Todo` → their own `*Fields`; `Report` /
+  `Finding` / `Plan` / `Observation` / `Goal` / `Manuscript` declare none.
   `--fields` / `fields` on `POST /api/knowledge/doc` / `PATCH
   /api/knowledge/doc/fields` (its CLI twin: `molab knowledge fields DOC --set
   JSON`) are checked against it; an undeclared key is refused. A subclass
   composes its parent's model. Adding a class is one class in `concepts.py`
   plus its UI icon and template. Failure analysis is a `Report`; harvest of a
   scientific outcome is a `Finding`. A `Report` or `Finding` must link a
-  `molab:` asset, run or execution (`content_rules.unanchored`;
-  `Concept.write` refuses otherwise). Harvest targets are the subset Finding /
-  Observation / Report.
+  `molab:` asset, run or execution (`content_rules.unanchored`; `Concept.write`
+  refuses otherwise). Harvest targets are the subset Finding / Observation /
+  Report.
 - Owns: `concept.py`, `concepts.py` (the document classes), `mutation.py`
   (verb lock + history commit), `fields.py` (the common keys, `check_fields`,
   `replace_fields`), `write.py` (`write_knowledge` / `mount_note`),
@@ -401,17 +425,18 @@ host; it reaches `workspace` only through function-body imports.
 - **A read never writes.** `search()` and the scans build the index in memory
   and return it.
 - **Allowed imports**: stdlib, pydantic, pathspec and the layer-0 primitives
-  `molab.fs` / `molab.gitignore` / `molab.ids` / `molab.path` /
-  `molab.atomicio` / `molab._typing` / `molab.frontmatter` (the one
-  YAML-frontmatter implementation, shared with workspace's `index.md` record)
-  / `molab.htmldoc` (the one HTML-document codec) / `molab.texdoc` (the one
-  TeX-document codec); `knowledge/frontmatter.py` is a thin wrapper over the
-  three that dispatches on the path suffix. **`molab.workspace` may be
-  imported only inside a function body** (or a `TYPE_CHECKING` block);
-  importing `workflow` / `services` / `server` / `cli` / `plugins` is banned
-  at **any** scope — enforced by `tests/test_knowledge/test_import_guard.py`,
-  an **AST source scan** (not a `sys.modules` probe: `molab/__init__.py`
-  eagerly loads `workspace`, so a runtime probe is unsatisfiable).
+  `molab.fs` / `molab.gitignore` / `molab.ids` / `molab.path` / `molab.paths`
+  (the user directory) / `molab.atomicio` / `molab._typing` /
+  `molab.frontmatter` (the one YAML-frontmatter implementation, shared with
+  workspace's `index.md` record) / `molab.htmldoc` (the one HTML-document
+  codec) / `molab.texdoc` (the one TeX-document codec);
+  `knowledge/frontmatter.py` is a thin wrapper over the three that dispatches
+  on the path suffix. **`molab.workspace` may be imported only inside a
+  function body** (or a `TYPE_CHECKING` block); importing `workflow` /
+  `services` / `server` / `cli` / `plugins` is banned at **any** scope —
+  enforced by `tests/test_knowledge/test_import_guard.py`, an **AST source
+  scan** (not a `sys.modules` probe: `molab/__init__.py` eagerly loads
+  `workspace`, so a runtime probe is unsatisfiable).
 
 **`molab.workspace`** — bottom; pure storage.
 
@@ -419,8 +444,8 @@ host; it reaches `workspace` only through function-body imports.
   typed exceptions (`*NotFoundError` / `*ExistsError`), atomic JSON I/O
   (`atomic_write_json`), the `Asset` family (one `asset.json` plus its payload
   under `assets/<slug>/` at workspace, project, or experiment scope;
-  `AssetRepository`; origin is `ExecutionOrigin` or `ImportOrigin`), `Params`
-  / `ParamSpace` / `GridSpace` / `UniformSpace`, the **unified Target family**
+  `AssetRepository`; origin is `ExecutionOrigin` or `ImportOrigin`), `Params` /
+  `ParamSpace` / `GridSpace` / `UniformSpace`, the **unified Target family**
   (`ComputeTarget` is the persisted base; `LocalTarget` / `RemoteTarget` are
   its address-view subclasses; `resolve_compute_target` is the single
   named-target resolution path for CLI and server; `SSHSession` for transport
@@ -430,30 +455,29 @@ host; it reaches `workspace` only through function-body imports.
   workspace never imports workflow), zombie reaping
   (`run_reaper.reap_zombie_run`, called by every CLI **and** server verb
   entry), run-lifecycle verb cores (`lifecycle_ops.cancel_run`; two-phase
-  `prune.plan_execution_prune` / `apply_execution_prune`), Execution
-  auto-cache writes `.molab/runs/<run-id>/cache/`. `tracking` holds the
-  current execution (a contextvar bound by `ExecutionContext`, with the
-  running task layered on by the engine) and `molab.print`, the builtin that
-  also appends to that execution's `stdout.log` / `stderr.log` (D92; opt in
-  with `from molab import print`; no fd capture). **There is no derived asset
-  index** — asset reads go through `AssetRepository`. What an attempt
-  registered is `assets_produced_by(workspace, execution_id, run_id=…)` (the
-  run is required: `eNN` is run-local). A record that still has `versions/` or
-  an `asset.json` with no `origin` raises `UnmigratedAssetError` (HTTP 409
-  `MIGRATION_REQUIRED`) and is not rewritten (D83); a directory that still
-  holds a `<kind>.json` / `meta.json` record and no `index.md` record raises
-  `UnmigratedLayoutError` (same 409). Readers do not rewrite it (D88). `molab
-  init` does: it rewrites a wrong meta file or a wrong record into `index.md`
-  and deletes the meta file, and it rewrites a versioned asset record through
-  `AssetRepository.migrate_legacy` (the same path as `molab asset migrate`),
-  which keeps the asset id.
+  `prune.plan_execution_prune` / `apply_execution_prune`), Execution auto-cache
+  writes `<run>/.molab/cache/`; each level's locks live in its own `.molab/`
+  (`workspace.machine`: `machine_dir` / `level_lock`, the record lock is
+  `lock`). `tracking_state` holds the current execution (a contextvar bound by
+  `ExecutionContext`, with the running task layered on by the engine),
+  `tracked_metrics` its metrics, `tracking_staging` a child's or offline
+  script's writes (`molab.track`, D94), and `tracking` holds `molab.track` and
+  `molab.print`, the builtin that also appends to that execution's `stdout.log`
+  / `stderr.log` (D92; opt in with `from molab import print`; no fd capture).
+  **There is no derived asset index** — asset reads go through
+  `AssetRepository`. What an attempt registered is
+  `assets_produced_by(workspace, execution_id, run_id=…)` (the run is required:
+  `eNN` is run-local). An `asset.json` that does not validate, and a directory
+  that holds a `<kind>.json` / `meta.json` record file and no `index.md`
+  record, raise `WorkspaceFormatError` (HTTP 409 `WORKSPACE_FORMAT`). Nothing
+  rewrites either: before 1.0 every refactor is breaking and there is no
+  migration path (`molab init` adopts a directory, it does not upgrade one).
 - **The Concept family and the mounting verbs belong to `molab.knowledge`**
-  (`Note` / `Literature` / `Report` / `Finding` / `Plan` / `Observation` /
-  `Hypothesis`, `write_knowledge` / `mount_note` / `Finding.harvest`);
-  workspace supplies the tree and the bytes and does not name knowledge.
-  `Folder` and `Knowledge` stay **independent base classes** — a `Folder`
-  composes its path from a parent chain, a `Knowledge` *is* its path. The
-  legacy per-scope library was removed; greenfield, no migration.
+  (the thirteen classes above, `write_knowledge` / `mount_note` /
+  `Finding.harvest`); workspace supplies the tree and the bytes and does not
+  name knowledge. `Folder` and `Knowledge` stay **independent base classes** —
+  a `Folder` composes its path from a parent chain, a `Knowledge` *is* its
+  path. The legacy per-scope library was removed; greenfield, no migration.
 - MUST NOT: **import, name or reference `molab.knowledge` in any form — no
   import (module body or function body), no identifier, no docstring or
   comment mention, no knowledge-named source file.** MUST NOT import any other
@@ -515,16 +539,24 @@ host; it reaches `workspace` only through function-body imports.
   environment, evidence, error, seal) is the whole of it — there is no second
   sealed record elsewhere and no sidecar beside `execution.json`. What the
   attempt registered is not a field of this file; it is `assets_produced_by`.
-  Failure evidence is that attempt's `run.log` plus `traceback.txt`, named
-  only by `execution_context.py`. `stdout.log` / `stderr.log` are written by
+  Failure evidence is that attempt's `run.log` plus `traceback.txt`, named only
+  by `execution_context.py`. `stdout.log` / `stderr.log` are written by
   `molab.print` and `ctx.log` through the current execution
   (`molab.workspace.tracking`, D92). Sealing sets `sealed_at` and freezes the
-  terminal fields. Cross-attempt reproducibility identity stays at run level
-  (`definition_hash`). An Execution persists completed-task outputs at
-  **workflow-node granularity**, so a failed attempt can be resumed by
-  creating a new Execution that seeds completed nodes.
-- **Execution modes (four creation modes, all on the same `run_id`; there is
-  NO new-Run operation).** `ExecutionMode` is `INITIAL` / `RERUN` / `RESUME` /
+  terminal fields. **Nothing writes into a sealed attempt**: the seal's
+  evidence digests cover each file's first `size` bytes, the owner's stdio,
+  `run.log`, metrics, checkpoints and registrations
+  (`ExecutionContext.is_open`) and an attached child each watch the seal
+  (`tracking_staging.SealWatch`), an exit after an external seal (cancel,
+  reaper) writes nothing more, a child on another host than the owner is
+  refused (no multi-host appends over NFS), and `Run.check_evidence` reports
+  `intact` / `late_output` / `changed` / `missing` per file. Cross-attempt
+  reproducibility identity stays at run level (`definition_hash`). An Execution
+  persists completed-task outputs at **workflow-node granularity**, so a failed
+  attempt can be resumed by creating a new Execution that seeds completed
+  nodes.
+- **Execution modes (four creation modes, all on the same `run_id`; there is NO
+  new-Run operation).** `ExecutionMode` is `INITIAL` / `RERUN` / `RESUME` /
   `REPRODUCE`. A non-INITIAL mode defaults to the latest attempt, which must
   already be terminal. RESUME requires a terminal, unsuccessful predecessor.
   RERUN may follow any terminal status. REPRODUCE requires a succeeded
@@ -544,14 +576,14 @@ host; it reaches `workspace` only through function-body imports.
   `ExecutionRepository.create`, which is the only creation point for a new
   attempt. `Workspace.machine_dir(root)` is a staticmethod: it does not
   construct a `Workspace`, it ignores the CLI root override, and it does no
-  I/O. `Workspace.find` resolves a `molab:` ref. `qualify_run_id` stays
-  permanently as the qualifier for a legacy bare run id (D18).
-  `Workspace.enclosing_root` and `Workspace.list_hosts` locate hosts.
-  Container constants live in `workspace/naming.py`. When the context exits,
-  `work/results.json` is registered as an asset titled `results`.
-  `ctx.checkpoint` writes a file under `checkpoints/` and returns a path.
-  Resume of task outputs is `read_attempt_seeds`. A captured source snapshot
-  lives at `executions/eNN/source/`.
+  I/O. `Workspace.find` resolves a `molab:` ref. `qualify_run_id` turns a bare
+  run id a person types into its `molab:` ref (D18). `Workspace.enclosing_root`
+  and `Workspace.list_hosts` locate hosts. Container constants live in
+  `workspace/naming.py`. When the context exits, `work/results.json` is
+  registered as an asset titled `results`. `ctx.checkpoint` writes a file under
+  `checkpoints/` and returns a path. Resume of task outputs is
+  `read_attempt_seeds`. A captured source snapshot lives at
+  `executions/eNN/source/`.
 - **Run status is derived, not scalar.** A `Run` has no scalar `status`;
   callers read `run.status_summary` (a `RunStatusSummary`:
   total/active/not_started/by_status) or `run.executions` (ordered
@@ -559,30 +591,58 @@ host; it reaches `workspace` only through function-body imports.
   `failed`/`cancelled`/`interrupted`. `cancel` targets one active Execution id
   (`run.cancel(execution_id)`) — a Run itself is not scalar-cancellable. A
   stale `running` Execution is reaped to `failed` *before* any verb decides —
-  same-host with a dead owner PID, or **cross-host only when the per-Execution
-  `alive` exists and its mtime is older than 600 s** (touched every 30 s by
-  the owner; missing `alive` is not stale — a live HPC job that has not
-  claimed yet). CLI / server / the Python one-step API
-  (`execution.execute(wf)` / `run.execute(wf)` / `RunSet.execute`) share the
-  same Execution-mode path via `ExecutionRepository`; the CLI noun group stays
-  plural (`molab runs …`) deliberately (typer's flat per-level namespace means
-  a `run` group would shadow the top-level `molab run` verb).
+  same-host with a dead owner PID, or on any host **a claimed (`running` /
+  `finalizing`) attempt whose directory mtime is older than 600 s** (the owner
+  touches `executions/eNN/` every 30 s; a `queued` attempt is never stale — a
+  live HPC job that has not claimed yet; `workspace.run_heartbeat`). CLI /
+  server / the Python one-step API (`execution.execute(wf)` / `run.execute(wf)`
+  / `RunSet.execute`) share the same Execution-mode path via
+  `ExecutionRepository`; the CLI noun group stays plural (`molab runs …`)
+  deliberately (typer's flat per-level namespace means a `run` group would
+  shadow the top-level `molab run` verb).
 - **One source of truth — and it is the files.** The canonical zone of each
   Folder's `index.md` (D88) and each asset's `asset.json` are authoritative.
-  There is **no** second store to reconcile: the derived `index:` block (D89)
-  is rewritten by the owner from the tree, never read to answer an operational
-  question, and `molab index sync` rebuilds it whole. A query is a walk of the
-  tree (`list_folders`, `AssetRepository`, `assets_produced_by`,
-  `scan_asset_repositories`). Never add a file whose only content is a copy of
-  something already on disk.
-- **History is git.** The workspace is a git repository; every mutation ends
-  in a commit whose message trailers carry the typed fact (`Molab-Event` /
-  `-Subject` / `-Agent` / `-Rel` / `-At`), so `git log` is the provenance
-  query and `git push` is the backup. `molab.workspace.GitHistory` owns it,
-  `molab history {log,init,sync,push}` is the CLI. History is a **soft**
-  dependency: nothing reads it to answer an operational question, and a worker
-  that cannot take the commit lock leaves its files for the next commit —
-  science never blocks on git.
+  There is **no** second store to reconcile, and a record holds nothing derived
+  from the tree (G13). A query is a walk of the tree (`list_folders`,
+  `AssetRepository`, `assets_produced_by`, `scan_asset_repositories`). Never
+  add a file whose only content is a copy of something already on disk —
+  outside a `.molab/`. The one summary that exists is a cache there: each
+  level's catalog `<level>/.molab/<container>.jsonl` (`projects` /
+  `experiments` / `runs` / `executions`; `workspace.catalog.refresh_catalog`,
+  `molab workspace ls`), a header line and one row per direct child stamped
+  with the child's canonical file `[mtime, size]`; a level row's counts come
+  from the child's own catalog, a refresh re-reads only what moved, writes only
+  on change, and a missing or malformed catalog is rebuilt, never an error.
+  **An attempt row carries its metric summary (G15)**: per scalar key of its
+  `metrics.mlp.jsonl`, `{last, step, min, max, count}`
+  (`workspace.metric_summary`), folded incrementally from `metrics_end` through
+  the `MetricsLog.scan` seam (the WAL is append-only); a run row's `metrics`
+  are its latest attempt's. `workspace.run_query` (`query_runs` /
+  `compare_runs`, MLflow's filter grammar: `params.K` /
+  `metrics.K[:min|max|count]` / `status` / `attempts` / `dir`) is the one query
+  over them, and `molab runs compare` is its CLI. A missing field fails a
+  clause and is never an error.
+- **History is git.** The workspace is a git repository; every mutation ends in
+  a commit whose message trailers carry the typed fact (`Molab-Event` /
+  `-Subject` / `-Agent` / `-Rel` / `-At`), so `git log` is the provenance query
+  and `git push` is the backup. `molab.workspace.GitHistory` owns it, `molab
+  history {log,init,sync,remote,push,pull,fetch,status,diff}` is the CLI.
+  History is a **soft** dependency: nothing reads it to answer an operational
+  question, and a worker that cannot take the commit lock leaves its files for
+  the next commit — science never blocks on git. **Bytes git leaves out travel
+  through the data remote (G14, DVC-style)**: the root record's `data_remote`
+  (absolute path or `cluster:/path`) names a content-addressed store
+  (`workspace.data_store.DataStore`, `sha256/<2>/<62>`, a directory asset is
+  per-file objects plus a `.dir` manifest written last); only registered assets
+  travel. `workspace.data_sync` owns `push_workspace` (sweep → bytes → `git
+  push`) / `pull_workspace` (`git pull --ff-only` → fetch) / `fetch_assets` /
+  `asset_states` / `stale_runs` / `changed_evidence`, and its one safety rule
+  is **never destroy bytes that exist nowhere else** (`outdated` — the remote
+  holds them — is replaced, `modified` is kept without `--force`). An attempt
+  pins each input asset's digest at start (`Execution.inputs`, start-time
+  provenance), which is how `molab history status` names a stale run.
+  `workspace.history_diff.diff_revisions` reads the records at two revisions
+  and reports typed changes (`molab history diff`).
 - **An attempt's directories are peers, and their meaning is data.**
   `molab.workspace.execution_dirs` declares each one (`ExecutionDir`: `name` /
   `purpose` / `versioned` / `products`) and **every** question about them is a
@@ -610,9 +670,26 @@ host; it reaches `workspace` only through function-body imports.
   out of the cache key and it may be `None` off-workspace) — it is the *role*
   name for where a task works, and the directory it resolves to is
   `out/<task>/`.
-- **Machine state lives in `.molab/`.** Locks, the workflow node cache,
-  anything a person never opens. A scientific directory contains science.
-  `.molab/` is gitignored and can be deleted whole.
+- **Machine state lives in each level's own `.molab/`** (G13). The workspace, a
+  project, an experiment and a run each keep molab's intermediate files beside
+  their `index.md` (a run's node cache is `<run>/.molab/cache/`), so moving a
+  level's directory carries them. A scientific directory contains science. **An
+  entry of `.molab/` is rebuildable (locks, catalogs, the node cache) or
+  operational (asset-replacement staging, `--bg` worker logs, the checker's
+  snapshots and baseline), and deleting every `.molab/` changes no experiment
+  fact.** `molab.workspace.machine.MACHINE_ENTRIES` is the closed list:
+  `machine_path` / `lock_path` refuse any other name, `molab check tree`
+  reports one (`machine.undeclared`), only the modules listed in
+  `tests/test_workspace/test_machine_rule.py` may name the directory, and that
+  test deletes every `.molab/` and asserts every answer is unchanged. A
+  person's decision about a workspace (its knowledge sources, approved
+  publications) is not machine state: it lives in the user directory under the
+  workspace's id (`molab.paths.workspace_state_dir`). Every `.molab/` is
+  gitignored, never staged to another host, never exported. On a disk molab
+  cannot lock, a lock lives under the user directory instead
+  (`molab.paths.user_dir()`, `~/.molcrafts/.molab/`, which holds every
+  per-person file: operator config, auth, session write sets, the target
+  registry, `workspaces/<id>/`).
 - **No speculative code in `src/`.** A subsystem with zero production callers
   does not ship. "Future" capability with no live call-path belongs in docs or
   a branch, not the tree.
@@ -624,53 +701,52 @@ host; it reaches `workspace` only through function-body imports.
   bases; user-facing protocols are `Runnable` / `Streamable`; task bodies may
   be sync or async, and run under a task executor — `thread` (default) /
   `process` (fresh worker interpreters via `_engine/process_pool.py`; the
-  worker imports the defining module by path and finds the task by name,
-  values cross in the value store's encoding) / `inline` — chosen run > task >
+  worker imports the defining module by path and finds the task by name, values
+  cross in the value store's encoding) / `inline` — chosen run > task >
   workflow (`Workflow(executor=)`, `@wf.task(executor=)`,
   `execute_run(executor=, max_workers=)`, `molab run --executor`, API
   `taskExecutor`); journal records carry `executor` / `worker_pid`.
   `TaskContext` (the single context for batch + streaming bodies),
   `TaskTypeRegistry`, `TaskSnapshot` (AST-normalized hash), `Caching` (LRU),
   `WorkflowResult` / `WorkflowExecution` (result-level status vocabulary is
-  `succeeded`/`failed`; legacy persisted `"completed"` is normalized on read),
-  `End` (molab-owned sentinel in `workflow/types.py` — generic frozen
-  dataclass, `End()` / `End(data)`; defined exactly once), `Next` (routing
-  return value for `wf.branch` / `wf.loop`), `promote_callable()`, and
-  `Execution.execute` / `Execution.aexecute` (one-step tracked execution of
-  one attempt + the `RunFailedError` / `RunNotExecutableError` pair;
-  `run.execute` / `RunSet.execute` reach that path through the
-  `set_run_executor` seam). Private `_engine/` is the self-owned execution
-  engine — **pydantic_graph is no longer a dependency and must not be imported
-  anywhere in `src/`** (enforced by
+  `succeeded`/`failed`), `End` (molab-owned sentinel in `workflow/types.py` —
+  generic frozen dataclass, `End()` / `End(data)`; defined exactly once),
+  `Next` (routing return value for `wf.branch` / `wf.loop`),
+  `promote_callable()`, and `Execution.execute` / `Execution.aexecute`
+  (one-step tracked execution of one attempt + the `RunFailedError` /
+  `RunNotExecutableError` pair; `run.execute` / `RunSet.execute` reach that
+  path through the `set_run_executor` seam). Private `_engine/` is the
+  self-owned execution engine — **pydantic_graph is no longer a dependency and
+  must not be imported anywhere in `src/`** (enforced by
   `tests/test_workflow/test_engine_boundary.py`, a full-src AST scan).
 - Uses workspace: `Workflow.execute(run=…)` takes a `workspace.Run`; `Caching`
-  is backed by `.molab/runs/<run-id>/cache/` (auto from `RunContext`) or an
-  explicit `CacheStore`; run-state JSON writes go through
-  `workspace.atomic_write_json`.
-- **resume is task-granular, caller-driven, and self-validating.** A failed
-  run preserves completed outputs in `WorkflowResult.outputs`; the caller
+  is backed by `<run>/.molab/cache/` (auto from `RunContext`) or an explicit
+  `CacheStore`; run-state JSON writes go through `workspace.atomic_write_json`.
+- **resume is task-granular, caller-driven, and self-validating.** A failed run
+  preserves completed outputs in `WorkflowResult.outputs`; the caller
   (CLI/server) re-seeds them via `runtime.execute(..., seed_outputs=…)`,
   sourced from the *existing* execution's persisted node-level state. Node
-  state is persisted **incrementally** to `executions/eNN/workflow.json`
-  (journal schema 4: per-task status + `input_refs` (written at start) +
-  `output_ref` + `snapshot_key` — not per-frame engine checkpoints;
-  within-task checkpointing belongs to `ctx.workdir`). Values are never
-  inlined: refs (`sha256:<hex>`) name content-addressed files in the run's
-  `values/` (`Run.values_dir()` / `run_context.values_dir`, a record shared by
-  every attempt; JSON or pickle), so an upstream output and the downstream
-  input are stored once. Seeding has one path, `read_attempt_seeds` (RESUME:
-  every completed task; partial RERUN `only=` / `--task` / API `tasks`: the
-  selection executes from its recorded inputs, the rest are seeded, downstream
-  is `excluded` → `skipped`). The seed gate drops (warn, recompute — never
-  error) any seed whose `TaskSnapshot.key` differs (code changed), whose
-  output was not recorded or does not load, or which cannot be verified; a
-  partial rerun refuses (`RunNotExecutableError`) when a selected task's
-  upstream is not seedable. Seeded nodes are recorded in
+  state is persisted **incrementally** to `executions/eNN/workflow.json` (no
+  version stamp; the header keys are the format: per-task status + `input_refs`
+  (written at start) + `output_ref` + `snapshot_key` — not per-frame engine
+  checkpoints; within-task checkpointing belongs to `ctx.workdir`). Values are
+  never inlined: refs (`sha256:<hex>`) name content-addressed files in the
+  run's `values/` (`Run.values_dir()` / `run_context.values_dir`, a record
+  shared by every attempt; JSON or pickle), so an upstream output and the
+  downstream input are stored once. Seeding has one path, `read_attempt_seeds`
+  (RESUME: every completed task; partial RERUN `only=` / `--task` / API
+  `tasks`: the selection executes from its recorded inputs, the rest are
+  seeded, downstream is `excluded` → `skipped`). The seed gate drops (warn,
+  recompute — never error) any seed whose `TaskSnapshot.key` differs (code
+  changed), whose output was not recorded or does not load, or which cannot be
+  verified; a partial rerun refuses (`RunNotExecutableError`) when a selected
+  task's upstream is not seedable. Seeded nodes are recorded in
   `WorkflowState.seeded` and skip their body (`from_seed`); unknown seed names
-  fail-fast. A full `rerun` calls `execute` with no seed (new `exec_id`).
-  Pre-schema-4 journals are legacy (shown, never seeded). SubWorkflow inner
-  runs execute with persistence off — `executions/eNN/workflow.json` always
-  describes the **outer** graph only.
+  fail-fast. A full `rerun` calls `execute` with no seed (new `exec_id`). A
+  journal missing a header key, or carrying an older molab's `schema_version`,
+  raises `WorkspaceFormatError`. SubWorkflow inner runs execute with
+  persistence off — `executions/eNN/workflow.json` always describes the
+  **outer** graph only.
 - MUST NOT: import `plugins` / `server` / `cli` / `services`. MUST NOT import
   `pydantic_graph` anywhere (the dependency is removed). No second `End`
   sentinel (single definition in `types.py`), no per-task node-class codegen.
@@ -696,10 +772,10 @@ host; it reaches `workspace` only through function-body imports.
   graph, and `CompiledWorkflow` is removed, and `WorkflowRuntime.execute` /
   `start` no longer take `run_dir=` (D82). There is no `plan_execution_id` and
   no `plan_run_id`.
-- **A stuck QUEUED attempt.** Submit creates the QUEUED `eNN` before submit
-  and stages `executions/<id>/`. A remote attempt stays QUEUED locally until
-  it is reconciled; every status reader (`GET …/runs`, `GET …/runs/{id}`,
-  `molab runs list|info`, `molab monitor`) first calls
+- **A stuck QUEUED attempt.** Submit creates the QUEUED `eNN` before submit and
+  stages `executions/<id>/`. A remote attempt stays QUEUED locally until it is
+  reconciled; every status reader (`GET …/runs`, `GET …/runs/{id}`, `molab runs
+  list|info`, `molab workspace monitor`) first calls
   `submit_molq.reconcile_latest`, which stages out an ended job (its journal,
   `values/`, and the assets it registered, adopted with their ids) and merges
   the worker's record. If the scheduler job ends and the worker did not seal
@@ -714,8 +790,8 @@ host; it reaches `workspace` only through function-body imports.
   / `--experiment` with `--all` / `--status`), which cancels each run's active
   attempt, QUEUED included; a remote attempt whose job the scheduler accepted
   the cancel for is sealed CANCELLED by that reconcile, once it is home
-  (`lifecycle_ops._seal_cancelled`); one an older molab sealed at the cancel
-  is brought home by `molab runs reconcile`
+  (`lifecycle_ops._seal_cancelled`); one an older molab sealed at the cancel is
+  brought home by `molab runs reconcile`
   (`reconcile_submission(cancelled_away=True)`). The Python call is
   `run.cancel("eNN")`. A scheduler RESUME on a remote target recomputes,
   because the predecessor journal is not staged.
@@ -723,15 +799,15 @@ host; it reaches `workspace` only through function-body imports.
 **`molab.services`** — application-service layer between CLI/server and the
 domain layers.
 
-- Owns: `operator_config` (the `~/.molab/config.json` file loader and writer —
-  load / save / set; CLI, server and `auth` read through it, only the CLI
-  writes), `auth` (filesystem users + sessions for `molab serve`),
+- Owns: `operator_config` (the `~/.molcrafts/.molab/config.json` file loader
+  and writer — load / save / set; CLI, server and `auth` read through it, only
+  the CLI writes), `auth` (filesystem users + sessions for `molab serve`),
   `knowledge_context`, and the compositions workspace and knowledge cannot do
-  themselves: `index_sync` (the full `molab index sync`), `workspace_check`
-  (`molab check` / `molab validate`, D91), `agent_hook` (`molab check hook`:
-  an agent's hook event in, the hook's answer out), `session_check` (a
-  session's write set and the checks held to it; `MOLAB_SESSION_DIR` moves
-  it) and `agent_guide` (`molab agents sync`). This is where "Python operation = UI operation" is enforced: CLI
+  themselves: `workspace_check` (`molab check`, D91), `agent_hook` (`molab
+  check hook`: an agent's hook event in, the hook's answer out),
+  `session_check` (a session's write set and the checks held to it;
+  `MOLAB_SESSION_DIR` moves it) and `agent_guide` (`molab workspace agents
+  sync`). This is where "Python operation = UI operation" is enforced: CLI
   commands and server routes both call services, never each other.
 - Uses: workflow, workspace. MUST NOT: import `server` / `cli` / `plugins` —
   enforced by `tests/test_services/test_import_guard.py` (AST scan); every
@@ -750,8 +826,8 @@ domain layers.
   a stable serialization of the task output directory). Execution location is
   not task identity. Two sweep runs with different params never share a
   root-task cache entry. Auto-backed by `run.machine_dir() / "cache"` =
-  `<workspace>/.molab/runs/<run-id>/cache/`, never inside a scientific
-  directory and never a cache under the user home. Locked by
+  `<run>/.molab/cache/`, never in a scientific directory of its own and never a
+  cache under the user home. Locked by
   `tests/test_workflow/test_cache_contract.py`.
 - **Atomic persistence** — all JSON writes use temp-file + `os.rename`;
   workflow-layer writes go through `workspace.atomic_write_json`.
@@ -783,30 +859,33 @@ workspace_root/
 ├── .git/                         # the history: one commit per fact (molab history log)
 ├── .gitignore                    # bulk payload is reproduced, not versioned
 ├── .molab/                      # machine-only; deletable; never opened by a person
-│   ├── locks/                    #   advisory locks (run, execution, history, assets)
-│   └── runs/<run-id>/cache/      #   workflow node cache, per run (`run.machine_dir()`)
-├── index.md                      # workspace RECORD (frontmatter: type workspace.root, id, …;
-│                                 #   derived `index: {children}`) + OKF narrative body
+│   ├── lock, history.lock        #   the root record's lock; the git commit lock
+│   ├── projects.jsonl            #   catalog of the children (cache; `molab workspace ls`)
+│   └── validate-baseline.json    #   `check tree --update-baseline`
+├── index.md                      # workspace RECORD (frontmatter: type workspace.root, id, …)
+│                                 #   + OKF narrative body
 ├── AGENTS.md                     # agent guide; molab owns the `<!-- molab:begin/end -->` block (D91)
 └── projects/<project-slug>/      # container "projects/", dir name = slug(project name)
-    ├── index.md                  # project RECORD (holds the UUIDv7 `id`) + `index:` + narrative
+    ├── index.md                  # project RECORD (holds the UUIDv7 `id`) + narrative
+    ├── AGENTS.md                 # project guide (+ its Goal link)
     ├── assets/<slug>/            # one asset: asset.json + payload file (import or produced)
     ├── knowledges/tg-cooling.md  # knowledge document (frontmatter class + markdown; or .html); figs/ holds its figures
     └── experiments/<experiment-slug>/     # dir name = slug(experiment name)
-        ├── index.md              # experiment RECORD + `index: {parent, entrypoint, scratch, children}`
+        ├── index.md              # experiment RECORD + narrative
+        ├── AGENTS.md             # every level has its guide; it leads to the next one down
         ├── assets/<slug>/        # assets this experiment's runs registered, and its imports
         ├── workflow.py           # the experiment's own script, beside the runs it produced
         ├── scratch/              # quick tests only: disposable, gitignored, never a child (D90)
         ├── knowledges/tg-cooling.md  # same file shape as the project-level document
         └── runs/<dp=5_seed=42>/  # dir name = the run's parameters, sorted (digest when there are none)
+            ├── AGENTS.md         # the run's guide: how to read an attempt
             ├── index.md          # run RECORD: logical definition only (params / inputs /
-            │                     #   definition_hash / revision links) + `index: {parent, executions, latest_status}`
-            │                     # legacy dirs from pre-drop-harness runs (`harness/`, `plan/`, `approvals.jsonl`, `events.jsonl`, agent session dirs) are tolerated on read, never written
+            │                     #   definition_hash / revision links) + narrative
             ├── values/           # <sha256>.json|.pkl: every task input/output once; journals cite by ref
-            └── executions/e01/   # one attempt; `e01` IS its id, and the id is never reused
+            ├── .molab/           # the run's locks, node cache (`cache/`), `executions.jsonl`; every level has one
+            └── executions/e01/   # one attempt; `e01` IS its id, never reused; its mtime is the owner heartbeat
                 ├── execution.json  # THE attempt: status/ownership/executor/environment/
                 │                   #   evidence/error/seal — registered files are a query
-                ├── alive           # empty file; owner heartbeat is mtime (missing ≠ stale)
                 ├── workflow.json   # per-node journal (header holds workflow_hash)
                 ├── run.log         # the attempt's log
                 ├── traceback.txt   # failure traceback, beside run.log
@@ -834,73 +913,78 @@ all driven off the class hierarchy `Workspace → Project → Experiment → Run
   file per level: its YAML frontmatter holds the **canonical zone** — exactly
   the fields the level's `*Metadata` model writes, `type` first
   (`workspace.root` / `workspace.project` / `workspace.experiment` /
-  `workspace.run`), stamped `schema_version` — and the markdown after it is
-  the narrative. `molab.workspace.entity_record` is the single read/write path
-  (atomic, per-directory lock in `.molab/locks`); discovery is "the child's
-  `index.md` head carries the `type` of that kind". There is no `<kind>.json`
-  and no `meta.json`; a directory that still holds one raises
-  `UnmigratedLayoutError` until `molab init` rewrites the record and deletes
-  the file. Knowledge is a `knowledges/<slug>.md` or `<slug>.html` file, not a
-  Folder record.
-- **The `index:` key is derived (D89), never a children index.** The owner
-  rewrites the reserved keys (`parent`, `children`, `entrypoint`, `scratch`,
-  `executions`, `latest_status`) from the next level down on every write
-  (`workspace.index_projection`; an attempt write refreshes its run only, and
-  a parent row holds no hot state and no counts); molab never reads them to
-  decide anything, a refresh failure never fails the science, and `molab index
-  sync` rebuilds them whole. Every other key under `index:` is a section
-  another layer asked the owner to write (`Folder.set_index_section`) and is
-  kept verbatim. A parent's children are still its entity subdirectories; `ls`
-  is `list_folders`.
+  `workspace.run`), no version stamp: every record model forbids an unknown
+  key, so the shape is the format — and the markdown after it is the narrative.
+  `molab.workspace.entity_record` is the single read/write path (atomic, under
+  the level's own `.molab/lock`); discovery is "the child's `index.md` head
+  carries the `type` of that kind". There is no `<kind>.json` and no
+  `meta.json`; a directory that holds one and no record raises
+  `WorkspaceFormatError`, and the file is a `layout.stray` to the validator.
+  Nothing upgrades it: before 1.0 the format changes without a migration path.
+  Knowledge is a `knowledges/<slug>.md` or `<slug>.html` file, not a Folder
+  record.
+- **A record holds nothing derived.** There is no derived block (G13): a
+  parent's children are its entity subdirectories (`ls` is `list_folders`), a
+  level's knowledge documents are the files of its knowledge container, and a
+  frontmatter key a model does not declare (the derived block an older molab
+  wrote included) makes the record fail validation. So an `index.md` changes
+  only when a fact of its own level changes.
 
 The canonical zones of the `index.md` records are the whole truth. History is
-the workspace's git log (`molab.workspace.GitHistory`), which records each
-fact in commit-message trailers and is never read to answer an operational
-question. A Run is immutable scientific intent (its `index.md` record =
-logical definition only, including `inputs`); everything about one attempt —
-status, ownership, executor, environment, evidence, error, seal — is in that
-attempt's single `executions/eNN/execution.json`, and the owner heartbeat is
-the mtime of the per-Execution `alive` file. What the attempt registered is
-`assets_produced_by`.
+the workspace's git log (`molab.workspace.GitHistory`), which records each fact
+in commit-message trailers and is never read to answer an operational question.
+A Run is immutable scientific intent (its `index.md` record = logical
+definition only, including `inputs`); everything about one attempt — status,
+ownership, executor, environment, evidence, error, seal — is in that attempt's
+single `executions/eNN/execution.json`, and the owner heartbeat is the mtime of
+the attempt directory. What the attempt registered is `assets_produced_by`.
 
-Readers refuse a `<kind>.json` / `meta.json` tree (`UnmigratedLayoutError`)
-and a legacy asset record (`UnmigratedAssetError`); they do not upgrade
-either. `molab init` rewrites a wrong meta file or a wrong `index:` block into
-the current `index.md` record and deletes the meta file. A legacy `versions/`
-asset is rewritten by its owner, `AssetRepository.migrate_legacy`, which keeps
-the id and the payload. A sealed `execution.json` is never rewritten: the keys
-of the removed artifact record and `sealed_commit` are dropped on read, and an
-old attempt product directory is left where it is. A record that already
-matches is kept. `molab index sync` rebuilds the derived `index:` blocks of a
-current tree.
+Readers refuse a `<kind>.json` / `meta.json` tree and an asset record that does
+not validate (`WorkspaceFormatError`); nothing upgrades either — before 1.0
+every refactor is breaking and there is no migration path. A sealed
+`execution.json` is never rewritten, and one that does not validate raises
+`WorkspaceFormatError`.
 
 ## Agents in a workspace
 
 Coding agents write into a workspace directly, so molab gives them legal paths
-and one checker (D90, D91). The workspace root `AGENTS.md` block is
-**generated** from code (`molab agents sync`, run last by `molab init`;
-`services/agent_guide.py`); everything outside the markers is the user's. The
-hooks live in `MolCrafts/molcrafts-harness` and are **one command, `molab
-check hook`**: the agent's event on stdin, the hook's answer on stdout. They
-hold no rule, no tool table and no state; `services/agent_hook.py` owns the
-event and answer shapes (deny before a write, hand back what a shell command
-left illegal, block a stop). **`molab check` is the rule's one home**:
+and one checker (D90, D91). Every level (the workspace, each project,
+experiment and run) has an `AGENTS.md`, and its block between `<!-- molab:begin
+-->` / `<!-- molab:end -->` is **generated** from code: what the level is, its
+legal names (`layout_names.legal_names`, the validator's own declaration), what
+to do there, the way down (children, their `.molab/<container>.jsonl` catalog,
+"read the child's `AGENTS.md` first") and up (`../../AGENTS.md`); an attempt is
+a leaf the run's guide explains (`services/agent_guide.py`,
+`services/level_guide.py`). The block depends only on the level's kind, so it
+never changes when a child is added. The workspace writes it when it creates a
+level, before the creation commit, through the `molab.workspace.scaffold` seam
+(`set_level_scaffold`, wired in `molab/__init__`); `molab workspace agents
+sync` (run last by `molab init`) rewrites every level's block, `check tree`
+reports `agents.missing` / `agents.stale`, and `check path` refuses an edit
+inside the block (`agents.managed`). Everything outside the markers is the
+user's. The hooks live in `MolCrafts/molcrafts-harness` and are **one command,
+`molab check hook`**: the agent's event on stdin, the hook's answer on stdout.
+They hold no rule, no tool table and no state; `services/agent_hook.py` owns
+the event and answer shapes (deny before a write, hand back what a shell
+command left illegal, block a stop). **`molab check` is the rule's one home**:
 `services/workspace_check.py` composes the workspace validator
-(`validate.classify_entry` — a closed set of legal names per level,
-`knowledges/` declared through `extra`) and `knowledge/validate.py`, refuses a
-write molab owns (a record's frontmatter, an attempt's record and evidence,
-machine state) or a new stray, and names the molab command to use instead. **A
-session is held to the files it wrote, never to the tree**
-(`services/session_check.py`): `--session` adds each allowed write inside a
-workspace to the session's write set (`~/.molab/check/<session>.jsonl`, a
-cache), a shell command is bracketed (`mark` / `audit`) so a file a program
-wrote illegally joins it, and `check session` reports only errors about those
-files, so a rule change or another writer is never charged to it. `check
-tree` (`--snapshot` / `--since` / `--new-only` against
-`.molab/validate-baseline.json`) is a person's tool and no hook calls it. The
-legal paths: an experiment's `scratch/` for quick tests, `molab runs adopt`
-for a job that ran outside molab, `molab index show|write` for a record's
-body, `molab knowledge write --created-by [--format md|html]` for documents
+(`layout_names.classify_entry` — a closed set of legal names per level,
+`knowledges/` declared through `extra`) and `knowledge/validate.py`;
+`services/path_check.py` (`check_path` / `check_command`) refuses a write molab
+owns (a record's frontmatter, an attempt's record and evidence, machine state)
+or a new stray, and names the molab command to use instead. **A session is held
+to the files it wrote, never to the tree** (`services/session_check.py`):
+`--session` adds each allowed write inside a workspace to the session's write
+set (`~/.molcrafts/.molab/check/<session>.jsonl`, a cache), a shell command is
+bracketed (`mark` / `audit`) so a file a program wrote illegally joins it, and
+`check session` reports only errors about those files, so a rule change or
+another writer is never charged to it. `check tree` (`--snapshot` / `--since` /
+`--new-only` / `--update-baseline` against `.molab/validate-baseline.json`,
+`--strict`) is a person's and CI's tool — it exits 1 when the tree is refused —
+and no hook calls it; there is no separate `validate` command. The legal paths:
+an experiment's `scratch/` for quick tests, `molab runs adopt` for a job that
+ran outside molab, `molab workspace record show|write` for a record's body,
+`molab knowledge write --created-by [--format md|html]` for documents
 (`knowledges/<slug>.md` or `.html`; figures under `knowledges/figs/`). The
 agent skill for working in a workspace lives in the harness; `.agents/skills/`
 in this repository is for developing molab itself.

@@ -26,11 +26,8 @@ from molab.workspace import (
 from molab.workspace.domain import ExecutionMode, ExecutionStatus
 from molab.workspace.entity_record import record_lock
 from molab.workspace.execution_dirs import JOBS, product_dirs
-from molab.workspace.execution_repository import (
-    RUN_LOG_FILENAME,
-    STDIO_FILES,
-    ExecutionRepository,
-)
+from molab.workspace.execution_fields import RUN_LOG_FILENAME, STDIO_FILES
+from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_tree import list_tree_children, tree_to_run_file_dicts
 from molab.workspace.history import AgentRef
@@ -358,9 +355,9 @@ def create_execution(
         state = _create_attempt(run, body, target)
     else:
         # Serialize "find the keyed attempt, else create it" on this run's
-        # attempt set: the workspace's per-record lock on its executions dir.
+        # attempt set: a lock in the run's own ``.molab/``, keyed by its executions dir.
         executions = _execution_repository(workspace, run).executions_dir
-        with record_lock(workspace.fs, executions, workspace.root):
+        with record_lock(workspace.fs, executions, run.run_dir):
             existing = _attempt_with_request_key(run, body.request_key)
             if existing is not None:
                 return _execution_response(existing)
@@ -912,7 +909,7 @@ def harvest_run_route(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         rel = Path(item.path).relative_to(workspace.resolve()).as_posix()
-    except Exception:
+    except ValueError:  # outside the workspace: show its name only
         rel = item.name
     return {"name": item.name, "path": rel}
 

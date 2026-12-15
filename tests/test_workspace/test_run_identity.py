@@ -16,7 +16,6 @@ from pathlib import Path
 from molab.ids import compute_definition_hash
 from molab.workspace import Workspace
 from molab.workspace.run import Run, compute_run_definition_hash
-from tests.support.records import read_record, write_record
 
 WORKSPACE_SRC = Path(__file__).resolve().parents[2] / "src" / "molab" / "workspace"
 
@@ -110,40 +109,6 @@ class TestIdentityIsNeverThePath:
             parameters={"seed": 1},
         )
         assert moved == baseline
-
-    def test_a_legacy_run_snapshot_does_not_change_identity(self, tmp_path: Path) -> None:
-        """A run carrying the retired per-run copy hashes like one without it."""
-        ws = Workspace(root=tmp_path / "lab")
-        ws.materialize()
-        experiment = ws.add_project("p").add_experiment("e")
-        plain = experiment.add_run(params={"seed": 2})
-        payload = read_record(plain.run_dir)
-        assert isinstance(payload, dict)
-        payload["workflow_snapshot"] = {"entrypoint": "/old/wf.py:compiled"}
-        payload["workflow_id"] = "wf-old"
-        payload["workflow_version"] = 3
-        write_record(plain.run_dir, payload)
-
-        loaded = Run.load(plain.run_dir)
-
-        assert loaded.metadata.definition_hash == plain.metadata.definition_hash
-        assert loaded.id == plain.id
-        for name in ("workflow_snapshot", "workflow_id", "workflow_version"):
-            assert hasattr(loaded.metadata, name) is False
-            assert name not in type(loaded.metadata).model_fields
-        assert (
-            compute_run_definition_hash(
-                experiment_revision_id=experiment.metadata.revision_id,
-                parameters={"seed": 2},
-            )
-            == plain.metadata.definition_hash
-        )
-
-        loaded._update_metadata(target="x")
-        rewritten = read_record(plain.run_dir)
-        assert isinstance(rewritten, dict)
-        for name in ("workflow_snapshot", "workflow_id", "workflow_version"):
-            assert name not in rewritten
 
     def test_golden_hash_is_stable(self) -> None:
         """The frozen ``workflow_snapshot: None`` key stays in the digest input."""

@@ -40,7 +40,8 @@ nav = [
             { "Assets" = "guide/assets.md" },
             { "Knowledge and Cross-References" = "guide/knowledge.md" },
             { "Workflow Persistence" = "guide/workflow-persistence.md" },
-            { "Run Profiles" = "guide/run-profiles.md" }
+            { "Run Profiles" = "guide/run-profiles.md" },
+            { "History and Data" = "guide/history-and-data.md" }
         ]},
         { "Operations" = [
             { "Server Lifecycle" = "guide/server-lifecycle.md" },
@@ -48,6 +49,10 @@ nav = [
             { "Molq Plugin" = "guide/molq.md" },
             { "Coding Agents" = "guide/agents.md" }
         ]}
+    ]},
+    { "Reference" = [
+        { "Workspace Format" = "reference/workspace-format.md" },
+        { "CLI" = "reference/cli.md" }
     ]},
     { "Architecture" = [
         { "Overview" = "architecture/index.md" },

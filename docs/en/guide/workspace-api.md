@@ -57,19 +57,19 @@ The constructor for `Workspace` is intentionally lightweight:
 ws = me.Workspace("./lab", name="Lab")
 ```
 
-At this point you have a Python object, not yet a fully materialized directory tree. The constructor resolves the root path and prepares metadata, but it does not immediately write `workspace.json`. Disk state appears when you call `ws.materialize()` explicitly or when you create the first child project through `ws.project(...)`.
+At this point you have a Python object, not yet a fully materialized directory tree. The constructor resolves the root path and prepares metadata, but it does not immediately write the root `index.md` record. Disk state appears when you call `ws.materialize()` explicitly or when you create the first child project through `ws.project(...)`.
 
 That delayed materialization is important if you want to compose workspace objects without leaving empty directories behind. When you do want a strict load-from-disk path, use:
 
 ```python
-ws.materialize()  # write workspace.json (a first child project also does this)
+ws.materialize()  # write the root index.md record (a first child project also does this)
 
 ws = me.Workspace.load("./lab")  # strict: reads what is on disk
 ```
 
-`Workspace.load()` raises if `workspace.json` is missing; use it when you want to fail loud rather than silently create a new workspace.
+`Workspace.load()` raises if the root `index.md` record is missing; use it when you want to fail loud rather than silently create a new workspace.
 
-Once a workspace exists, its core properties are straightforward. `ws.id` and `ws.name` come from `workspace.json`. `ws.root` is the resolved filesystem root. `ws.assets` gives access to the workspace-level asset view — a read-only query surface over the per-scope `asset.json` manifests. `ws.save()` persists metadata changes when you deliberately update the workspace record itself.
+Once a workspace exists, its core properties are straightforward. `ws.id` and `ws.name` come from the root `index.md` record. `ws.root` is the resolved filesystem root. `ws.assets` gives access to the workspace-level asset view — a read-only query surface over the per-scope `asset.json` manifests. `ws.save()` persists metadata changes when you deliberately update the workspace record itself.
 
 ## Projects Are Stable Children of a Workspace
 
@@ -80,7 +80,7 @@ project = ws.add_project("QM9")  # create-or-get (idempotent on name)
 project = ws.project("QM9")  # strict getter — must already exist
 ```
 
-This operation is idempotent by project slug. If the corresponding directory already exists, Molab loads it. If it does not exist, Molab creates a new `Project`, writes `project.json`, and returns it. Repeated calls with the same project name inside one process return the same in-memory object, which lets later code keep bound state on child objects without accidentally duplicating handles.
+This operation is idempotent by project slug. If the corresponding directory already exists, Molab loads it. If it does not exist, Molab creates a new `Project`, writes its `index.md` record and its `AGENTS.md`, and returns it. Repeated calls with the same project name inside one process return the same in-memory object, which lets later code keep bound state on child objects without accidentally duplicating handles.
 
 Projects expose descriptive metadata such as `project.description`, `project.owner`, `project.tags`, and `project.config`. They also expose `project.project_dir`, which is the concrete directory under `<workspace>/projects/<project_id>/`, `project.assets`, which is an asset view scoped to the project, and `project.data_assets`, an alias of the same asset repository for imported external data.
 
@@ -145,9 +145,9 @@ run = exp.add_run({"lr": 1e-3, "seed": 42}, id="baseline-seed-42")
 
 The CLI uses the content-addressing mechanism to achieve repeatable runs. `molab run` finds an existing run by its `definition_hash` (resolved parameters, replica index, and the active profile's content hash), so re-running the same script can discover and resume or skip existing runs.
 
-Each `Run` stores its data in `<experiment>/runs/<params>/`. `run.json` is the logical definition only (params, `definition_hash`, revision links). Direct convenience properties such as `run.id`, `run.parameters`, and `run.run_dir` expose those fields; status is derived from `run.executions` (each attempt's `execution.json`). `run.get_result(key)` reads a result persisted by `RunContext.set_result`, falling back to the completed workflow node of that name in the run's most recent execution.
+Each `Run` stores its data in `<experiment>/runs/<params>/`. The run's `index.md` record is the logical definition only (params, `definition_hash`, revision links). Direct convenience properties such as `run.id`, `run.parameters`, and `run.run_dir` expose those fields; status is derived from `run.executions` (each attempt's `execution.json`). `run.get_result(key)` reads a result persisted by `RunContext.set_result`, falling back to the completed workflow node of that name in the run's most recent execution.
 
-One logical run may be executed more than once. Each attempt is `executions/eNN/` (`execution.json` + `alive` heartbeat). There is no sidecar of hot state on `run.json`.
+One logical run may be executed more than once. Each attempt is `executions/eNN/`, whose `execution.json` is the whole attempt; the owner heartbeat is the modification time of that directory. There is no sidecar of hot state on the run record.
 
 If a run should be marked dead without completing normally, `run.cancel()` transitions it to `cancelled` and writes the terminal timestamp.
 
@@ -168,7 +168,7 @@ Leaving the context closes the lifecycle. A normal exit marks the run as `succee
 
 The most commonly used `RunContext` helpers fall into three groups. Note that they are **driver-side**: task bodies receive the pure `TaskContext` (only `ctx.workdir`) — their inputs, config, and run params arrive as named parameters — and cannot reach the `RunContext`.
 
-The first group deals with results and metadata. `ctx.set_result(key, value)` and `ctx.get_result(key)` read and write the lightweight result map persisted into `run.json`; `run.get_result(key)` is the public read-back on the entity itself; when the key was never `set_result`-persisted (typical for `molab run` CLI executions, which have no driver script calling `set_result`), it falls back to the persisted node output of the same name from the run's latest execution. Node outputs whose original value was not JSON-serializable are persisted only as lossy observability renderings and are never returned as results — `get_result` logs a warning and returns `None` for those. `ctx.set_workflow(payload)` stores a workflow-shaped dictionary onto the serialized run-context — the payload type is opaque to workspace; the workflow layer gives the dict its shape. This is distinct from the binding-registry association made by `Experiment.run(...)`, which records the live `CompiledWorkflow` instance for downstream consumers within the same process.
+The first group deals with results and metadata. `ctx.set_result(key, value)` and `ctx.get_result(key)` read and write the lightweight result map persisted into the attempt (`work/results.json`, registered as the `results` asset when the context exits); `run.get_result(key)` is the public read-back on the entity itself; when the key was never `set_result`-persisted (typical for `molab run` CLI executions, which have no driver script calling `set_result`), it falls back to the persisted node output of the same name from the run's latest execution. Node outputs whose original value was not JSON-serializable are persisted only as lossy observability renderings and are never returned as results — `get_result` logs a warning and returns `None` for those. `ctx.set_workflow(payload)` stores a workflow-shaped dictionary onto the serialized run-context — the payload type is opaque to workspace; the workflow layer gives the dict its shape. This is distinct from the binding-registry association made by `Experiment.run(...)`, which records the live `CompiledWorkflow` instance for downstream consumers within the same process.
 
 The second group deals with files. `ctx.workdir` is the execution scratch directory (`<run_dir>/executions/<exec_id>/work`). Byte writes go through `ctx.files` (`FileStore.put` / `append`). `ctx.register(path, kind=…)` only catalogs an existing file in `asset.json`. `ctx.register_artifact(data, *, name=...)` is the compose of those two: it writes `<run_dir>/artifacts/<name>` then registers an `ArtifactAsset`. `ctx.register_metric(key, value)` appends a scalar to the run's metrics WAL (not an asset). `ctx.log(name)` returns a bound log handle whose `.append(line)` writes a line into the run's logs and keeps the `LogAsset` up to date. `ctx.checkpoint(name, data=...)` writes a `CheckpointAsset`, linearly chained to the previous checkpoint of the same run.
 

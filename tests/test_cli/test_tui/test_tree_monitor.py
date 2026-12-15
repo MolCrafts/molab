@@ -1,4 +1,4 @@
-"""Unit tests for ``molab.cli.tui.tree_monitor`` (the ``molab explore`` delete flow).
+"""Unit tests for ``molab.cli.tui.tree_monitor`` (the ``molab workspace explore`` delete flow).
 
 arch-own-01-cleanup removed ``Run.delete_execution``: execution records are
 append-only, so deleting an execution node from the TUI keeps the record and

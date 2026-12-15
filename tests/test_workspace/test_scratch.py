@@ -11,7 +11,7 @@ from molab.workspace import Workspace
 from molab.workspace.history import GitHistory, default_gitignore, managed_ignore_rules
 from molab.workspace.naming import SCRATCH_CONTAINER
 from molab.workspace.scratch import apply_scratch_clean, newest_mtime, plan_scratch_clean
-from tests.support.records import read_index_block
+from tests.support.records import read_record
 
 
 def _experiment(tmp_path: Path):
@@ -42,15 +42,15 @@ class TestScratchTier:
         # something in it looks like a record.
         assert all(child._name != SCRATCH_CONTAINER for child in Folder.children(exp))
 
-    def test_the_experiment_index_flags_scratch(self, tmp_path: Path) -> None:
+    def test_making_scratch_leaves_the_experiment_record_alone(self, tmp_path: Path) -> None:
         _ws, exp = _experiment(tmp_path)
-        assert read_index_block(exp.resolve())["scratch"] is False
+        record = Path(exp.resolve()) / "index.md"
+        before = record.read_bytes()
 
         (Path(exp.resolve()) / SCRATCH_CONTAINER).mkdir()
-        from molab.workspace.index_projection import refresh_index
 
-        refresh_index(exp, parent=False)
-        assert read_index_block(exp.resolve())["scratch"] is True
+        assert record.read_bytes() == before
+        assert "scratch" not in read_record(exp.resolve())
 
     def test_the_default_ignore_rules_cover_scratch(self) -> None:
         assert "**/experiments/*/scratch/" in default_gitignore().splitlines()

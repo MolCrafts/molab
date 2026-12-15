@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import signal
 import subprocess
@@ -14,6 +13,8 @@ from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
+
+from molab.paths import user_dir
 
 psutil: ModuleType | None
 try:
@@ -29,9 +30,9 @@ class ServerManager:
         """Initialize server manager.
 
         Args:
-            config_dir: Configuration directory (default: ~/.molab)
+            config_dir: Configuration directory (default: ~/.molcrafts/.molab)
         """
-        self.config_dir = config_dir or Path.home() / ".molab"
+        self.config_dir = config_dir or user_dir()
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
         self.pid_file = self.config_dir / "server.pid"
@@ -52,7 +53,6 @@ class ServerManager:
         dev: bool = True,
         background: bool = False,
         ui: bool = False,
-        sample_data: bool = False,
         kill_on_exit: bool = False,
     ) -> dict[str, int]:
         """Start API server and optionally UI server.
@@ -63,7 +63,6 @@ class ServerManager:
             dev: Development mode with auto-reload
             background: Run in background (daemon mode)
             ui: Also start UI dev server
-            sample_data: Create sample data before starting
             kill_on_exit: If True and background=True, kill background processes when main process exits
 
         Returns:
@@ -76,10 +75,6 @@ class ServerManager:
             raise RuntimeError(f"Server is already running (PID: {self._read_pid(self.pid_file)})")
 
         pids = {}
-
-        # Create sample data if requested
-        if sample_data:
-            self._create_sample_data()
 
         # Start API server
         api_pid = self._start_api_server(host, port, dev, background, kill_on_exit)
@@ -306,22 +301,6 @@ class ServerManager:
         process = subprocess.Popen(cmd, cwd=web_dir)
         return process.pid
 
-    def _create_sample_data(self) -> None:
-        """Create sample data using create_sample_data.py."""
-        script_path = Path(__file__).parent.parent.parent / "create_sample_data.py"
-
-        if not script_path.exists():
-            raise RuntimeError(f"Sample data script not found: {script_path}")
-
-        result = subprocess.run(
-            [sys.executable, str(script_path)],
-            capture_output=True,
-            text=True,
-        )
-
-        if result.returncode != 0:
-            raise RuntimeError(f"Failed to create sample data: {result.stderr}")
-
     def _wait_for_health(self, host: str, port: int, max_retries: int = 30) -> bool:
         """Wait for server to be healthy."""
         url = f"http://{host}:{port}/health"
@@ -356,7 +335,7 @@ class ServerManager:
                 return True
             except ProcessLookupError:
                 return True
-            except Exception:
+            except PermissionError:
                 return False
 
         # Use psutil for better process management
@@ -374,7 +353,7 @@ class ServerManager:
             return True
         except psutil.NoSuchProcess:
             return True
-        except Exception:
+        except psutil.Error:  # access denied, a zombie, a timeout after kill
             return False
 
     def _is_process_running(self, pid: int) -> bool:
@@ -388,8 +367,8 @@ class ServerManager:
             return True
         except ProcessLookupError:
             return False
-        except Exception:
-            return False
+        except PermissionError:  # alive, owned by another user
+            return True
 
     def _get_process_status(self, pid_file: Path, name: str) -> dict:
         """Get status of a process."""
@@ -455,6 +434,5 @@ class ServerManager:
         """Clean up tracked background processes."""
         for pid in self._background_pids:
             if self._is_process_running(pid):
-                with contextlib.suppress(Exception):
-                    self._stop_process(pid, timeout=5)
+                self._stop_process(pid, timeout=5)  # reports failure as False, never raises
         self._background_pids.clear()

@@ -100,7 +100,7 @@ def test_an_edited_record_frontmatter_is_denied(hooks: dict[str, str], lab: Path
     out = answer["hookSpecificOutput"]
     assert out["hookEventName"] == "PreToolUse"
     assert out["permissionDecision"] == "deny"
-    assert "molab index write -p p -e e --run x" in out["permissionDecisionReason"]
+    assert "molab workspace record write -p p -e e --run x" in out["permissionDecisionReason"]
 
 
 def test_a_session_is_held_to_the_files_it_wrote(hooks: dict[str, str], lab: Path) -> None:

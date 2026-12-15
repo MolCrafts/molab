@@ -36,7 +36,7 @@ def test_round_trip_is_byte_identical() -> None:
     text = htmldoc.dump(meta, body, title="n")
     got_meta, got_body = htmldoc.split(text)
     assert got_body == body
-    assert list(got_meta) == ["class", "name", "tags", "b", "index"]
+    assert list(got_meta) == ["class", "name", "tags", "index", "b"]
     assert htmldoc.dump(got_meta, got_body, title="n") == text
 
 

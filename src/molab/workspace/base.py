@@ -23,28 +23,36 @@ T = TypeVar("T")
 def _record_payload(metadata: BaseModel | Mapping[str, Any]) -> dict[str, Any]:
     """The canonical zone of an ``index.md`` record for *metadata*.
 
-    Exactly the fields the model writes, ``type`` first, stamped with the
-    current ``schema_version``. ``datetime`` values are already ISO strings
-    (``model_dump(mode="json")``), so nothing typed reaches the YAML dumper.
+    Exactly the fields the model writes, ``type`` first. ``datetime`` values
+    are already ISO strings (``model_dump(mode="json")``), so nothing typed
+    reaches the YAML dumper. There is no version stamp: a record is in the
+    current format when it validates (the models forbid unknown keys).
     """
-    from .schema_version import MOLAB_SCHEMA_VERSION
-
     payload = dict(
         metadata.model_dump(mode="json") if isinstance(metadata, BaseModel) else metadata
     )
-    payload.pop("schema_version", None)
     head = {"type": payload.pop("type")} if "type" in payload else {}
-    return {**head, **payload, "schema_version": MOLAB_SCHEMA_VERSION}
+    return {**head, **payload}
 
 
-def _load_metadata[T](metadata_cls: type[T], canonical: Mapping[str, Any]) -> T:
+def _load_metadata[T](
+    metadata_cls: type[T], canonical: Mapping[str, Any], *, where: object = "index.md"
+) -> T:
     """Validate a record's canonical zone into a Pydantic metadata model.
 
-    The ``schema_version`` stamp is dropped, not checked (see
-    :class:`~molab.workspace.schema_version.IncompatibleSchemaError`).
+    Raises:
+        WorkspaceFormatError: The record does not validate: an unknown key
+            (an older molab's, such as ``schema_version``) or a missing one.
+            *where* names the record in the message.
     """
-    data = {key: value for key, value in canonical.items() if key != "schema_version"}
-    return metadata_cls(**data)
+    from pydantic import ValidationError
+
+    from .errors import WorkspaceFormatError
+
+    try:
+        return metadata_cls(**canonical)
+    except ValidationError as exc:
+        raise WorkspaceFormatError.invalid(str(where), exc) from exc
 
 
 def _reconstruct[T](

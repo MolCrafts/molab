@@ -102,7 +102,7 @@ Deadlock detection is structural and deterministic — zero timing constants. A 
 
 ## State and Deps Injection
 
-Per execution, `WorkflowRuntime` builds one `WorkflowState` (results, completed set, seeded set, root inputs) and one `WorkflowDeps` (the run context, effective config, topology maps, per-`parallel` capacity limiters, the resolved cache, the per-task snapshots, and the materialization store that derives content-addressed `ctx.workdir` paths). The engine routes every node through `run_task_body` in `node.py`, which resolves the node's inputs (fan-out element → root inputs → declared `depends_on` outputs → trigger-carried value), constructs the frozen `TaskContext`, and dispatches to the user body. The resolved values are bound to the body's named parameters (`_bind_call_args`), not read off the context; the `TaskContext` itself exposes only `ctx.workdir`, and `ctx.state` is deprecated (a read-only snapshot that emits a `DeprecationWarning` on access).
+Per execution, `WorkflowRuntime` builds one `WorkflowState` (results, completed set, seeded set, root inputs) and one `WorkflowDeps` (the run context, effective config, topology maps, per-`parallel` capacity limiters, the resolved cache, the per-task snapshots, and the materialization store that derives content-addressed `ctx.workdir` paths). The engine routes every node through `run_task_body` in `node.py`, which resolves the node's inputs (fan-out element → root inputs → declared `depends_on` outputs → trigger-carried value), constructs the frozen `TaskContext`, and dispatches to the user body. The resolved values are bound to the body's named parameters (`_bind_call_args`), not read off the context; the `TaskContext` itself exposes only `ctx.workdir`; there is no `ctx.state`.
 
 For a workspace run, the runtime pre-sets every root task's inputs to `{"params": <run params>, "workdir": <content-addressed Path>}` — capabilities are delivered *as inputs*; a task cannot reach the `RunContext`.
 
@@ -118,9 +118,9 @@ handle = await runtime.start(compiled)  # background, returns WorkflowExecution
 result = await runtime.run_on(compiled, experiment, params=...)  # fresh Run + execute
 ```
 
-`seed_outputs` pre-populates already-known task outputs (the caller-driven resume path — seeded nodes skip their body but still route); unknown seed names fail fast. Resume seeds come from `read_journal(run_dir, execution_id)`, the persisted node-level state of a prior execution.
+`seed_outputs` pre-populates already-known task outputs (the caller-driven resume path — seeded nodes skip their body but still route); unknown seed names fail fast. Resume seeds come from `read_attempt_seeds`, the persisted node-level state of a prior execution.
 
-Per-node status persistence is observability state, not engine coordination: during a live execution the runtime opens an in-memory execution document (`persistence.open_execution_document`), per-task transitions mutate it and flush within a bounded-staleness window (`WORKFLOW_JSON_MAX_STALENESS_S`), while task failures, terminal states, and the runtime's `finally`-path `close_execution_document` flush synchronously. Nothing in scheduling ever waits on that timer.
+Per-node status persistence is observability state, not engine coordination: during a live execution the runtime opens an in-memory execution document (`journal_writer.open_execution_document`), per-task transitions mutate it and flush within a bounded-staleness window (`WORKFLOW_JSON_MAX_STALENESS_S`), while task failures, terminal states, and the runtime's `finally`-path `close_execution_document` flush synchronously. Nothing in scheduling ever waits on that timer.
 
 ## TaskSnapshot — Code + Config Identity
 
@@ -154,7 +154,7 @@ cache = Caching(store=FileCacheStore("./cache"), max_entries=1000)
 result = await WorkflowRuntime().execute(compiled, cache=cache)
 ```
 
-For callers with no run, use `FileCacheStore(path)` or a plain `store_dir=...` argument. Execute writes `.molab/runs/<run-id>/cache/`, never a workspace-root cache and never a user-home cache. The authoring `remote=` kwarg is removed; remote execution goes through the target and the scheduler.
+For callers with no run, use `FileCacheStore(path)` or a plain `store_dir=...` argument. Execute writes `<run>/.molab/cache/`, never a workspace-root cache and never a user-home cache. The authoring `remote=` kwarg is removed; remote execution goes through the target and the scheduler.
 
 ## What the Compiler Does Not Do
 

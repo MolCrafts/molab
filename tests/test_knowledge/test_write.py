@@ -405,11 +405,3 @@ def test_truncated_titles_do_not_overwrite_a_different_name(tmp_path: Path) -> N
     with pytest.raises(ValueError, match="collides"):
         write_knowledge(tmp_path, name="a" * 200 + "b", of=Note, created_by="test", text="second")
     assert Path(item.path).read_bytes() == original
-
-
-def test_legacy_mixed_title_is_rewritten_at_its_existing_path(tmp_path: Path) -> None:
-    old = write_knowledge(tmp_path, name="pbix", of=Note, created_by="test", text="old")
-    old.write(None, {"name": "PBIX 研究"})
-    rewritten = write_knowledge(tmp_path, name="PBIX 研究", of=Note, created_by="test", text="new")
-    assert rewritten.path == old.path
-    assert rewritten.read() == "new\n"

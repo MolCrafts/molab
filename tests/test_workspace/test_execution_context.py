@@ -6,10 +6,10 @@ The public context for one physical Execution of a logical Run
 Chain-owned test module: created by arch-own-01-cleanup; later arch-own specs
 extend it (add classes / tests here rather than creating sibling files).
 
-arch-own-01 pins the heartbeat merge: the per-Execution ``alive`` file is
-driven through ``molab.workspace.run_heartbeat`` (``touch_alive`` /
-``unlink_alive``), i.e. through the workspace ``FileSystem`` — there is no
-second raw-``pathlib`` heartbeat implementation on the context.
+The owner heartbeat is the attempt directory's mtime, driven through
+``molab.workspace.run_heartbeat`` (``touch_attempt``), i.e. through the
+workspace ``FileSystem`` — there is no second raw-``pathlib`` heartbeat
+implementation on the context.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -34,6 +35,7 @@ from molab.workspace.domain import (
     ExecutionMode,
     ExecutionOrigin,
     ExecutionStatus,
+    InputPin,
 )
 from molab.workspace.execution_context import ExecutionContext
 from molab.workspace.fs_local import LocalFS
@@ -41,7 +43,9 @@ from tests.support.counting_fs import CountingFileSystem
 
 
 class TestExecutionContextHeartbeat:
-    def test_alive_goes_through_workspace_fs(self, tmp_path: Path) -> None:
+    def test_the_heartbeat_touches_the_attempt_directory_through_workspace_fs(
+        self, tmp_path: Path
+    ) -> None:
         fs = CountingFileSystem(LocalFS())
         ws = Workspace(tmp_path, fs=fs)
         experiment = ws.add_project("p").add_experiment("e", params={})
@@ -50,47 +54,17 @@ class TestExecutionContextHeartbeat:
 
         with run.start() as ctx:
             execution_id = ctx.id
-            assert fs.for_basename("alive", "touch") == 1
-            assert fs.for_basename("alive", "rm") == 0
+            assert fs.for_basename("e01", "touch") == 1
 
-        assert fs.for_basename("alive", "rm") == 1
         assert execution_id == "e01"
-        assert not (Path(str(run.run_dir)) / "executions" / "e01" / "alive").exists()
-
-    def test_failed_alive_remove_still_seals(self, tmp_path: Path) -> None:
-        # A remote workspace can fail to remove ``alive``; that is a stale
-        # heartbeat file, never a reason to skip the seal.
-        fs = _AliveRemoveFails(LocalFS())
-        ws = Workspace(tmp_path, fs=fs)
-        experiment = ws.add_project("p").add_experiment("e", params={})
-        run = experiment.add_run(params={"seed": 1})
-
-        with run.start() as ctx:
-            execution_id = ctx.id
-
-        assert fs.for_basename("alive", "rm") == 1
-        assert execution_id == "e01"
-        [execution] = run.executions
-        assert execution.status is ExecutionStatus.SUCCEEDED
-        assert execution.sealed
-
-    def test_failed_alive_remove_does_not_mask_body_error(self, tmp_path: Path) -> None:
-        fs = _AliveRemoveFails(LocalFS())
-        ws = Workspace(tmp_path, fs=fs)
-        experiment = ws.add_project("p").add_experiment("e", params={})
-        run = experiment.add_run(params={"seed": 1})
-
-        with pytest.raises(RuntimeError, match="body failed"), run.start():
-            raise RuntimeError("body failed")
-
-        [execution] = run.executions
-        assert execution.status is ExecutionStatus.FAILED
-        assert execution.sealed
+        attempt = Path(str(run.run_dir)) / "executions" / "e01"
+        assert not (attempt / "alive").exists()
+        assert fs.for_basename("alive") == 0
 
     def test_heartbeat_loop_survives_touch_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from molab.workspace import execution_context as ctx_mod
+        from molab.workspace import run_heartbeat
 
         ws = Workspace(tmp_path)
         experiment = ws.add_project("p").add_experiment("e", params={})
@@ -105,10 +79,11 @@ class TestExecutionContextHeartbeat:
         with run.start() as ctx:
             # Patched after entry: the context's own heartbeat thread is
             # already parked on the real 30 s interval; drive a second loop.
-            monkeypatch.setattr(ctx_mod, "touch_alive", flaky_touch)
-            monkeypatch.setattr(ctx_mod, "HEARTBEAT_INTERVAL_SECONDS", 0.001)
+            monkeypatch.setattr(run_heartbeat, "touch_attempt", flaky_touch)
+            monkeypatch.setattr(run_heartbeat, "HEARTBEAT_INTERVAL_SECONDS", 0.001)
             stop = threading.Event()
-            worker = threading.Thread(target=ctx._heartbeat_loop, args=(stop,), daemon=True)
+            beat = run_heartbeat.Heartbeat(run, ctx.id)
+            worker = threading.Thread(target=beat.loop, args=(stop,), daemon=True)
             worker.start()
             deadline = time.monotonic() + 5
             while len(calls) < 3 and time.monotonic() < deadline:
@@ -286,6 +261,7 @@ class TestExecutionContextStartOnce:
             environment: dict[str, JSONValue] | None = None,
             executor: dict[str, JSONValue] | None = None,
             workflow_hash: str | None = None,
+            inputs: tuple[InputPin, ...] = (),
         ) -> Execution:
             # Another process starts the record after ctx2's QUEUED precheck.
             run._execution_repository().start(rec.id)
@@ -294,6 +270,7 @@ class TestExecutionContextStartOnce:
                 environment=environment,
                 executor=executor,
                 workflow_hash=workflow_hash,
+                inputs=inputs,
             )
 
         monkeypatch.setattr(ctx2._executions, "start", racing_start)
@@ -370,7 +347,7 @@ class TestExecutionContextWorkflowDigest:
 
 def _profile_config_hash() -> Callable[[ProfileConfig | None], str | None]:
     """Import ``profile_config_hash`` lazily so a missing symbol fails per test."""
-    from molab.workspace.execution_context import profile_config_hash
+    from molab.workspace.execution_environment import profile_config_hash
 
     return profile_config_hash
 
@@ -430,17 +407,6 @@ class TestProfileConfigHash:
         assert doc is not None
         assert "content" in doc.lower()
         assert "name" in doc.lower()
-
-
-class _AliveRemoveFails(CountingFileSystem):
-    """Counting wrapper whose ``rm`` of the ``alive`` file raises."""
-
-    def rm(self, path: object, *args: object, **kwargs: object) -> None:
-        if str(path).rsplit("/", 1)[-1] == "alive":
-            self.calls["rm"] += 1
-            self.by_basename[("rm", "alive")] += 1
-            raise OSError("remote remove failed")
-        self._wrap("rm", self._inner.rm)(path, *args, **kwargs)
 
 
 def _produced(run: Run, execution_id: str):
@@ -632,14 +598,18 @@ class TestExecutionContextResults:
         assert json.loads(_payload(run, results[0])) == {"k": None}
 
     def test_externally_sealed_records_no_results(self, run: Run) -> None:
-        with run.start() as ctx:
+        with (
+            patch("molab.workspace.execution_context._logger.warning") as warning,
+            run.start() as ctx,
+        ):
             execution_id = ctx.id
             ctx.set_result("k", 1)
             run.cancel(ctx.id)
         assert run.execution(execution_id).status is ExecutionStatus.CANCELLED
         assert [asset for asset in _produced(run, execution_id) if asset.title == "results"] == []
-        log = (run.execution_dir(execution_id) / "run.log").read_text(encoding="utf-8")
-        assert "results not recorded" in log
+        # The sealed evidence is left as sealed; the drop is reported on this process's log.
+        assert {check.state for check in run.check_evidence(execution_id)} == {"intact"}
+        assert "not recorded: results" in warning.call_args.args[0]
 
     def test_set_result_docstring_states_exit_persistence(self) -> None:
         doc = ExecutionContext.set_result.__doc__

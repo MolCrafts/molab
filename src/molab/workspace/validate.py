@@ -15,17 +15,12 @@ merely incomplete one:
 * ``error``   — the layout law is violated; readers may mis-resolve the tree.
 * ``warning`` — legal but untidy, or lazily-created state is absent.
 
-Every level has a closed set of legal names (:func:`classify_entry`), derived
-from the naming constants: anything else at that level — a directory **or a
-file** — is ``layout.stray``. Beside an experiment's workflow script, the modules
-it imports are legal too: the names source capture ships
-(:func:`experiment_source_names`). A layer above workspace may declare a
-container of its own at the host levels through ``extra``; workspace does
-not name it.
+Every level has a closed set of legal names
+(:func:`molab.workspace.layout_names.classify_entry`); anything else at that
+level, a directory **or a file**, is ``layout.stray``.
 The directory tree *is* the index: a level's children are exactly its entity
-subdirectories. The one derived thing is the ``index:`` block of each record
-(D89), and the checker holds it to a fresh projection of the tree
-(``index.drift``). It also enforces that every path segment is legible — a
+subdirectories; nothing in a record is derived from the tree. The checker
+also enforces that every path segment is legible — a
 Run's directory names its parameters (``run.slug``), an Execution's names its
 attempt (``execution.id_mismatch``) — and that an experiment's ``scratch/``
 does not quietly become storage (``scratch.stale``, D90).
@@ -38,38 +33,25 @@ import posixpath
 import re
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, computed_field
 
 from .entity_record import (
     ENTITY_FILENAME,
-    INDEX_FILENAME,
-    RESERVED_INDEX_KEYS,
     EntityRecord,
-    legacy_record_files,
     read_record,
     read_type,
 )
-from .execution_dirs import execution_dir_names
 from .fs_local import LocalFS
-from .history import MOLAB_DIR
+from .layout_names import _EXECUTION_RE, _NO_EXTRA, classify_entry, experiment_source_names
 from .models import ExperimentMetadata, ProjectMetadata, RunMetadata, WorkspaceMetadata
 from .naming import (
-    AGENT_GUIDE_FILENAME,
-    ASSET_CONTAINER,
-    CLAUDE_GUIDE_FILENAME,
     EXECUTION_CONTAINER,
     EXPERIMENT_CONTAINER,
     PROJECT_CONTAINER,
-    PROJECT_WORK_CONTAINER,
     RUN_CONTAINER,
-    SCRATCH_CONTAINER,
     VALUE_CONTAINER,
-    VALUE_FILE_RE,
-    WORKFLOW_LIB_CONTAINER,
-    WORKFLOW_SCRIPT_FILENAME,
     run_slug,
 )
 
@@ -81,35 +63,13 @@ if TYPE_CHECKING:
 
 Severity = Literal["error", "warning"]
 
-#: A position in the tree whose entries have a closed set of legal names.
-#: The four record levels, the three child containers, an attempt container,
-#: one attempt, and a run's value store.
-Level = Literal[
-    "workspace",
-    "project",
-    "experiment",
-    "run",
-    "projects",
-    "experiments",
-    "runs",
-    "executions",
-    "execution",
-    "values",
-]
-
-#: The levels that host records (and may host a container declared through
-#: ``extra``).
-HOST_LEVELS: Final = ("workspace", "project", "experiment", "run")
 
 #: An entry of an experiment's ``scratch/`` older than this is ``scratch.stale``.
 SCRATCH_STALE_AFTER: Final = timedelta(days=14)
 
-_NO_EXTRA: Mapping[str, frozenset[str]] = MappingProxyType({})
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
-_EXECUTION_RE = re.compile(r"^e\d+$")
-_LEGACY_EXECUTION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 #: level -> the record ``type`` its ``index.md`` carries
 _LEVEL_TYPE: dict[str, str] = {
@@ -140,15 +100,15 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "project.slug": (
         "Rename the directory to its kebab-case slug (e.g. mace-r2san; no prefix), "
-        "then run `molab index sync`."
+        "then run `molab check tree`."
     ),
     "experiment.entity": (
         "No index.md record with type workspace.experiment. Create experiments "
-        "with `molab experiment create PROJECT --name NAME`."
+        "with `molab experiment create NAME -p PROJECT`."
     ),
     "experiment.slug": (
         "Rename the experiment directory to its kebab-case slug (no prefix), then "
-        "run `molab index sync`."
+        "run `molab check tree`."
     ),
     "experiment.absolute_entrypoint": (
         "Rebind the code workflow with a path relative to the experiment directory "
@@ -156,21 +116,17 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "run.entity": (
         "No index.md record with type workspace.run. Create runs with "
-        "`molab runs create PROJECT EXPERIMENT --params '{...}'`; do not leave a "
+        "`molab runs create -p PROJECT -e EXPERIMENT --params '{...}'`; do not leave a "
         "bare directory under runs/."
     ),
     "run.slug": (
         "A run directory is named after its parameters (key=value_…, a -N suffix "
-        "on collision). Rename it to that name, then run `molab index sync`."
+        "on collision). Rename it to that name, then run `molab check tree`."
     ),
     "execution.name": (
         "Rename the attempt directory to its sequence number (e01, e02, …); the "
         "id in execution.json must match it. Record an outside job with "
         "`molab runs adopt`."
-    ),
-    "execution.legacy_name": (
-        "A UUID attempt directory is not an attempt id. Record an outside job "
-        "with `molab runs adopt`; molab does not rename it."
     ),
     "execution.id_mismatch": (
         "Rename the attempt directory back to the id in its execution.json. "
@@ -180,12 +136,7 @@ _RULE_HINTS: dict[str, str] = {
     "index.frontmatter": (
         "The index.md frontmatter does not validate against its level's model; "
         "restore the fields molab wrote (`molab history log` shows them). Edit "
-        "only the body, with `molab index write`."
-    ),
-    "index.drift": "The derived index: block disagrees with the tree; run `molab index sync`.",
-    "layout.legacy_record": (
-        "A <kind>.json / meta.json file is not a molab record. molab reads "
-        "index.md. Remove the leftover file."
+        "only the body, with `molab workspace record write`."
     ),
     "layout.stray": (
         "Only declared names live at each level (an execution holds its declared "
@@ -200,7 +151,7 @@ _RULE_HINTS: dict[str, str] = {
     ),
     "scratch.stale": (
         "scratch/ holds quick tests only. Clear old entries with "
-        "`molab scratch clean --older-than 14d`; anything worth keeping becomes a "
+        "`molab experiment scratch clean --older-than 14d`; anything worth keeping becomes a "
         "run (`molab runs adopt`)."
     ),
 }
@@ -216,166 +167,8 @@ RECORD_RULES: Final = frozenset(
         "run.entity",
         "experiment.absolute_entrypoint",
         "index.frontmatter",
-        "index.drift",
     }
 )
-
-
-def _legal_names(level: str) -> tuple[frozenset[str], frozenset[str]]:
-    """``(directories, files)`` legal at a record level, from the naming constants."""
-    from .execution_repository import ATTEMPT_FILES
-    from .experiment import WORKFLOW_DOC_FILENAME
-
-    if level == "workspace":
-        return (
-            frozenset({PROJECT_CONTAINER, MOLAB_DIR, ".git", ".claude", ASSET_CONTAINER}),
-            frozenset(
-                {
-                    INDEX_FILENAME,
-                    ".git",
-                    ".gitignore",
-                    AGENT_GUIDE_FILENAME,
-                    CLAUDE_GUIDE_FILENAME,
-                }
-            ),
-        )
-    if level == "project":
-        from .project import _project_scaffold_directories
-
-        return (
-            frozenset({EXPERIMENT_CONTAINER, ASSET_CONTAINER, PROJECT_WORK_CONTAINER})
-            | _project_scaffold_directories(),
-            frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME, CLAUDE_GUIDE_FILENAME}),
-        )
-    if level == "experiment":
-        return (
-            # ``__pycache__`` is what importing ``workflow.py`` leaves beside it.
-            frozenset(
-                {
-                    RUN_CONTAINER,
-                    SCRATCH_CONTAINER,
-                    ASSET_CONTAINER,
-                    WORKFLOW_LIB_CONTAINER,
-                    "__pycache__",
-                }
-            ),
-            frozenset({INDEX_FILENAME, WORKFLOW_SCRIPT_FILENAME, WORKFLOW_DOC_FILENAME}),
-        )
-    if level == "run":
-        return frozenset({EXECUTION_CONTAINER, VALUE_CONTAINER}), frozenset({INDEX_FILENAME})
-    if level == "execution":
-        return execution_dir_names(), ATTEMPT_FILES
-    raise ValueError(f"unknown level {level!r}")
-
-
-def experiment_source_names(
-    fs: FileSystem,
-    directory: str,
-    canonical: Mapping[str, object],
-    *,
-    pending: tuple[str, str | None] | None = None,
-) -> frozenset[str]:
-    """The entries of an experiment directory that its attempts capture as source.
-
-    The workflow script is the bound code entrypoint, else the experiment's
-    ``workflow.py``; its first-party import closure is
-    :func:`~molab.workspace.source_snapshot.captured_names`, the same rule
-    source capture stores by, so a module the script imports (``helper.py``,
-    a ``pkg/`` package) is legal exactly when an attempt ships it. The closure
-    is read through *fs*, as source capture reads it, so a tree on a remote
-    filesystem gets the same answer. Empty for a script outside the
-    experiment directory or a document workflow.
-
-    Args:
-        fs: The tree's filesystem.
-        directory: The experiment directory.
-        canonical: The canonical zone of its ``index.md`` record.
-        pending: ``(path, text)`` of a file about to be written: the names
-            are those of the tree after the write (the pre-write path check
-            asks this, so it and validation cannot disagree).
-
-    Returns:
-        Top-level names (``nacl_model.py``, ``helpers``) under *directory*.
-    """
-    from pathlib import Path
-
-    from .index_projection import entrypoint_of
-    from .source_snapshot import SourceCaptureError, captured_names
-
-    bound = (
-        entrypoint_of(directory, canonical) if canonical.get("workflow_kind") == "code" else None
-    )
-    script = Path(directory, bound or WORKFLOW_SCRIPT_FILENAME)
-    written = pending is not None and fs.resolve(pending[0]) == fs.resolve(script)
-    if fs.resolve(script.parent) != fs.resolve(directory):
-        return frozenset()
-    if not (written or fs.is_file(script)):
-        return frozenset()
-    try:
-        names = captured_names(script, pending=pending, fs=fs)
-    except SourceCaptureError:
-        # The script's closure cannot be captured (an import climbs out of
-        # the experiment); nothing beside it is shipped.
-        return frozenset()
-    return frozenset(name.split("/", 1)[0] for name in names)
-
-
-def classify_entry(
-    level: str,
-    name: str,
-    is_dir: bool,
-    *,
-    extra: Mapping[str, frozenset[str]] = _NO_EXTRA,
-    shipped: frozenset[str] = frozenset(),
-) -> str | None:
-    """Whether *name* may sit at *level*; the rule it breaks, or ``None``.
-
-    Pure: no I/O, so a single-path check and the tree walk share it.
-
-    Args:
-        level: A :data:`Level` — a record level (``workspace`` / ``project`` /
-            ``experiment`` / ``run``), a child container (``projects`` /
-            ``experiments`` / ``runs``), the attempt container
-            (``executions``), one attempt (``execution``) or a run's value
-            store (``values``).
-        name: The entry's name.
-        is_dir: Whether the entry is a directory.
-        extra: Level -> extra directory names a layer above workspace declares
-            at that level (a container of its own). Workspace never names them.
-        shipped: At the ``experiment`` level, the entries an attempt captures
-            as source beside the workflow script (:func:`experiment_source_names`).
-
-    Returns:
-        ``None`` when the entry is legal. Otherwise ``layout.stray``, or, under
-        ``executions/``, ``execution.legacy_name`` (a legacy UUID attempt) /
-        ``execution.name`` (any other non-attempt directory); under
-        ``values/``, ``values.name`` (anything but a ``<sha256-hex>.json`` /
-        ``.pkl`` file).
-
-    Raises:
-        ValueError: *level* is not a known level.
-    """
-    if level in (PROJECT_CONTAINER, EXPERIMENT_CONTAINER, RUN_CONTAINER):
-        # A child directory is judged by its own record (``*.entity``).
-        return None if is_dir else "layout.stray"
-    if level == EXECUTION_CONTAINER:
-        if not is_dir:
-            return "layout.stray"
-        if _EXECUTION_RE.match(name):
-            return None
-        if _LEGACY_EXECUTION_RE.match(name):
-            return "execution.legacy_name"
-        return "execution.name"
-    if level == VALUE_CONTAINER:
-        return None if not is_dir and VALUE_FILE_RE.match(name) else "values.name"
-    directories, files = _legal_names(level)
-    if level == "experiment" and name in shipped:
-        return None
-    if is_dir and (name in directories or name in extra.get(level, frozenset())):
-        return None
-    if not is_dir and name in files:
-        return None
-    return "layout.stray"
 
 
 def _hint_for(rule: str) -> str:
@@ -558,23 +351,8 @@ class _Checker:
             if rule is None:
                 continue
             child = self._fs.join(path, entry.name)
-            if rule == "execution.legacy_name":
-                self._add(
-                    child,
-                    rule,
-                    (
-                        f"{entry.name!r} is a legacy attempt UUID, not an attempt "
-                        "number (e01, e02, …)"
-                    ),
-                    severity="warning",
-                )
-            elif rule == "execution.name":
-                self._add(
-                    child,
-                    rule,
-                    f"{entry.name!r} is not an attempt number (e01, e02, …) or a legacy "
-                    "attempt UUID",
-                )
+            if rule == "execution.name":
+                self._add(child, rule, f"{entry.name!r} is not an attempt number (e01, e02, …)")
             else:
                 kind = "directory" if entry.is_dir else "file"
                 self._add(child, rule, f"{entry.name!r} is not a legal {kind} at the {level} level")
@@ -584,13 +362,6 @@ class _Checker:
 
     def _check_concept(self, path: str, level: str) -> EntityRecord | None:
         """The ``index.md`` record of one concept directory: present, valid, in sync."""
-        legacy = legacy_record_files(self._fs, path)
-        if legacy:
-            self._add(
-                path,
-                "layout.legacy_record",
-                f"legacy record file(s) {', '.join(legacy)} still present",
-            )
         expected = _LEVEL_TYPE[level]
         if read_type(self._fs, path) != expected:
             self._add(path, f"{level}.entity", f"no {ENTITY_FILENAME} record of type {expected}")
@@ -602,35 +373,16 @@ class _Checker:
         return record
 
     def _check_record(self, path: str, level: str, record: EntityRecord) -> None:
-        from .index_projection import project_index_at
+        from .errors import WorkspaceFormatError
 
         model = _LEVEL_MODEL[level]
-        data = {k: v for k, v in record.canonical.items() if k != "schema_version"}
         try:
-            model.model_validate(data)
+            model.model_validate(dict(record.canonical))
         except ValidationError as exc:
             self._add(
                 path,
                 "index.frontmatter",
-                f"canonical zone fails {model.__name__}: {exc.error_count()} error(s)",
-            )
-        if self._errors_only:  # index.drift is always a warning
-            return
-        expected = project_index_at(self._fs, path, record.type, canonical=record.canonical)
-        found = {k: v for k, v in record.index.items() if k in RESERVED_INDEX_KEYS}
-        if found != expected:
-            drifted = sorted(
-                key for key in set(found) | set(expected) if found.get(key) != expected.get(key)
-            )
-            # Always a warning (D89): molab never reads the derived block, so a
-            # stale one misleads a reader and breaks nothing. It goes stale by
-            # design — a running attempt adds out/<task> dirs, someone makes
-            # scratch/ — and an error would block every overlapping session.
-            self._add(
-                path,
-                "index.drift",
-                f"derived index keys differ: {', '.join(drifted)}",
-                severity="warning",
+                f"record fails {model.__name__}: {WorkspaceFormatError.invalid(path, exc).reason}",
             )
 
     def _check_run_slug(self, path: str, record: EntityRecord) -> None:
@@ -653,7 +405,7 @@ class _Checker:
 
     def _check_attempt_id(self, path: str) -> None:
         """An ``eNN`` directory carries the attempt whose ``execution.json`` id is ``eNN``."""
-        from .execution_repository import EXECUTION_RECORD_FILENAME
+        from .execution_fields import EXECUTION_RECORD_FILENAME
 
         try:
             raw = self._fs.read_text(self._fs.join(path, EXECUTION_RECORD_FILENAME))
@@ -753,13 +505,6 @@ class _Checker:
             self._add(root, "workspace.missing", "not a directory")
             return self._found
         if read_type(self._fs, root) != _LEVEL_TYPE["workspace"]:
-            legacy = legacy_record_files(self._fs, root)
-            if legacy:
-                self._add(
-                    root,
-                    "layout.legacy_record",
-                    f"legacy record file(s) {', '.join(legacy)} still present",
-                )
             self._add(
                 root,
                 "workspace.entity",
@@ -804,10 +549,8 @@ def validate_workspace(
             containers it owns; without it they are ``layout.stray``.
         now: The reference time for ``scratch.stale``; the current time when
             omitted.
-        errors_only: Skip the rules that can only warn (``index.drift``,
-            ``scratch.stale``). They are the expensive ones: the projection
-            reads every child record and the scratch age walks every file
-            under ``scratch/``.
+        errors_only: Skip the rules that can only warn (``scratch.stale``):
+            the scratch age walks every file under ``scratch/``.
         scope: Workspace-relative project (``projects/p``) and experiment
             (``projects/p/experiments/e``) directories to check. A project
             entry checks that project's own level, an experiment entry the
@@ -840,13 +583,10 @@ def validate_workspace(
 
 
 __all__ = [
-    "HOST_LEVELS",
     "RECORD_RULES",
     "SCRATCH_STALE_AFTER",
-    "Level",
     "Severity",
     "ValidationReport",
     "Violation",
-    "classify_entry",
     "validate_workspace",
 ]

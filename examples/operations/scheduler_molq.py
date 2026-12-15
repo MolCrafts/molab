@@ -1,22 +1,22 @@
-"""How ``--scheduler slurm`` composes a ``SubmitHandler`` under the hood.
+"""How ``--scheduler slurm --cluster hpc`` composes a ``SubmitHandler``.
 
 Matches ``docs/en/guide/molq.md``.
 
 This example is explanatory rather than executable on its own: actual
 submission requires a live scheduler. The code here builds the same
-``SubmitHandler`` object that ``molab run --scheduler slurm`` would
-build, prints the worker command it would submit for a given run's
+``SubmitHandler`` object that ``molab run --scheduler slurm --cluster hpc``
+would build for the registered molq destination ``hpc``, prints the worker command it would submit for a given run's
 QUEUED attempt, and prints the normalised executor metadata that is
 recorded on that attempt's Execution record
 (``executions/e01/execution.json``).
 
 Run directly::
 
-    python examples/operations/molq.py
+    python examples/operations/scheduler_molq.py
 
 For a real cluster submission, use the CLI::
 
-    molab run train.py --scheduler slurm \\
+    molab run train.py --scheduler slurm --cluster hpc \\
         --partition gpu --gpus 1 --cpus 8 --time 4h
 """
 
@@ -43,11 +43,12 @@ def main() -> None:
     exp = project.add_experiment("train")
     run = exp.add_run(params={"seed": 0})
 
-    # The CLI composes this same object from --scheduler/--cpus/--gpus/… .
+    # The CLI composes this same object from --scheduler/--cluster/--cpus/--gpus/… .
+    # ``cluster`` names a registered molq destination; a handler without one is refused.
     # Demonstration only; the CLI builds and uses this handler at submit time.
     _handler = SubmitHandler(
         scheduler="slurm",
-        cluster=None,
+        cluster="hpc",
         resources={"cpus": 8, "gpus": 1, "mem": "32G", "time": "4h"},
         scheduling={"queue": "gpu", "account": "myacct"},
     )
@@ -60,7 +61,7 @@ def main() -> None:
     # Normalised executor metadata, recorded as the Execution's ``executor``.
     executor_info = build_executor_info(
         scheduler="slurm",
-        cluster_name="default",
+        cluster_name="hpc",
         job_id="fake-0001",
         scheduler_job_id="slurm-123456",
     )

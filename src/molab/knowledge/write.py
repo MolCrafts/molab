@@ -55,8 +55,7 @@ def write_knowledge(
     or ``knowledge.rewritten``) that also carries the deletion of each
     *replaces* document, so a superseded document leaves the tree instead of
     piling up beside its successor. A new document is stamped ``created_at``
-    (ISO-8601 UTC, seconds). The host's ``index.knowledges`` section (in its ``index.md``) is
-    rebuilt after the write. The write runs under the document's lock, and a
+    (ISO-8601 UTC, seconds). The write runs under the document's lock, and a
     history failure never fails it: it is logged by the history
     (:func:`~molab.knowledge.mutation.mutation`).
 
@@ -97,7 +96,6 @@ def write_knowledge(
             or is the written one, the name already exists in another
             *format*, or *of* is not stored in *format*.
     """
-    from .index_section import refresh_section
     from .location import _host_fs
     from .mutation import mutation
 
@@ -149,7 +147,6 @@ def write_knowledge(
 
             relinked = _open_document(old, fs=disk).supersede_with(item, within=change.root)
             change.touched.extend([old, *relinked])
-        refresh_section(item.path, fs=disk, root=change.root, known_root=True)
     return item
 
 
@@ -211,24 +208,6 @@ def _landed_path(
         raise ValueError(f"a {of.__name__} is stored as {' or '.join(of.FORMATS)}, not {format}")
     paths = {fmt: str(_folder(host, name, of, format=fmt)) for fmt in KNOWLEDGE_FORMATS}
     on_disk = [fmt for fmt in KNOWLEDGE_FORMATS if disk.is_file(paths[fmt])]
-    if not on_disk:
-        # Keep the identity of a previously written mixed-language title.
-        # Only an exact stored name may claim its old ASCII-only filename.
-        from molab.ids import slugify
-
-        from .frontmatter import split_frontmatter
-        from .location import DOCUMENT_SLUG_MAX
-
-        legacy = slugify(name, max_len=DOCUMENT_SLUG_MAX) or name
-        for fmt in KNOWLEDGE_FORMATS:
-            candidate = str(_folder(host, legacy, of, format=fmt))
-            if (
-                disk.is_file(candidate)
-                and split_frontmatter(disk.read_text(candidate), path=candidate)[0].get("name")
-                == name
-            ):
-                paths[fmt] = candidate
-                on_disk.append(fmt)
     if format is None:
         return paths[on_disk[0] if on_disk else of.FORMATS[0]]
     clash = [fmt for fmt in on_disk if fmt != format]

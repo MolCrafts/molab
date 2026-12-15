@@ -8,6 +8,7 @@ import socket
 import typer
 
 from molab.cli._common import rprint
+from molab.cli._out import err_console
 from molab.services.auth import (
     DEFAULT_ADMIN_USERNAME,
     get_auth_service,
@@ -63,7 +64,7 @@ def configure_serve_auth(
     loopback = is_loopback_host(host)
 
     if not want_auth and not loopback:
-        rprint(
+        err_console.print(
             "[red]Error:[/red] binding non-loopback "
             f"[bold]{host}[/bold] without auth is refused. "
             "Pass [cyan]--auth[/cyan] (and create a user with "
@@ -79,9 +80,9 @@ def configure_serve_auth(
     service = get_auth_service()
     service.ensure_layout()
     if not service.has_users():
-        rprint(
+        err_console.print(
             "[red]Error:[/red] auth is enabled but no users exist under "
-            "~/.molab/auth/.\n"
+            "~/.molcrafts/.molab/auth/.\n"
             f"  Bootstrap: [cyan]molab auth login -u {DEFAULT_ADMIN_USERNAME}[/cyan]"
         )
         raise typer.Exit(1)
@@ -89,7 +90,7 @@ def configure_serve_auth(
     if require_user:
         user = service.get_user(require_user)
         if user is None or user.disabled:
-            rprint(
+            err_console.print(
                 f"[red]Error:[/red] --user {require_user!r} does not exist "
                 f"(or is disabled). Create with "
                 f"[cyan]molab auth login -u {require_user}[/cyan]"

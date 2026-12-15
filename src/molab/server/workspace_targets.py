@@ -3,7 +3,7 @@ workspace roots.
 
 A :class:`WorkspaceTarget` describes *which remote root to open* — it
 exists *before* any workspace is open, so it cannot live on a workspace.
-The registry is stored at ``~/.molab/workspace_targets.json`` and
+The registry is stored at ``~/.molcrafts/.molab/workspace_targets.json`` and
 persisted via :func:`molab.workspace.base.atomic_write_json` so a crash
 mid-write leaves the previous file intact.
 
@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from molab.paths import user_dir
 from molab.workspace.base import atomic_write_json
 from molab.workspace.fs import FileSystem
 
@@ -58,8 +59,8 @@ class WorkspaceTarget(BaseModel):
 
 
 def default_workspace_targets_path() -> Path:
-    """Default on-disk location of the registry — ``~/.molab/workspace_targets.json``."""
-    return Path.home() / ".molab" / "workspace_targets.json"
+    """Default on-disk location of the registry — ``~/.molcrafts/.molab/workspace_targets.json``."""
+    return user_dir() / "workspace_targets.json"
 
 
 # JSON envelope version — bumps if the on-disk shape ever changes.
@@ -158,7 +159,7 @@ class WorkspaceTargetRegistry:
 
 def default_remote_cache_dir(target_name: str) -> Path:
     """Resolve the default mirror root for a workspace target."""
-    return Path.home() / ".molab" / "remote_cache" / target_name
+    return user_dir() / "remote_cache" / target_name
 
 
 def target_to_filesystem_for_workspace_target(target: WorkspaceTarget) -> FileSystem:

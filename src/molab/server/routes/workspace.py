@@ -20,8 +20,9 @@ from molab.server.deps.scope_root import ScopeRoot
 from molab.services.auth import AuthError, AuthUser, get_auth_service, is_auth_enabled
 from molab.workspace import ContextFocus, Run
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
-from molab.workspace.fs_cached import CachedRemoteFS, prefetch_workspace_indices
+from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_local import LocalFS
+from molab.workspace.fs_prefetch import prefetch_workspace_indices
 from molab.workspace.scope import as_folder, descendants, display_name, open_serve_root
 
 from ..dependencies import (
@@ -152,7 +153,7 @@ class ValidationRow(BaseModel):
 
 
 class ServedValidationResponse(BaseModel):
-    """``molab validate`` for the served directory and what is below it."""
+    """``molab check tree`` for the served directory and what is below it."""
 
     root: str
     ok: bool

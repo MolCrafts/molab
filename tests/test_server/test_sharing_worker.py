@@ -15,6 +15,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+import molab.paths
 from molab.ids import compute_definition_hash
 from molab.server.dependencies import set_served_workspaces, set_workspace_path_override
 from molab.server.sharing import create_sharing_app
@@ -117,6 +118,11 @@ def test_actual_network_publish_refresh_stop_and_selection_boundary(
         result = publisher.publish(
             selection, compute_definition_hash(preview.model_dump(mode="json"))
         )
+        # An approval is the person's decision, kept under the workspace's id in
+        # the user directory, never in the workspace's deletable ``.molab/``.
+        assert publisher.approvals == molab.paths.workspace_state_dir(ws.id) / "sharing"
+        assert (publisher.approvals / f"{result['project_id']}.json").is_file()
+        assert not (Path(str(ws.root)) / ".molab" / "sharing").exists()
         invitation = store.invite(alice.id, result["project_id"], bob.id)
         store.respond(bob.id, invitation["id"], accept=True)
         first = store.get_project(bob.id, result["project_id"])

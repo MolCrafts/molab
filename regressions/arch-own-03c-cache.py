@@ -4,7 +4,7 @@ The workflow node cache is located by run identity and keyed by every input,
 including the task's effective config:
 
 1. With no ``cache=``, a workspace run's node cache lives in
-   ``run.machine_dir() / "cache"`` (``<ws>/.molab/runs/<run-id>/cache``), and
+   ``run.machine_dir() / "cache"`` (``<run>/.molab/cache``), and
    neither the old ``<ws>/.molab/cache`` nor ``<run_dir>/.cache`` appears.
 2. Run A (``step(dt) -> dt * 10``) over five attempts: an equal profile hits,
    a different ``dt`` misses (the baseline served a stale ``10.0`` here), a
@@ -117,7 +117,7 @@ def _check(root: Path) -> None:
     cache_dir = machine_dir / "cache"
     print(
         "cache_dir_is_machine_dir: "
-        f"{machine_dir == root / '.molab' / 'runs' / run.id and any(cache_dir.glob('*.json'))}"
+        f"{machine_dir == Path(run.run_dir) / '.molab' and any(cache_dir.glob('*.json'))}"
     )
     for line in lines:
         print(line)

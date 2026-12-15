@@ -30,7 +30,7 @@ def lab(tmp_path: Path) -> Workspace:
 
 
 def _fields(lab: Workspace, *args: str) -> Any:
-    return CliRunner().invoke(knowledge_app, ["fields", DOC, *args, "--path", str(lab.root)])
+    return CliRunner().invoke(knowledge_app, ["fields", DOC, *args, "--workspace", str(lab.root)])
 
 
 def _note(lab: Workspace) -> Note:

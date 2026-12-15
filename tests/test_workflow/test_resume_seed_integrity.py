@@ -224,14 +224,14 @@ class TestResumeSeedIntegrity:
         assert _COUNTERS["opaque"] == 2
 
     def test_unverifiable_record_recomputed(self, tmp_path: Path) -> None:
-        """A pre-upgrade journal (no digest, no snapshot keys) cannot vouch for
-        its outputs, so they are recomputed."""
+        """A journal with no digest and no snapshot keys cannot vouch for its
+        outputs, so they are recomputed."""
         run = _run(tmp_path)
         compiled = _chain()
         _failed_e01(run, compiled)
         path = run.execution_dir("e01") / "workflow.json"
         doc = json.loads(path.read_text())
-        doc.pop("workflow_hash")
+        doc["workflow_hash"] = None
         for task in doc["task_configs"]:
             task.pop("snapshot_key", None)
         path.write_text(json.dumps(doc))

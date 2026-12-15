@@ -1,4 +1,4 @@
-"""Interactive tree monitor for ``molab explore``.
+"""Interactive tree monitor for ``molab workspace explore``.
 
 Reads a workspace, builds a collapsible tree
 (workspace → project → experiment → run → execution), and renders a
@@ -565,7 +565,7 @@ class TreeMonitor:
                     if targets:
                         ui.open_dialog(_prepare_dialog(targets))
         finally:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(termios.error):
                 termios.tcsetattr(fd, termios.TCSADRAIN, saved)
 
 

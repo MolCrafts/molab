@@ -318,3 +318,20 @@ def test_pending_drafts_are_bounded_and_old_payloads_are_pruned(sharing):
         ).fetchone()[0]
     store.abort_publication(token, draft_id)
     assert store.begin_publication(token, body)["version_id"]
+
+
+def test_a_new_database_is_stamped_with_the_current_schema_version(tmp_path):
+    store = SharingStore(tmp_path / "control", local_state_confirmed=True)
+    with sqlite3.connect(store.path) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_a_database_from_before_asset_shares_is_refused_not_opened(tmp_path):
+    """Version 1 named the table set without ``asset_shares``: refused, not
+    accepted and left to fail later on a missing table."""
+    store = SharingStore(tmp_path / "control", local_state_confirmed=True)
+    with sqlite3.connect(store.path) as conn:
+        conn.execute("DROP TABLE asset_shares")
+        conn.execute("PRAGMA user_version = 1")
+    with pytest.raises(ValueError, match="unsupported sharing database version 1"):
+        SharingStore(tmp_path / "control", local_state_confirmed=True)

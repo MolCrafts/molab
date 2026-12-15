@@ -6,9 +6,13 @@ workspace you happen to be standing in. Retrieval should reach all of them and
 say which one each answer came from.
 
 So a *source* is a name bound to a directory. The store is two-tier: **User**
-(``~/.molab/knowledge.json``) and **Workspace** (``<root>/.molab/knowledge.json``).
-When a name appears in both, the Workspace entry **fully replaces** the User
-one — no per-field merge.
+(``~/.molcrafts/.molab/knowledge.json``) and **Workspace**
+(``~/.molcrafts/.molab/workspaces/<workspace id>/knowledge.json``). When a name
+appears in both, the Workspace entry **fully replaces** the User one — no
+per-field merge. Both tiers are a person's choice and bind names to directories
+on their machine, so both live in the user directory; the workspace tier is
+keyed by the workspace's id, never by its path, and never sits in a
+``.molab/``, which holds only what can be deleted.
 
 Deliberately import-cheap — stdlib + pydantic. ``Knowledge`` is imported inside
 :meth:`KnowledgeSourceStore.open` and :meth:`KnowledgeSourceStore.search`, so a
@@ -27,6 +31,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, field_validator
+
+import molab.paths
 
 # ``SourcedHit`` needs ``SearchHit`` at runtime for pydantic to build its schema.
 from molab._typing import JSONValue
@@ -51,7 +57,6 @@ __all__ = [
 KNOWLEDGE_CONFIG_FILENAME = "knowledge.json"
 """Config basename, used at both scopes."""
 
-USER_DIR = Path.home() / ".molab"
 
 #: Source names become JSON keys, CLI arguments and ``<source>:<path>`` ref
 #: prefixes, so they use a path-safe alphabet.
@@ -147,26 +152,36 @@ class KnowledgeSourceStore:
         """Bind the store to its two config files; read nothing yet.
 
         Args:
-            workspace_root: The workspace whose ``.molab/knowledge.json``
-                forms the upper tier; ``None`` uses the user tier alone.
-            user_dir: Override for ``~/.molab`` (tests).
+            workspace_root: The workspace whose sources form the upper tier
+                (``<user dir>/workspaces/<id>/knowledge.json``); ``None`` uses
+                the user tier alone.
+            user_dir: Override for ``~/.molcrafts/.molab`` (tests).
         """
         self._config_root = Path(os.fspath(workspace_root)) if workspace_root else None
-        self._user_dir = Path(os.fspath(user_dir)) if user_dir else USER_DIR
+        # Resolved now, not at import, so the tier follows ``molab.paths.user_dir``.
+        self._user_dir = Path(os.fspath(user_dir)) if user_dir else molab.paths.user_dir()
 
     def config_path(self, scope: KnowledgeScope) -> Path:
         """The config file backing *scope*.
 
         Raises:
-            ValueError: For the workspace scope with no workspace root bound.
+            ValueError: For the workspace scope with no workspace root bound,
+                or a root that holds no workspace record.
         """
         if scope is KnowledgeScope.USER:
             return self._user_dir / KNOWLEDGE_CONFIG_FILENAME
         if self._config_root is None:
             raise ValueError("workspace scope requires a workspace_root")
+        from molab.paths import workspace_state_dir
         from molab.workspace import Workspace
 
-        return Path(Workspace.machine_dir(self._config_root) / KNOWLEDGE_CONFIG_FILENAME)
+        try:
+            workspace_id = Workspace.load(self._config_root).id
+        except FileNotFoundError as exc:
+            raise ValueError(
+                f"workspace scope requires a workspace at {self._config_root}"
+            ) from exc
+        return workspace_state_dir(workspace_id, base=self._user_dir) / KNOWLEDGE_CONFIG_FILENAME
 
     def _read(self, scope: KnowledgeScope) -> dict[str, WikiSource]:
         """Parse one tier; a missing or malformed file yields no sources.

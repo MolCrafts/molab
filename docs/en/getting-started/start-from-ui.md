@@ -26,13 +26,13 @@ The UI presents the same hierarchy the workspace stores on disk:
 ## 1. Start the server
 
 ```bash
-pip install git+https://github.com/MolCrafts/molab   # PyPI release pending
+pip install git+https://github.com/MolCrafts/molq git+https://github.com/MolCrafts/molab   # PyPI release pending
 molab serve ./lab --port 8000
 ```
 
 Open <http://localhost:8000>. The wheel ships the production UI build,
 so this one process serves both the REST API and the interface — no
-Node.js required. If `./lab` does not exist or has no `workspace.json`,
+Node.js required. If `./lab` does not exist or has no workspace record (`index.md`),
 `serve` initializes it automatically.
 
 > **Checkout / live UI:** from a source tree, one command for API + HMR:
@@ -56,7 +56,7 @@ its tree.
 ### Optional: require login
 
 Loopback serves stay open by default. To protect the UI and API with
-filesystem users (under `~/.molab/auth/`):
+filesystem users (under `~/.molcrafts/.molab/auth/`):
 
 ```bash
 molab auth login -u admin          # first user becomes admin
@@ -223,9 +223,9 @@ existing Compare / Aggregate views.
 **Settings** has two tabs:
 
 - **Remote workspaces** — register another Molab server's workspace so
-  it appears in your tree (descriptors live in `~/.molab/`).
+  it appears in your tree (descriptors live in `~/.molcrafts/.molab/`).
 - **Compute targets** — register molq execution targets (stored in the
-  workspace's `workspace.json`). Targets registered here are what the
+  workspace's `index.md` record). Targets registered here are what the
   Create Experiment and Launch Run dialogs offer, and the **+ Add new
   target…** link in those dialogs lands in the same registry.
 

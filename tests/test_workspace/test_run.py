@@ -387,14 +387,14 @@ class TestRunExecutionDir:
 
 
 class TestRunMachineDir:
-    """arch-own-03a §2: ``<root>/.molab/runs/<run-id>``, never created."""
+    """G13: ``<run>/.molab``, which also holds the run's own locks."""
 
-    def test_is_under_the_workspace_machine_dir(self, workspace: Workspace, run: Run) -> None:
+    def test_is_the_runs_own_machine_dir(self, run: Run) -> None:
         path = run.machine_dir()
 
         assert isinstance(path, Path)
-        assert path == Path(str(workspace.root)) / ".molab" / "runs" / run.id
-        assert not path.exists()
+        assert path == Path(str(run.run_dir)) / ".molab"
+        assert (path / "lock").is_file()  # the record write took the run's record lock
 
     def test_two_runs_differ(self, run: Run) -> None:
         other = run.experiment.add_run(params={"lr": 2e-4})

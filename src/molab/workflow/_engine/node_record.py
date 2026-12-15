@@ -2,7 +2,7 @@
 
 The engine calls :func:`input_fields` when a task starts (so a failed task
 keeps them) and :func:`output_fields` when it completes; both hand the result
-to :func:`.persistence.mark_task_status`. Values go into the run's value store
+to :func:`.journal_writer.mark_task_status`. Values go into the run's value store
 (:mod:`.values`) through ``deps.values``; a record never holds a value.
 
 An upstream's output ref is remembered in ``state.output_records`` when it

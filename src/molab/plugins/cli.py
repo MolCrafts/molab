@@ -57,9 +57,8 @@ class CliPlugin:
         name: Human-readable display name.
         version: Plugin's own semver string.
         register: Required callable receiving the molab Typer app and
-            attaching subcommands or sub-Typers to it. Unlike the
-            legacy ``register_cli`` field, this has no ``None`` default
-            — a plugin that doesn't register CLI commands has no
+            attaching subcommands or sub-Typers to it. It has no ``None``
+            default — a plugin that doesn't register CLI commands has no
             business in the ``molab.cli_plugins`` group.
         api_version: The CLI plugin contract version targeted. Currently
             only ``"1"`` is accepted; mismatches are skipped.

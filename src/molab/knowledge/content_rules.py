@@ -28,7 +28,7 @@ one (:class:`ContentRuleError`). The rules:
   no Roadmap citing the same Plan has. A document that cites no Plan belongs
   to no plan's order and is not checked. This is the one rule that reads more
   than one document, so a write is not refused for it (writing the Todo before
-  its Roadmap is legal); ``molab validate`` and the end-of-session check report it.
+  its Roadmap is legal); ``molab check tree`` and the end-of-session check report it.
 
 The rules below also read more than the document, so they too are reported
 and never refuse a write:
@@ -142,7 +142,7 @@ CONTENT_RULE_HINTS: dict[str, str] = {
         '\'{"title": ..., "authors": [...], "year": ..., "doi": ...}\'`.'
     ),
     "knowledge.dangling_ref": (
-        "Cite a ref that exists: `molab index show --frontmatter` lists the runs, and "
+        "Cite a ref that exists: `molab runs list -e EXPERIMENT` lists the runs, and "
         "`molab asset list` the assets."
     ),
 }
@@ -500,7 +500,7 @@ def _dangling_issues(docs: Sequence[Concept], root: str, fs: FileSystem) -> Iter
     """``knowledge.dangling_ref`` for each ref a Report or Finding links that names nothing.
 
     The asset stores are read once for the whole report. A ref whose lookup
-    cannot be finished (an unmigrated store, a record that does not read, an
+    cannot be finished (a record in an older format, a record that does not read, an
     id in two scopes) is not reported here: the workspace rules report why.
     """
     from .concepts import Finding, Report

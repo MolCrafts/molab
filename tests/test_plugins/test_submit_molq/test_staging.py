@@ -129,7 +129,6 @@ def _remote_doc(run: Run, execution_id: str = "e01") -> str:
     """The worker's sealed record of *execution_id* as it sits on the remote host."""
     local = run.execution(execution_id)
     doc: dict[str, object] = {
-        "schema_version": 4,
         **local.model_dump(mode="json"),
         "status": "succeeded",
         "started_at": "2026-01-01T00:00:01Z",

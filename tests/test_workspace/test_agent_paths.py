@@ -1,4 +1,4 @@
-"""Workspace surface added for agent paths: ``folder_at``, ``index_section``, adopt ``source=``."""
+"""Workspace surface added for agent paths: ``folder_at``, adopt ``source=``."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 
 from molab.workspace import Workspace
-from molab.workspace.index_projection import sync_index
-from tests.support.records import read_index_block
 
 
 @pytest.fixture
@@ -45,24 +43,6 @@ class TestFolderAt:
         link.symlink_to(str(ws.resolve()))
         found = ws.folder_at(link / "projects" / "alpha")
         assert found is not None and found.id == ws.get_project("alpha").id
-
-
-class TestIndexSection:
-    def test_a_section_reads_back_and_survives_a_refresh(self, ws: Workspace) -> None:
-        project = ws.get_project("alpha")
-        assert project.index_section("notes") is None
-
-        project.set_index_section("notes", [{"path": "a.md"}])
-        sync_index(ws)
-
-        assert project.index_section("notes") == [{"path": "a.md"}]
-        assert read_index_block(project.resolve())["notes"] == [{"path": "a.md"}]
-
-    def test_a_reserved_or_malformed_key_is_refused(self, ws: Workspace) -> None:
-        with pytest.raises(ValueError, match="reserved"):
-            ws.index_section("children")
-        with pytest.raises(ValueError, match="must match"):
-            ws.index_section("Bad-Key")
 
 
 class TestAdoptSource:

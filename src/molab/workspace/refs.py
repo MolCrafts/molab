@@ -212,8 +212,8 @@ def ref_of(entity: object) -> MolabRef:
 def qualify_run_id(workspace: Workspace, run_id: str) -> MolabRef:
     """Turn a bare run id into the one experiment-qualified reference.
 
-    Kept permanently (D18): a bare run id from legacy data becomes a
-    :class:`MolabRef`. Zero hits raise :class:`RefNotFoundError`. More than
+    A person types a bare run id; this makes it the :class:`MolabRef` every
+    other layer cites (D18). Zero hits raise :class:`RefNotFoundError`. More than
     one hit raises :class:`AmbiguousRefError` listing every candidate. Not
     exported from ``molab.workspace``; callers import it from this module.
 

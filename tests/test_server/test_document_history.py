@@ -263,7 +263,9 @@ class TestRoutes:
 class TestCli:
     def test_versions_lists_newest_first(self, renamed) -> None:
         ws, relative = renamed
-        result = CliRunner().invoke(knowledge_app, ["versions", relative, "--path", str(ws.root)])
+        result = CliRunner().invoke(
+            knowledge_app, ["versions", relative, "--workspace", str(ws.root)]
+        )
         assert result.exit_code == 0, result.output
         rows = [line.split("\t") for line in result.stdout.splitlines() if line.startswith("v")]
         assert rows[0][0] == f"v{len(rows)}"
@@ -273,12 +275,12 @@ class TestCli:
     def test_read_version_prints_the_old_body(self, renamed) -> None:
         ws, relative = renamed
         result = CliRunner().invoke(
-            knowledge_app, ["read", relative, "--version", "1", "--path", str(ws.root)]
+            knowledge_app, ["read", relative, "--version", "1", "--workspace", str(ws.root)]
         )
         assert result.exit_code == 0, result.output
         assert "First." in result.stdout
         assert "knowledges/cooling.md @ " in result.stdout
         missing = CliRunner().invoke(
-            knowledge_app, ["read", relative, "--version", "99", "--path", str(ws.root)]
+            knowledge_app, ["read", relative, "--version", "99", "--workspace", str(ws.root)]
         )
         assert missing.exit_code == 1

@@ -18,7 +18,9 @@
 | **实验** | 一个工作流 + 参数空间 | `projects/<slug>/experiments/<slug>/index.md` |
 | **运行** | 一次带状态和输出的执行 | `projects/<slug>/experiments/<slug>/runs/<params>/index.md` |
 
-每一层只保留一个文件：它的 `index.md`。文件开头的 YAML frontmatter 就是这一层的**记录**——molab 写入的字段（`type`、`id`、`name`、……、`schema_version`）；之后的 markdown 是你写的叙述。frontmatter 的 `index:` 键下，molab 还维护一个派生块，指向下一层（带相对 `path` 的 `children` 行、运行的 `executions`、指回上层的 `parent`），因此人或智能体可以从根 `index.md` 出发走遍整棵树，而无需列目录。molab 在每次变更时重写这个块，从不读取它来做任何决定；`molab index sync` 会整体重建它。
+每一层只保留一个记录文件：它的 `index.md`。文件开头的 YAML frontmatter 就是这一层的**记录**，也就是 molab 写入的字段（`type`、`id`、`name`、……）。记录里没有版本戳，带有本版 molab 不认识的键的记录会被拒绝。之后的 markdown 是你写的叙述。
+
+记录里不放任何能从目录树推出来的东西。一层的子层就是它子层容器里的目录，`ls` 就是索引。每一层还有一份 `AGENTS.md`，引导编码智能体进入下一层。每层的 `.molab/` 里有子层的目录清单（`molab workspace ls`），它只是缓存，缺了就重建。
 
 ## 定义 vs. 结果
 
@@ -34,27 +36,30 @@
 
 ```
 workspace_root/
-├── index.md                      ← 工作区记录（UUIDv7 `id`）+ `index:` + 叙述
+├── index.md                      ← 工作区记录（UUIDv7 `id`）+ 叙述
+├── AGENTS.md                     ← 给编码智能体的指南；每一层都有
+├── .molab/                       ← 机器状态：锁、目录清单、缓存（每一层都有）
 ├── knowledges/<name>.md          ← 可选的工作区级知识（一个 markdown 文件）
 └── projects/<project-slug>/
-    ├── index.md                  ← 项目记录 + `index:` + 叙述
+    ├── index.md                  ← 项目记录 + 叙述
     ├── knowledges/<name>.md      ← Finding / Plan / Note / …
     └── experiments/<experiment-slug>/
-        ├── index.md              ← 实验记录 + `index:` + 叙述
+        ├── index.md              ← 实验记录 + 叙述
         ├── knowledges/<name>.md
+        ├── assets/<slug>/        ← 一个登记的文件：asset.json + 内容
         └── runs/<key=value_…>/   ← 目录名就是参数
             ├── index.md          ← 运行记录：只有逻辑定义
             ├── values/           ← 每个任务的输入/输出，按内容只存一份
-            └── executions/e01/   ← 一次尝试；`e01` 就是它的 id
+            ├── .molab/           ← 这个运行的锁和节点缓存
+            └── executions/e01/   ← 一次尝试；`e01` 就是它的 id；目录的修改时间就是所有者心跳
                 ├── execution.json
-                ├── alive         ← 所有者心跳是 mtime
                 ├── workflow.json ← 节点日志；按 ref 引用 values/
-                ├── artifacts/
+                ├── metrics.mlp.jsonl
                 ├── out/<task>/
                 └── jobs/
 ```
 
-没有 children-index 文件。`ls` 就是索引；`index:` 块只是 molab 与之保持同步的便利副本。目录里还留着 `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json`、又没有当前 `index.md` 记录时，读取会拒绝（`UnmigratedLayoutError`）。`molab init` 把这份记录，以及格式不对的 `index:` 块，重写成当前的 `index.md`，并删掉旧的 meta 文件。molab 只读 `index.md`。
+没有 children-index 文件。目录里还留着 `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json`、又没有当前 `index.md` 记录时，读取会拒绝（`WorkspaceFormatError`）。1.0 之前磁盘格式会变且不提供迁移，没有任何命令升级这样的目录树。完整规范见[工作区格式](../reference/workspace-format.md)。
 
 内置知识每份文档落成一个 markdown 文件 —— `knowledges/<name>.md`，知识类名写在文件的 `class:` frontmatter 里。`.md` 是落盘形态；`.mdx` 只在读取时被接受。格式归 `molab.knowledge` 所有，它拥有每一份知识文档；工作区只把它当作树里的一个文件，自身从不提及 knowledge。
 

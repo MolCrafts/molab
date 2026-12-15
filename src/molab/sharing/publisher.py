@@ -9,12 +9,12 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 from mollog import get_logger
 
 from molab.atomicio import atomic_write_json
 from molab.ids import compute_definition_hash
+from molab.paths import workspace_state_dir
 from molab.plugins.metrics.wal import discover_mlp_jsonl, read_run_metrics
 from molab.workspace import Workspace
 from molab.workspace.models import RunStatus
@@ -130,7 +130,10 @@ class Publisher:
     def __init__(self, workspace: Workspace, settings: WorkerSettings) -> None:
         self.workspace = workspace
         self.settings = settings
-        self.approvals = Path(str(workspace.root)) / ".molab" / "sharing"
+        # A person's approvals to publish, not the workspace's machine state:
+        # they live in the user directory under the workspace's id, so deleting
+        # a ``.molab/`` never withdraws a publication's refresh.
+        self.approvals = workspace_state_dir(workspace.id) / "sharing"
         self._lock = threading.RLock()
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
@@ -237,7 +240,7 @@ class Publisher:
                 selection=selection,
                 last_digest=preview_digest,
             )
-            # The directory is private workspace state, not an authorization store.
+            # Private state of the approving person, not an authorization store.
             self.approvals.mkdir(parents=True, mode=0o700, exist_ok=True)
             atomic_write_json(
                 self.approvals / f"{approval.shared_project_id}.json",

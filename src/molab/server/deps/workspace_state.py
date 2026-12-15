@@ -14,7 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 
+from mollog import get_logger
+
 from molab.server.deps.config import get_settings
+
+_logger = get_logger(__name__)
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -135,6 +139,7 @@ def _drain_workspace_subscribers() -> None:
             result = closer()
         except Exception:
             # Closer is best-effort; one failing closer must not block the switch.
+            _logger.warning("a workspace subscriber failed to close", exc_info=True)
             continue
         if inspect.isawaitable(result):
             try:
@@ -146,8 +151,8 @@ def _drain_workspace_subscribers() -> None:
 
 
 async def _await_one(awaitable) -> None:  # noqa: ANN001
-    import contextlib
 
-    # Best-effort drain — swallow per-closer failures.
-    with contextlib.suppress(Exception):
+    try:
         await awaitable
+    except Exception:  # best-effort drain: one closer never blocks the switch
+        _logger.warning("a workspace subscriber failed to close", exc_info=True)

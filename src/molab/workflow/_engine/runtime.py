@@ -7,10 +7,10 @@ backends because there is only one.  Execution modes:
 - ``start()`` — launch in background, return :class:`WorkflowExecution`.
 
 No per-frame snapshots are written. The node journal (``workflow.json``) is
-opened via :func:`.persistence.open_execution_document` in the directory the
+opened via :func:`.journal_writer.open_execution_document` in the directory the
 run context names (``run_context.execution_dir``); node completions and
 failures flush synchronously, ``running`` marks are coalesced, and a
-``finally``-path :func:`.persistence.close_execution_document` guarantees the
+``finally``-path :func:`.journal_writer.close_execution_document` guarantees the
 last write even when the engine raises. The journal cites task inputs and
 outputs by ref into the run's value store, ``run_context.values_dir``.
 Resume and partial rerun are caller-driven via ``execute(attempt_seeds=…)``
@@ -37,6 +37,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 import anyio
 from mollog import get_logger
+
+from molab.workspace.machine import NODE_CACHE
 
 from ..protocols import JSONMapping, JSONValue, RunContextLike, TaskOutput, UserDeps
 from ..types import WorkflowError, WorkflowExecution, WorkflowResult
@@ -113,7 +115,6 @@ def _resolve_cache(
 
 # The node cache's own subdirectory inside the machine dir the workspace hands
 # out — workflow-owned content naming, not a workspace layout literal.
-_NODE_CACHE_DIRNAME = "cache"
 
 
 def _auto_cache_from_run_context(run_context: RunContextLike | None) -> Caching | None:
@@ -137,7 +138,7 @@ def _auto_cache_from_run_context(run_context: RunContextLike | None) -> Caching 
     if not callable(machine_dir):
         return None
     try:
-        store_dir = Path(machine_dir()) / _NODE_CACHE_DIRNAME
+        store_dir = Path(machine_dir()) / NODE_CACHE
     except (TypeError, OSError):
         return None
     from ..cache import Caching
@@ -328,7 +329,8 @@ def _premark(
     """
     if journal_dir is None or seeds is None:
         return
-    from .persistence import NOT_SELECTED_REASON, mark_task_status
+    from .journal_writer import mark_task_status
+    from .persistence import NOT_SELECTED_REASON
 
     for name in seeds.outputs:
         mark_task_status(
@@ -789,7 +791,7 @@ class WorkflowRuntime:
             state = self._build_initial_state(compiled, seed_outputs, policy_routes)
 
         if journal_dir is not None and execution_id is not None:
-            from .persistence import open_execution_document
+            from .journal_writer import open_execution_document
 
             open_execution_document(
                 journal_dir,
@@ -838,7 +840,7 @@ class WorkflowRuntime:
                 _record_run_failure(run_context, result_state.error)
             elif not result_state.failed and owns_attempt and run_context is not None:
                 _record_run_success(run_context)
-            from .persistence import mark_workflow_finished
+            from .journal_writer import mark_workflow_finished
 
             mark_workflow_finished(journal_dir, succeeded=not result_state.failed)
 
@@ -852,7 +854,7 @@ class WorkflowRuntime:
             # Programming errors in the workflow definition / task body
             # (CycleError, UnknownRouteError, MissingRouteError, …)
             # propagate to the caller.
-            from .persistence import mark_workflow_finished
+            from .journal_writer import mark_workflow_finished
 
             mark_workflow_finished(journal_dir, succeeded=False)
             raise
@@ -869,7 +871,7 @@ class WorkflowRuntime:
             tb_text = "".join(traceback.format_exception(exc))
             if run_context is not None:
                 _record_run_failure(run_context, error_text, traceback_text=tb_text)
-            from .persistence import mark_workflow_finished
+            from .journal_writer import mark_workflow_finished
 
             mark_workflow_finished(journal_dir, succeeded=False)
             # ``state`` is mutated in place by the graph runner, so it still
@@ -889,7 +891,7 @@ class WorkflowRuntime:
             # node records and end the writer lifecycle. No-op on the normal
             # paths (mark_workflow_finished already flushed + closed) and for
             # persistence-off (SubWorkflow inner) executions.
-            from .persistence import close_execution_document
+            from .journal_writer import close_execution_document
 
             executors.close()
             close_execution_document(journal_dir)

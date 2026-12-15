@@ -56,16 +56,8 @@ class TestExperimentMetadata:
             ExperimentMetadata.model_fields
         )
 
-    def test_legacy_payload_drops_removed_keys(self) -> None:
-        meta = ExperimentMetadata.model_validate(
-            {
-                **_REQUIRED,
-                "workflow_source": "train.py",
-                "workflow_type": "yaml",
-                "git_commit": "abc123",
-            }
-        )
-        dumped = meta.model_dump()
-        assert "workflow_source" not in dumped
-        assert "workflow_type" not in dumped
-        assert "git_commit" not in dumped
+    def test_a_retired_key_is_refused(self) -> None:
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match="workflow_source"):
+            ExperimentMetadata.model_validate({**_REQUIRED, "workflow_source": "train.py"})

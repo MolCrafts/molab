@@ -1,4 +1,4 @@
-"""``molab scratch clean`` — empty old entries of experiment ``scratch/`` dirs (D90).
+"""``molab experiment scratch clean`` — empty old entries of experiment ``scratch/`` dirs (D90).
 
 ``scratch/`` holds quick tests only, so it is emptied by age. The clean is a
 plan/apply pair (:mod:`molab.workspace.scratch`): the plan lists what would go,
@@ -13,8 +13,10 @@ from typing import Annotated
 
 import typer
 
+from molab.cli._address import experiment_of, open_ws, project_of
 from molab.cli._common import rprint
-from molab.cli._target import TargetOption, open_workspace
+from molab.cli._out import err_console
+from molab.cli._target import TargetOption
 
 scratch_app = typer.Typer(help="Experiment scratch: quick tests only", no_args_is_help=True)
 
@@ -43,7 +45,7 @@ def scratch_clean(
         str | None, typer.Option("--project", "-p", help="Only this project.")
     ] = None,
     experiment: Annotated[
-        str | None, typer.Option("--experiment", "-e", help="Only this experiment (needs -p).")
+        str | None, typer.Option("--experiment", "-e", help="Only this experiment.")
     ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="List what would go; delete nothing.")
@@ -56,24 +58,14 @@ def scratch_clean(
     try:
         age = parse_age(older_than)
     except ValueError as exc:
-        rprint(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(2) from None
-    if experiment is not None and project is None:
-        rprint("[red]Error:[/red] --experiment needs --project")
-        raise typer.Exit(2)
-    _target, _fs, ws = open_workspace(target_spec)
+    ws = open_ws(target_spec)
     experiments = None
-    try:
-        if project is not None:
-            owner = ws.get_project(project)
-            experiments = (
-                [owner.get_experiment(experiment)]
-                if experiment is not None
-                else owner.list_experiments()
-            )
-    except Exception as exc:
-        rprint(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from None
+    if experiment is not None:
+        experiments = [experiment_of(ws, project, experiment)]
+    elif project is not None:
+        experiments = project_of(ws, project).list_experiments()
     plan = plan_scratch_clean(ws, older_than=age, experiments=experiments)
     if not plan.entries:
         rprint("[dim]No scratch entries older than the cutoff.[/dim]")

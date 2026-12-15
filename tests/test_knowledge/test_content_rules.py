@@ -15,7 +15,7 @@ import pytest
 from molab.knowledge.validate import RULE_HINTS, validate_knowledge
 
 PLAN = "---\nclass: Plan\nname: Plan\n---\n# Plan\n"
-#: The rules that read more than the document they report on: ``molab validate``
+#: The rules that read more than the document they report on: ``molab check tree``
 #: reports them, and a write is never refused for one.
 REPORTED_ONLY_RULES = frozenset(
     {
@@ -38,9 +38,7 @@ def _doc(lab: Any, name: str, text: str, host: str = "") -> Path:
 
 def _issues(lab: Any) -> list[tuple[str, str, str]]:
     return [
-        (i["rule"], i["path"], i["severity"])
-        for i in validate_knowledge(lab, errors_only=False)
-        if i["rule"] != "knowledge.section_drift"
+        (i["rule"], i["path"], i["severity"]) for i in validate_knowledge(lab, errors_only=False)
     ]
 
 
