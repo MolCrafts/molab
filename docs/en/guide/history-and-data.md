@@ -33,7 +33,7 @@ manifest that is written last. Every object is written under a temporary name
 and then renamed. Every byte fetched back is checked against its digest before
 molab puts it where the record says it belongs.
 
-Only registered assets go to the data remote. Other bulk files under an
+Only managed asset payloads go to the data remote. For an external asset, Git carries the record and each execution host needs access to its absolute path. Other bulk files under an
 attempt's `out/` were never cited, and the workflow can produce them again.
 
 ## Push, clone, pull
@@ -41,7 +41,7 @@ attempt's `out/` were never cited, and the workflow can produce them again.
 ```bash
 molab history push origin        # commit, send the data remote the bytes it lacks, then git push
 git clone <origin> lab && cd lab
-molab history fetch              # bring back every asset's bytes
+molab history fetch              # bring back every managed payload
 molab history pull origin        # later: git pull --ff-only, then fetch
 ```
 

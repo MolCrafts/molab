@@ -1,6 +1,6 @@
 """Scope-level assets: one registered file, one id, one ref.
 
-Records live at ``<scope>/assets/<slug>/asset.json``. The bytes sit beside
+Records live at ``<scope>/assets/<slug>/asset.json``. Managed bytes sit beside
 the record (``payload`` plus the source suffix). A second registration of
 the same digest returns the existing asset.
 
@@ -17,19 +17,30 @@ import builtins
 import contextlib
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
 from molab.atomicio import file_lock
 from molab.ids import generate_uuid7
 
-from .domain import Asset, AssetOrigin, AssetScope, ContentRef, ExecutionOrigin, ImportOrigin
+from .domain import (
+    Asset,
+    AssetOrigin,
+    AssetScope,
+    ContentRef,
+    ExecutionOrigin,
+    ExternalFile,
+    ExternalOrigin,
+    ImportOrigin,
+)
 from .errors import WorkspaceFormatError
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
@@ -41,62 +52,82 @@ if TYPE_CHECKING:
     from .workspace import Workspace
 
 
-def _hash_file(fs: FileSystem, path: str) -> tuple[str, int]:
+def content_ref(fs: FileSystem, path: PathArg) -> ContentRef:
+    """Stream one file or a sorted tree, framing each member with its relative name."""
+    target = str(path)
+    directory = fs.is_dir(target)
+    entries = (
+        sorted(item for item in fs.rglob(target, "*") if fs.is_file(item))
+        if directory
+        else [target]
+    )
     hasher = hashlib.sha256()
     size = 0
-    with fs.open(path, "rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            hasher.update(chunk)
-            size += len(chunk)
-    return f"sha256:{hasher.hexdigest()}", size
-
-
-def _hash_tree(fs: FileSystem, path: str) -> tuple[str, int]:
-    hasher = hashlib.sha256()
-    size = 0
-    prefix = path.rstrip("/") + "/"
-    for entry in sorted(item for item in fs.rglob(path, "*") if fs.is_file(item)):
-        rel = entry[len(prefix) :] if entry.startswith(prefix) else fs.basename(entry)
-        hasher.update(PurePosixPath(rel).as_posix().encode() + b"\0")
+    for entry in entries:
+        if directory:
+            rel = PurePosixPath(entry).relative_to(target).as_posix()
+            hasher.update(rel.encode() + b"\0")
         with fs.open(entry, "rb") as handle:
-            while chunk := handle.read(1024 * 1024):
+            while chunk := handle.read(4 * 1024 * 1024):
                 hasher.update(chunk)
                 size += len(chunk)
-        hasher.update(b"\0")
-    return f"sha256:{hasher.hexdigest()}", size
-
-
-def content_ref(fs: FileSystem, path: PathArg) -> ContentRef:
-    """Identify bytes where they already live."""
-    target = str(path)
-    if fs.is_dir(target):
-        digest, size = _hash_tree(fs, target)
-        return ContentRef(digest=digest, size=size, kind="directory")
-    digest, size = _hash_file(fs, target)
-    return ContentRef(digest=digest, size=size, kind="file")
-
-
-def _digest_local(path: Path) -> ContentRef:
-    """Hash a local path the workspace filesystem may not own yet."""
-    if path.is_dir():
-        hasher = hashlib.sha256()
-        size = 0
-        for entry in sorted(item for item in path.rglob("*") if item.is_file()):
-            rel = entry.relative_to(path).as_posix()
-            hasher.update(rel.encode() + b"\0")
-            with entry.open("rb") as handle:
-                while chunk := handle.read(1024 * 1024):
-                    hasher.update(chunk)
-                    size += len(chunk)
+        if directory:
             hasher.update(b"\0")
-        return ContentRef(digest=f"sha256:{hasher.hexdigest()}", size=size, kind="directory")
-    hasher = hashlib.sha256()
-    size = 0
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            hasher.update(chunk)
-            size += len(chunk)
-    return ContentRef(digest=f"sha256:{hasher.hexdigest()}", size=size, kind="file")
+    return ContentRef(
+        digest=f"sha256:{hasher.hexdigest()}", size=size, kind="directory" if directory else "file"
+    )
+
+
+def _snapshot(path: Path) -> dict[str, ExternalFile]:
+    """Collect metadata without reading file contents or suppressing traversal errors."""
+    files = {}
+
+    def visit(member: Path) -> None:
+        info = member.stat()
+        if stat.S_ISDIR(info.st_mode):
+            if member != path and member.is_symlink():
+                raise ValueError(f"cannot link a directory symlink: {member}")
+            for child in sorted(member.iterdir()):
+                visit(child)
+        elif stat.S_ISREG(info.st_mode):
+            if not os.access(member, os.R_OK):
+                raise PermissionError(13, "Cannot read external file", str(member))
+            files[member.relative_to(path).as_posix()] = ExternalFile(
+                size=info.st_size, mtime_ns=info.st_mtime_ns
+            )
+        else:
+            raise ValueError(f"expected a regular file or directory: {member}")
+
+    visit(path)
+    return files
+
+
+Drift = Literal["ok", "missing", "changed"]
+
+
+def external_status(origin: ExternalOrigin, fs: FileSystem) -> tuple[Drift, str]:
+    """Return the cheap drift state and first differing absolute path."""
+    root = Path(origin.location)
+    if not isinstance(fs, LocalFS):
+        return "missing", f"{root} (external location unavailable on this filesystem)"
+    try:
+        current = _snapshot(root)
+    except OSError as exc:
+        return "missing", str(exc.filename or root)
+    except ValueError as exc:
+        return "changed", str(exc)
+    for name in sorted(current.keys() | origin.files.keys()):
+        if current.get(name) != origin.files.get(name):
+            return ("missing" if name not in current else "changed"), str(root / name)
+    return "ok", str(root)
+
+
+def check_external(asset: Asset, fs: FileSystem) -> None:
+    """Refuse a drifted input before starting an attempt or serving its bytes."""
+    if isinstance(asset.origin, ExternalOrigin):
+        state, path = external_status(asset.origin, fs)
+        if state != "ok":
+            raise ValueError(f"external asset {asset.title!r} ({asset.id}) {state}: {path}")
 
 
 _EVIDENCE_SUFFIXES = frozenset({".log"})
@@ -187,6 +218,8 @@ def scan_asset_repositories(workspace: Workspace) -> builtins.list[AssetReposito
 def _asset_record(asset: Asset) -> dict[str, Any]:
     """*asset* as ``asset.json`` stores it: ``replaced_at`` only when set."""
     record = asset.model_dump(mode="json")
+    if asset.file is None:
+        del record["file"]
     if asset.replaced_at is None:
         del record["replaced_at"]
     return record
@@ -243,7 +276,7 @@ def asset_by_id(workspace: Workspace, asset_id: str) -> Asset | None:
 
 
 def payload_path_for(workspace: Workspace, asset_id: str) -> str:
-    """Filesystem path of asset *asset_id*, checked against its digest.
+    """Resolve asset *asset_id* after checking managed bytes or external file metadata.
 
     Raises:
         KeyError: No asset has that id.
@@ -328,7 +361,22 @@ class AssetRepository:
         slug = asset_slug(
             title, self._run_name(origin.run_id) if isinstance(origin, ExecutionOrigin) else None
         )
-        content = _digest_local(path)
+        if isinstance(origin, ExternalOrigin) and (
+            not isinstance(self.fs, LocalFS) or str(path) != origin.location
+        ):
+            raise ValueError(
+                f"cannot access external location {origin.location} from this workspace"
+            )
+        if isinstance(origin, ExternalOrigin):
+            slot = Path(self.assets_dir, slug).resolve()
+            source_path = path.resolve()
+            if source_path.is_relative_to(slot) or slot.is_relative_to(source_path):
+                raise ValueError(f"external location {path} overlaps its asset slot {slot}")
+        content = content_ref(LocalFS(), path)
+        if isinstance(origin, ExternalOrigin):
+            state, member = external_status(origin, self.fs)
+            if state != "ok":
+                raise ValueError(f"external asset {title!r} {state} during registration: {member}")
         with self._lock():
             occupant = self._slot_occupant(title, origin)
             if occupant is not None and not replace_existing:
@@ -342,9 +390,10 @@ class AssetRepository:
                 if (
                     occupant is not None
                     and occupant.id == existing.id
+                    and type(existing.origin) is type(origin)
                     and existing.origin != origin
                 ):
-                    # Same bytes from a later attempt: the slot's producer is now that attempt.
+                    # Refresh provenance or file stats without changing storage mode.
                     existing = self._restamp(existing, origin=origin, created_by=created_by)
                 return existing, False
             if occupant is None and self.fs.exists(self.fs.join(self.assets_dir, slug)):
@@ -420,7 +469,7 @@ class AssetRepository:
                     and asset.origin.run_id == origin.run_id
                 ):
                     return asset
-            elif isinstance(asset.origin, ImportOrigin):
+            elif isinstance(asset.origin, (ImportOrigin, ExternalOrigin)):
                 return asset
         return None
 
@@ -435,7 +484,13 @@ class AssetRepository:
         if slug is None:
             return None
         directory = self.fs.join(self.assets_dir, slug)
-        self.fs.rm(directory, recursive=True)
+        if isinstance(self.get(asset_id).origin, ExternalOrigin):
+            if self.fs.ls(directory, A=True) != ["asset.json"]:
+                raise ValueError(f"unexpected files in external asset slot {directory}")
+            self.fs.rm(self.fs.join(directory, "asset.json"))
+            self.fs.rm(directory)
+        else:
+            self.fs.rm(directory, recursive=True)
         return directory
 
     def list(self) -> builtins.list[Asset]:
@@ -486,6 +541,43 @@ class AssetRepository:
             title=title,
             created_by=created_by or SYSTEM_AGENT,
             origin=ImportOrigin(uri=str(source)),
+            media_type=media_type,
+            tags=tags,
+        )
+
+    def link_asset(
+        self,
+        title: str,
+        source: str | Path,
+        *,
+        created_by: AgentRef | None = None,
+        media_type: str | None = None,
+        tags: dict[str, str] | None = None,
+    ) -> Asset:
+        """Register an absolute file or directory in place using the import slot.
+
+        Args:
+            title: Slot title in this scope.
+            source: Absolute path visible on the execution host.
+            created_by: Agent registering the asset.
+            media_type: Optional media type.
+            tags: Optional labels.
+
+        Returns:
+            The existing asset for identical content, or the newly linked asset.
+        """
+        from .history import SYSTEM_AGENT
+
+        path = Path(source)
+        if not path.is_absolute():
+            raise ValueError(f"external path must be absolute: {source}")
+        if not isinstance(self.fs, LocalFS):
+            raise ValueError(f"cannot link {path} on a non-local workspace")
+        return self.register(
+            path,
+            title=title,
+            created_by=created_by or SYSTEM_AGENT,
+            origin=ExternalOrigin(location=str(path), files=_snapshot(path)),
             media_type=media_type,
             tags=tags,
         )
@@ -544,9 +636,13 @@ class AssetRepository:
             raise ValueError(
                 f"{path.name} is a log: logs are evidence and stay in the attempt's out/, not assets"
             )
-        content = _digest_local(path)
+        content = content_ref(LocalFS(), path)
         with self._lock():
             asset = self.get(asset_id)
+            if isinstance(asset.origin, ExternalOrigin):
+                raise ValueError(
+                    f"external asset {asset.id} at {asset.origin.location} requires asset link"
+                )
             if content.digest == asset.content.digest:
                 return asset
             other = asset_by_digest(self.workspace, content.digest)
@@ -634,7 +730,7 @@ class AssetRepository:
         slug = self.slot_slug(asset)
         if source.name != slug:
             raise ValueError(f"asset {asset.id} belongs in slot {slug!r}, not {source.name!r}")
-        if _digest_local(source / asset.file) != asset.content:
+        if asset.file is None or content_ref(LocalFS(), source / asset.file) != asset.content:
             raise ValueError(f"asset {asset.id} bytes do not match {asset.content.digest}")
         with self._lock():
             current = self.find_slug(asset.id)
@@ -672,6 +768,9 @@ class AssetRepository:
             KeyError: *asset_id* is not in this scope.
         """
         asset = self.get(asset_id)
+        if isinstance(asset.origin, ExternalOrigin):
+            return asset.origin.location
+        assert asset.file is not None
         slug = self.find_slug(asset_id)
         if slug is None:
             raise KeyError(asset_id)
@@ -685,15 +784,32 @@ class AssetRepository:
             ValueError: The bytes are missing or no longer match the digest.
         """
         asset = self.get(asset_id)
+        if isinstance(asset.origin, ExternalOrigin):
+            check_external(asset, self.fs)
+            return asset.origin.location
         path = self.payload_location(asset_id)
         if not self.fs.exists(path):
             raise ValueError(f"asset {asset_id} bytes are missing at {path}")
-        current = content_ref(self.fs, path)
-        if current.digest != asset.content.digest:
-            raise ValueError(
-                f"asset {asset_id} bytes are {current.digest}, record has {asset.content.digest}"
-            )
+        self._verify_content(asset, path)
         return path
+
+    def verify(self, asset_id: str) -> ContentRef:
+        """Rehash an asset without changing its record, raising on any mismatch."""
+        asset = self.get(asset_id)
+        path = self.payload_location(asset_id)
+        if isinstance(asset.origin, ExternalOrigin):
+            if not isinstance(self.fs, LocalFS):
+                raise ValueError(f"cannot verify external asset {asset_id} at {path}")
+            _snapshot(Path(path))
+        return self._verify_content(asset, path)
+
+    def _verify_content(self, asset: Asset, path: str) -> ContentRef:
+        current = content_ref(self.fs, path)
+        if current != asset.content:
+            raise ValueError(
+                f"asset {asset.id} bytes are {current.digest}, record has {asset.content.digest} at {path}"
+            )
+        return current
 
     def _write_new(
         self,
@@ -711,10 +827,12 @@ class AssetRepository:
         import mimetypes
 
         asset_root = self.fs.join(self.assets_dir, slug)
-        filename = f"payload{source.suffix}" if source.is_file() else "payload"
-        payload = self.fs.join(asset_root, filename)
         self.fs.mkdir(asset_root, parents=True, exist_ok=True)
-        self._copy_payload(source, payload)
+        payload_fields: dict[str, str] = {}
+        if not isinstance(origin, ExternalOrigin):
+            filename = f"payload{source.suffix}" if source.is_file() else "payload"
+            self._copy_payload(source, self.fs.join(asset_root, filename))
+            payload_fields["file"] = filename
         guessed = media_type or (mimetypes.guess_type(source.name)[0] if source.is_file() else None)
         asset = Asset(
             id=asset_id,
@@ -723,7 +841,7 @@ class AssetRepository:
             content=content,
             media_type=guessed,
             origin=origin,
-            file=filename,
+            **payload_fields,
             created_at=datetime.now(UTC),
             created_by=created_by,
             tags=tags,

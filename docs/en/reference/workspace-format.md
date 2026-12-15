@@ -259,7 +259,7 @@ molq destination `cluster:/path`:
 A manifest is JSON, `{"kind": "molab.tree", "files": [{"path", "digest",
 "size"}, …]}`. It is written after every file it lists, so its presence means
 the directory is complete. Objects are never rewritten or deleted.
-`molab history push` sends the remote every asset's bytes it lacks, and then
+`molab history push` sends the remote every managed payload it lacks, and then
 pushes git. `molab history fetch` makes each payload the bytes its record
 names. It never replaces bytes that the remote does not also hold, unless
 asked to with `--force`. See [History and Data](../guide/history-and-data.md).

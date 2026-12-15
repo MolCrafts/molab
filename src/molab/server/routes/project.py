@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from molab.fs.window import iter_file_chunks
 from molab.workspace.errors import AttemptNotHomeError
-from molab.workspace.refs import InvalidRefError
 
 from ..dependencies import get_workspace
 from ..deps.served import active_served_key, assert_workspace_writable
@@ -20,6 +17,7 @@ from ..schemas import (
     ProjectResponse,
 )
 from ..schemas._wire import ApiModel
+from .preview import stream_asset
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -71,7 +69,10 @@ def list_project_assets(
 ) -> list[ManagedAssetResponse]:
     """List long-lived Project data identities."""
     project = workspace.get_project(project_id)
-    return [ManagedAssetResponse.from_model(asset) for asset in project.assets.list()[:limit]]
+    return [
+        ManagedAssetResponse.from_model(asset, workspace.fs)
+        for asset in project.assets.list()[:limit]
+    ]
 
 
 class AssetImportRequest(ApiModel):
@@ -116,7 +117,31 @@ def import_project_asset(
         asset = project.import_asset(body.name, source, tags={"role": "import"})
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return ManagedAssetResponse.from_model(asset)
+    return ManagedAssetResponse.from_model(asset, workspace.fs)
+
+
+class AssetLinkRequest(ApiModel):
+    """External path on the server host."""
+
+    name: str = Field(..., min_length=1)
+    path: str = Field(..., min_length=1, description="Absolute path of a file or directory.")
+
+
+@router.post(
+    "/{project_id}/assets/link", status_code=201, dependencies=[Depends(_require_writable)]
+)
+def link_project_asset(
+    project_id: str,
+    body: AssetLinkRequest,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> ManagedAssetResponse:
+    """Register an external file or directory without copying it."""
+    project = workspace.get_project(project_id)
+    try:
+        asset = project.link_asset(body.name, body.path, tags={"role": "external"})
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return ManagedAssetResponse.from_model(asset, workspace.fs)
 
 
 @router.get("/{project_id}/assets/{asset_id}", response_model=ManagedAssetResponse)
@@ -130,7 +155,7 @@ def get_project_asset(
         asset = project.assets.get(asset_id)
     except KeyError:
         raise AssetNotFoundError(asset_id) from None
-    return ManagedAssetResponse.from_model(asset)
+    return ManagedAssetResponse.from_model(asset, workspace.fs)
 
 
 @router.get("/{project_id}/assets/{asset_id}/download")
@@ -138,15 +163,6 @@ def download_project_asset(project_id: str, asset_id: str, workspace=Depends(get
     project = workspace.get_project(project_id)
     try:
         asset = project.assets.get(asset_id)
-        payload = project.assets.payload_path(asset_id)
-    except InvalidRefError:
-        raise
-    except (KeyError, ValueError):
+    except KeyError:
         raise AssetNotFoundError(asset_id) from None
-    if not payload or not workspace.fs.exists(payload) or workspace.fs.is_dir(payload):
-        raise AssetNotFoundError(asset_id)
-    return StreamingResponse(
-        iter_file_chunks(workspace.fs, payload, size=workspace.fs.getsize(payload)),
-        media_type=asset.media_type or "application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{asset_id}"'},
-    )
+    return stream_asset(workspace, asset)

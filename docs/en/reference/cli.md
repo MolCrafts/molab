@@ -66,8 +66,10 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab asset import NAME SRC` |  | Copy a file in as a project asset |
 | `molab asset info SPEC` | yes | Show one asset: identity, content, and where the bytes came from |
 | `molab asset lineage SPEC` | yes | Trace which assets an asset was made from, and which were made from it |
+| `molab asset link TITLE PATH -p PROJECT` |  | Register an absolute file or directory in place |
 | `molab asset list` | yes | List assets in every scope (workspace, project, experiment) |
 | `molab asset replace SPEC SRC` |  | Put new bytes into an existing asset. The id stays, so citations still name it |
+| `molab asset verify SPEC` | yes | Rehash the bytes and check the recorded digest |
 
 ### `auth`
 

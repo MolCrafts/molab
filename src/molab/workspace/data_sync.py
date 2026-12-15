@@ -34,9 +34,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from .asset_repository import content_ref, scan_asset_repositories
+from .asset_repository import asset_by_id, content_ref, scan_asset_repositories
 from .data_store import DataStore
-from .domain import ExecutionStatus
+from .domain import ExecutionStatus, ExternalOrigin
 from .fs_local import LocalFS
 
 if TYPE_CHECKING:
@@ -162,7 +162,7 @@ def data_store_of(ws: Workspace) -> DataStore | None:
 
 
 def asset_states(ws: Workspace, store: DataStore | None = None) -> list[AssetState]:
-    """Every asset of *ws*, in tree order, with its payload's state.
+    """Every managed asset of *ws*, in tree order, with its payload's state.
 
     Raises:
         ValueError: The workspace is not on this machine.
@@ -171,6 +171,8 @@ def asset_states(ws: Workspace, store: DataStore | None = None) -> list[AssetSta
     states: list[AssetState] = []
     for repository in scan_asset_repositories(ws):
         for asset in repository.list():
+            if asset.file is None:
+                continue  # Data sync must never upload or replace external bytes.
             path = Path(repository.payload_location(asset.id))
             current = content_ref(LocalFS(), path) if path.exists() else None
             if current is None:
@@ -225,6 +227,12 @@ def fetch_assets(
     if asset_ids:
         known = {item.asset.id for item in states}
         unknown = [asset_id for asset_id in asset_ids if asset_id not in known]
+        for asset_id in unknown:
+            asset = asset_by_id(ws, asset_id)
+            if asset and isinstance(asset.origin, ExternalOrigin):
+                raise ValueError(
+                    f"cannot fetch external asset {asset_id} at {asset.origin.location}"
+                )
         if unknown:
             raise KeyError(f"no asset {', '.join(unknown)}")
         states = [item for item in states if item.asset.id in asset_ids]

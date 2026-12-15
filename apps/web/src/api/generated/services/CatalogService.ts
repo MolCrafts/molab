@@ -11,9 +11,7 @@ export class CatalogService {
      * Catalog By Path
      * Reverse lookup: find the producer for a given workspace path.
      *
-     * Accepts either an absolute path (must be inside the workspace) or a
-     * workspace-relative path. Rejects absolute paths outside the workspace
-     * root with HTTP 400.
+     * An absolute path outside the workspace must name a registered external asset.
      * @param path Workspace-relative or absolute path
      * @param molabSession
      * @returns CatalogByPathResponse Successful Response
@@ -41,9 +39,7 @@ export class CatalogService {
      * Catalog By Path
      * Reverse lookup: find the producer for a given workspace path.
      *
-     * Accepts either an absolute path (must be inside the workspace) or a
-     * workspace-relative path. Rejects absolute paths outside the workspace
-     * root with HTTP 400.
+     * An absolute path outside the workspace must name a registered external asset.
      * @param ws
      * @param path Workspace-relative or absolute path
      * @param molabSession

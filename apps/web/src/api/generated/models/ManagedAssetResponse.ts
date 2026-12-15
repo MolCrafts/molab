@@ -14,7 +14,9 @@ export type ManagedAssetResponse = {
     mediaType?: (string | null);
     digest: string;
     size: number;
-    file: string;
+    file: (string | null);
+    location?: (string | null);
+    drift?: ('ok' | 'missing' | 'changed' | null);
     originKind: string;
     originProjectId?: (string | null);
     originExperimentId?: (string | null);

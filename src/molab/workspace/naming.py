@@ -57,9 +57,9 @@ clean`` empties it by age.
 """
 
 ASSET_CONTAINER = "assets"
-"""The subdir holding a host's assets, one slot per directory (``asset.json`` + payload).
+"""The subdir holding a host's assets, one slot per directory (``asset.json`` and any managed payload).
 
-An attempt's product is slotted by run (``<run>--<title>``); an import by title.
+An attempt's product is slotted by run (``<run>--<title>``); an import or external link by title.
 """
 
 WORKFLOW_LIB_CONTAINER = "lib"

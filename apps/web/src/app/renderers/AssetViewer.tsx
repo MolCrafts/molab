@@ -236,7 +236,7 @@ export const AssetViewer = (
     ? {
         key: "import",
         label: importSource(origin?.uri ?? null),
-        sub: `imported ${formatRelative(summary.updatedAt)}`,
+        sub: origin?.drift ?? `imported ${formatRelative(summary.updatedAt)}`,
         icon: <LinkRegular aria-hidden className={layoutStyles.icon} />,
         mono: true,
         selected: samePick(picked, { kind: "origin" }),
@@ -383,7 +383,13 @@ export const AssetViewer = (
                   onClick: () => toggle({ kind: "input", assetId: input.id }),
                 }))}
                 origin={originNode}
-                originTitle={imported ? "Imported from" : "Produced by"}
+                originTitle={
+                  origin?.kind === "external"
+                    ? "Linked at"
+                    : imported
+                      ? "Imported from"
+                      : "Produced by"
+                }
                 self={{
                   key: summary.id,
                   label: summary.name,

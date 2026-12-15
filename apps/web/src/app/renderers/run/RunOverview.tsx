@@ -595,10 +595,10 @@ const outputRows = (
   return [
     ...(outputs?.assets ?? []).map((asset) => ({
       key: `asset:${asset.id}`,
-      name: basename(asset.file) || asset.title,
+      name: asset.file ? basename(asset.file) : asset.title,
       meta: [asset.mediaType, formatBytes(asset.size)].filter(Boolean).join(" · "),
       assetId: asset.id,
-      view: viewOf(asset.file),
+      view: asset.file ? viewOf(asset.file) : null,
     })),
     // Records (execution.json, workflow.json) are molab's bookkeeping, not what the run produced.
     ...(outputs?.evidence ?? [])

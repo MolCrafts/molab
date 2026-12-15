@@ -412,7 +412,9 @@ def _open_executors(
     return _Executors(by_task, runners, pool, _code_locator(run_context))
 
 
-def _declared_asset_inputs(run_context: object) -> tuple[tuple[str, ...], dict[str, str]]:
+def _declared_asset_inputs(
+    run_context: object, state: WorkflowState
+) -> tuple[tuple[str, ...], dict[str, str]]:
     """Asset refs a run declares, plus titles that can bind as parameters.
 
     A title binds only when it is a unique Python identifier. A title that
@@ -438,6 +440,7 @@ def _declared_asset_inputs(run_context: object) -> tuple[tuple[str, ...], dict[s
         if asset is None:
             raise KeyError(f"run input {asset_id} is not an asset")
         ref = asset.ref
+        state.asset_digests[ref] = asset.content.digest
         refs.append(ref)
         by_title.setdefault(asset.title, []).append(ref)
     bindings = {
@@ -612,7 +615,7 @@ class WorkflowRuntime:
         body_names = {par.body for par in compiled._parallels}
         if run_context is not None:
             params = getattr(run_context, "params", None) or {}
-            asset_inputs, asset_bindings = _declared_asset_inputs(run_context)
+            asset_inputs, asset_bindings = _declared_asset_inputs(run_context, state)
             for reg in compiled._tasks:
                 name = reg.name
                 if reg.depends_on or name in body_names or name in state.seeded:

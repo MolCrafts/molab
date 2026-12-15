@@ -4,7 +4,7 @@ Reproducibility in Molab is not only about rerunning code. It's about recovering
 
 ## Assets as named resources
 
-An Asset is one registered file: one id, one content, one ref `molab:asset/<id>`. It lives under the workspace, a project, or an experiment (`assets/<slug>/asset.json` plus the payload). A run does not keep a second copy. Logs, checkpoints, and `metrics.mlp.jsonl` are evidence of the attempt. They are not assets.
+An Asset is one registered file: one id, one content, one ref `molab:asset/<id>`. It lives under the workspace, a project, or an experiment in `assets/<slug>/asset.json`. Imports and run products store their payload beside this record. An external asset records an absolute location and file metadata instead. A run does not keep a second copy. Logs, checkpoints, and `metrics.mlp.jsonl` are evidence of the attempt. They are not assets.
 
 | Scope | Example |
 |---|---|

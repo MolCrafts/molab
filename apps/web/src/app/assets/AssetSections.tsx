@@ -546,6 +546,7 @@ export const InputDetails = ({ asset }: { asset: AssetSummary }): JSX.Element =>
             : asset.origin?.uri || "imported"}
         </span>
       </Fact>
+      {asset.origin?.drift && <Fact label="Drift">{asset.origin.drift}</Fact>}
       <Fact label="Registered">{formatRelative(asset.updatedAt)}</Fact>
     </Group>
   );
@@ -555,7 +556,7 @@ export const InputDetails = ({ asset }: { asset: AssetSummary }): JSX.Element =>
 export const ImportDetails = ({ asset }: { asset: AssetSummary }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
-    <Group title="Imported from">
+    <Group title={asset.origin?.kind === "external" ? "Linked at" : "Imported from"}>
       <span className={layoutStyles.importDetailsRow}>
         <LinkRegular aria-hidden className={layoutStyles.assetDetailsIcon} />
         {asset.origin?.uri ? (
@@ -564,7 +565,10 @@ export const ImportDetails = ({ asset }: { asset: AssetSummary }): JSX.Element =
           <span className={layoutStyles.caption}>Not recorded</span>
         )}
       </span>
-      <Fact label="Imported">{formatRelative(asset.updatedAt)}</Fact>
+      {asset.origin?.drift && <Fact label="Drift">{asset.origin.drift}</Fact>}
+      <Fact label={asset.origin?.kind === "external" ? "Linked" : "Imported"}>
+        {formatRelative(asset.updatedAt)}
+      </Fact>
     </Group>
   );
 };

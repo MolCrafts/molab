@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from molab.workspace.asset_repository import scan_asset_repositories
-from molab.workspace.domain import Asset, AssetScope, ExecutionOrigin
+from molab.workspace.domain import Asset, AssetScope, ExecutionOrigin, ExternalOrigin
 from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
 
 from ..dependencies import get_workspace
@@ -37,10 +37,12 @@ def _scope_info(scope: AssetScope) -> CatalogScopeInfo:
     )
 
 
-def _named_asset_at(workspace, target: Path) -> Asset | None:  # noqa: ANN001
+def _named_asset_at(workspace, target: Path, *, external_only: bool) -> Asset | None:  # noqa: ANN001
     """The named asset whose payload resolves to *target*, if any."""
     for repository in scan_asset_repositories(workspace):
         for asset in repository.list():
+            if external_only and not isinstance(asset.origin, ExternalOrigin):
+                continue
             try:
                 payload = Path(repository.payload_path(asset.id)).resolve()
             except _PAYLOAD_MISS:
@@ -57,9 +59,7 @@ def catalog_by_path(
 ) -> CatalogByPathResponse:
     """Reverse lookup: find the producer for a given workspace path.
 
-    Accepts either an absolute path (must be inside the workspace) or a
-    workspace-relative path. Rejects absolute paths outside the workspace
-    root with HTTP 400.
+    An absolute path outside the workspace must name a registered external asset.
     """
     root = Path(workspace.root).resolve()
     raw = Path(path).expanduser()
@@ -67,14 +67,11 @@ def catalog_by_path(
         target = raw.resolve()
     else:
         target = (root / path.lstrip("/")).resolve()
-    try:
-        target.relative_to(root)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Path is outside workspace root") from exc
-
-    workspace_rel = str(target.relative_to(root))
-
-    named = _named_asset_at(workspace, target)
+    outside = not target.is_relative_to(root)
+    named = _named_asset_at(workspace, target, external_only=outside)
+    if outside and (not raw.is_absolute() or named is None):
+        raise HTTPException(status_code=400, detail="Path is outside workspace root")
+    workspace_rel = _path_under_root(root, str(target))
     if named is not None:
         origin = named.origin
         producer = None

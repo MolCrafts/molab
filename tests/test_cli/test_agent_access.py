@@ -202,3 +202,21 @@ def test_the_cli_reference_lists_every_command() -> None:
     commands = set(walk(typer.main.get_command(molab.cli.app), []))
     missing = {c for c in commands if not any(n == c or n.startswith(c + " ") for n in names)}
     assert not missing, sorted(missing)
+
+
+def test_link_verify_and_delete_keep_external_bytes(lab: Workspace, tmp_path: Path) -> None:
+    path = tmp_path / "external"
+    path.write_text("sample")
+    result = _cli(lab, "asset", "link", "raw", str(path), "-p", "md")
+    assert result.exit_code == 0, result.output
+    asset_id = result.stdout.strip().split("\t")[-1]
+    info = json.loads(_cli(lab, "asset", "info", asset_id, "--json").stdout)
+    assert info["origin"] == {"kind": "external", "location": str(path)}
+    assert info["drift"] == "ok"
+    assert json.loads(_cli(lab, "asset", "verify", asset_id, "--json").stdout)["status"] == "ok"
+    path.write_text("new bytes")
+    failed = _cli(lab, "asset", "verify", asset_id)
+    assert failed.exit_code == 1 and info["digest"] in "".join(failed.stderr.split())
+    assert _cli(lab, "asset", "delete", asset_id).exit_code == 0
+    assert path.read_text() == "new bytes"
+    assert not lab.project("md").assets.list()

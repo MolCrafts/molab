@@ -243,7 +243,8 @@ const originFromExtra = (extra: Record<string, unknown> | undefined): AssetOrigi
     runId: extraString(extra, "runId"),
     executionId: extraString(extra, "executionId"),
     task: extraString(extra, "task"),
-    uri: extraString(extra, "uri"),
+    uri: extraString(extra, "location") ?? extraString(extra, "uri"),
+    drift: extraString(extra, "drift"),
   };
 };
 
@@ -264,7 +265,7 @@ export const mapAssets = (
         scopeKind: "project",
         projectId: asset.projectId || projectId,
         ref: asset.ref,
-        file: asset.file || undefined,
+        file: asset.location ?? asset.file ?? undefined,
         mediaType: asset.mediaType ?? null,
         origin: {
           kind: asset.originKind,
@@ -273,7 +274,8 @@ export const mapAssets = (
           runId: asset.runId ?? null,
           executionId: asset.executionId ?? null,
           task: asset.task ?? null,
-          uri: asset.uri ?? null,
+          uri: asset.location ?? asset.uri ?? null,
+          drift: asset.drift,
         },
       };
     }

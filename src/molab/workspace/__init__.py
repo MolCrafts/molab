@@ -32,6 +32,7 @@ from .domain import (
     Execution,
     ExecutionOrigin,
     ExecutionStatus,
+    ExternalOrigin,
     ImportOrigin,
 )
 from .errors import (
@@ -106,6 +107,7 @@ __all__ = [
     "ExperimentExistsError",
     "ExperimentNotFoundError",
     "ExperimentRef",
+    "ExternalOrigin",
     "FileStore",
     "Folder",
     "FolderMoveCollisionError",
