@@ -38,7 +38,10 @@ _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
 #: Same documents, same values: tag resolution stays in Python either way, so
 #: the timestamp rule below applies to both. The C parser is what keeps a
 #: workspace of thousands of records readable in seconds (G9).
-_SafeLoader: type[yaml.SafeLoader] = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+if TYPE_CHECKING:
+    _SafeLoader = yaml.SafeLoader
+else:
+    _SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class _Loader(_SafeLoader):
@@ -55,7 +58,10 @@ _Loader.yaml_implicit_resolvers = {
 #: not 2.5 s). It writes a block sequence at its key's indentation
 #: (``tags:\n- a``), which is plain YAML and what the pure-Python fallback
 #: writes too, so the text does not depend on how PyYAML was built.
-_SafeDumper: type[yaml.SafeDumper] = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+if TYPE_CHECKING:
+    _SafeDumper = yaml.SafeDumper
+else:
+    _SafeDumper = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
 
 class _Dumper(_SafeDumper):
