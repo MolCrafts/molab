@@ -123,6 +123,7 @@ export type { TargetTestCheck } from './models/TargetTestCheck';
 export type { TargetTestResponse } from './models/TargetTestResponse';
 export type { TaskTypeListResponse } from './models/TaskTypeListResponse';
 export type { TaskTypeResponse } from './models/TaskTypeResponse';
+export type { TodoItemCounts } from './models/TodoItemCounts';
 export type { UiPluginListResponse } from './models/UiPluginListResponse';
 export type { UiPluginResponse } from './models/UiPluginResponse';
 export type { ValidationError } from './models/ValidationError';

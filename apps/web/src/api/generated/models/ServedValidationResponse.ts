@@ -4,7 +4,7 @@
 /* eslint-disable */
 import type { ValidationRow } from './ValidationRow';
 /**
- * ``molab validate`` for the served directory and what is below it.
+ * ``molab check tree`` for the served directory and what is below it.
  */
 export type ServedValidationResponse = {
     root: string;

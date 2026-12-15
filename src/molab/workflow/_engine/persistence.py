@@ -120,6 +120,8 @@ HEADER_KEYS: frozenset[str] = frozenset(
         "finished_at",
         "task_configs",
         "links",
+        "loops",
+        "parallels",
     }
 )
 
@@ -198,6 +200,14 @@ def _load(fs: FileSystem, path: str | os.PathLike[str]) -> dict[str, JSONValue] 
     if missing or foreign:
         problems = [f"missing {key}" for key in missing] + [f"unknown {key}" for key in foreign]
         raise WorkspaceFormatError(str(path), "journal header: " + ", ".join(problems))
+    for key, required in (("loops", {"iterations"}), ("parallels", {"width", "elements"})):
+        records = data[key]
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict) or not required.issubset(record) for record in records
+        ):
+            raise WorkspaceFormatError(
+                str(path), f"invalid journal {key}: expected {sorted(required)}"
+            )
     return data
 
 

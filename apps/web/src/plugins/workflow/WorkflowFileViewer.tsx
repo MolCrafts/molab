@@ -73,11 +73,36 @@ interface WorkflowFileLink {
   status: SemanticStatus;
 }
 
+type ProgressStatus = "pending" | "running" | "completed" | "failed";
+
 interface WorkflowFilePayload {
   workflow_hash?: string;
   name?: string | null;
   task_configs: WorkflowFileNode[];
   links: WorkflowFileLink[];
+  loops: Array<{
+    until: string;
+    body: string[];
+    max_iters: number;
+    on_exit: string;
+    iterations: Array<{
+      index: number;
+      status: ProgressStatus;
+      route: string | null;
+      forced_exit: boolean;
+      started_at: string;
+      finished_at: string | null;
+      tasks: Record<string, ProgressStatus | "skipped">;
+    }>;
+  }>;
+  parallels: Array<{
+    body: string;
+    map_over: string;
+    join: string;
+    max_concurrency: number;
+    width: number | null;
+    elements: Record<ProgressStatus, number>;
+  }>;
 }
 
 function parsePreview(content: string) {

@@ -190,6 +190,7 @@ class TestOpenExecutionDocument:
         assert doc is not None
         assert "schema_version" not in doc
         assert doc.keys() >= HEADER_KEYS
+        assert doc["loops"] == doc["parallels"] == []
         assert doc["execution_id"] == "e01"
         assert doc["based_on_execution_id"] is None
         assert doc["selected_tasks"] is None
@@ -367,6 +368,8 @@ def _header(eid: str) -> dict:
         "based_on_execution_id": None,
         "selected_tasks": None,
         "seeded_from": {},
+        "loops": [],
+        "parallels": [],
         "started_at": "2026-01-01T00:00:00+00:00",
         "finished_at": None,
     }
@@ -623,3 +626,188 @@ class TestLegacyJournalHelpersRemoved:
             if module in banned
         ]
         assert not offenders, "legacy journal helper still imported:\n  " + "\n  ".join(offenders)
+
+
+def _progress_workflow(*, limit=5, fail_at=None, fail_element=None):
+    wf = Workflow(name="progress", entry="sample")
+
+    @wf.task
+    def sample(value: int | None = None) -> int:
+        n = (value or 0) + 1
+        if n == fail_at:
+            raise ValueError("sampling failed")
+        return n
+
+    @wf.task(depends_on=["sample"])
+    def converged(sample: int) -> tuple[int, Next]:
+        return sample, Next("exit" if sample == 3 else "continue")
+
+    @wf.task
+    def temperatures(value: int) -> list[int]:
+        return list(range(value))
+
+    @wf.task
+    def equilibrate(value: int) -> int:
+        if value == fail_element:
+            raise ValueError("element failed")
+        return value
+
+    @wf.task
+    def collect(values: list[int]) -> int:
+        return sum(values)
+
+    wf.loop(
+        body=["sample", "converged"], until="converged", max_iters=limit, on_exit="temperatures"
+    )
+    wf.parallel(map_over="temperatures", body="equilibrate", join="collect", max_concurrency=2)
+    return wf.compile()
+
+
+def test_progress_from_creation_through_exit(tmp_path: Path) -> None:
+    run = _run(tmp_path)
+    compiled = _progress_workflow()
+    directory = tmp_path / "initial"
+    open_execution_document(directory, execution_id="e01", compiled=compiled)
+    close_execution_document(directory)
+    initial = json.loads((directory / "workflow.json").read_text())
+    graph = compiled.to_graph_ir()
+    assert initial["loops"] == [dict(graph.loops[0].model_dump(mode="json"), iterations=[])]
+    assert initial["parallels"] == [
+        dict(
+            graph.parallels[0].model_dump(mode="json"),
+            width=None,
+            elements={"pending": 0, "running": 0, "completed": 0, "failed": 0},
+        )
+    ]
+    _execute(run, compiled)
+    doc = read_journal(run, "e01")
+    iterations = doc["loops"][0]["iterations"]
+    assert [it["index"] for it in iterations] == [1, 2, 3]
+    assert [it["route"] for it in iterations] == ["continue", "continue", "exit"]
+    for it in iterations:
+        assert it["status"] == "completed" and not it["forced_exit"]
+        assert it["started_at"] <= it["finished_at"]
+        assert it["tasks"] == {"sample": "completed", "converged": "completed"}
+    assert _record(doc, "converged")["route"] == "exit"
+    assert doc["parallels"][0]["width"] == 3
+    assert doc["parallels"][0]["elements"] == {
+        "pending": 0,
+        "running": 0,
+        "completed": 3,
+        "failed": 0,
+    }
+
+
+def test_forced_iteration(tmp_path: Path) -> None:
+    from molab.workflow.types import LoopMaxItersExceeded
+
+    run = _run(tmp_path)
+    with pytest.warns(LoopMaxItersExceeded):
+        _execute(run, _progress_workflow(limit=2))
+    iterations = read_journal(run, "e01")["loops"][0]["iterations"]
+    assert [(it["route"], it["forced_exit"]) for it in iterations] == [
+        ("continue", False),
+        ("exit", True),
+    ]
+
+
+def test_failed_iteration(tmp_path: Path) -> None:
+    run = _run(tmp_path)
+    assert _execute(run, _progress_workflow(fail_at=2)).status == "failed"
+    doc = read_journal(run, "e01")
+    first, failed = doc["loops"][0]["iterations"]
+    assert first["status"] == "completed"
+    assert failed["status"] == "failed" and failed["finished_at"]
+    assert failed["route"] is None and not failed["forced_exit"]
+    assert failed["tasks"] == {"sample": "failed", "converged": "pending"}
+    assert doc["parallels"][0]["width"] is None
+
+
+def test_failed_parallel(tmp_path: Path) -> None:
+    from molab.workflow import ParallelExecutionError
+
+    run = _run(tmp_path)
+    with pytest.raises(ParallelExecutionError):
+        _execute(run, _progress_workflow(fail_element=1))
+    doc = read_journal(run, "e01")
+    assert _record(doc, "equilibrate")["status"] == "failed"
+    assert doc["parallels"][0]["elements"] == {
+        "pending": 0,
+        "running": 0,
+        "completed": 2,
+        "failed": 1,
+    }
+
+
+def test_nested_loop_iterations(tmp_path: Path) -> None:
+    wf = Workflow(name="nested", entry="outer")
+
+    @wf.task
+    def outer(value: int = 0) -> int:
+        return value
+
+    @wf.task
+    def inner(value: int) -> int:
+        return value + 1
+
+    @wf.task(depends_on=["inner"])
+    def inner_check(inner: int) -> tuple[int, Next]:
+        return inner, Next("exit" if inner % 2 == 0 else "continue")
+
+    @wf.task
+    def outer_check(value: int) -> tuple[int, Next]:
+        return value, Next("exit" if value == 4 else "continue")
+
+    wf.control("outer", "inner")
+    wf.loop(body=["outer", "inner", "inner_check"], until="outer_check", max_iters=2)
+    wf.loop(body=["inner"], until="inner_check", max_iters=2, on_exit="outer_check")
+    run = _run(tmp_path)
+    _execute(run, wf.compile())
+    outer_loop, inner_loop = read_journal(run, "e01")["loops"]
+    assert [it["route"] for it in outer_loop["iterations"]] == ["continue", "exit"]
+    assert [it["index"] for it in outer_loop["iterations"]] == [1, 2]
+    assert [it["index"] for it in inner_loop["iterations"]] == [1, 2, 3, 4]
+    assert [it["route"] for it in inner_loop["iterations"]] == ["continue", "exit"] * 2
+    for it in outer_loop["iterations"]:
+        assert it["tasks"] == dict.fromkeys(outer_loop["body"], "completed")
+
+
+def test_progress_during_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = _run(tmp_path)
+    snapshots = []
+    put = journal_writer._put_journal
+
+    def capture(directory, doc):
+        put(directory, doc)
+        snapshots.append(json.loads((directory / "workflow.json").read_text()))
+
+    monkeypatch.setattr(journal_writer, "_put_journal", capture)
+    monkeypatch.setattr(journal_writer, "WORKFLOW_JSON_MAX_STALENESS_S", 0)
+    _execute(run, _progress_workflow())
+    running = next(
+        doc["loops"][0]["iterations"][-1]
+        for doc in snapshots
+        if _record(doc, "sample")["status"] == "running"
+    )
+    assert running["route"] is running["finished_at"] is None
+    assert running["status"] == "running"
+    assert running["tasks"] == {"sample": "running", "converged": "pending"}
+    counts = [
+        doc["parallels"][0]["elements"]
+        for doc in snapshots
+        if doc["parallels"][0]["width"] is not None
+    ]
+    assert all(sum(row.values()) == 3 and row["running"] <= 2 for row in counts)
+    assert counts[0]["pending"] == 3
+    assert {row["completed"] for row in counts} == {0, 1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    ("key", "field"), [("loops", "iterations"), ("parallels", "elements"), ("parallels", "width")]
+)
+def test_declaration_without_progress_is_refused(tmp_path: Path, key: str, field: str) -> None:
+    run = _run(tmp_path)
+    _execute(run, _progress_workflow())
+    _rewrite(run, lambda doc: doc[key][0].pop(field))
+    with pytest.raises(WorkspaceFormatError, match=key):
+        read_journal(run, "e01")

@@ -21,7 +21,7 @@ import json
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, cast
 
 from mollog import get_logger
 
@@ -71,12 +71,16 @@ def _initial_document(
         "finished_at": None,
     }
     if compiled is None:
-        return {**header, "task_configs": [], "links": []}
+        return {**header, "task_configs": [], "links": [], "loops": [], "parallels": []}
 
     # Observability serialization: tolerate slug-less tasks (decorator /
     # bare ``Task`` subclasses) — the journal is never round-tripped, so a
     # missing ``task_type`` must not crash the run.
     ir = copy.deepcopy(compiled.to_ir(strict=False))
+    for loop in _iter_dicts(ir["loops"]):
+        loop["iterations"] = []
+    for parallel in _iter_dicts(ir["parallels"]):
+        _reset_fanout(parallel, None)
     raw_tasks = ir.get("task_configs", [])
     raw_links = ir.get("links", [])
     tasks: list[JSONValue] = (
@@ -287,6 +291,56 @@ def _mutate_document(
         _put_journal(journal_dir, data)
 
 
+def begin_iteration(journal_dir: Path | None, until: str, index: int) -> None:
+    """Open the engine's iteration before any body task can fail."""
+
+    def _apply(data: dict[str, JSONValue]) -> None:
+        loop = next(loop for loop in _iter_dicts(data["loops"]) if loop["until"] == until)
+        iterations = cast(list[JSONValue], loop["iterations"])
+        iterations.append(
+            {
+                "index": index,
+                "status": "running",
+                "started_at": _now(),
+                "finished_at": None,
+                "route": None,
+                "forced_exit": False,
+                "tasks": dict.fromkeys(cast(list[str], loop["body"]), "pending"),
+            }
+        )
+
+    _mutate_document(journal_dir, _apply)
+
+
+def _reset_fanout(parallel: dict[str, JSONValue], width: int | None) -> None:
+    parallel["width"] = width
+    parallel["elements"] = {"pending": width or 0, "running": 0, "completed": 0, "failed": 0}
+
+
+def _parallel(data: dict[str, JSONValue], body: str) -> dict[str, JSONValue]:
+    return next(par for par in _iter_dicts(data["parallels"]) if par["body"] == body)
+
+
+def mark_element(
+    journal_dir: Path | None, body: str, status: Literal["running", "completed", "failed"]
+) -> None:
+    """Move one element between buckets when it acquires or releases a slot."""
+
+    def _apply(data: dict[str, JSONValue]) -> None:
+        counts = cast(dict[str, int], _parallel(data, body)["elements"])
+        counts["pending" if status == "running" else "running"] -= 1
+        counts[status] += 1
+
+    _mutate_document(journal_dir, _apply, flush=status != "running")
+
+
+def _current_iteration(loop: dict[str, JSONValue]) -> dict[str, JSONValue] | None:
+    iterations = cast(list[dict[str, JSONValue]], loop["iterations"])
+    if iterations and iterations[-1]["status"] == "running":
+        return iterations[-1]
+    return None
+
+
 def mark_task_status(
     journal_dir: Path | None,
     task_name: str,
@@ -304,6 +358,7 @@ def mark_task_status(
     ended: bool = False,
     route: str | None = None,
     forced_exit: bool | None = None,
+    width: int | None = None,
 ) -> None:
     """Update one task record and its adjacent links in the journal.
 
@@ -328,6 +383,22 @@ def mark_task_status(
 
     def _apply(data: dict[str, JSONValue]) -> None:
         now = _now()
+        if width is not None:
+            _reset_fanout(_parallel(data, task_name), width)
+        for loop in _iter_dicts(data["loops"]):
+            current = _current_iteration(loop)
+            if current is None:
+                continue
+            tasks = cast(dict[str, str], current["tasks"])
+            if task_name in tasks:
+                tasks[task_name] = status
+            if (task_name == loop["until"] and status == "completed") or (
+                status == "failed" and (task_name in tasks or task_name == loop["until"])
+            ):
+                current.update(
+                    status=status, finished_at=now, route=route, forced_exit=bool(forced_exit)
+                )
+
         for task in _iter_dicts(data.get("task_configs", [])):
             if _task_id(task) == task_name:
                 task["status"] = status
@@ -404,6 +475,12 @@ def mark_workflow_finished(journal_dir: Path | None, *, succeeded: bool) -> None
 
     def _apply(data: dict[str, JSONValue]) -> None:
         data["finished_at"] = _now()
+        for loop in _iter_dicts(data["loops"]):
+            current = _current_iteration(loop)
+            if current is not None:
+                current.update(
+                    status="completed" if succeeded else "failed", finished_at=data["finished_at"]
+                )
         if succeeded:
             for link in _iter_dicts(data.get("links", [])):
                 if link.get("status") == "running":
