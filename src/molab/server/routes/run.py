@@ -449,7 +449,7 @@ def get_execution_outputs(
     from molab.workspace.asset_repository import assets_produced_by
 
     produced = assets_produced_by(workspace, execution_id, run_id=run.id)
-    asset_responses = [ManagedAssetResponse.from_model(asset) for asset in produced]
+    asset_responses = [ManagedAssetResponse.from_model(asset, workspace.fs) for asset in produced]
     # Registered bytes live with the asset record, outside this attempt.
     # What remains under a product directory is a working file.
     unregistered: list[RunFileNode] = []
@@ -528,7 +528,7 @@ def download_asset_content(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if not workspace.fs.is_file(location):
         raise HTTPException(status_code=404, detail="asset payload not found")
-    filename = Path(asset.file).name
+    filename = Path(location).name
     return StreamingResponse(
         iter_file_chunks(workspace.fs, location, size=workspace.fs.getsize(location)),
         media_type=asset.media_type or "application/octet-stream",

@@ -157,7 +157,7 @@ def _describe_asset(
     entities: dict[str, Entity], root: Path, experiment: Experiment, asset: Asset
 ) -> None:
     payload = Path(experiment.assets.payload_path(asset.id))
-    rel = payload.relative_to(root).as_posix()
+    rel = payload.as_uri() if asset.file is None else payload.relative_to(root).as_posix()
     facts: Entity = {
         "name": asset.title,
         "identifier": asset.ref,

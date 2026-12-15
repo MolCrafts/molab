@@ -153,7 +153,14 @@ export function KnowledgeEvidence({
               {asset.sizeBytes === null ? "unknown size" : formatBytes(asset.sizeBytes)}
             </span>
           </div>
-          {asset.origin?.uri && <p className={mapStyles.path}>Imported from {asset.origin.uri}</p>}
+          {asset.origin?.uri && (
+            <p className={mapStyles.path}>
+              {asset.origin.kind === "external"
+                ? `Linked · ${asset.origin.drift}`
+                : "Imported from"}{" "}
+              {asset.origin.uri}
+            </p>
+          )}
           <div className={mapStyles.evidenceContent}>
             <AssetContent asset={asset} kind={kindOfAsset(asset)} mode="thumb" />
           </div>

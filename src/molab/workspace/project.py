@@ -248,6 +248,27 @@ class Project(Folder):
         """Persist current metadata to the ``index.md`` record."""
         self._write_record(self._canonical_record())
 
+    def link_asset(
+        self,
+        title: str,
+        src: str | _LocalPath,
+        *,
+        media_type: str | None = None,
+        tags: dict[str, str] | None = None,
+    ) -> Asset:
+        """Register a file or directory without copying its bytes.
+
+        Args:
+            title: Project asset slot.
+            src: Absolute path visible on the execution host.
+            media_type: Optional media type.
+            tags: Optional labels.
+
+        Returns:
+            The asset identified by the source content.
+        """
+        return self.assets.link_asset(title, src, media_type=media_type, tags=tags)
+
     def import_asset(
         self,
         title: str,

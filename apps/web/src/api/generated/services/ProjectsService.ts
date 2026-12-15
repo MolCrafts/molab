@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { AssetImportRequest } from '../models/AssetImportRequest';
+import type { AssetLinkRequest } from '../models/AssetLinkRequest';
 import type { ManagedAssetResponse } from '../models/ManagedAssetResponse';
 import type { MessageResponse } from '../models/MessageResponse';
 import type { ProjectCreateRequest } from '../models/ProjectCreateRequest';
@@ -155,6 +156,36 @@ export class ProjectsService {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/api/projects/{project_id}/assets',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Link Project Asset
+     * Register an external file or directory without copying it.
+     * @param projectId
+     * @param requestBody
+     * @param molabSession
+     * @returns ManagedAssetResponse Successful Response
+     * @throws ApiError
+     */
+    public static linkProjectAsset(
+        projectId: string,
+        requestBody: AssetLinkRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<ManagedAssetResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/assets/link',
             path: {
                 'project_id': projectId,
             },
@@ -389,6 +420,39 @@ export class ProjectsService {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/api/workspaces/{ws}/projects/{project_id}/assets',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Link Project Asset
+     * Register an external file or directory without copying it.
+     * @param projectId
+     * @param ws
+     * @param requestBody
+     * @param molabSession
+     * @returns ManagedAssetResponse Successful Response
+     * @throws ApiError
+     */
+    public static linkProjectAssetWs(
+        projectId: string,
+        ws: string,
+        requestBody: AssetLinkRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<ManagedAssetResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/assets/link',
             path: {
                 'project_id': projectId,
                 'ws': ws,

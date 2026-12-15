@@ -6,6 +6,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from molab.fs import LocalFS
 from molab.server.schemas.responses import ExperimentResponse, ProjectResponse, RunResponse
 from molab.workspace import Workspace
 from molab.workspace.domain import SourceManifest
@@ -207,7 +208,7 @@ class TestManagedAssetResponse:
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
             created_by=_agent(),
         )
-        body = ManagedAssetResponse.from_model(asset)
+        body = ManagedAssetResponse.from_model(asset, LocalFS())
         assert body.projectId == "owner"
         assert body.ref == "molab:asset/a"
         assert body.originKind == "execution"
@@ -234,7 +235,7 @@ class TestManagedAssetResponse:
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
             created_by=_agent(),
         )
-        body = ManagedAssetResponse.from_model(asset)
+        body = ManagedAssetResponse.from_model(asset, LocalFS())
         assert body.projectId is None
         assert body.originKind == "import"
         assert body.originProjectId is None

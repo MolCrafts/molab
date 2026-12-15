@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Final, Literal
+from pathlib import Path
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from molab._typing import JSONValue
 
@@ -443,14 +444,40 @@ class ImportOrigin(BaseModel):
     uri: str
 
 
-AssetOrigin = Annotated[ExecutionOrigin | ImportOrigin, Field(discriminator="kind")]
+class ExternalFile(BaseModel):
+    """Stat snapshot of one linked file."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    size: int = Field(ge=0)
+    mtime_ns: int
+
+
+class ExternalOrigin(BaseModel):
+    """Absolute location and file stats keyed by relative path, or "." for a file."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["external"] = "external"
+    location: str
+    files: dict[str, ExternalFile]
+
+    @field_validator("location")
+    @classmethod
+    def _absolute(cls, value: str) -> str:
+        if not Path(value).is_absolute():
+            raise ValueError(f"external location must be absolute: {value}")
+        return value
+
+
+AssetOrigin = Annotated[
+    ExecutionOrigin | ImportOrigin | ExternalOrigin, Field(discriminator="kind")
+]
 """Where an :class:`Asset`'s bytes came from."""
 
 
 class Asset(BaseModel):
     """One registered file: one id, one content, one ``molab:asset/<id>`` ref.
 
-    The record and the bytes live together under the owning scope's
+    The record and any managed payload live under the owning scope's
     ``assets/`` directory. ``scope`` is not persisted. The directory is the
     owner, and the repository injects it on read. The same bytes registered
     again return this id. One asset per slot (its title, plus its run for an
@@ -462,8 +489,8 @@ class Asset(BaseModel):
         title: Display label.
         content: Digest and size of the bytes.
         media_type: Optional media type.
-        origin: The attempt that produced the file, or the import.
-        file: Payload file name inside the asset directory.
+        origin: Producing attempt, import or external location.
+        file: Managed payload name, absent for external assets.
         created_at: When the asset was registered. A naive value is read as UTC.
         created_by: Who registered it.
         tags: Free-form string tags.
@@ -480,11 +507,27 @@ class Asset(BaseModel):
     content: ContentRef
     media_type: str | None = None
     origin: AssetOrigin
-    file: str
+    file: str | None = Field(default=None, min_length=1)
     created_at: datetime
     created_by: AgentRef
     tags: dict[str, str] = Field(default_factory=dict)
     replaced_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _storage(self) -> Self:
+        if isinstance(self.origin, ExternalOrigin):
+            if "file" in self.model_fields_set:
+                raise ValueError("an external asset has no payload file")
+            files = self.origin.files
+            if (
+                (self.content.kind == "file" and set(files) != {"."})
+                or (self.content.kind == "directory" and "." in files)
+                or sum(item.size for item in files.values()) != self.content.size
+            ):
+                raise ValueError("external file snapshot does not match content")
+        elif self.file is None:
+            raise ValueError("a managed asset requires a payload file")
+        return self
 
     @property
     def project_id(self) -> str | None:
@@ -518,6 +561,8 @@ __all__ = [
     "ExecutionMode",
     "ExecutionOrigin",
     "ExecutionStatus",
+    "ExternalFile",
+    "ExternalOrigin",
     "ImportOrigin",
     "InputPin",
     "RunStatusSummary",

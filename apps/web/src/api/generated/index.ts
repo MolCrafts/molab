@@ -9,6 +9,7 @@ export type { OpenAPIConfig } from './core/OpenAPI';
 
 export { AgentRef } from './models/AgentRef';
 export type { AssetImportRequest } from './models/AssetImportRequest';
+export type { AssetLinkRequest } from './models/AssetLinkRequest';
 export type { AssetRefResponse } from './models/AssetRefResponse';
 export type { AuthStatusResponse } from './models/AuthStatusResponse';
 export type { AuthTokenResponse } from './models/AuthTokenResponse';

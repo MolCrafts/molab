@@ -274,7 +274,7 @@ def assemble_workspace_context(
                 try:
                     relative = Path(location).resolve().relative_to(root_path).as_posix()
                 except ValueError:
-                    relative = ""
+                    relative = location
             assets.append(
                 ContextAsset(
                     asset_id=asset.id,

@@ -83,7 +83,9 @@ export const contextSentence = (
 ): string => {
   const { producer, usedBy, imported, asset, kind } = context;
   const parts: string[] = [];
-  if (imported) parts.push(`Imported from ${importSource(asset.origin?.uri ?? null)}`);
+  if (asset.origin?.kind === "external")
+    parts.push(`Linked at ${asset.origin.uri} · ${asset.origin.drift}`);
+  else if (imported) parts.push(`Imported from ${importSource(asset.origin?.uri ?? null)}`);
   else if (producer)
     parts.push(
       `${KIND_NOUN[kind]} from ${runName(producer)} in ${producer.experimentName || producer.experimentId}`,
@@ -190,12 +192,13 @@ export const groupAssets = (
   };
   for (const asset of assets) {
     if (isImported(asset)) {
+      const external = asset.origin?.kind === "external";
       add(
-        "imported",
+        external ? "external" : "imported",
         () => ({
-          key: "imported",
+          key: external ? "external" : "imported",
           kind: "imported",
-          title: "Imported",
+          title: external ? "External" : "Imported",
           where: null,
           count: 0,
           blocks: [],

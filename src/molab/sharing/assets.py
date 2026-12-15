@@ -18,6 +18,7 @@ from mollog import get_logger
 from molab.atomicio import atomic_write_json
 from molab.fs.local import LocalFS
 from molab.workspace.asset_repository import asset_by_id, scan_asset_repositories
+from molab.workspace.domain import ExternalOrigin
 
 from .models import (
     AssetInventoryItem,
@@ -140,13 +141,20 @@ class AssetPublisher:
             if asset.content.size > self.storage.max_file_bytes:
                 raise SharingError(413, "Asset exceeds the cluster's publication size limit")
             repository = workspace.assets_at(asset.scope)
-            slug = repository.find_slug(asset.id)
-            if slug is None:
-                raise SharingError(404, "Asset no longer exists")
-            # Asset.file is persisted user data: it must not select a path.
-            if Path(asset.file).name != asset.file or asset.file in {".", "..", ""}:
-                raise SharingError(422, "Asset payload must name one regular file")
-            source = Path(repository.assets_dir) / slug / asset.file
+            if isinstance(asset.origin, ExternalOrigin):
+                try:
+                    source = Path(repository.payload_path(asset.id))
+                except ValueError as exc:
+                    raise SharingError(409, str(exc)) from exc
+            else:
+                # A managed payload name must not select a path outside its slot.
+                if (
+                    not asset.file
+                    or Path(asset.file).name != asset.file
+                    or asset.file in {".", ".."}
+                ):
+                    raise SharingError(422, "Asset payload must name one regular file")
+                source = Path(repository.payload_location(asset.id))
             preparation = PrepareAssetShare(
                 workspace_id=workspace.metadata.id,
                 project_id=body.project_id,

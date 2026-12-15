@@ -121,3 +121,33 @@ class TestRunInputLineage:
             for asset in assets_produced_by(ws, "e02", run_id=run.id)
             if isinstance(asset.origin, ExecutionOrigin) and asset.origin.run_id == run.id
         ] == []
+
+
+def test_external_input_binding_and_cache_follow_content(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    project = ws.add_project("p")
+    path = tmp_path / "source"
+    path.mkdir()
+    member = path / "sample"
+    member.write_text("first")
+    linked = project.link_asset("raw", path)
+    run = project.add_experiment("exp").add_run(inputs=(linked.id,))
+    wf = Workflow(name="read")
+
+    @wf.task
+    def read(ctx: TaskContext, raw: Path, inputs: tuple[Path, ...]) -> dict:
+        assert inputs == (raw,) == (path,)
+        result = ctx.workdir / "summary"
+        result.write_text((raw / "sample").read_text().upper())
+        return {"summary": ctx.register(result, title="summary")}
+
+    compiled = wf.compile()
+    run.execute(compiled)
+    (first,) = _produced(run)
+    assert lineage.ancestors(ws, first.id) == {linked.id}
+    member.write_text("second")
+    assert project.link_asset("raw", path).id == linked.id
+    run.execute(compiled, rerun=True)
+    (second,) = _produced(run)
+    assert second.id == first.id and second.content != first.content
+    assert Path(run.asset_path(second.id)).read_text(encoding="utf-8") == "SECOND"

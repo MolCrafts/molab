@@ -190,3 +190,30 @@ class TestImportProjectAsset:
                 f"/api/projects/{project.id}/assets", json={"name": "x", "path": "../outside.txt"}
             )
         assert response.status_code == 422, response.text
+
+
+def test_external_project_asset(served, fresh_run, tmp_path: Path) -> None:
+    ws, exp, _run = fresh_run
+    path = tmp_path / "external"
+    path.write_bytes(HELLO)
+    url = f"/api/projects/{exp.project.id}/assets"
+    with served(ws) as client:
+        assert (
+            client.post(f"{url}/link", json={"name": "raw", "path": "relative"}).status_code == 422
+        )
+        response = client.post(f"{url}/link", json={"name": "raw", "path": str(path)})
+        assert response.status_code == 201, response.text
+        asset = response.json()
+        assert asset["location"] == str(path) and asset["drift"] == "ok"
+        assert asset["originKind"] == "external" and asset["file"] is None
+        for base in (url, "/api/assets"):
+            assert client.get(f"{base}/{asset['id']}/download").content == HELLO
+        catalog = client.get("/api/catalog/by-path", params={"path": str(path)})
+        assert catalog.json()["assetId"] == asset["id"]
+        path.write_text("changed")
+        assert client.get(url).json()[0]["drift"] == "changed"
+        path.unlink()
+        for base in (url, "/api/assets"):
+            assert client.get(f"{base}/{asset['id']}").json()["drift"] == "missing"
+            failure = client.get(f"{base}/{asset['id']}/download")
+            assert failure.status_code == 409 and str(path) in failure.text

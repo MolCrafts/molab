@@ -314,7 +314,10 @@ const AssetRow = ({
     >
       <span className={layoutStyles.row}>
         <AssetKindIcon kind={kindOfAsset(asset)} />
-        <span className={layoutStyles.label}>{asset.name}</span>
+        <span className={layoutStyles.label}>
+          {asset.name}
+          {asset.origin?.drift && ` · ${asset.origin.drift}`}
+        </span>
       </span>
       <span className={layoutStyles.caption}>
         {asset.sizeBytes != null ? formatBytes(asset.sizeBytes) : "—"}

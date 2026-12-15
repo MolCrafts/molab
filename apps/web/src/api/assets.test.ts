@@ -54,3 +54,23 @@ describe("asset producing scope", () => {
     }
   });
 });
+
+it("shows the linked location and drift through both asset adapters", () => {
+  const wire: ManagedAssetResponse = {
+    id: "linked",
+    title: "raw",
+    createdAt: "2026-01-01",
+    ref: "molab:asset/linked",
+    digest: "sha256:x",
+    size: 2,
+    file: null,
+    originKind: "external",
+    location: "/data/run",
+    drift: "changed",
+  };
+  expect(assetOriginText(wire)).toBe("/data/run · changed");
+  for (const asset of mapAssets([wire, projectAssetView(wire)])) {
+    expect(asset.file).toBe("/data/run");
+    expect(asset.origin).toMatchObject({ kind: "external", uri: "/data/run", drift: "changed" });
+  }
+});

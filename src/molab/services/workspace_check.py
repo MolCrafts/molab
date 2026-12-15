@@ -445,7 +445,7 @@ def _asset_issues(ws: Workspace, scope: frozenset[str] | None) -> list[Violation
         for asset in assets:
             slug = repository.find_slug(asset.id) or ""
             path = posixpath.join(rel, "assets", slug) if rel else posixpath.join("assets", slug)
-            if asset.file.endswith(".log") or asset.title.lower().endswith(".log"):
+            if (asset.file or "").endswith(".log") or asset.title.lower().endswith(".log"):
                 found.append(_hygiene(path, "asset.evidence", f"{asset.title!r} is a log"))
                 continue
             expected = repository.slot_slug(asset)

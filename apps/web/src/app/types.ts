@@ -237,6 +237,7 @@ export interface AssetSummary {
 
 /** An asset's origin, as the server records it (`ManagedAssetResponse`). */
 export interface AssetOrigin {
+  drift?: string | null;
   kind: string;
   /** The immutable producing scope; distinct from the asset owner. */
   projectId?: string | null;

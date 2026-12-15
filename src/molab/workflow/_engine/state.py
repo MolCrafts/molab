@@ -84,6 +84,7 @@ class WorkflowState:
     # roots of a parameterized/workspace run, and the body binds its named
     # parameters from it. Distinct from ``seeded`` (which SKIPS the body); a
     # root-input task still RUNS its body with the injected inputs pre-set.
+    asset_digests: dict[str, str] = field(default_factory=dict)
     root_inputs: dict[str, TaskOutput] = field(default_factory=dict)
     loop_counters: dict[str, int] = field(default_factory=dict)
     # Branch label a seed replays, so a finished route is not re-decided.

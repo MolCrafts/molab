@@ -140,6 +140,9 @@ def _cache_inputs(
     if name in state.root_inputs:
         root = _canonical_root_inputs(state.root_inputs[name])
         payload["root_inputs"] = cast("JSONValue", root)
+        # Re-registering an input slot changes its bytes while retaining its ref.
+        if state.asset_digests:
+            payload["asset_digests"] = cast("JSONValue", state.asset_digests)
     if delivered is not NO_OUTPUT:
         payload["delivered"] = cast("JSONValue", delivered)
     return payload

@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from molab.fs import FileSystem
 from molab.workspace import (
     Execution,
     Experiment,
@@ -19,10 +20,12 @@ from molab.workspace import (
     Run,
     WorkflowKind,
 )
+from molab.workspace.asset_repository import Drift, external_status
 from molab.workspace.domain import (
     ACTIVE_EXECUTION_STATUSES,
     Asset,
     ExecutionOrigin,
+    ExternalOrigin,
     ImportOrigin,
     RunStatusSummary,
 )
@@ -702,7 +705,9 @@ class ManagedAssetResponse(ApiModel):
     mediaType: str | None = None
     digest: str
     size: int
-    file: str
+    file: str | None
+    location: str | None = None
+    drift: Drift | None = None
     originKind: str
     originProjectId: str | None = None
     originExperimentId: str | None = None
@@ -712,11 +717,12 @@ class ManagedAssetResponse(ApiModel):
     uri: str | None = None
 
     @classmethod
-    def from_model(cls, asset: Asset) -> ManagedAssetResponse:
+    def from_model(cls, asset: Asset, fs: FileSystem) -> ManagedAssetResponse:
         """Map a domain asset onto the wire.
 
         Args:
             asset: The asset. ``projectId`` comes from its scope.
+            fs: Filesystem of the served workspace.
 
         Returns:
             The response model.
@@ -742,6 +748,8 @@ class ManagedAssetResponse(ApiModel):
             digest=asset.content.digest,
             size=asset.content.size,
             file=asset.file,
+            location=origin.location if isinstance(origin, ExternalOrigin) else None,
+            drift=external_status(origin, fs)[0] if isinstance(origin, ExternalOrigin) else None,
             originKind=origin.kind,
             originProjectId=origin_project_id,
             originExperimentId=origin_experiment_id,

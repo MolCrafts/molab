@@ -439,13 +439,14 @@ class Run(Folder):
         """
         if not self.inputs:
             return ()
-        from .asset_repository import asset_by_id
+        from .asset_repository import asset_by_id, check_external
 
         workspace = self.experiment.project.workspace
         pins: list[InputPin] = []
         for asset_id in self.inputs:
             asset = asset_by_id(workspace, asset_id)
             if asset is not None:
+                check_external(asset, workspace.fs)
                 pins.append(InputPin(asset_id=asset_id, digest=asset.content.digest))
         return tuple(pins)
 
@@ -1240,7 +1241,7 @@ class Run(Folder):
         return self.execution_dir(execution_id) / OUT.name / task
 
     def asset_path(self, asset_id: str) -> str:
-        """Path of a registered asset's bytes, checked against its digest.
+        """Return the path after checking managed bytes or external file metadata.
 
         Args:
             asset_id: The asset id (the same id ``molab:asset/<id>`` names).

@@ -442,9 +442,11 @@ host; it reaches `workspace` only through function-body imports.
 
 - Owns: `Folder` base + the `Workspace/Project/Experiment/Run` subclasses,
   typed exceptions (`*NotFoundError` / `*ExistsError`), atomic JSON I/O
-  (`atomic_write_json`), the `Asset` family (one `asset.json` plus its payload
+  (`atomic_write_json`), the `Asset` family (one `asset.json`
   under `assets/<slug>/` at workspace, project, or experiment scope;
-  `AssetRepository`; origin is `ExecutionOrigin` or `ImportOrigin`), `Params` /
+  `AssetRepository`; an `ExecutionOrigin` product or `ImportOrigin` import has its
+  payload beside the record. An `ExternalOrigin` asset has no payload there
+  and names its absolute location in the origin), `Params` /
   `ParamSpace` / `GridSpace` / `UniformSpace`, the **unified Target family**
   (`ComputeTarget` is the persisted base; `LocalTarget` / `RemoteTarget` are
   its address-view subclasses; `resolve_compute_target` is the single
@@ -850,8 +852,10 @@ This layout is the **authoritative experiment-directory spec** — the shape any
 tool restructuring data into a molab workspace must produce. The directory
 tree is the only child index. Working files of one attempt live under
 `executions/<exec_id>/`. A registered asset lives once, under the workspace,
-project, or experiment that owns it: `assets/<slug>/asset.json` plus the
-payload file beside it. A run does not store a second product record.
+project, or experiment that owns it: `assets/<slug>/asset.json`. An import or run
+product has its payload beside the record. An external asset has only
+`asset.json` and names its absolute location in `origin.location`. A run
+does not store a second product record.
 Cross-attempt task values stay at the run level, in `values/`.
 
 ```
@@ -868,7 +872,7 @@ workspace_root/
 └── projects/<project-slug>/      # container "projects/", dir name = slug(project name)
     ├── index.md                  # project RECORD (holds the UUIDv7 `id`) + narrative
     ├── AGENTS.md                 # project guide (+ its Goal link)
-    ├── assets/<slug>/            # one asset: asset.json + payload file (import or produced)
+    ├── assets/<slug>/            # asset.json only for external, plus payload for import or product
     ├── knowledges/tg-cooling.md  # knowledge document (frontmatter class + markdown; or .html); figs/ holds its figures
     └── experiments/<experiment-slug>/     # dir name = slug(experiment name)
         ├── index.md              # experiment RECORD + narrative

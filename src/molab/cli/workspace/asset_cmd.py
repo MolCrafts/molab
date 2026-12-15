@@ -1,4 +1,4 @@
-"""``molab asset {list,info,lineage,delete,import,replace}``."""
+"""``molab asset {list,info,lineage,delete,import,link,verify,replace}``."""
 
 from __future__ import annotations
 
@@ -12,8 +12,10 @@ from rich.text import Text
 from molab.cli._address import open_ws, rel_path
 from molab.cli._common import console as _console
 from molab.cli._common import rprint
-from molab.cli._out import JsonOption, emit_json, err_console
+from molab.cli._out import JsonOption, emit_json, err_console, fail
 from molab.cli._target import TargetOption
+from molab.workspace.asset_repository import external_status
+from molab.workspace.domain import ExternalOrigin
 
 if TYPE_CHECKING:
     from molab.workspace import Workspace
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
 
 
 asset_app = typer.Typer(
-    help="Assets: list, show, trace, import, replace, delete.", no_args_is_help=True
+    help="Assets: list, show, trace, import, link, verify, replace, delete.", no_args_is_help=True
 )
 
 
@@ -48,7 +50,12 @@ def asset_json(ws: Workspace, asset: Asset) -> dict[str, object]:
         "digest": asset.content.digest,
         "size": asset.content.size,
         "path": None if slug is None else rel_path(ws, Path(repository.assets_dir) / slug),
-        "origin": asset.origin.model_dump(mode="json"),
+        "origin": asset.origin.model_dump(mode="json", exclude={"files"}),
+        **(
+            {"drift": external_status(asset.origin, ws.fs)[0]}
+            if isinstance(asset.origin, ExternalOrigin)
+            else {}
+        ),
         "created_at": asset.created_at.isoformat(),
     }
 
@@ -173,7 +180,11 @@ def asset_info(
     rprint(f"  scope        : {_format_asset_scope(asset.scope)}")
     rprint(f"  digest       : {asset.content.digest}")
     rprint(f"  size         : {asset.content.size}")
-    rprint(f"  file         : {asset.file}")
+    if isinstance(origin, ExternalOrigin):
+        print(f"  location     : {origin.location}")
+        print(f"  drift        : {external_status(origin, ws.fs)[0]}")
+    else:
+        rprint(f"  file         : {asset.file}")
     slug = ws.assets_at(asset.scope).find_slug(asset.id)
     if slug is not None:
         slot = Path(ws.assets_at(asset.scope).assets_dir) / slug
@@ -334,6 +345,53 @@ def asset_import(
         and previous.content.digest != asset.content.digest
     )
     print(f"{'replaced' if replaced else 'imported'}\t{asset.title}\t{asset.id}")
+
+
+@asset_app.command("link")
+def asset_link(
+    title: Annotated[str, typer.Argument(help="Asset title.")],
+    path: Annotated[Path, typer.Argument(help="Absolute file or directory path.")],
+    project: Annotated[str, typer.Option("--project", "-p", help="Owning project.")],
+    target_spec: TargetOption = ".",
+) -> None:
+    """Register external data in place without copying it."""
+    ws = open_ws(target_spec)
+    try:
+        owner = ws.project(project)
+        asset = owner.link_asset(title, path, tags={"role": "external"})
+    except (LookupError, OSError, ValueError) as exc:
+        fail(str(exc))
+    print(f"registered\t{asset.title}\t{asset.id}")
+
+
+@asset_app.command("verify")
+def asset_verify(
+    spec: Annotated[str, typer.Argument(help="Asset id, ref or slot.")],
+    as_json: JsonOption = False,
+    target_spec: TargetOption = ".",
+) -> None:
+    """Rehash an asset and compare it with its recorded digest."""
+    from molab.services.asset_delete import resolve_asset
+    from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
+    from molab.workspace.refs import InvalidRefError
+
+    ws = open_ws(target_spec)
+    try:
+        asset, repository = resolve_asset(ws, spec)
+        content = repository.verify(asset.id)
+    except (
+        RefNotFoundError,
+        AmbiguousRefError,
+        InvalidRefError,
+        OSError,
+        ValueError,
+        KeyError,
+    ) as exc:
+        fail(str(exc))
+    if as_json:
+        emit_json({"id": asset.id, "digest": content.digest, "status": "ok"})
+    else:
+        print(f"ok\t{asset.id}\t{content.digest}")
 
 
 @asset_app.command("replace")

@@ -382,6 +382,7 @@ class ExecutionContext:
                 self._borrows += 1
                 return self
             raise RuntimeError("ExecutionContext cannot be entered twice")
+        pins = self.run.input_pins()
         state: Execution
         if self._explicit_execution_id is not None:
             state = self._preallocated(self._explicit_execution_id)
@@ -396,7 +397,7 @@ class ExecutionContext:
             environment=environment,
             executor=_start_executor(environment),
             workflow_hash=self._workflow_hash,
-            inputs=self.run.input_pins(),
+            inputs=pins,
         )
         self._execution_id = state.id
         self._execution_dir = self.run.execution_dir(state.id)

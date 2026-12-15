@@ -346,6 +346,8 @@ export const ProjectViewer = ({
 
   const assetFrom = (asset: ApiAssetResponse): JSX.Element => {
     const extra = assetExtra(asset);
+    if (extra.originKind === "external")
+      return <Muted mono>{`${asset.path} · ${extra.drift}`}</Muted>;
     if (extra.originKind !== "execution") return <Muted>imported</Muted>;
     const runId = typeof extra.runId === "string" ? extra.runId : null;
     const run = runId ? rows.find((item) => item.id === runId) : undefined;

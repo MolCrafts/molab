@@ -10,11 +10,14 @@ export const assetOriginText = (asset: {
   executionId?: string | null;
   task?: string | null;
   uri?: string | null;
+  location?: string | null;
+  drift?: string | null;
 }): string => {
   if (asset.originKind === "execution") {
     const where = [asset.runId, asset.executionId, asset.task].filter(Boolean).join(" / ");
     return where || "execution";
   }
+  if (asset.originKind === "external") return `${asset.location} · ${asset.drift}`;
   if (asset.originKind === "import") return asset.uri || "import";
   return asset.originKind || "—";
 };
@@ -26,7 +29,7 @@ export const projectAssetView = (asset: ManagedAssetResponse): ApiAssetResponse 
   createdAt: asset.createdAt,
   name: asset.title,
   kind: asset.mediaType || "asset",
-  path: asset.file,
+  path: asset.location ?? asset.file ?? "",
   updatedAt: asset.createdAt,
   scopeKind: asset.projectId ? "project" : "workspace",
   scopeIds: asset.projectId ? [asset.projectId] : [],
@@ -40,6 +43,8 @@ export const projectAssetView = (asset: ManagedAssetResponse): ApiAssetResponse 
     executionId: asset.executionId ?? null,
     task: asset.task ?? null,
     uri: asset.uri ?? null,
+    location: asset.location,
+    drift: asset.drift,
     mediaType: asset.mediaType ?? null,
     file: asset.file,
   },
@@ -65,6 +70,8 @@ export const assetsApi = {
       ? { text: text.slice(0, limit), partial: true }
       : { text, partial: false };
   },
+  link: async (projectId: string, name: string, path: string): Promise<ApiAssetResponse> =>
+    projectAssetView(await ProjectsService.linkProjectAsset(projectId, { name, path })),
   /** Import a file already in the served workspace as a project asset. */
   importFile: async (projectId: string, name: string, path: string): Promise<ApiAssetResponse> =>
     projectAssetView(await ProjectsService.importProjectAsset(projectId, { name, path })),
