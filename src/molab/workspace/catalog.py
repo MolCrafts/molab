@@ -62,8 +62,7 @@ from .naming import (
 )
 
 if TYPE_CHECKING:
-    from molab._typing import PathArg
-    from molab.fs import FileSystem
+    from molab.fs import FileSystem, PathArg
 
 _logger = get_logger(__name__)
 
@@ -175,7 +174,7 @@ class Catalog(BaseModel):
 class _Level:
     container: str
     child_type: str | None  # None: the children are attempts
-    row: type[_Row]
+    row: type[Row]
 
 
 _LEVELS: Final[dict[str, _Level]] = {
@@ -224,7 +223,7 @@ def _refresh(fs: FileSystem, directory: PathArg, level_type: str, level_id: str)
     previous = loaded if loaded is not None else {}
     container = fs.join(directory, level.container)
     if level.child_type is None:
-        rows: list[Row] = _attempt_rows(fs, container, previous)
+        rows = _attempt_rows(fs, container, previous)
     else:
         rows = _level_rows(fs, container, level.child_type, previous)
     catalog = Catalog(header=header, rows=tuple(rows))

@@ -33,8 +33,8 @@ from .catalog import ExperimentRow, ProjectRow, RunRow, refresh_catalog
 from .naming import EXPERIMENT_CONTAINER, PROJECT_CONTAINER, RUN_CONTAINER
 
 if TYPE_CHECKING:
-    from molab._typing import JSONValue, PathArg
-    from molab.fs import FileSystem
+    from molab._typing import JSONValue
+    from molab.fs import FileSystem, PathArg
 
 __all__ = [
     "Clause",
@@ -48,7 +48,7 @@ __all__ = [
     "query_runs",
 ]
 
-_OPS: Final[dict[str, Callable[[object, object], bool]]] = {
+_OPS: Final[dict[str, Callable[[Any, Any], bool]]] = {
     "=": operator.eq,
     "!=": operator.ne,
     "<": operator.lt,
@@ -318,7 +318,7 @@ def compare_runs(hits: Iterable[RunHit]) -> RunComparison:
     for key in keys:
         values = [hit.row.parameters.get(key, _MISSING) for hit in runs]
         if all(value == values[0] for value in values) and values[0] is not _MISSING:
-            constant[key] = values[0]
+            constant[key] = runs[0].row.parameters[key]
         else:
             varying.append(key)
     metrics = sorted({key for hit in runs for key in hit.row.metrics})

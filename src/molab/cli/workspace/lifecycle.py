@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from molab.cli._address import open_ws
 from molab.cli._app import workspace_app
@@ -66,10 +66,10 @@ def info(as_json: JsonOption = False, target_spec: TargetOption = ".") -> None:
         f"  Projects: {stats['projects']}  Experiments: {stats['experiments']}  "
         f"Runs: {stats['runs']}"
     )
-    by_status: dict[str, int] = stats["runs_by_status"]  # type: ignore[assignment]
+    by_status = cast("dict[str, int]", stats["runs_by_status"])
     if by_status:
         shown = "  ".join(f"[{status_color(s)}]{s}[/] {n}" for s, n in by_status.items())
         rprint(f"  Runs by status: {shown}")
-    by_profile: dict[str, int] = stats["runs_by_profile"]  # type: ignore[assignment]
+    by_profile = cast("dict[str, int]", stats["runs_by_profile"])
     if by_profile:
         rprint(f"  Profiles: {', '.join(f'{p} {n}' for p, n in by_profile.items())}")

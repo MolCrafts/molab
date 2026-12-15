@@ -336,7 +336,7 @@ class ExecutionContext:
         if self._metrics is None:
             store = FileStore(self.execution_dir, fs=self.run._disk())
 
-            def append(name: str, line: str) -> None:
+            def append(name: str | Path, line: str) -> None:
                 # Dropped once the attempt is sealed, as an attached child's are.
                 if self.is_open():
                     store.append(Path(name), line)
