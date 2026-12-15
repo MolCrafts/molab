@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from .._graph_decl import ParallelDecl
+    from .._graph_decl import LoopDecl, ParallelDecl
     from ..types import OutEdges
 
 # Pseudo-source for entry-frontier trigger edges. The engine fires one
@@ -53,6 +53,7 @@ class ExecutionPlan:
             A non-recurrent branch permanently kills its non-chosen route
             edges when it routes; a recurrent one leaves them pending (a later
             iteration may fire them).
+        loops: Loop declarations in registration order.
         parallels: All ``wf.parallel`` declarations.
         parallel_by_body: ``body task → ParallelDecl``.
         parallel_by_map_over: ``map_over task → ParallelDecl``.
@@ -65,6 +66,7 @@ class ExecutionPlan:
     back_edges: frozenset[tuple[str, str]]
     in_sources: Mapping[str, frozenset[str]]
     recurrent: frozenset[str] = frozenset()
+    loops: tuple[LoopDecl, ...] = ()
     parallels: tuple[ParallelDecl, ...] = ()
     parallel_by_body: Mapping[str, ParallelDecl] = field(default_factory=dict)
     parallel_by_map_over: Mapping[str, ParallelDecl] = field(default_factory=dict)

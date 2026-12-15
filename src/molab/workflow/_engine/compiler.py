@@ -112,6 +112,7 @@ class WorkflowGraphCompiler:
             back_edges=frozenset(back_edges),
             in_sources=in_sources,
             recurrent=recurrent,
+            loops=spec._loops,
             parallels=tuple(spec._parallels),
             parallel_by_body=parallel_decls,
             parallel_by_map_over=parallel_by_map_over,

@@ -59,7 +59,7 @@ from ..types import (
     UnknownRouteError,
     WorkflowDeadlockError,
 )
-from .journal_writer import mark_task_status
+from .journal_writer import begin_iteration, mark_element, mark_task_status
 from .node import (
     END_TARGET,
     NO_OUTPUT,
@@ -187,6 +187,9 @@ class _PlanEngine:
         }
         self.running: dict[str, asyncio.Task[None]] = {}
         self.dead: set[str] = set()
+        self.active_loops: set[str] = set()
+        # Re-entry gives an inner loop a fresh budget without restarting its numbering.
+        self.last_exit: dict[str, int] = {}
         self.events: asyncio.Queue[_Event] = asyncio.Queue()
 
     # ── Main loop ────────────────────────────────────────────────────────
@@ -361,6 +364,14 @@ class _PlanEngine:
             else:
                 delivered = dict(carried)
 
+        for loop in self.plan.loops:
+            until = loop.until
+            if until not in self.active_loops and (name in loop.body or name == until):
+                self.active_loops.add(until)
+                counters = self.state.loop_counters
+                counters[until] = counters.get(until, 0) + 1
+                begin_iteration(self.deps.journal_dir, until, counters[until])
+
         self.running[name] = asyncio.create_task(self._run_node(name, delivered))
 
     def _check_quiescent(self) -> None:
@@ -464,6 +475,15 @@ class _PlanEngine:
         edge_set = self.plan.out_edges[name]
         try:
             recorded_value, dispatch = _classify_return(event.raw, edge_set, task_name=name)
+            if (
+                isinstance(edge_set, BranchEdges)
+                and isinstance(dispatch, TakeLabel)
+                and dispatch.label not in edge_set.routes
+            ):
+                raise UnknownRouteError(
+                    f"Task {name!r} returned Next({dispatch.label!r}) but "
+                    f"its declared routes are: {sorted(edge_set.routes)}."
+                )
         except Exception as exc:
             deps.pending_cache.pop(name, None)
             mark_task_status(
@@ -473,27 +493,29 @@ class _PlanEngine:
                 error=f"{type(exc).__name__}: {exc}",
             )
             raise
-        # wf.loop max_iters guard — increment the until-task's counter
-        # whenever it would route "continue"; once at the cap, emit
-        # LoopMaxItersExceeded and force "exit". The journal records the
-        # label actually taken, including a forced exit.
+        # The launch counted this iteration, including a natural exit at the cap.
         forced_exit = False
-        if isinstance(dispatch, TakeLabel) and dispatch.label == "continue":
-            max_iters = deps.loop_max_iters.get(name)
-            if max_iters is not None:
-                new_count = state.loop_counters.get(name, 0) + 1
-                state.loop_counters[name] = new_count
-                if new_count >= max_iters:
-                    warnings.warn(
-                        LoopMaxItersExceeded(
-                            f"Loop guarded by {name!r} reached "
-                            f"max_iters={max_iters}; forcing Next('exit'). "
-                            "Increase max_iters if more iterations are needed."
-                        ),
-                        stacklevel=2,
-                    )
-                    dispatch = TakeLabel("exit")
-                    forced_exit = True
+        if name in self.active_loops:
+            self.active_loops.remove(name)
+            index = state.loop_counters[name]
+            max_iters = deps.loop_max_iters[name]
+            if (
+                isinstance(dispatch, TakeLabel)
+                and dispatch.label == "continue"
+                and index - self.last_exit.get(name, 0) >= max_iters
+            ):
+                warnings.warn(
+                    LoopMaxItersExceeded(
+                        f"Loop guarded by {name!r} reached "
+                        f"max_iters={max_iters}; forcing Next('exit'). "
+                        "Increase max_iters if more iterations are needed."
+                    ),
+                    stacklevel=2,
+                )
+                dispatch = TakeLabel("exit")
+                forced_exit = True
+            if isinstance(dispatch, TakeLabel) and dispatch.label == "exit":
+                self.last_exit[name] = index
         route = dispatch.label if isinstance(dispatch, TakeLabel) else None
         if recorded_value is not NO_OUTPUT:
             state.record(name, recorded_value)
@@ -538,11 +560,6 @@ class _PlanEngine:
                     f"Task {name!r} has branch out-edges but produced no route."
                 )
             routes = edge_set.routes
-            if dispatch.label not in routes:
-                raise UnknownRouteError(
-                    f"Task {name!r} returned Next({dispatch.label!r}) but "
-                    f"its declared routes are: {sorted(routes)}."
-                )
             chosen = routes[dispatch.label]
             if name not in self.plan.recurrent:
                 # A once-only branch permanently kills its non-chosen routes —
@@ -606,24 +623,21 @@ class _PlanEngine:
                 deps, state, body, effective_config=deps.config, upstream=(par.map_over,)
             ),
             runner=_runner_of(deps, body),
+            width=len(elements),
         )
 
         async def _one(index: int, element: TaskInput) -> TaskOutput:
             token = SUB_INDEX.set(index)
-            mark_task_status(deps.journal_dir, body, "running")
             try:
-                if limiter is not None:
-                    async with limiter:
-                        return await run_task_body(body, deps, state, element=element)
-                return await run_task_body(body, deps, state, element=element)
-            except Exception as exc:  # capture per-element, aggregate below
-                mark_task_status(
-                    deps.journal_dir,
-                    body,
-                    "failed",
-                    error=f"{type(exc).__name__}: {exc}",
-                )
-                return _Failure(exc)
+                async with limiter if limiter is not None else contextlib.nullcontext():
+                    mark_element(deps.journal_dir, body, "running")
+                    try:
+                        result = await run_task_body(body, deps, state, element=element)
+                    except Exception as exc:
+                        mark_element(deps.journal_dir, body, "failed")
+                        return _Failure(exc)
+                    mark_element(deps.journal_dir, body, "completed")
+                    return result
             finally:
                 SUB_INDEX.reset(token)
 
