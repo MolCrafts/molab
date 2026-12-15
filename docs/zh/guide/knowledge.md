@@ -92,6 +92,8 @@ frontmatter 标出是哪一个：
 | `Manuscript` | 我们投出去的是什么？一篇 LaTeX 论文。 | 无 | 没有 Finding 陈述过的结果；自己的一份参考文献 |
 | `Note` | 以上都不是：对推理不作任何断言的自由文本。 | `status`（默认 `active`） | |
 
+知识列表（GET `/api/knowledge`）和知识图谱（GET `/api/knowledge/graph`）使用相同的文档摘要。Note、Decision 和 Milestone 提供 `status`，Hypothesis 提供 `verdict`，Todo 的 `items` 分别统计 `open`、`done` 和 `blocked` 的数量。不适用的字段为 null。
+
 `Report` 由它的目的（告诉读者）界定，而不是由篇幅界定：一个结果写得再长，也仍然是 `Finding`。
 
 `class:` 缺失或不是任何类名的文件不是文档：它不会被列出、检索或打开，`molab check tree` 会报告它

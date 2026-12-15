@@ -96,6 +96,8 @@ author. Every class lands one file; the `class:` frontmatter names which one:
 | `Manuscript` | What do we submit for publication? A paper, in LaTeX. | none | a result no Finding states; a bibliography of its own |
 | `Note` | None of the above: free text with no claim on the reasoning. | `status`: `proposed` (default) \| `active` (reviewed; set explicitly) \| `retired` | |
 
+The knowledge list (GET `/api/knowledge`) and graph (GET `/api/knowledge/graph`) return the same document summaries. Notes, Decisions and Milestones expose `status`, Hypotheses expose `verdict`, and Todos expose `items` with counts for `open`, `done` and `blocked`. Unrelated fields are null.
+
 A `Report` is defined by its purpose (telling readers), not by its length: a
 result written up at length is still a `Finding`.
 

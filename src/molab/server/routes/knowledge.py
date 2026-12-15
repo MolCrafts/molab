@@ -28,6 +28,7 @@ import os
 import posixpath
 import re
 import zipfile
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path as _StdPath
 from pathlib import PurePosixPath
@@ -37,7 +38,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from molab.knowledge.concepts import LiteratureFields, Note
+from molab.knowledge.concepts import (
+    DecisionFields,
+    HypothesisFields,
+    LiteratureFields,
+    MilestoneFields,
+    Note,
+    NoteFields,
+    TodoFields,
+)
 from molab.knowledge.edges import EdgeRole
 from molab.server.dependencies import get_workspace
 from molab.workspace import Workspace
@@ -64,6 +73,12 @@ _EXCERPT_CHARS = 320
 DocFormat = Literal["md", "html", "tex"]
 
 
+class TodoItemCounts(BaseModel):
+    open: int
+    done: int
+    blocked: int
+
+
 class NoteSummary(BaseModel):
     name: str
     title: str = Field(
@@ -75,6 +90,8 @@ class NoteSummary(BaseModel):
     excerpt: str
     tags: list[str] = []
     status: str | None = None
+    verdict: str | None = None
+    items: TodoItemCounts | None = None
     cls: str = Field(description="The knowledge class.")
     format: DocFormat = "md"
     updatedAt: str | None = Field(
@@ -554,7 +571,11 @@ def _note_summary(workspace: Workspace, note: Concept) -> NoteSummary:
     from molab.knowledge.naming import document_format
 
     body = document_text(note.read() or "", path=note.path)
-    status_val = note.status() if isinstance(note, Note) else None
+    fields = note.fields()
+    items = None
+    if isinstance(fields, TodoFields):
+        counts = Counter(item.status for item in fields.items)
+        items = TodoItemCounts(open=counts["open"], done=counts["done"], blocked=counts["blocked"])
     return NoteSummary(
         name=note.name,
         title=note.title(),
@@ -562,7 +583,11 @@ def _note_summary(workspace: Workspace, note: Concept) -> NoteSummary:
         hostPath=_host_rel(workspace, note.path),
         excerpt=body[:_EXCERPT_CHARS],
         tags=note.tags(),
-        status=status_val,
+        status=fields.status
+        if isinstance(fields, (NoteFields, DecisionFields, MilestoneFields))
+        else None,
+        verdict=fields.verdict if isinstance(fields, HypothesisFields) else None,
+        items=items,
         cls=type(note).__name__,
         format=document_format(note.path),
         updatedAt=_updated_at(workspace, note.path),

@@ -1565,6 +1565,40 @@ class TestHtmlDocumentsAndTimes:
         assert archive.read("knowledges/figs/plot.png") == png
 
 
+def test_graph_and_list_document_state(served: ServedFactory, lab: RunFixture) -> None:
+    ws, _, _ = lab
+    items = [
+        {"id": str(i), "title": f"Work {i}", "status": state}
+        for i, state in enumerate(["done", "blocked", "open", "done"])
+    ]
+    cases = {
+        "Milestone": {"criterion": "Finish", "status": "met"},
+        "Decision": {"status": "made"},
+        "Note": {"status": "active"},
+        "Hypothesis": {"verdict": "supported"},
+        "Todo": {"items": items},
+        "Goal": {},
+    }
+    paths = {}
+    with served(ws) as client:
+        for cls, fields in cases.items():
+            result = client.post(
+                "/api/knowledge/doc",
+                json={"name": cls, "cls": cls, "fields": fields, "body": f"# {cls}\n"},
+            )
+            assert result.status_code == 201, result.text
+            paths[cls] = result.json()["relPath"]
+        for url, key in [("/api/knowledge/graph", "nodes"), ("/api/knowledge", "notes")]:
+            rows = {row["relPath"]: row for row in client.get(url).json()[key]}
+            for cls, fields in cases.items():
+                row = rows[paths[cls]]
+                assert row["status"] == fields.get("status")
+                assert row["verdict"] == fields.get("verdict")
+                assert row["items"] == (
+                    {"open": 1, "done": 2, "blocked": 1} if cls == "Todo" else None
+                )
+
+
 class TestHypothesis:
     """``Hypothesis`` over HTTP: create, list, graph, and the evidence roles."""
 

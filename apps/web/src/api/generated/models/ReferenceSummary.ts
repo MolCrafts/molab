@@ -11,6 +11,9 @@ export type ReferenceSummary = {
     year?: (number | null);
     doi?: (string | null);
     venue?: (string | null);
+    volume?: (string | null);
+    issue?: (string | null);
+    pages?: (string | null);
     url?: (string | null);
     pdf_path?: (string | null);
     pdf_asset_id?: (string | null);

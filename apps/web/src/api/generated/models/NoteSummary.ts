@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { TodoItemCounts } from './TodoItemCounts';
 export type NoteSummary = {
     name: string;
     /**
@@ -13,6 +14,8 @@ export type NoteSummary = {
     excerpt: string;
     tags?: Array<string>;
     status?: (string | null);
+    verdict?: (string | null);
+    items?: (TodoItemCounts | null);
     /**
      * The knowledge class.
      */
