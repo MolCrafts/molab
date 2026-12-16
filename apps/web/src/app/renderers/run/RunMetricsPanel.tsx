@@ -8,10 +8,15 @@
  * Metrics opens it.
  */
 
-import { Button, makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  makeStyles,
+  shorthands,
+  tokens,
+  typographyStyles,
+} from "@fluentui/react-components";
 import { DataLineRegular } from "@fluentui/react-icons";
-import { useQuery } from "@tanstack/react-query";
-import { type JSX, useMemo, useState } from "react";
+import { type JSX, type ReactNode, useMemo, useState } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
 import {
   CompareBarsChart,
@@ -31,15 +36,13 @@ import {
   replicateBars,
   replicatesOf,
 } from "@/app/renderers/run/runMetrics";
+import { useAttemptMetrics } from "@/app/renderers/run/useAttemptMetrics";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { runLabel } from "@/app/runs/runTitle";
-import { journalRefetchInterval, runKeys } from "@/app/state/entityQueries";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import type { PanelModel } from "@/plugins/molplot/figure-model";
 import { axisLabelExpr, DEFAULT_STYLE, panelRows, showsRaw } from "@/plugins/molplot/panel-data";
 import { PANEL_HEIGHT, seriesSpec } from "@/plugins/molplot/panel-spec";
-import { readExecutionMetrics } from "@/plugins/molplot/read-metrics";
-import { STEP_INTERVAL } from "@/plugins/molplot/resolution";
 import { PALETTE } from "@/plugins/molplot/scalar-series";
 
 const useLayoutStyles = makeStyles({
@@ -50,15 +53,12 @@ const useLayoutStyles = makeStyles({
     margin: "0",
   },
   value: {
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
-    fontWeight: tokens.fontWeightSemibold,
+    ...typographyStyles.subtitle1,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground1,
   },
   unit: {
-    fontSize: tokens.fontSizeBase300,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
   note: {
@@ -68,8 +68,7 @@ const useLayoutStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
 });
@@ -95,7 +94,16 @@ const SERIES_OPTIONS = {
 const SERIES_SPEC_KEY = JSON.stringify(SERIES_OPTIONS);
 
 /** One series against step, drawn by MolPlot's own panel spec and defaults. */
-const SeriesCard = ({ item, color }: { item: MetricItem; color: string }): JSX.Element | null => {
+export const SeriesCard = ({
+  item,
+  color,
+  readout,
+}: {
+  item: MetricItem;
+  color: string;
+  /** Replaces the default readout (unit · point count · source). */
+  readout?: ReactNode;
+}): JSX.Element | null => {
   const series = item.series;
   const data = useMemo(() => {
     if (!series) return { rows: [] };
@@ -113,7 +121,10 @@ const SeriesCard = ({ item, color }: { item: MetricItem; color: string }): JSX.E
   return (
     <TemplateCard
       title={item.label}
-      readout={[item.unit, `${metricValue(item)} by step`, item.source].filter(Boolean).join(" · ")}
+      readout={
+        readout ??
+        [item.unit, `${metricValue(item)} by step`, item.source].filter(Boolean).join(" · ")
+      }
     >
       <OverviewChart
         label={`${item.label}${item.unit ? ` (${item.unit})` : ""} by step`}
@@ -179,19 +190,8 @@ export const RunMetrics = ({
   plotView,
   onPreviewRun,
 }: RunMetricsProps): JSX.Element => {
-  const executionId = attempt?.executionId ?? "";
-  // The key and the read MolPlot's view uses: one parse serves both.
-  const metrics = useQuery({
-    queryKey: runKeys.metrics(run.projectId, run.experimentId, run.id, executionId),
-    queryFn: () =>
-      readExecutionMetrics(
-        { projectId: run.projectId, experimentId: run.experimentId, runId: run.id, executionId },
-        { stepInterval: STEP_INTERVAL },
-      ),
-    enabled: attempt !== null,
-    refetchInterval: journalRefetchInterval(attempt?.status),
-    refetchIntervalInBackground: false,
-  });
+  // The key and the read MolPlot's view and the Overview use: one parse serves all.
+  const metrics = useAttemptMetrics(run, attempt);
   const results = outputs?.results as Record<string, unknown> | undefined;
   const items = useMemo(
     () => metricItems(results, metrics.data?.sources ?? []),

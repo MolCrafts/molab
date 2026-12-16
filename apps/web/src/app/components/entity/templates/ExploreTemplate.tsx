@@ -14,9 +14,12 @@ import {
   mergeClasses,
   ToggleButton,
   tokens,
+  typographyStyles,
 } from "@fluentui/react-components";
 import { ChevronDownRegular, ChevronRightRegular, FilterRegular } from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
+import { KeyValueTag } from "@/components/KeyValueTag";
+import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
 import {
   type CheckState,
   checkStateOf,
@@ -87,12 +90,8 @@ const useLayoutStyles = makeStyles({
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingBottom: tokens.spacingVerticalXS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground2,
-  },
-  mono: {
-    fontFamily: tokens.fontFamilyMonospace,
   },
   push: {
     marginLeft: "auto",
@@ -105,7 +104,6 @@ const useLayoutStyles = makeStyles({
   value: {
     minWidth: "0",
     gap: tokens.spacingHorizontalXS,
-    fontFamily: tokens.fontFamilyMonospace,
     fontWeight: tokens.fontWeightRegular,
   },
   count: {
@@ -133,12 +131,10 @@ const useLayoutStyles = makeStyles({
     borderBottomColor: tokens.colorNeutralStroke2,
     backgroundColor: tokens.colorNeutralBackground2,
     paddingInline: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground2,
   },
   strong: {
-    fontFamily: tokens.fontFamilyMonospace,
     color: tokens.colorNeutralForeground1,
   },
   list: {
@@ -175,20 +171,15 @@ const useLayoutStyles = makeStyles({
     fontWeight: tokens.fontWeightRegular,
   },
   groupName: {
+    display: "inline-flex",
     minWidth: "0",
     overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
   },
   groupCount: {
     marginLeft: "auto",
     flexShrink: "0",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
+    ...typographyStyles.caption1,
+    fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground2,
   },
   item: {
@@ -204,9 +195,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground1,
   },
   itemButton: {
@@ -222,8 +211,7 @@ const useLayoutStyles = makeStyles({
   itemValue: {
     marginLeft: "auto",
     flexShrink: "0",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
+    ...typographyStyles.caption1,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground2,
   },
@@ -340,6 +328,9 @@ const Tick = ({
   />
 );
 
+/** The status facet and grouping: drawn with the status glyph, never as `status = running`. */
+const STATUS_KEY = "status";
+
 const titleCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 export const ExploreTemplate = <T extends ExploreItem>({
@@ -405,9 +396,7 @@ export const ExploreTemplate = <T extends ExploreItem>({
               return (
                 <fieldset key={facet.key} className={layoutStyles.fieldset}>
                   <legend className={layoutStyles.legend}>
-                    <span className={facet.mono ? layoutStyles.mono : undefined}>
-                      {facet.label}
-                    </span>
+                    <span>{facet.label}</span>
                     <span className={layoutStyles.push}>
                       {on} of {facet.values.length} values
                     </span>
@@ -424,7 +413,11 @@ export const ExploreTemplate = <T extends ExploreItem>({
                         }
                         className={layoutStyles.value}
                       >
-                        {entry.swatch ? <Swatch color={entry.swatch} /> : null}
+                        {facet.key === STATUS_KEY ? (
+                          <StatusIcon status={entry.value} />
+                        ) : entry.swatch ? (
+                          <Swatch color={entry.swatch} />
+                        ) : null}
                         {entry.label ?? entry.value}
                         <span className={layoutStyles.count}>{counts[entry.value] ?? 0}</span>
                       </ToggleButton>
@@ -442,11 +435,7 @@ export const ExploreTemplate = <T extends ExploreItem>({
             />
             <span>Grouped by</span>
             <span className={layoutStyles.strong}>{groupLabel}</span>
-            {valueLabel ? (
-              <span className={mergeClasses(layoutStyles.push, layoutStyles.mono)}>
-                {valueLabel}
-              </span>
-            ) : null}
+            {valueLabel ? <span className={layoutStyles.push}>{valueLabel}</span> : null}
           </div>
           <ul aria-label={plural} className={layoutStyles.list}>
             {groups.map(({ group, items: members }) => {
@@ -470,7 +459,11 @@ export const ExploreTemplate = <T extends ExploreItem>({
                       className={layoutStyles.fold}
                     >
                       <span className={layoutStyles.groupName}>
-                        {groupLabel} = {group}
+                        {groupLabel === STATUS_KEY ? (
+                          <StatusBadge status={group} />
+                        ) : (
+                          <KeyValueTag name={groupLabel} value={group} />
+                        )}
                       </span>
                       <span className={layoutStyles.groupCount}>{counted(members.length)}</span>
                     </Button>

@@ -15,7 +15,7 @@ import type { SettingEntry } from "@/app/settings/settingsModel";
 import { SettingActions, SettingItem } from "@/components/settings";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDateTime } from "@/lib/datetime";
 import { groupFactsByDay } from "./historyFacts";
 
@@ -214,7 +214,7 @@ const RecordedFacts = ({ category }: { category?: string }): JSX.Element => {
                 {day.facts.map((item) => (
                   <li key={item.key} className={layoutStyles.li}>
                     {item.status ? (
-                      <StatusBadge status={item.status} />
+                      <StatusIcon status={item.status} />
                     ) : (
                       <span className={layoutStyles.detail} />
                     )}

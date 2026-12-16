@@ -11,7 +11,7 @@ import { EmptyState } from "@/app/components/entity/EmptyState";
 import { missingCellCount } from "@/app/renderers/experiment/experimentStory";
 import { formatParameterValue, parameterUnit } from "@/app/runs/runTitle";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useLayoutStyles = makeStyles({
   row: {
@@ -222,7 +222,7 @@ const Cell = ({ cell }: { cell: ValueCell }): JSX.Element => {
       <span className={layoutStyles.cellCaption}>{cell.runs.length}</span>
       <span className={layoutStyles.cellRow2}>
         {shown.map((run) => (
-          <StatusBadge key={run.id} status={run.status} />
+          <StatusIcon key={run.id} status={run.status} />
         ))}
         {cell.runs.length > shown.length ? (
           <span className={layoutStyles.cellCaption2}>+{cell.runs.length - shown.length}</span>

@@ -11,7 +11,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
  * `<molab-run-table experiment=… columns=… where=… limit=…>` (L10): a live
@@ -186,7 +186,7 @@ const Row = ({
     >
       <TableCell className={layoutStyles.td}>
         <span className={layoutStyles.row}>
-          <StatusBadge status={run.status} />
+          <StatusIcon status={run.status} />
           <span className={layoutStyles.identifier}>{runLabel(run)}</span>
         </span>
       </TableCell>

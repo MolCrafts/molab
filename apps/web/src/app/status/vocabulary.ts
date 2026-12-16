@@ -155,6 +155,8 @@ const ALIASES: Record<string, StatusKey> = {
   reused: "cached",
   draft: "draft",
   attention: "attention",
+  // Each word reads back as its own status (a grouped list is keyed by the word).
+  "needs review": "attention",
   unavailable: "unavailable",
   warning: "attention",
   awaiting_review: "attention",

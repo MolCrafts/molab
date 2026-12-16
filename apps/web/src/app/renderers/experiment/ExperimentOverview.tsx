@@ -20,7 +20,6 @@ import {
   GaugeSection,
   MixChart,
   OverviewTemplate,
-  ParamChip,
   Schedule,
   StatusGlyphLegend,
   SweepChart,
@@ -52,23 +51,17 @@ import type { WorkspaceRunRow } from "@/app/runs/types";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { statusWord } from "@/app/status/vocabulary";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
-import { formatDateTime } from "@/lib/datetime";
+import { KeyValueTag } from "@/components/KeyValueTag";
+import { RelativeTime } from "@/components/RelativeTime";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useLayoutStyles = makeStyles({
   grid: {
     display: "grid",
     minWidth: "0",
-    columnGap: "48px",
+    columnGap: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXXXL,
-    "@media (width >= 64rem)": {
-      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    },
-  },
-  chartsText: {
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 24rem), 1fr))",
   },
   statusGlyphLegend: {
     paddingTop: tokens.spacingVerticalL,
@@ -82,11 +75,19 @@ const useLayoutStyles = makeStyles({
     maxHeight: "20rem",
     overflow: "auto",
   },
-  mono: {
+  // The row is the whole line: the bar's track takes the width the label leaves.
+  scheduleRow: {
+    display: "block",
+    width: "100%",
+    textAlign: "start",
+  },
+  ellipsis: {
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  mono: {
     fontFamily: tokens.fontFamilyMonospace,
   },
   quiet: {
@@ -150,7 +151,7 @@ const useListColumns = (): DataTableColumn<RunListRow>[] => {
       key: "run",
       header: "Run",
       cell: (row) => (
-        <span className={layoutStyles.mono} title={row.title}>
+        <span className={layoutStyles.ellipsis} title={row.title}>
           {row.title}
         </span>
       ),
@@ -160,8 +161,7 @@ const useListColumns = (): DataTableColumn<RunListRow>[] => {
       header: "Status",
       cell: (row) => (
         <span className={layoutStyles.status}>
-          <StatusBadge status={row.status} />
-          {statusWord(row.status)}
+          <StatusIcon status={row.status} />
         </span>
       ),
     },
@@ -172,10 +172,7 @@ const useListColumns = (): DataTableColumn<RunListRow>[] => {
         row.attempt === null ? (
           <Quiet>—</Quiet>
         ) : (
-          <span
-            className={layoutStyles.mono}
-            title={row.retried ? "Not the first attempt of this run" : undefined}
-          >
+          <span title={row.retried ? "Not the first attempt of this run" : undefined}>
             {row.attempt}
             {row.retried ? " · retried" : ""}
           </span>
@@ -185,8 +182,8 @@ const useListColumns = (): DataTableColumn<RunListRow>[] => {
       key: "started",
       header: "Started",
       cell: (row) => (
-        <span className={layoutStyles.number} title={row.startedAt ?? undefined}>
-          {formatDateTime(row.startedAt)}
+        <span className={layoutStyles.number}>
+          <RelativeTime iso={row.startedAt} />
         </span>
       ),
     },
@@ -214,7 +211,7 @@ const Charts = ({
   runs: readonly RunSummary[];
   onOpenRuns: (filter?: string) => void;
   onPreviewRun: (runId: string) => void;
-}): JSX.Element => {
+}): JSX.Element | null => {
   const layoutStyles = useLayoutStyles();
 
   // Numeric swept axes first (the one with most values leads), then words.
@@ -248,10 +245,7 @@ const Charts = ({
           ),
     [axis, runs, tasks.groups],
   );
-  const { siblings, loading } = useRunSiblings(
-    { id: "", experimentId: experiment.id },
-    { results: true },
-  );
+  const { siblings } = useRunSiblings({ id: "", experimentId: experiment.id }, { results: true });
   const sweep = useMemo(() => {
     const metric = keyMetric({ results: null }, siblings);
     return experimentSweep(siblings, metric);
@@ -260,48 +254,56 @@ const Charts = ({
     ...axes.map((key) => ({ value: key, label: key })),
     { value: TASK_AXIS, label: "task" },
   ];
+  // A chart with nothing to draw is not drawn (unless its toggle is the way back to one that has).
+  const outcome = groups.length > 0 || choices.length > 1;
+  if (!outcome && !sweep) return null;
   return (
     <div className={layoutStyles.grid}>
-      <GaugeSection
-        title="Outcome"
-        readout={
-          axis === TASK_AXIS ? "latest attempt of each run, by task" : "latest attempt of each run"
-        }
-        control={
-          choices.length > 1 ? (
-            <ChoiceToggle label="Outcome by" value={axis} choices={choices} onChange={setPicked} />
-          ) : undefined
-        }
-      >
-        {groups.length === 0 ? (
-          <p className={layoutStyles.chartsText}>
-            {axis === TASK_AXIS ? "No attempt has recorded tasks yet." : "No runs yet."}
-          </p>
-        ) : (
-          <>
-            <MixChart
-              groups={groups}
-              label={axis === TASK_AXIS ? "Outcome by task" : `Outcome by ${axis}`}
-              wording={axis === TASK_AXIS ? TASK_WORDING : RUN_WORDING}
-              onPick={
-                axis === TASK_AXIS
-                  ? undefined
-                  : (id) => {
-                      const value = (() => {
-                        try {
-                          return JSON.parse(id) as unknown;
-                        } catch {
-                          return undefined;
-                        }
-                      })();
-                      if (value !== undefined) onOpenRuns(`${axis}:${String(value)}`);
-                    }
-              }
-            />
-            <StatusGlyphLegend className={layoutStyles.statusGlyphLegend} />
-          </>
-        )}
-      </GaugeSection>
+      {!outcome ? null : (
+        <GaugeSection
+          title="Outcome"
+          readout={
+            axis === TASK_AXIS
+              ? "latest attempt of each run, by task"
+              : "latest attempt of each run"
+          }
+          control={
+            choices.length > 1 ? (
+              <ChoiceToggle
+                label="Outcome by"
+                value={axis}
+                choices={choices}
+                onChange={setPicked}
+              />
+            ) : undefined
+          }
+        >
+          {groups.length === 0 ? null : (
+            <>
+              <MixChart
+                groups={groups}
+                label={axis === TASK_AXIS ? "Outcome by task" : `Outcome by ${axis}`}
+                wording={axis === TASK_AXIS ? TASK_WORDING : RUN_WORDING}
+                onPick={
+                  axis === TASK_AXIS
+                    ? undefined
+                    : (id) => {
+                        const value = (() => {
+                          try {
+                            return JSON.parse(id) as unknown;
+                          } catch {
+                            return undefined;
+                          }
+                        })();
+                        if (value !== undefined) onOpenRuns(`${axis}:${String(value)}`);
+                      }
+                }
+              />
+              <StatusGlyphLegend className={layoutStyles.statusGlyphLegend} />
+            </>
+          )}
+        </GaugeSection>
+      )}
       {sweep ? (
         <GaugeSection
           title={`${sweep.metric} across ${sweep.axisKey}`}
@@ -314,13 +316,7 @@ const Charts = ({
             onPick={onPreviewRun}
           />
         </GaugeSection>
-      ) : loading ? null : (
-        <GaugeSection title="Key result">
-          <p className={layoutStyles.chartsText}>
-            No run reported a numeric result on a swept parameter yet.
-          </p>
-        </GaugeSection>
-      )}
+      ) : null}
     </div>
   );
 };
@@ -376,12 +372,13 @@ export const ExperimentOverview = ({
             appearance="subtle"
             aria-label={`Open run ${item.label}`}
             onClick={() => onOpenRun(item.id)}
+            className={layoutStyles.scheduleRow}
           >
             {children}
           </Link>
         ),
       })),
-    [runs, onOpenRun],
+    [runs, onOpenRun, layoutStyles.scheduleRow],
   );
 
   const listed = listRows.slice(0, LISTED_RUNS);
@@ -392,10 +389,8 @@ export const ExperimentOverview = ({
     <OverviewTemplate
       label="Experiment overview"
       lead={runs.length > 0 ? <Verdict verdict={verdict} onOpenRuns={onOpenRuns} /> : undefined}
-      tiles={tiles.map((tile) => ({
-        ...tile,
-        onSelect: tile.key === "status" && runs.length > 0 ? () => onOpenRuns() : undefined,
-      }))}
+      // The verdict line is the status; with runs, it is not a tile again.
+      tiles={tiles.filter((tile) => runs.length === 0 || tile.key !== "status")}
       empty={
         runs.length === 0 ? (
           <EmptyState
@@ -437,10 +432,7 @@ export const ExperimentOverview = ({
         readout: "latest attempt of each run",
         children: (
           <div className={layoutStyles.schedule}>
-            <Schedule
-              items={timeline}
-              empty={<p className={layoutStyles.chartsText}>No run has started yet.</p>}
-            />
+            <Schedule items={timeline} />
           </div>
         ),
       }}
@@ -483,24 +475,20 @@ export const ExperimentOverview = ({
             key: "varies",
             label: "Varies",
             value:
-              definition.varies.length === 0 ? (
-                <Quiet>nothing</Quiet>
-              ) : (
-                definition.varies.map((axis) => (
-                  <ParamChip key={axis.key} name={axis.key} value={`${axis.count} values`} />
-                ))
-              ),
+              definition.varies.length === 0
+                ? null
+                : definition.varies.map((axis) => (
+                    <KeyValueTag key={axis.key} name={axis.key} title={`${axis.count} values`} />
+                  )),
           },
           {
             key: "constant",
             label: "Constant",
             value:
-              constants.length === 0 ? (
-                <Quiet>nothing</Quiet>
-              ) : (
+              constants.length === 0 ? null : (
                 <>
                   {constants.map((parameter) => (
-                    <ParamChip key={parameter.key} name={parameter.key} value={parameter.value} />
+                    <KeyValueTag key={parameter.key} name={parameter.key} value={parameter.value} />
                   ))}
                   {definition.constant.length > constants.length ? (
                     <Quiet>+{definition.constant.length - constants.length}</Quiet>
@@ -513,20 +501,16 @@ export const ExperimentOverview = ({
             label: "Workflow",
             value:
               workflowName || taskLabels.length > 0 ? (
-                <span className={layoutStyles.mono} title={taskLabels.join(" → ")}>
+                <span className={layoutStyles.ellipsis} title={taskLabels.join(" → ")}>
                   {[workflowName, taskLabels.join(" → ")].filter(Boolean).join(" · ")}
                 </span>
-              ) : (
-                <Quiet>none bound</Quiet>
-              ),
+              ) : null,
           },
           {
             key: "revision",
             label: "Revision",
             value:
-              definition.revisions.length === 0 ? (
-                <Quiet>—</Quiet>
-              ) : definition.revisions.length === 1 ? (
+              definition.revisions.length === 0 ? null : definition.revisions.length === 1 ? (
                 <span className={layoutStyles.mono} title={definition.revisions[0]}>
                   {shortId(definition.revisions[0] ?? "")}
                 </span>

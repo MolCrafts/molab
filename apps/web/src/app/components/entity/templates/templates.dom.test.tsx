@@ -36,14 +36,7 @@ describe("OverviewTemplate", () => {
       const headings = within(page)
         .getAllByRole("heading")
         .map((heading) => heading.textContent);
-      expect(headings).toEqual([
-        "Status",
-        "Structure",
-        "Timeline",
-        level,
-        "Needs attention",
-        "Definition",
-      ]);
+      expect(headings).toEqual(["Status", "Structure", "Timeline", level, "Definition"]);
       expect(within(page).getByRole("list", { name: "Headline" }).textContent).toContain(
         "Progress",
       );
@@ -51,9 +44,9 @@ describe("OverviewTemplate", () => {
     }
   });
 
-  it("says so when nothing needs attention, and lists what does", () => {
+  it("draws no attention section when nothing needs one, and lists what does", () => {
     overview("runs");
-    expect(screen.getByText("Nothing needs attention")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
     cleanup();
     let opened = "";
     overview("runs", {
@@ -100,7 +93,6 @@ describe("ExploreTemplate", () => {
           {
             key: "seed",
             label: "seed",
-            mono: true,
             values: items.map((item) => ({ value: item.id })),
           },
         ]}

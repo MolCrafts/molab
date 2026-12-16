@@ -223,6 +223,7 @@ export const overviewTilesOf = (
     key: "activity",
     label: "Last activity",
     value: facts.lastActivity ? relative(new Date(facts.lastActivity.at).toISOString()) : "—",
+    ...(facts.lastActivity ? { instant: new Date(facts.lastActivity.at).toISOString() } : {}),
     caption: facts.lastActivity ? facts.lastActivity.experimentName : "nothing has run",
   },
 ];

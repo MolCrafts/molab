@@ -49,6 +49,8 @@ export interface TileModel {
   status?: StatusKey;
   unit?: string;
   caption?: string;
+  /** The ISO instant a time tile is about; the page shows it relative. */
+  instant?: string;
 }
 
 const plural = (count: number, one: string, many: string): string =>
@@ -174,6 +176,7 @@ export const overviewTiles = (
       key: "activity",
       label: "Last activity",
       value: activity ? formatRelative(activity.at) : "—",
+      ...(activity ? { instant: activity.at } : {}),
       caption: activity?.title,
     },
   ];

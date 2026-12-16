@@ -5,11 +5,13 @@ import {
   shorthands,
   Tooltip,
   tokens,
+  typographyStyles,
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular, OpenRegular } from "@fluentui/react-icons";
 import { assetsApi } from "@/api";
 import { EmptyState } from "@/app/components/entity/EmptyState";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import { KeyValueTag } from "@/components/KeyValueTag";
 import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
 import { roleLabels } from "@/plugins/knowledge/research-ui";
 import { METRICS_PLOT_VIEW } from "./runTabs";
@@ -51,10 +53,14 @@ import {
   type OverviewAttentionItem,
   type OverviewDefinitionRow,
   OverviewTemplate,
-  ParamChip,
   SuccessDial,
   SweepChart,
 } from "@/app/components/entity";
+import {
+  metricsLastActivity,
+  metricsLastStep,
+  RunMetricsOverview,
+} from "@/app/renderers/run/RunMetricsOverview";
 import { type ComparedRun, keyMetric, sweepOf } from "@/app/renderers/run/runCompare";
 import {
   clockOf,
@@ -75,8 +81,9 @@ import {
   taskCounts,
 } from "@/app/renderers/run/runTasks";
 import { TaskClock } from "@/app/renderers/run/TaskClock";
+import { useAttemptMetrics } from "@/app/renderers/run/useAttemptMetrics";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
-import { runLabel } from "@/app/runs/runTitle";
+import { formatParameterValue, runLabel } from "@/app/runs/runTitle";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { useExecutionLog } from "@/app/state/executionLog";
 import { isActiveStatus, STATUS } from "@/app/status/vocabulary";
@@ -127,10 +134,8 @@ const useLayoutStyles = makeStyles({
   identifier: {
     marginLeft: "auto",
     flexShrink: "0",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
   },
   icon: {
     width: "1rem",
@@ -150,24 +155,15 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   verdictH2: {
+    margin: "0",
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
-    fontWeight: tokens.fontWeightSemibold,
+    ...typographyStyles.subtitle1,
   },
   text: {
     fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
-  },
-  verdictText: {
-    marginLeft: "auto",
-    flexShrink: "0",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground1,
   },
   verdictRow: {
@@ -295,7 +291,6 @@ const useLayoutStyles = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     textAlign: "left",
-    fontFamily: tokens.fontFamilyMonospace,
     color: tokens.colorNeutralForeground1,
     "&:hover": {
       textDecorationLine: "underline",
@@ -304,6 +299,7 @@ const useLayoutStyles = makeStyles({
       outlineStyle: "solid",
       outline: "2px solid var(--colorStrokeFocus2)",
     },
+    fontVariantNumeric: "tabular-nums",
   },
   outputsIdentifier2: {
     flex: "0 1 36%",
@@ -312,8 +308,8 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
     color: tokens.colorNeutralForeground1,
+    fontVariantNumeric: "tabular-nums",
   },
   caption: {
     minWidth: "0",
@@ -390,7 +386,6 @@ const useLayoutStyles = makeStyles({
     width: "1rem",
     flexShrink: "0",
     textAlign: "right",
-    fontFamily: tokens.fontFamilyMonospace,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground2,
   },
@@ -400,7 +395,6 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
     color: tokens.colorNeutralForeground1,
   },
   structureQuiet: {
@@ -417,12 +411,11 @@ const useLayoutStyles = makeStyles({
   mono: {
     fontFamily: tokens.fontFamilyMonospace,
   },
-  truncatedMono: {
+  ellipsis: {
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
   },
   quiet: {
     color: tokens.colorNeutralForeground2,
@@ -434,11 +427,6 @@ const useLayoutStyles = makeStyles({
   },
   figure: {
     fontVariantNumeric: "tabular-nums",
-  },
-  runOverviewText2: {
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
   },
 });
 
@@ -538,9 +526,6 @@ const Verdict = ({
             {verdict.label ?? (verdict.status === "none" ? verdict.word : "")}
           </span>
         </h2>
-        {verdict.elapsed ? (
-          <span className={layoutStyles.verdictText}>{verdict.elapsed}</span>
-        ) : null}
         <span className={layoutStyles.menu}>{attemptMenu}</span>
       </div>
       {verdict.evidence ? (
@@ -567,7 +552,7 @@ const Verdict = ({
           )}
         >
           <p className={layoutStyles.verdictRow2}>
-            <StatusBadge status={verdict.status === "none" ? "failed" : verdict.status} />
+            <StatusIcon status={verdict.status === "none" ? "failed" : verdict.status} />
             <span className={layoutStyles.detail}>{verdict.error}</span>
           </p>
           {onOpenView ? (
@@ -797,17 +782,14 @@ const Structure = ({
   );
 };
 
-const TaskName = ({ task }: { task: RunTask }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <span className={layoutStyles.mono}>{task.label}</span>;
-};
+const TaskName = ({ task }: { task: RunTask }): JSX.Element => <span>{task.label}</span>;
 
+/** A table cell: the icon is the status (its word is the tooltip). */
 const TaskStatus = ({ task }: { task: RunTask }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
     <span className={layoutStyles.taskStatus}>
       <StatusIcon status={task.status} />
-      {STATUS[task.status].word}
       {task.reusedFrom ? <span className={layoutStyles.quiet}>from {task.reusedFrom}</span> : null}
     </span>
   );
@@ -831,21 +813,11 @@ const TASK_COLUMNS: DataTableColumn<RunTask>[] = [
   },
 ];
 
-const Chips = ({ entries }: { entries: readonly { key: string; value: string }[] }): ReactNode => {
-  const layoutStyles = useLayoutStyles();
-  return entries.length === 0 ? (
-    <span className={layoutStyles.quiet}>none</span>
-  ) : (
-    entries.map((entry) => (
-      <ParamChip key={entry.key} name={`${entry.key} =`} value={entry.value} />
-    ))
-  );
-};
-
-const Note = ({ children }: { children: ReactNode }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <p className={layoutStyles.runOverviewText2}>{children}</p>;
-};
+/** A definition row of parameters; null (the row is left out) when there are none. */
+const chips = (entries: readonly { key: string; value: string }[]): ReactNode =>
+  entries.length === 0
+    ? null
+    : entries.map((entry) => <KeyValueTag key={entry.key} name={entry.key} value={entry.value} />);
 
 export function useRunFacts(run: RunSummary, attempt: ExecutionRecordSummary | null) {
   const history = run.executionHistory;
@@ -900,7 +872,7 @@ export function useRunFacts(run: RunSummary, attempt: ExecutionRecordSummary | n
       history,
     );
   }, [run, siblings, tasks, history]);
-  return { history, journal, graph, now, tasks, definition };
+  return { history, graph, now, tasks, definition };
 }
 
 export const RunOverview = ({
@@ -920,7 +892,7 @@ export const RunOverview = ({
 }: RunOverviewProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
-  const { history, journal, graph, now, tasks, definition } = useRunFacts(run, attempt);
+  const { history, graph, now, tasks, definition } = useRunFacts(run, attempt);
   const results = outputs?.results as Record<string, unknown> | undefined;
   const figures = useMemo(() => resultFigures(results), [results]);
   const scoped = useMemo(
@@ -935,6 +907,16 @@ export const RunOverview = ({
   const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
   const succeeded = verdict.status === "succeeded";
   const outputsList = succeeded || compact ? outputRows(outputs, openIn) : [];
+  const metrics = useAttemptMetrics(run, attempt);
+  const metricsActivity = useMemo(() => {
+    const at = metricsLastActivity(metrics.data);
+    if (!at) return null;
+    const step = metricsLastStep(metrics.data);
+    return {
+      at,
+      caption: step === null ? "metrics" : `step ${formatParameterValue("step", step)}`,
+    };
+  }, [metrics.data]);
 
   const citations = useQuery(
     entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
@@ -958,33 +940,23 @@ export const RunOverview = ({
       };
     });
 
-  const rows: OverviewDefinitionRow[] = [
-    { key: "varies", label: "Varies", value: <Chips entries={definition.varies} /> },
-    { key: "constant", label: "Constant", value: <Chips entries={definition.constant} /> },
+  const rows: (Omit<OverviewDefinitionRow, "value"> & { value: ReactNode | null })[] = [
+    { key: "varies", label: "Varies", value: chips(definition.varies) },
+    { key: "constant", label: "Constant", value: chips(definition.constant) },
     {
       key: "workflow",
       label: "Workflow",
       value: definition.workflow ? (
-        <span className={layoutStyles.truncatedMono} title={definition.workflow}>
+        <span className={layoutStyles.ellipsis} title={definition.workflow}>
           {definition.workflow}
         </span>
-      ) : (
-        <span className={layoutStyles.quiet}>—</span>
-      ),
+      ) : null,
     },
     {
+      // One attempt is the one the verdict shows; the list matters once there are more.
       key: "attempts",
       label: "Attempts",
-      value:
-        definition.attempts.length === 0 ? (
-          <span className={layoutStyles.quiet}>none</span>
-        ) : (
-          definition.attempts.map((entry) => (
-            <span key={entry} className={layoutStyles.mono}>
-              {entry}
-            </span>
-          ))
-        ),
+      value: definition.attempts.length > 1 ? definition.attempts.join(", ") : null,
     },
     ...(run.definitionHash
       ? [
@@ -1025,12 +997,7 @@ export const RunOverview = ({
       : []),
   ];
 
-  const none =
-    attempt !== null && journal.isPending ? (
-      <Pending label="Reading the attempt's journal" />
-    ) : (
-      <Note>This attempt recorded no tasks.</Note>
-    );
+  const hasTasks = tasks.length > 0;
   const taskWord = `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`;
 
   return (
@@ -1048,9 +1015,15 @@ export const RunOverview = ({
           />
         ) : null
       }
-      tiles={overviewTiles(attempt, tasks, now)}
+      tiles={overviewTiles(attempt, tasks, now, metricsActivity)}
       dashboard={
         <>
+          {!compact && (
+            <RunMetricsOverview
+              read={metrics.data}
+              onOpenMetrics={onOpenView ? () => onOpenView("metrics") : undefined}
+            />
+          )}
           {!compact && <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />}
           {compact && (
             <Section title="Figures" readout={String(figureFiles.length)}>
@@ -1098,68 +1071,80 @@ export const RunOverview = ({
           )}
         </>
       }
-      status={{
-        readout: tasks.length > 0 ? taskWord : undefined,
-        children:
-          tasks.length > 0 ? (
-            <div className={layoutStyles.dial}>
-              <SuccessDial counts={counts} />
-              <DialLegend counts={counts} unit={["task", "tasks"]} />
-            </div>
-          ) : (
-            none
-          ),
-      }}
-      structure={{
-        readout: structureReadout(tasks) ?? undefined,
-        children:
-          tasks.length > 0 ? <Structure tasks={tasks} onPreviewTask={onPreviewTask} /> : none,
-      }}
-      timeline={{
-        readout: clockWindow(clock) ?? undefined,
-        children:
-          tasks.length > 0 ? <TaskClock rows={clock} onPreviewTask={onPreviewTask} /> : none,
-      }}
-      list={{
-        title: "Tasks",
-        readout: compact ? String(tasks.length) : tasks.length > 0 ? taskWord : undefined,
-        action:
-          !compact && onOpenView ? (
-            <Button appearance="transparent" size="small" onClick={() => onOpenView("artifacts")}>
-              Open Artifacts
-            </Button>
-          ) : undefined,
-        children: compact ? (
-          tasks.length ? (
-            tasks.map((task) => (
-              <div key={task.id} className={layoutStyles.line}>
-                <StatusIcon status={task.status} />
-                <span>{task.label}</span>
-                <span>{durationOf(task)}</span>
-              </div>
-            ))
-          ) : (
-            none
-          )
-        ) : (
-          <DataTable
-            columns={TASK_COLUMNS}
-            data={tasks}
-            getRowKey={(task) => task.id}
-            getRowLabel={(task) => `Open task ${task.label}`}
-            getRowPreview={(task) => ({
-              kind: "task",
-              taskId: task.id,
-              runId: run.id,
-              projectId: run.projectId,
-              experimentId: run.experimentId,
-              ...(attempt ? { executionId: attempt.executionId } : {}),
-            })}
-            onRowActivate={onPreviewTask ? (task) => onPreviewTask(task.id) : undefined}
-            empty={none}
-          />
-        ),
-      }}
+      // An attempt with no workflow tasks (a tracked run) has no task readings at all.
+      status={
+        hasTasks
+          ? {
+              readout: taskWord,
+              children: (
+                <div className={layoutStyles.dial}>
+                  <SuccessDial counts={counts} />
+                  <DialLegend counts={counts} unit={["task", "tasks"]} />
+                </div>
+              ),
+            }
+          : undefined
+      }
+      structure={
+        hasTasks
+          ? {
+              readout: structureReadout(tasks) ?? undefined,
+              children: <Structure tasks={tasks} onPreviewTask={onPreviewTask} />,
+            }
+          : undefined
+      }
+      timeline={
+        hasTasks
+          ? {
+              readout: clockWindow(clock) ?? undefined,
+              children: <TaskClock rows={clock} onPreviewTask={onPreviewTask} />,
+            }
+          : undefined
+      }
+      list={
+        hasTasks
+          ? {
+              title: "Tasks",
+              readout: compact ? String(tasks.length) : taskWord,
+              action:
+                !compact && onOpenView ? (
+                  <Button
+                    appearance="transparent"
+                    size="small"
+                    onClick={() => onOpenView("artifacts")}
+                  >
+                    Open Artifacts
+                  </Button>
+                ) : undefined,
+              children: compact ? (
+                tasks.map((task) => (
+                  <div key={task.id} className={layoutStyles.line}>
+                    <StatusIcon status={task.status} />
+                    <span>{task.label}</span>
+                    <span>{durationOf(task)}</span>
+                  </div>
+                ))
+              ) : (
+                <DataTable
+                  columns={TASK_COLUMNS}
+                  data={tasks}
+                  getRowKey={(task) => task.id}
+                  getRowLabel={(task) => `Open task ${task.label} · ${STATUS[task.status].word}`}
+                  getRowPreview={(task) => ({
+                    kind: "task",
+                    taskId: task.id,
+                    runId: run.id,
+                    projectId: run.projectId,
+                    experimentId: run.experimentId,
+                    ...(attempt ? { executionId: attempt.executionId } : {}),
+                  })}
+                  onRowActivate={onPreviewTask ? (task) => onPreviewTask(task.id) : undefined}
+                  empty={null}
+                />
+              ),
+            }
+          : undefined
+      }
       attention={attention}
       definition={{
         readout: run.experimentRevisionId

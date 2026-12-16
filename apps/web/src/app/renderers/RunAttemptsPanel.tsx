@@ -40,7 +40,7 @@ import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/stat
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary, WorkflowSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
@@ -391,7 +391,7 @@ export const RunAttemptsPanel = ({
                 )}
               >
                 <TableCell className={layoutStyles.tableHeaderCell}>
-                  <StatusBadge status={execution.status} />
+                  <StatusIcon status={execution.status} />
                 </TableCell>
                 <TableCell
                   className={mergeClasses(

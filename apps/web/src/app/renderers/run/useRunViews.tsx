@@ -15,7 +15,12 @@ import type {
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { workspaceApi } from "@/api";
-import { fileKeys, runFilesQueryOptions, runFileTextQueryOptions } from "@/app/state/entityQueries";
+import {
+  fileKeys,
+  metricsRefetchInterval,
+  runFilesQueryOptions,
+  runFileTextQueryOptions,
+} from "@/app/state/entityQueries";
 import { listRunViewContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { flattenFileNodes, matchesMatcher } from "@/lib/file-type-discovery";
 import { usePluginPreferencesGeneration } from "@/lib/plugin-preferences";
@@ -63,6 +68,9 @@ export const useRunViews = (
       attempt?.executionId ?? "",
     ),
     enabled: Boolean(attempt),
+    // A live attempt grows files (a metrics file appears mid-run): its views follow.
+    refetchInterval: metricsRefetchInterval(attempt?.status),
+    refetchIntervalInBackground: false,
   });
   const root = useQuery({
     queryKey: fileKeys.children(runPath ?? ""),

@@ -44,7 +44,7 @@ import { formatParameterValue, parameterUnit, runLabel } from "@/app/runs/runTit
 import { SelectionActions } from "@/app/runs/SelectionActions";
 import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useLayoutStyles = makeStyles({
   numericHeading: resultTableLayout.numericHeading,
@@ -182,10 +182,8 @@ const useLayoutStyles = makeStyles({
     ...resultTableLayout.compact,
     paddingInline: tokens.spacingHorizontalS,
     paddingRight: tokens.spacingHorizontalXXL,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
+    fontVariantNumeric: "tabular-nums",
   },
 });
 
@@ -584,7 +582,7 @@ export const ExperimentRunsTable = ({
                       />
                     </TableCell>
                     <TableCell className={layoutStyles.experimentRunsTableTd2}>
-                      <StatusBadge status={row.run.status} />
+                      <StatusIcon status={row.run.status} />
                     </TableCell>
                     <TableCell className={layoutStyles.experimentRunsTableTd3} title={row.title}>
                       {row.title}

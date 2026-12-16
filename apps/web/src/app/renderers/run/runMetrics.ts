@@ -152,7 +152,7 @@ export const metricItems = (
 const FACET_LABELS = { kind: "kind", source: "source file", task: "task" };
 
 export const metricFacets = (items: readonly MetricItem[]): ExploreFacet[] =>
-  facetsOf(items, FACET_LABELS).map((facet) => ({ ...facet, mono: true }));
+  facetsOf(items, FACET_LABELS);
 
 /** Series ticked before the viewer chooses: enough to read, not a wall of charts. */
 export const DEFAULT_SERIES = 4;

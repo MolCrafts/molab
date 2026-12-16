@@ -14,8 +14,6 @@ export interface ExploreItem {
 export interface ExploreFacet {
   key: string;
   label: string;
-  /** The label is an identifier (a parameter name) and reads in monospace. */
-  mono?: boolean;
   values: readonly { value: string; label?: string; swatch?: string }[];
 }
 
@@ -157,7 +155,6 @@ export const facetsOf = (
   return [...facets].map(([key, values]) => ({
     key,
     label: labels[key] ?? key,
-    mono: labels[key] === undefined,
     values: values.map((value) => ({ value })),
   }));
 };

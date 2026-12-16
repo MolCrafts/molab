@@ -17,7 +17,7 @@ import {
 import { CheckmarkRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import type { ExecutionRecordSummary } from "@/app/types";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { parseInstant } from "@/lib/format-time";
 import { MODE_WORD, runResultExecution } from "./runStory";
 
@@ -101,7 +101,7 @@ export const RunAttemptChip = ({
                 className={on ? undefined : undefined}
                 onClick={() => onSelect(attempt.executionId)}
               >
-                <StatusBadge status={attempt.status} />
+                <StatusIcon status={attempt.status} />
                 <span className={layoutStyles.runAttemptChipIdentifier}>{attempt.executionId}</span>
                 <span className={layoutStyles.label}>
                   {[

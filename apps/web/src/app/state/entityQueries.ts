@@ -144,6 +144,17 @@ export const STRUCTURE_PREVIEW_CAP = 8_000_000;
 export const journalRefetchInterval = (status: string | undefined): number | false =>
   isActiveStatus(status) ? 1500 : false;
 
+/** How often a live attempt's metric files are re-read: a monitor appends every few minutes. */
+export const LIVE_METRICS_INTERVAL_MS = 10_000;
+
+/**
+ * Re-read an attempt's metrics while it is queued or running; stop once it is
+ * sealed. Every view of the same attempt shares one query key, and TanStack
+ * polls at the shortest interval among them, so they all use this one.
+ */
+export const metricsRefetchInterval = (status: string | undefined): number | false =>
+  isActiveStatus(status) ? LIVE_METRICS_INTERVAL_MS : false;
+
 const artifactBodyText = (body: unknown): string =>
   body == null ? "" : typeof body === "string" ? body : JSON.stringify(body, null, 2);
 

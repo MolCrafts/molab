@@ -34,7 +34,7 @@ import { runLabel, withRunTitles } from "@/app/runs/runTitle";
 import { EditorActions } from "@/app/shell/editorActions";
 import type { AssetSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatRelative } from "@/lib/format-time";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
@@ -352,7 +352,7 @@ const BlockHead = ({ block }: { block: AssetBlock }): JSX.Element | null => {
     const attempt = latestExecution(block.run);
     return (
       <div className={layoutStyles.blockHeadRow}>
-        <StatusBadge status={attempt?.status ?? null} />
+        <StatusIcon status={attempt?.status ?? null} />
         <span className={layoutStyles.identifier}>{runLabel(block.run)}</span>
         <span className={layoutStyles.blockHeadCaption}>
           {[attempt?.executionId, formatRelative(attempt?.createdAt ?? block.run.createdAt)]

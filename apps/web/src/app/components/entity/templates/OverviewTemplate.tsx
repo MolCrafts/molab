@@ -8,8 +8,15 @@
 // The frame is the Overview canvas: one centred column, air between sections.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  tokens,
+  typographyStyles,
+} from "@fluentui/react-components";
 import type { JSX, ReactNode } from "react";
+import { RelativeTime } from "@/components/RelativeTime";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { GaugeSection, OverviewCanvas } from "../gauges";
 
@@ -67,8 +74,7 @@ const useLayoutStyles = makeStyles({
     borderRadius: tokens.borderRadiusNone,
   },
   tileLabel: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground2,
   },
   tileValue: {
@@ -82,15 +88,12 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
-    fontWeight: tokens.fontWeightSemibold,
+    ...typographyStyles.subtitle1,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground1,
   },
   tileUnit: {
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
   tileCaption: {
@@ -98,23 +101,21 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground2,
   },
+  // However many readings a level has, they share the row: one alone is full width.
   readings: {
     display: "grid",
     minWidth: "0",
-    columnGap: "48px",
+    columnGap: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXXXL,
-    "@media (width >= 64rem)": {
-      gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr)",
-    },
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
   },
   details: {
     display: "grid",
     minWidth: "0",
-    columnGap: "48px",
+    columnGap: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXXXL,
     alignItems: "start",
     "@media (width >= 64rem)": {
@@ -125,11 +126,6 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     minWidth: "0",
     gap: tokens.spacingVerticalXXXL,
-  },
-  quiet: {
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
   },
   list: {
     margin: "0",
@@ -167,10 +163,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightSemibold,
+    ...typographyStyles.body1Strong,
     color: tokens.colorNeutralForeground1,
   },
   attentionReason: {
@@ -179,8 +172,7 @@ const useLayoutStyles = makeStyles({
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     marginTop: tokens.spacingVerticalXXS,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
   ellipsis: {
@@ -207,8 +199,7 @@ const useLayoutStyles = makeStyles({
   },
   definitionLabel: {
     flexShrink: "0",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
   definitionValue: {
@@ -219,8 +210,7 @@ const useLayoutStyles = makeStyles({
     justifyContent: "flex-end",
     gap: tokens.spacingHorizontalS,
     marginLeft: "auto",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.body1,
     color: tokens.colorNeutralForeground1,
   },
 });
@@ -234,6 +224,11 @@ export interface OverviewTile {
   status?: string;
   /** Quiet word after the value: "runs", "tasks". */
   unit?: string;
+  /**
+   * An ISO instant the tile is about ("Last activity"). The tile then shows it
+   * relative, with the absolute time in a tooltip; `value` is its text form.
+   */
+  instant?: string | null;
   caption?: ReactNode;
   onSelect?: () => void;
 }
@@ -278,10 +273,15 @@ export interface OverviewTemplateProps {
   structure?: Omit<OverviewPanel, "title">;
   /** When the children ran. */
   timeline?: Omit<OverviewPanel, "title">;
-  /** Details, first column: the children themselves. */
-  list: OverviewPanel;
+  /** Details, first column: the children themselves. Omitted when the level has none. */
+  list?: OverviewPanel;
+  /** What needs a person. The section is drawn only when something does. */
   attention: readonly OverviewAttentionItem[];
-  definition: { readout?: ReactNode; rows: readonly OverviewDefinitionRow[] };
+  /** The level's definition. A row whose value is null is left out. */
+  definition: {
+    readout?: ReactNode;
+    rows: readonly (Omit<OverviewDefinitionRow, "value"> & { value: ReactNode | null })[];
+  };
   /** Replaces everything after the lead and the tiles when nothing has run yet. */
   empty?: ReactNode;
 }
@@ -299,7 +299,9 @@ const Tile = ({ tile }: { tile: OverviewTile }): JSX.Element => {
       <span className={layoutStyles.tileLabel}>{tile.label}</span>
       <span className={layoutStyles.tileValue}>
         {tile.status ? <StatusIcon status={tile.status} /> : null}
-        <span className={layoutStyles.tileFigure}>{tile.value}</span>
+        <span className={layoutStyles.tileFigure}>
+          {tile.instant ? <RelativeTime iso={tile.instant} /> : tile.value}
+        </span>
         {tile.unit ? <span className={layoutStyles.tileUnit}>{tile.unit}</span> : null}
       </span>
       {tile.caption != null ? (
@@ -320,47 +322,61 @@ const Tile = ({ tile }: { tile: OverviewTile }): JSX.Element => {
   );
 };
 
+/** A row of tiles: the headline, or any other set of figures read the same way. */
+export const OverviewTiles = ({
+  label,
+  tiles,
+}: {
+  label: string;
+  tiles: readonly OverviewTile[];
+}): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  return (
+    <ul aria-label={label} className={layoutStyles.tiles}>
+      {tiles.map((tile) => (
+        <li key={tile.key} className={layoutStyles.tileItem}>
+          <Tile tile={tile} />
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 const Attention = ({ items }: { items: readonly OverviewAttentionItem[] }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
     <Panel
       title="Needs attention"
-      readout={
-        items.length === 0 ? "none" : `${items.length} ${items.length === 1 ? "item" : "items"}`
-      }
+      readout={`${items.length} ${items.length === 1 ? "item" : "items"}`}
     >
-      {items.length === 0 ? (
-        <p className={layoutStyles.quiet}>Nothing needs attention</p>
-      ) : (
-        <ul className={layoutStyles.list}>
-          {items.map((item) => {
-            const row = (
-              <>
-                <span className={layoutStyles.attentionTitle}>{item.title}</span>
-                <span className={layoutStyles.attentionReason}>
-                  <StatusIcon status={item.status ?? "failed"} />
-                  <span className={layoutStyles.ellipsis}>{item.reason}</span>
-                </span>
-              </>
-            );
-            return (
-              <li key={item.key}>
-                {item.onSelect ? (
-                  <Button
-                    appearance="subtle"
-                    onClick={item.onSelect}
-                    className={layoutStyles.attentionButton}
-                  >
-                    {row}
-                  </Button>
-                ) : (
-                  <div className={layoutStyles.attentionRow}>{row}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className={layoutStyles.list}>
+        {items.map((item) => {
+          const row = (
+            <>
+              <span className={layoutStyles.attentionTitle}>{item.title}</span>
+              <span className={layoutStyles.attentionReason}>
+                <StatusIcon status={item.status ?? "failed"} />
+                <span className={layoutStyles.ellipsis}>{item.reason}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={item.key}>
+              {item.onSelect ? (
+                <Button
+                  appearance="subtle"
+                  onClick={item.onSelect}
+                  className={layoutStyles.attentionButton}
+                >
+                  {row}
+                </Button>
+              ) : (
+                <div className={layoutStyles.attentionRow}>{row}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 };
@@ -407,6 +423,12 @@ export const OverviewTemplate = ({
     structure ? { title: "Structure", ...structure } : null,
     timeline ? { title: "Timeline", ...timeline } : null,
   ].filter((panel): panel is OverviewPanel => panel !== null);
+  // A headline with nothing to say ("—") is not drawn; neither is an empty definition row.
+  const shownTiles = tiles.filter((tile) => tile.instant || tile.value !== "—");
+  const rows = definition.rows.filter(
+    (row): row is OverviewDefinitionRow => row.value !== null && row.value !== undefined,
+  );
+  const aside = attention.length > 0 || rows.length > 0;
   return (
     <OverviewCanvas compact={compact}>
       <section
@@ -414,33 +436,40 @@ export const OverviewTemplate = ({
         className={mergeClasses(layoutStyles.column, compact && layoutStyles.compact)}
       >
         {!compact && lead}
-        {!compact && tiles.length > 0 ? (
-          <ul aria-label="Headline" className={layoutStyles.tiles}>
-            {tiles.map((tile) => (
-              <li key={tile.key} className={layoutStyles.tileItem}>
-                <Tile tile={tile} />
-              </li>
-            ))}
-          </ul>
+        {!compact && shownTiles.length > 0 ? (
+          <OverviewTiles label="Headline" tiles={shownTiles} />
         ) : null}
-        {(!compact && empty) || (
+        {!compact && empty ? (
+          empty
+        ) : compact ? (
+          <div className={layoutStyles.columnCompact}>
+            {list ? <Panel {...list} /> : null}
+            {dashboard}
+            {attention.length > 0 ? <Attention items={attention} /> : null}
+          </div>
+        ) : (
           <>
-            {!compact && dashboard}
-            {!compact && readings.length > 0 ? (
+            {dashboard}
+            {readings.length > 0 ? (
               <div className={layoutStyles.readings}>
                 {readings.map((panel) => (
                   <Panel key={panel.title} {...panel} />
                 ))}
               </div>
             ) : null}
-            <div className={compact ? layoutStyles.columnCompact : layoutStyles.details}>
-              <Panel {...list} />
-              {compact && dashboard}
-              <div className={compact ? layoutStyles.columnCompact : layoutStyles.aside}>
-                {(!compact || attention.length > 0) && <Attention items={attention} />}
-                {!compact && <Definition readout={definition.readout} rows={definition.rows} />}
+            {list || aside ? (
+              <div className={layoutStyles.details}>
+                {list ? <Panel {...list} /> : null}
+                {aside ? (
+                  <div className={layoutStyles.aside}>
+                    {attention.length > 0 ? <Attention items={attention} /> : null}
+                    {rows.length > 0 ? (
+                      <Definition readout={definition.readout} rows={rows} />
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-            </div>
+            ) : null}
           </>
         )}
       </section>

@@ -21,7 +21,7 @@ import {
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary } from "@/app/types";
-import { formatTimestamp, parseInstant } from "@/lib/format-time";
+import { formatRelative, parseInstant } from "@/lib/format-time";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
 /** One workflow task of the attempt the page shows. */
@@ -201,6 +201,8 @@ export interface TileData {
   status?: StatusKey;
   unit?: string;
   caption?: string;
+  /** The ISO instant a time tile is about; the page shows it relative. */
+  instant?: string;
 }
 
 /** The task that moved last, and when. */
@@ -220,21 +222,24 @@ export const lastActivity = (
   return latest;
 };
 
-/** The four headline tiles: Status, Progress, Wall time, Last activity. */
+/** Something other than a task that moved: the attempt's metric files. */
+export interface OtherActivity {
+  /** ISO instant. */
+  at: string;
+  caption: string;
+}
+
+/**
+ * The headline tiles: Progress (when the attempt has tasks), Wall time, Last
+ * activity. The status is the verdict line's, so it is not a tile again.
+ */
 export const overviewTiles = (
   attempt: ExecutionRecordSummary | null,
   tasks: readonly RunTask[],
   now = Date.now(),
+  other: OtherActivity | null = null,
 ): TileData[] => {
-  if (!attempt) {
-    return [
-      { key: "status", label: "Status", value: STATUS.pending.word, status: "pending" },
-      { key: "progress", label: "Progress", value: "—", unit: "tasks" },
-      { key: "wall", label: "Wall time", value: "—" },
-      { key: "activity", label: "Last activity", value: "—" },
-    ];
-  }
-  const status = normalizeStatus(attempt.status);
+  if (!attempt) return [];
   const reused = tasks.filter((task) => task.reused).length;
   const done = tasks.filter((task) => task.status === "succeeded").length + reused;
   const failed = tasks.filter(
@@ -251,23 +256,29 @@ export const overviewTiles = (
     .filter(Boolean)
     .join(" · ");
   const seconds = attemptSeconds(attempt, now);
-  const activity = lastActivity(tasks);
+  const task = lastActivity(tasks);
+  const otherAt = other ? parseInstant(other.at) : null;
   const attemptInstant = attempt.finishedAt ?? attempt.startedAt ?? attempt.createdAt;
+  const activity: { at: string; caption: string } | null =
+    task && (otherAt === null || task.at >= otherAt)
+      ? { at: new Date(task.at).toISOString(), caption: `${task.task.label} ${task.verb}` }
+      : other && otherAt !== null
+        ? other
+        : parseInstant(attemptInstant) !== null
+          ? { at: attemptInstant as string, caption: `attempt ${attempt.executionId}` }
+          : null;
   return [
-    {
-      key: "status",
-      label: "Status",
-      value: STATUS[status].word,
-      status,
-      caption: `attempt ${attempt.executionId} · ${attempt.mode}`,
-    },
-    {
-      key: "progress",
-      label: "Progress",
-      value: tasks.length === 0 ? "—" : `${done} of ${tasks.length}`,
-      unit: "tasks",
-      ...(progressCaption ? { caption: progressCaption } : {}),
-    },
+    ...(tasks.length > 0
+      ? [
+          {
+            key: "progress",
+            label: "Progress",
+            value: `${done} of ${tasks.length}`,
+            unit: "tasks",
+            ...(progressCaption ? { caption: progressCaption } : {}),
+          },
+        ]
+      : []),
     {
       key: "wall",
       label: "Wall time",
@@ -278,15 +289,11 @@ export const overviewTiles = (
       ? {
           key: "activity",
           label: "Last activity",
-          value: formatTimestamp(new Date(activity.at).toISOString()),
-          caption: `${activity.task.label} ${activity.verb}`,
+          value: formatRelative(activity.at),
+          instant: activity.at,
+          caption: activity.caption,
         }
-      : {
-          key: "activity",
-          label: "Last activity",
-          value: parseInstant(attemptInstant) === null ? "—" : formatTimestamp(attemptInstant),
-          caption: `attempt ${attempt.executionId}`,
-        },
+      : { key: "activity", label: "Last activity", value: "—" },
   ];
 };
 

@@ -101,7 +101,6 @@ export const exploreFacets = (
       (axis): ExploreFacet => ({
         key: axis.key,
         label: axis.key,
-        mono: true,
         values: axis.values.map((value) => ({ value: value.token })),
       }),
     ),
