@@ -79,3 +79,14 @@ class TestBacklink:
 def test_parse_unrecognized_sigil_is_defaulted_not_dropped() -> None:
     # an unknown sigil token → default role, original label preserved verbatim
     assert parse_role("@mention someone") == (DEFAULT_EDGE_ROLE, "@mention someone")
+
+
+@pytest.mark.parametrize("label", ["a]b", "a[b", "two\nlines", "cr\rlabel"])
+def test_encode_refuses_labels_that_break_the_link_line(label: str) -> None:
+    with pytest.raises(ValueError, match="brackets or newlines"):
+        encode_label("derived_from", label)
+
+
+def test_encode_refuses_a_label_that_reads_as_a_role() -> None:
+    with pytest.raises(ValueError, match="typed relation sigil"):
+        encode_label("references", "@supports claim")
