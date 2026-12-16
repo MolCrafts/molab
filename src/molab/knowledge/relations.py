@@ -6,62 +6,16 @@ document, and every mutation requires the digest of that document.
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
 from typing import Literal
 
-from .concept import Concept, append_link, markdown_links
-from .edges import EdgeRole, encode_label, link_line, parse_role, validate_role
+from .concept import Concept, RelationLink, append_link
+from .edges import EdgeRole, encode_label, validate_role
 from .fields import DigestConflictError, digest_of
-from .frontmatter import append_markdown
-
-
-@dataclass(frozen=True)
-class RelationLink:
-    """One editable link; offsets address the current narrative, never a cache."""
-
-    id: int
-    target: str
-    role: EdgeRole
-    label: str
-    start: int
-    end: int
-    label_start: int
-    label_end: int
 
 
 def relation_links(doc: Concept, body: str | None = None) -> list[RelationLink]:
-    """Read typed links using the same parser and resolution as the graph.
-
-    Code examples, anchors and non-link schemes are not relationships. Images
-    remain media: changing their alt text is not a graph authoring operation.
-    """
-    narrative = doc.read() if body is None else body
-    found = []
-    for match in markdown_links(narrative, path=doc.path):
-        if match.start() > 0 and narrative[match.start() - 1] == "!":
-            continue
-        scan = doc._classify_links([match])
-        if scan.typed_concepts:
-            target, role = scan.typed_concepts[0]
-        elif scan.external:
-            target, role = scan.external[0], "references"
-        else:
-            continue
-        _, label = parse_role(match.group(1))
-        found.append(
-            RelationLink(
-                len(found),
-                target,
-                role,
-                label,
-                match.start(),
-                match.end(),
-                match.start(1),
-                match.end(1),
-            )
-        )
-    return found
+    """Return the editable occurrences in the trailing relations block."""
+    return doc.scan_links(doc.read() if body is None else body).relations
 
 
 def mutate_relation(
@@ -76,8 +30,7 @@ def mutate_relation(
 ) -> str:
     """Write one relation and return the new digest.
 
-    Removing an inline link keeps its human label as prose. A standalone list
-    item disappears whole. Role edits replace only the label's role channel,
+    Removal deletes the whole list item. Role edits replace only the label's role channel,
     preserving its text, original target spelling and surrounding narrative.
     The digest check and the write run under the document's lock, and the
     change is one ``knowledge.relation_changed`` history commit
@@ -92,18 +45,9 @@ def mutate_relation(
         if action == "add":
             if not target:
                 raise ValueError("add requires a target")
-            if text is not None and any(char in text for char in "[]\r\n"):
-                raise ValueError("relation labels cannot contain brackets or newlines")
-            if text is not None and role == "references" and parse_role(text)[0] != role:
-                raise ValueError("a reference label cannot begin with a typed relation sigil")
-            if any(char in target for char in "()\r\n"):
-                raise ValueError("relation targets cannot contain parentheses or newlines")
             if target.startswith(("http://", "https://")):
                 _validate_web_role(role)
-                line = link_line(encode_label(role, text or target), target) + "\n"
-                doc.write(append_markdown(doc.read(), line, path=doc.path))
-            else:
-                append_link(doc, target, text=text, role=role)
+            append_link(doc, target, text=text, role=role)
         else:
             body = doc.read()
             links = relation_links(doc, body)
@@ -122,11 +66,7 @@ def mutate_relation(
                 start = body.rfind("\n", 0, link.start) + 1
                 end = body.find("\n", link.end)
                 end = len(body) if end < 0 else end
-                prefix, suffix = body[start : link.start], body[link.end : end]
-                if re.fullmatch(r"[ \t]*(?:[-+*]|\d+[.)])[ \t]+", prefix) and not suffix.strip():
-                    body = body[:start] + body[min(end + 1, len(body)) :]
-                else:
-                    body = body[: link.start] + link.label + body[link.end :]
+                body = body[:start] + body[end + 1 :]
             else:
                 raise ValueError(f"unknown relation action {action!r}")
             doc.write(body)

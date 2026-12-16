@@ -24,6 +24,7 @@ import os
 import posixpath
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, NamedTuple
 
@@ -91,6 +92,72 @@ def markdown_links(text: str, *, path: object = None) -> list[re.Match[str]]:
     ]
 
 
+@dataclass(frozen=True)
+class RelationLink:
+    """One editable link; offsets address the current narrative, never a cache."""
+
+    id: int
+    raw_target: str
+    target: str
+    role: EdgeRole
+    label: str
+    start: int
+    end: int
+    label_start: int
+    label_end: int
+
+
+class BodyLinks(NamedTuple):
+    """The original narrative and link matches partitioned at the final list."""
+
+    narrative: str
+    prose: list[re.Match[str]]
+    block: list[re.Match[str]]
+
+
+def split_relations(body: str, *, path: object = None) -> BodyLinks:
+    """Split the maximal trailing list of single-link lines, preserving offsets.
+
+    Args:
+        body: Stored body without frontmatter.
+        path: Document path for HTML and TeX delimiters.
+
+    Returns:
+        The narrative and the prose and relation matches in source order.
+    """
+    from .naming import is_html_document, is_tex_document
+
+    links = markdown_links(body, path=path)
+    prefix = "% - " if path is not None and is_tex_document(path) else "- "
+    html = path is not None and is_html_document(path)
+    end = len(body.rstrip())
+    close = "</molab-markdown>"
+    if html and body[:end].endswith(close):
+        end = len(body[: end - len(close)].rstrip())
+    first = len(links)
+    start = end
+    for link in reversed(links):
+        line = body.rfind("\n", 0, link.start()) + 1
+        if link.end() != end or body[line : link.start()] != prefix or "\n" in link[0]:
+            break
+        first -= 1
+        start = line
+        end = line - 1
+        if end > 0 and body[end - 1] == "\r":
+            end -= 1
+        while end > 0 and body[end - 1] in " \t":
+            end -= 1
+    if first == len(links):
+        return BodyLinks(body, links, [])
+    narrative = body[:start]
+    if html and body.rstrip().endswith(close):
+        if narrative.rstrip().endswith("<molab-markdown>"):
+            narrative = narrative.rstrip().removesuffix("<molab-markdown>")
+        else:
+            narrative += close + "\n"
+    return BodyLinks(narrative, links[:first], links[first:])
+
+
 class LinkScan(NamedTuple):
     """Resolved out-links of a Concept's narrative.
 
@@ -103,6 +170,8 @@ class LinkScan(NamedTuple):
         missing: Relative paths that do not exist, as absolute paths.
     """
 
+    narrative: str
+    relations: list[RelationLink]
     concepts: list[str]
     external: list[str]
     other: list[str]
@@ -349,7 +418,7 @@ class Concept:
             tags = tuple(str(item) for item in tags_raw) if isinstance(tags_raw, list) else ()
             if tag is not None and tag not in tags:
                 continue
-            body = document_text(body, path=path)
+            body = document_text(split_relations(body, path=path).narrative, path=path)
             rel = PurePosixPath(os.path.relpath(path, self._path)).as_posix()
             bodies[rel] = body if include_text else ""
             entries.append(
@@ -414,7 +483,7 @@ class Concept:
         return document_title(meta, body, self.name)
 
     def read(self) -> str:
-        """This document's narrative: the markdown body, or the HTML ``<body>`` content."""
+        """This document's raw body including relations: the markdown body, or the HTML ``<body>`` content."""
         from .frontmatter import split_frontmatter
 
         self._require_document("read")
@@ -756,6 +825,14 @@ class Concept:
                 self._path, dump_frontmatter(self.frontmatter(), body, path=self._path)
             )
 
+    def narrative(self) -> str:
+        """Return the document body without its trailing relations block."""
+        return split_relations(self.read(), path=self.path).narrative
+
+    def relations(self) -> list[RelationLink]:
+        """Return the trailing relations with original and resolved targets."""
+        return self.scan_links(self.read()).relations
+
     def links(self) -> list[Edge]:
         """The documents this one cites — typed markdown links in the narrative."""
         return self.scan_links(self.read()).typed_concepts
@@ -770,11 +847,10 @@ class Concept:
         Args:
             body: The narrative to scan.
         """
-        return self._classify_links(markdown_links(body, path=self._path))
-
-    def _classify_links(self, links: Iterable[re.Match[str]]) -> LinkScan:
-        """Resolve each matched markdown link against this document's directory."""
         from molab.workspace.refs import is_ref
+
+        parts = split_relations(body, path=self._path)
+        relations: list[RelationLink] = []
 
         base = PurePosixPath(self._path).parent
         concepts: list[str] = []
@@ -783,32 +859,48 @@ class Concept:
         typed_concepts: list[Edge] = []
         refs: list[str] = []
         missing: list[str] = []
-        for link in links:
+        for index, link in enumerate(parts.prose + parts.block):
             raw_label, target = link.group(1), link.group(2)
-            role, _human = parse_role(raw_label)
+            in_block = index >= len(parts.prose)
+            role, label = parse_role(raw_label) if in_block else (DEFAULT_EDGE_ROLE, raw_label)
+            resolved = target
             if target.startswith(("http://", "https://")):
                 external.append(target)
-                if role in {"cites", "derived_from"}:
+                if in_block and role != DEFAULT_EDGE_ROLE:
                     typed_concepts.append(Edge(target=target, role=role))
-                continue
-            if is_ref(target):
+            elif is_ref(target):
                 refs.append(target)
                 typed_concepts.append(Edge(target=target, role=role))
-                continue
-            head = target.split("/", 1)[0]
-            if target.startswith("#") or ":" in head:
+            elif target.startswith("#") or ":" in target.split("/", 1)[0]:
                 other.append(target)
-                continue
-            path_part, sep, fragment = target.partition("#")
-            norm = PurePosixPath(os.path.normpath(str(base / path_part)))
-            resolved = str(norm)
-            edge_target = f"{resolved}#{fragment}" if sep else resolved
-            if self._fs.is_dir(resolved) or self._fs.is_file(resolved):
-                concepts.append(resolved)
+                if target.startswith("#"):
+                    resolved = f"{self.path}{target}"
             else:
-                missing.append(resolved)
-            typed_concepts.append(Edge(target=edge_target, role=role))
+                path_part, sep, fragment = target.partition("#")
+                absolute = os.path.normpath(str(base / path_part))
+                resolved = f"{absolute}{sep}{fragment}"
+                if self._fs.is_dir(absolute) or self._fs.is_file(absolute):
+                    concepts.append(absolute)
+                else:
+                    missing.append(absolute)
+                typed_concepts.append(Edge(target=resolved, role=role))
+            if in_block:
+                relations.append(
+                    RelationLink(
+                        id=len(relations),
+                        raw_target=target,
+                        target=resolved,
+                        role=role,
+                        label=label,
+                        start=link.start(),
+                        end=link.end(),
+                        label_start=link.start(1),
+                        label_end=link.end(1),
+                    )
+                )
         return LinkScan(
+            narrative=parts.narrative,
+            relations=relations,
             concepts=concepts,
             external=external,
             other=other,
@@ -1040,7 +1132,7 @@ def append_source_links(
         return body, 0
     have = {
         (parse_role(label)[0], posixpath.normpath(target))
-        for label, target in (link.groups() for link in markdown_links(body, path=path))
+        for label, target in (link.groups() for link in split_relations(body, path=path).block)
     }
     lines: list[str] = []
     for source in sources:
@@ -1163,26 +1255,23 @@ def append_link(
     validate_role(role)
     from molab.workspace.refs import is_ref
 
+    from .frontmatter import append_markdown
     from .mutation import mutation
 
     target = link_target(dst)
-    if is_ref(target):
-        label = text if text is not None else target.rstrip("/").rsplit("/", 1)[-1]
-        with mutation(src, "knowledge.linked", f"@{role} {target} from {src.name}"):
-            _append_line(src, link_line(encode_label(role, label), target))
-        return
-    src_base = str(Path(src.path).parent)
-    rel_posix = PurePosixPath(os.path.relpath(target, src_base)).as_posix()
-    label = text if text is not None else PurePosixPath(target).name
-    with mutation(src, "knowledge.linked", f"@{role} {rel_posix} from {src.name}"):
-        _append_line(src, link_line(encode_label(role, label), rel_posix))
-
-
-def _append_line(src: Concept, line: str) -> None:
-    """Append one markdown *line* to *src*'s narrative, in its own format."""
-    from .frontmatter import append_markdown
-
-    src.write(append_markdown(src.read(), line + "\n", path=src.path))
+    if target.startswith(("http://", "https://")):
+        default = target
+    elif is_ref(target):
+        default = target.rstrip("/").rsplit("/", 1)[-1]
+    else:
+        default = PurePosixPath(target).name
+        target = PurePosixPath(os.path.relpath(target, Path(src.path).parent)).as_posix()
+    if any(char in target for char in "()\r\n"):
+        raise ValueError("relation targets cannot contain parentheses or newlines")
+    label = text if text is not None else default
+    line = link_line(encode_label(role, label), target)
+    with mutation(src, "knowledge.linked", f"{role} {target} from {src.name}"):
+        src.write(append_markdown(src.read(), line + "\n", path=src.path))
 
 
 def read_text_or_none(path: PathArg, *, fs: FileSystem) -> str | None:

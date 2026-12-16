@@ -69,7 +69,7 @@ if TYPE_CHECKING:
     from molab.fs import FileSystem
     from molab.workspace import Workspace
 
-    from .concept import Concept
+    from .concept import BodyLinks, Concept
 
     #: Every document of the workspace, read at most once per report.
     type _Walk = Callable[[], Sequence[Concept]]
@@ -83,6 +83,7 @@ __all__ = [
 ]
 
 CONTENT_RULE_HINTS: dict[str, str] = {
+    "knowledge.role": "Put each typed link on its own final list line, then run molab check tree.",
     "knowledge.fields": (
         "The frontmatter holds a key its class does not declare, or a value the class "
         "refuses. Rewrite the fields with `molab knowledge write NAME --class CLASS "
@@ -183,14 +184,15 @@ class ContentRuleError(ValueError):
 
 
 def error_issues(
-    klass: type[Concept], path: str, meta: Mapping[str, object], body: str
+    klass: type[Concept], path: str, meta: Mapping[str, object], body: str, *, line_offset: int = 0
 ) -> list[ContentIssue]:
     """The error findings for a *klass* document at *path* holding *meta* and *body*.
 
     The one definition of what a document may not hold: validate reports these
     for a file on disk, and a write that would leave one is refused.
     """
-    from .concept import _mask_code
+    from .concept import _mask_code, split_relations
+    from .edges import parse_role
     from .naming import is_html_document
 
     found: list[ContentIssue] = []
@@ -230,7 +232,13 @@ def error_issues(
                 "error",
             )
         )
-    problem = unanchored(klass, body)
+    parts = split_relations(body, path=path)
+    for link in parts.prose:
+        if parse_role(link[1])[1] != link[1]:
+            line = line_offset + body.count("\n", 0, link.start()) + 1
+            detail = f"{path}:{line} role sigil outside the trailing relations block"
+            found.append(ContentIssue(path, "knowledge.role", detail, "error"))
+    problem = unanchored(klass, parts)
     if problem is not None:
         found.append(ContentIssue(path, "knowledge.unanchored", problem, "error"))
     return found
@@ -270,14 +278,14 @@ def _source_issues(doc: Concept, root: str, fs: FileSystem) -> Iterator[ContentI
             yield ContentIssue(
                 str(doc.path),
                 "knowledge.local_source",
-                f"@{edge.role} link {edge.target!r} points outside the workspace ({resolved})",
+                f"{edge.role} link {edge.target!r} points outside the workspace ({resolved})",
                 "warning",
             )
         elif not fs.exists(resolved):
             yield ContentIssue(
                 str(doc.path),
                 "knowledge.local_source",
-                f"@{edge.role} link {edge.target!r} names a file that does not exist",
+                f"{edge.role} link {edge.target!r} names a file that does not exist",
                 "warning",
             )
 
@@ -311,18 +319,17 @@ def _is_anchor(target: str) -> bool:
         return False
 
 
-def unanchored(klass: type[Concept], body: str) -> str | None:
-    """Why a *klass* document whose narrative is *body* rests on nothing, or ``None``.
+def unanchored(klass: type[Concept], parts: BodyLinks) -> str | None:
+    """Why a *klass* document with these links rests on nothing, or ``None``.
 
     A Report or Finding (or a subclass) must link a ``molab:`` asset, run or
     execution; every other class answers ``None``.
     """
-    from .concept import markdown_links
     from .concepts import Finding, Report
 
     if not issubclass(klass, (Report, Finding)):
         return None
-    if any(_is_anchor(link.group(2)) for link in markdown_links(body)):
+    if any(_is_anchor(link.group(2)) for link in parts.prose + parts.block):
         return None
     return f"a {klass.__name__} cites no molab: asset, run or execution"
 
@@ -491,7 +498,7 @@ def _evidence_issues(docs: Sequence[Concept], walk: _Walk) -> Iterator[ContentIs
             yield ContentIssue(
                 str(doc.path),
                 "knowledge.verdict_evidence",
-                f"is {doc.fields().verdict} with no Finding that links it as @{role}",
+                f"is {doc.fields().verdict} with no Finding that links it as {role}",
                 "error",
             )
 
@@ -653,6 +660,7 @@ def content_issues(
     """
     from .concepts import Literature, _open_document
     from .errors import KnowledgeNotFoundError
+    from .frontmatter import split_frontmatter
 
     docs: list[Concept] = []
     for path in paths:
@@ -662,7 +670,10 @@ def content_issues(
             continue
     found: list[ContentIssue] = []
     for doc in docs:
-        found.extend(error_issues(type(doc), str(doc.path), doc.frontmatter(), doc.read()))
+        raw = fs.read_text(doc.path)
+        meta, body = split_frontmatter(raw, path=doc.path)
+        offset = raw.count("\n", 0, raw.rfind(body))
+        found.extend(error_issues(type(doc), str(doc.path), meta, body, line_offset=offset))
     refused = {issue.path for issue in found if issue.rule == "knowledge.fields"}
     sound = [doc for doc in docs if str(doc.path) not in refused]
     walk = _walk_once(root, fs)

@@ -817,6 +817,21 @@ class TestKnowledgeGraph:
         )
         with served(ws) as client:
             edges = self._edges(client, "knowledges/a.md")
+            note = client.get("/api/knowledge/note", params={"path": "knowledges/a.md"}).json()
+        assert note["narrative"] == "# A\n\n"
+        assert "@derived_from" in note["body"]
+        assert note["relations"][0] == {
+            "id": 0,
+            "target": ref,
+            "kind": "ref",
+            "role": "derived_from",
+            "label": "the run",
+        }
+        assert [link["role"] for link in note["relations"]] == [
+            "derived_from",
+            "cites",
+            "references",
+        ]
         found = {(edge["target"], edge["role"], edge["kind"]) for edge in edges}
         assert found == {
             (ref, "derived_from", "ref"),
@@ -852,7 +867,7 @@ class TestKnowledgeGraph:
     def test_repeated_link_is_one_edge(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
         self._write(ws, "b", "# B\n")
-        self._write(ws, "a", "# A\n\n[b](b.md) and [b](b.md#part) and [@cites b](b.md)\n")
+        self._write(ws, "a", "# A\n\n[b](b.md) and [b](b.md#part)\n- [@cites b](b.md)\n")
         with served(ws) as client:
             edges = self._edges(client, "knowledges/a.md")
         assert [(edge["role"], edge["kind"]) for edge in edges] == [
@@ -1038,7 +1053,7 @@ class TestEntityBacklinks:
         source.write_text("ligand,smiles\nL-001,CCO\n")
         asset = exp.project.import_asset("ligands", source)
         note = Note(Path(str(ws.root)) / "knowledges" / "screen")
-        note.write(f"# Screen\n\n[@cites ligands]({MolabRef(asset_id=asset.id)})\n")
+        note.write(f"# Screen\n\n- [@cites ligands]({MolabRef(asset_id=asset.id)})\n")
         with served(ws) as client:
             response = client.get(
                 "/api/knowledge/entity-backlinks",
@@ -1332,11 +1347,13 @@ class TestExportNotebook:
                 files={"file": ("plot.png", png, "image/png")},
             )
             assert uploaded.status_code == 201, uploaded.text
-            current = Path(str(ws.root)).joinpath("knowledges", "idea.md").read_text()
+            current = client.get(
+                "/api/knowledge/note", params={"path": "knowledges/idea.md"}
+            ).json()["body"]
             edited = client.put(
                 "/api/knowledge/doc",
                 params={"path": "knowledges/idea.md"},
-                json={"body": current + "\n![plot](figs/plot.png)\n"},
+                json={"body": "![plot](figs/plot.png)\n\n" + current},
             )
             assert edited.status_code == 200, edited.text
             response = client.get("/api/knowledge/export")

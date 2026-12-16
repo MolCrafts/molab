@@ -638,13 +638,14 @@ def _read_version(ref: str, number: int, path: Path | None) -> None:
     klass = class_of(meta) or type(_document(workspace, ref))
     handle = klass(read.file)
     raw_tags = meta.get("tags")
+    scan = handle.scan_links(body)
     _print_document(
         f"{ref} @ v{number}",
         klass.__name__,
         [str(tag) for tag in raw_tags] if isinstance(raw_tags, list) else [],
         f"{read.version.path} @ {read.version.commit[:8]} ({read.version.occurred_at})",
-        body,
-        handle.scan_links(body).typed_concepts,
+        scan.narrative,
+        scan.typed_concepts,
     )
 
 
@@ -724,7 +725,7 @@ def knowledge_read(
         type(concept).__name__,
         concept.tags(),
         str(concept.path),
-        concept.read(),
+        concept.narrative(),
         concept.links(),
     )
 

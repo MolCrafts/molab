@@ -92,6 +92,7 @@ class TestRenderPage:
         assert "molab-stage-track" in page.html
         assert 'href="/view/knowledges/other.md"' in page.html
         assert '<section class="sources">' in page.html
+        assert "@cites" not in page.html
         # Raw HTML in the body is text, never markup.
         assert "<script>" not in page.html
 

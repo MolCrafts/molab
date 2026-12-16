@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { DocRelation } from './DocRelation';
 import type { EntityCard } from './EntityCard';
 export type NoteDetailResponse = {
     name: string;
@@ -11,6 +12,8 @@ export type NoteDetailResponse = {
      */
     cls: string;
     body: string;
+    narrative: string;
+    relations: Array<DocRelation>;
     tags?: Array<string>;
     links: Array<string>;
     cards?: Array<EntityCard>;

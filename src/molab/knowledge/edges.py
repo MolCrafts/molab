@@ -1,7 +1,7 @@
 """Typed edge roles for the OKF markdown-link knowledge graph.
 
-The Open Knowledge Format graph lives as markdown links in each Concept's
-``index.md`` (see :mod:`molab.knowledge.concept`). This module gives every edge
+The Open Knowledge Format graph lives as markdown links in each document's
+body (see :mod:`molab.knowledge.concept`). This module gives every edge
 a typed *role* — a declared relation (``derived_from`` / ``cites`` /
 ``supports`` / ``contradicts`` / ``references``) — encoded in the link's
 ``[label]`` channel, so the writer (:func:`molab.knowledge.concept.append_link`)
@@ -18,12 +18,8 @@ Design notes:
 - :data:`DEFAULT_EDGE_ROLE` (``"references"``) is the role assigned to any
   untyped link — such a link is **defaulted, never dropped**
   (the project "no silent fallback" rule).
-- The default role encodes to the bare label, so a plain markdown link is a
-  ``references`` edge as written. A
-  non-default role prefixes the ``@<role> `` sigil. A label that itself begins
-  with a literal ``@<known-role> `` is therefore reinterpreted on read; concept
-  names (validated slugs) never do this, and it is the only collision the
-  collision-resistant sigil admits.
+- Only the trailing relations block carries role sigils. Its default role
+  uses a bare label. Prose links always have the default role.
 """
 
 from __future__ import annotations
@@ -119,9 +115,7 @@ def validate_role(role: str) -> EdgeRole:
 def encode_label(role: EdgeRole, label: str) -> str:
     """Encode *role* + human *label* into the markdown link's label channel.
 
-    The default role encodes to the bare *label* (byte-identical to the pre-role
-    output → on-disk back-compat); a non-default role prefixes the ``@<role> ``
-    sigil.
+    The default role uses the bare label. Other roles prefix ``@<role> ``.
 
     Args:
         role: The edge role to encode.
@@ -134,6 +128,10 @@ def encode_label(role: EdgeRole, label: str) -> str:
         ValueError: If *role* is not a known role.
     """
     validate_role(role)
+    if any(char in label for char in "[]\r\n"):
+        raise ValueError("relation labels cannot contain brackets or newlines")
+    if parse_role(label)[1] != label:
+        raise ValueError("a relation label cannot begin with a typed relation sigil")
     if role == DEFAULT_EDGE_ROLE:
         return label
     return f"{_ROLE_SIGIL}{role} {label}" if label else f"{_ROLE_SIGIL}{role}"

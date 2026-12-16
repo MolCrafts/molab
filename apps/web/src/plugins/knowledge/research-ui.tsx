@@ -267,7 +267,7 @@ export function DocumentPanel({
   const mapStyles = useResearchStyles();
 
   const query = useKnowledgeNoteQuery(node.id);
-  const body = query.data?.body ?? null;
+  const body = query.data?.narrative ?? null;
   const error = query.error instanceof Error ? query.error.message : "";
   useHostExpansion([graph.nodes.find((doc) => doc.relPath === node.id)?.hostPath ?? ""], snapshot);
   useRefExpansion(

@@ -206,10 +206,25 @@ checks:
 | 依赖 | `derived_from`（产生这些字节的 run、被修订的文档） |
 | 提及 | `cites`（文献来源）、`references`（其他任何对象） |
 
-边的角色有 `derived_from`、`supports`、`contradicts`、`cites` 和 `references`。`molab init`
-会把用已退役角色（`@records`、`@supersedes`）写的链接改标为 `@derived_from`。带类型的链接
-写作 `- [@supports label](target)`；不带角色的链接就是 `references`。这些角色只是一套词表：molab 不检查 `supports` 或 `contradicts` 链接连接的
-是哪两个类。
+### 文档关系
+
+在正文末尾用连续的列表记录关系，每行只写一个链接。例如，一份 Finding
+可以支持某个 Hypothesis，并指向产生证据的运行。
+
+```markdown
+在[第二次试验](trial.md)中也观察到了这一效应。
+
+- [@supports 局部输运](local-transport.md)
+- [@derived_from 运行 1](molab:experiment/E1/run/R1)
+```
+
+角色只有 `derived_from`、`supports`、`contradicts`、`cites` 和 `references`。
+列表里不带角色的链接和正文中的链接都表示 `references`。如果正文链接带有角色标记，
+`molab check tree` 会报告文件名和行号。列表后可以留空行。
+
+`Concept.narrative()` 返回列表前的正文。`Concept.relations()` 按顺序返回各条关系的标签、
+角色、原始目标和解析后的目标。`GET /api/knowledge/note` 返回供显示的 `narrative`、
+以工作区相对路径或引用表示目标的 `relations`，以及供全文编辑的 `body`。
 
 ## 导入文献
 

@@ -162,7 +162,7 @@ export class KnowledgeService {
     }
     /**
      * Get Note
-     * Return one document's full body, or one of its git versions in the same shape.
+     * Return the raw body, narrative and relations of the live document or a git version.
      * @param path The document's workspace-relative path (its identity).
      * @param version Read this git version (v1 is the oldest) instead of the file.
      * @param molabSession

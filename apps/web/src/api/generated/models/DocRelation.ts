@@ -3,7 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
- * One narrative occurrence; its id is valid only with this file digest.
+ * One trailing relation. Edits require the digest from the relations endpoint.
  */
 export type DocRelation = {
     id: number;

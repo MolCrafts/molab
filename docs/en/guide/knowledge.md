@@ -258,12 +258,28 @@ links and the class fields:
 | dependency | `derived_from` (a run that made the bytes, a document revised) |
 | mention | `cites` (a source), `references` (anything else) |
 
-The edge roles are `derived_from`, `supports`, `contradicts`, `cites`, and
-`references`. `molab init` relabels a link written with a retired role
-(`@records`, `@supersedes`) as `@derived_from`. A typed link is written
-`- [@supports label](target)`; a link with no role is `references`. The roles
-are a vocabulary only: molab does not check which classes a `supports` or
-`contradicts` link joins.
+### Document relations
+
+End the body with one uninterrupted list of relations. Each line contains
+exactly one link. For example, a Finding can support a Hypothesis and cite
+the run that produced its evidence.
+
+```markdown
+The effect persisted in the [second trial](trial.md).
+
+- [@supports Local transport](local-transport.md)
+- [@derived_from Run 1](molab:experiment/E1/run/R1)
+```
+
+The five roles are `derived_from`, `supports`, `contradicts`, `cites` and
+`references`. A bare link in the list or in prose means `references`.
+`molab check tree` reports the file and line of a role sigil in prose.
+Blank lines after the list are allowed.
+
+`Concept.narrative()` returns the text before the list. `Concept.relations()`
+returns the list in order, with labels, roles and original and resolved targets.
+`GET /api/knowledge/note` returns `narrative` for display, `relations` with
+workspace-relative paths or refs, and `body` for full-text edits.
 
 ## Importing literature
 

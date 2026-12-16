@@ -38,6 +38,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from molab.knowledge.concept import RelationLink
 from molab.knowledge.concepts import (
     DecisionFields,
     HypothesisFields,
@@ -129,11 +130,27 @@ class EntityCard(BaseModel):
     missing: bool = False
 
 
+#: What a link points at. ``missing`` is a relative path with no file behind it.
+LinkKind = Literal["document", "ref", "external", "missing"]
+
+
+class DocRelation(BaseModel):
+    """One trailing relation. Edits require the digest from the relations endpoint."""
+
+    id: int
+    target: str
+    role: EdgeRole
+    label: str
+    kind: LinkKind
+
+
 class NoteDetailResponse(BaseModel):
     name: str
     relPath: str
     cls: str = Field(description="The knowledge class.")
     body: str
+    narrative: str
+    relations: list[DocRelation]
     tags: list[str] = []
     links: list[str]
     cards: list[EntityCard] = []
@@ -240,20 +257,6 @@ class DocFieldsUpdate(BaseModel):
     fields: dict[str, Any]
     ifMatch: str | None = None
     body: str | None = None
-
-
-#: What a link points at. ``missing`` is a relative path with no file behind it.
-LinkKind = Literal["document", "ref", "external", "missing"]
-
-
-class DocRelation(BaseModel):
-    """One narrative occurrence; its id is valid only with this file digest."""
-
-    id: int
-    target: str
-    role: EdgeRole
-    label: str
-    kind: LinkKind
 
 
 class DocRelationsResponse(BaseModel):
@@ -570,7 +573,7 @@ def _note_summary(workspace: Workspace, note: Concept) -> NoteSummary:
     from molab.knowledge.frontmatter import document_text
     from molab.knowledge.naming import document_format
 
-    body = document_text(note.read() or "", path=note.path)
+    body = document_text(note.narrative(), path=note.path)
     fields = note.fields()
     items = None
     if isinstance(fields, TodoFields):
@@ -626,6 +629,8 @@ def _note_detail(
         relPath=path,
         cls=type(note).__name__,
         body=body,
+        narrative=scan.narrative,
+        relations=_wire_relations(workspace, scan.relations),
         tags=[str(tag) for tag in tags] if isinstance(tags, list) else [],
         links=scan.concepts,
         cards=_resolve_cards(workspace, scan.typed_concepts),
@@ -1024,9 +1029,7 @@ def _graph_edges(workspace: Workspace, doc: Concept, listed: set[str]) -> list[K
     A path link is an edge when it names a listed document or no file at all.
     A path to an existing file that is not listed (a data file, a directory, a
     document outside the served root) is not an edge. A fragment is dropped,
-    and a link repeated with one role is one edge. The scan types an http(s)
-    link only for ``cites`` / ``derived_from``; every other http(s) link is
-    reported with the default role.
+    and a link repeated with one role is one edge. A web link in prose has the default role.
 
     Args:
         workspace: The served root; targets are spelled relative to it.
@@ -1100,7 +1103,7 @@ def get_note(
     ),
     workspace: Workspace = Depends(get_workspace),
 ) -> NoteDetailResponse:
-    """Return one document's full body, or one of its git versions in the same shape."""
+    """Return the raw body, narrative and relations of the live document or a git version."""
     concept = _open_doc(workspace, path)
     if version is None:
         return _note_detail(workspace, concept, path)
@@ -1257,16 +1260,23 @@ def _relation_path(workspace: Workspace, path: str) -> str:
 
 def _doc_relations(workspace: Workspace, path: str, doc: Concept) -> DocRelationsResponse:
     from molab.knowledge.fields import digest_of
-    from molab.knowledge.relations import relation_links
-    from molab.workspace.refs import is_ref
 
     digest = digest_of(doc)
+    relations = _wire_relations(workspace, doc.relations())
+    if digest_of(doc) != digest:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Document changed while reading relations")
+    return DocRelationsResponse(relPath=path, digest=digest, relations=relations)
+
+
+def _wire_relations(workspace: Workspace, links: list[RelationLink]) -> list[DocRelation]:
+    from molab.workspace.refs import is_ref
+
     relations = []
-    for link in relation_links(doc):
+    for link in links:
         kind: LinkKind
         if is_ref(link.target):
             target, kind = link.target, "ref"
-        elif link.target.startswith(("http://", "https://")):
+        elif ":" in link.target.split("/", 1)[0]:
             target, kind = link.target, "external"
         else:
             absolute, separator, fragment = link.target.partition("#")
@@ -1283,9 +1293,7 @@ def _doc_relations(workspace: Workspace, path: str, doc: Concept) -> DocRelation
                 kind=kind,
             )
         )
-    if digest_of(doc) != digest:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Document changed while reading relations")
-    return DocRelationsResponse(relPath=path, digest=digest, relations=relations)
+    return relations
 
 
 @router.get("/doc/relations", response_model=DocRelationsResponse)
