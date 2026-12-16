@@ -1,5 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
  * `molab:` reference as a chip (L10 `<molab-run-ref>`): a run shows its status
@@ -163,7 +163,7 @@ export const RefChip = ({
       onDoubleClick={onDoubleClick}
       className={mergeClasses(layoutStyles.row, layoutStyles.a)}
     >
-      {Icon ? <Icon aria-hidden className={layoutStyles.icon} /> : <StatusBadge status={status} />}
+      {Icon ? <Icon aria-hidden className={layoutStyles.icon} /> : <StatusIcon status={status} />}
       <span
         className={mergeClasses(
           layoutStyles.label,
