@@ -125,9 +125,12 @@ export const figureSpec = (
   authored: Record<string, unknown>,
   color: string,
   height: number,
+  stacked = false,
 ): VegaLiteSpec => {
   // Concat owns each child size. A fit autosize or a root width is invalid here.
-  if (authored.concat || authored.hconcat || authored.vconcat) return asSpec(authored);
+  if (authored.concat || authored.hconcat || authored.vconcat) {
+    return asSpec(stacked ? stackPanels(authored) : authored);
+  }
   const { title: _title, width: _width, height: _height, config: own, ...rest } = authored;
   return asSpec({
     ...rest,
@@ -153,6 +156,25 @@ export const figureSpec = (
       },
     },
   });
+};
+
+/** Width of one stacked panel: a narrow column shows each panel at full width. */
+const STACKED_WIDTH = 360;
+
+/** Side-by-side panels of an authored figure, one above the other. */
+export const stackPanels = (node: Record<string, unknown>): Record<string, unknown> => {
+  const children = (key: string) => node[key] as Record<string, unknown>[];
+  if (node.hconcat || node.concat) {
+    const { hconcat: _h, concat: _c, columns: _n, ...rest } = node;
+    const panels = children(node.hconcat ? "hconcat" : "concat").map((child) =>
+      typeof child.width === "number"
+        ? { ...stackPanels(child), width: STACKED_WIDTH }
+        : stackPanels(child),
+    );
+    return { ...rest, vconcat: panels };
+  }
+  if (node.vconcat) return { ...node, vconcat: children("vconcat").map(stackPanels) };
+  return node;
 };
 
 /** The authored figure's title, when it is plain text. */

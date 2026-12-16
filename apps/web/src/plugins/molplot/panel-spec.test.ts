@@ -92,3 +92,14 @@ it("keeps the authored panel geometry, title, caption, scales and theme through 
   expect(layered).toMatchObject({ layer: left?.layer, config: { axis: locality.config.axis } });
   await expect(compileChart(layered)).resolves.toBeDefined();
 });
+
+it("stacks side-by-side panels at full column width in a compact run page", async () => {
+  const spec = figureSpec(palette, locality, "red", 140, true);
+  const stacked = spec as unknown as {
+    vconcat: { vconcat?: { width: number }[]; hconcat?: unknown }[];
+  };
+  expect(stacked.vconcat[0].hconcat).toBeUndefined();
+  expect(stacked.vconcat[0].vconcat?.map((panel) => panel.width)).toEqual([360, 360]);
+  expect(stacked.vconcat.at(-1)).toEqual(locality.vconcat.at(-1));
+  await expect(compileChart(spec)).resolves.toBeDefined();
+});
