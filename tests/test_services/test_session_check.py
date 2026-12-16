@@ -161,3 +161,10 @@ def test_command_names_two_workspaces_from_outside(tmp_path: Path) -> None:
     assert {issue.path for issue in verdict.issues} == {
         str(lab["exp"] / "stray.py") for lab in (first, second)
     }
+
+
+def test_an_inline_script_argument_names_no_location(tmp_path: Path) -> None:
+    script = "import json\n" + "x = 1\n" * 400  # longer than any file name
+    writes = SessionWrites()
+    writes.shell(f"python3 -c '{script}'", tmp_path, 0)
+    assert writes.since == {tmp_path: 0}
