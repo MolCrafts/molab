@@ -2,6 +2,7 @@ import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetRe
 import { AssetsService } from "@/api/generated/services/AssetsService";
 import { ProjectsService } from "@/api/generated/services/ProjectsService";
 import type { ApiAssetResponse } from "@/app/types";
+import { mountPath } from "@/lib/mount";
 
 /** Where one asset's bytes came from, as a single cell. */
 export const assetOriginText = (asset: {
@@ -56,7 +57,8 @@ export const projectAssetView = (asset: ManagedAssetResponse): ApiAssetResponse 
 export const assetsApi = {
   getAsset: async (assetId: string): Promise<ApiAssetResponse> =>
     projectAssetView(await AssetsService.getAsset(assetId)),
-  downloadUrl: (assetId: string): string => `/api/assets/${encodeURIComponent(assetId)}/download`,
+  downloadUrl: (assetId: string): string =>
+    `${mountPath}/api/assets/${encodeURIComponent(assetId)}/download`,
   /** The asset's bytes as text, cut at `limit` characters (`partial` when cut). */
   getText: async (assetId: string, limit: number): Promise<{ text: string; partial: boolean }> => {
     const response = await fetch(assetsApi.downloadUrl(assetId), {

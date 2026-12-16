@@ -114,3 +114,15 @@ class TestLifespan:
             pass
 
         assert app.openapi()["paths"]
+
+
+def test_embed_preserves_the_run_route_and_limits_framing(tmp_path):
+    (tmp_path / "index.html").write_text("molab")
+    (tmp_path / "mounted.html").write_text("mounted")
+    client = TestClient(create_app(static_dir=tmp_path))
+    response = client.get("/embed/projects/p/experiments/e/runs/r?tab=logs&attempt=e02")
+    assert response.text == "molab"
+    assert response.headers["content-security-policy"] == "frame-ancestors 'self'"
+    assert (
+        client.get("/mounted.html").headers["content-security-policy"] == "frame-ancestors 'self'"
+    )

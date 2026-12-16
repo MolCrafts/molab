@@ -22,6 +22,7 @@
  */
 
 import { PluginsService } from "@/api/generated/services/PluginsService";
+import { mountPath } from "@/lib/mount";
 import { createPluginAPI } from "@/plugins/api/create_api";
 import { registerPluginCatalogEntry } from "@/plugins/catalog";
 import { runWithPluginContext } from "@/plugins/contribution-runtime";
@@ -199,7 +200,7 @@ export const loadRemotePlugin = (state: LoaderState, descriptor: PluginManifest)
   const promise = (async () => {
     let manifest: UiBundleManifest;
     try {
-      const body = await state.fetchManifest(descriptor.manifestUrl);
+      const body = await state.fetchManifest(mountPath + descriptor.manifestUrl);
       if (!looksLikeUiBundleManifest(body)) {
         console.warn(
           `[plugins] manifest at ${descriptor.manifestUrl} did not match UiBundleManifest schema; skipping ${descriptor.id}`,
@@ -222,7 +223,9 @@ export const loadRemotePlugin = (state: LoaderState, descriptor: PluginManifest)
 
     const entryUrl = resolveEntryUrl(descriptor, manifest);
     try {
-      const mod = await state.dynamicImport(entryUrl);
+      const mod = await state.dynamicImport(
+        entryUrl.startsWith("/") ? mountPath + entryUrl : entryUrl,
+      );
       const plugin = pluginFromModule(mod);
       if (!plugin) {
         console.warn(

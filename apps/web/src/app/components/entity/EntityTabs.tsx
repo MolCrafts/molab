@@ -7,12 +7,16 @@ import {
   MenuTrigger,
   makeStyles,
   mergeClasses,
+  Overflow,
+  OverflowItem,
   Tab,
   TabList,
   Tooltip,
   tokens,
+  useIsOverflowItemVisible,
+  useOverflowMenu,
 } from "@fluentui/react-components";
-import { ChevronDoubleRightRegular } from "@fluentui/react-icons";
+import { MoreHorizontalRegular } from "@fluentui/react-icons";
 import type { ComponentType } from "react";
 import {
   Activity,
@@ -20,13 +24,9 @@ import {
   createContext,
   type ReactNode,
   startTransition,
-  useCallback,
   useContext,
-  useEffect,
-  useRef,
   useState,
 } from "react";
-import { useIsMobile } from "@/hooks/use-is-mobile";
 import { ViewLabel } from "./ViewLabel";
 
 const useLayoutStyles = makeStyles({
@@ -50,8 +50,8 @@ const useStyles = makeStyles({
     overflow: "hidden",
   },
   bar: { display: "flex", alignItems: "center", flexShrink: 0, minWidth: 0 },
-  strip: { overflowX: "auto", minWidth: 0, flex: "1 1 auto" },
-  list: { width: "max-content" },
+
+  list: { minWidth: 0, flex: "1", overflow: "hidden" },
   panel: {
     display: "flex",
     minHeight: 0,
@@ -70,6 +70,7 @@ export interface EntityTabItem {
   disabled?: boolean;
   /** A rule before this tab: the entity's own views end, contributed views begin. */
   dividerBefore?: boolean;
+  menuOnly?: boolean;
 }
 
 const TabState = createContext<{
@@ -118,11 +119,42 @@ interface EntityTabBarProps {
   triggerClassName?: string;
 }
 
-/**
- * View tabs (L00): one 32px row aligned to the 24px content gutter, VS Code
- * underline on the active view. When the views do not fit, the row still
- * scrolls and `» n` lists the ones out of sight.
- */
+function MoreItem({ tab }: { tab: EntityTabItem }) {
+  const visible = useIsOverflowItemVisible(tab.value);
+  const state = useContext(TabState);
+  return !tab.menuOnly && visible ? null : (
+    <MenuItem disabled={tab.disabled} onClick={() => state?.select(tab.value)}>
+      {tab.label}
+    </MenuItem>
+  );
+}
+
+function MoreViews({ tabs }: { tabs: EntityTabItem[] }) {
+  const { ref, isOverflowing } = useOverflowMenu<HTMLButtonElement>();
+  if (!isOverflowing && !tabs.some((tab) => tab.menuOnly)) return null;
+  return (
+    <Menu>
+      <MenuTrigger disableButtonEnhancement>
+        <Tooltip content="More views" relationship="label">
+          <Button
+            ref={ref}
+            style={{ marginInlineStart: "auto" }}
+            appearance="subtle"
+            icon={<MoreHorizontalRegular />}
+          />
+        </Tooltip>
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          {tabs.map((tab) => (
+            <MoreItem key={tab.value} tab={tab} />
+          ))}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+}
+
 export const EntityTabBar = ({
   tabs,
   trailing,
@@ -133,117 +165,37 @@ export const EntityTabBar = ({
   const layoutStyles = useLayoutStyles();
 
   const styles = useStyles();
-  const strip = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const state = useContext(TabState);
-  const active = state?.active;
-  const [clipped, setClipped] = useState<readonly string[]>([]);
-
-  const measure = useCallback(() => {
-    const element = strip.current;
-    if (!element) return;
-    const box = element.getBoundingClientRect();
-    const hidden = [...element.querySelectorAll<HTMLElement>('[role="tab"]')]
-      .filter((trigger) => {
-        const rect = trigger.getBoundingClientRect();
-        return rect.right > box.right + 1 || rect.left < box.left - 1;
-      })
-      .map((trigger) => trigger.dataset.value ?? "");
-    setClipped((current) =>
-      current.length === hidden.length && current.every((value, i) => value === hidden[i])
-        ? current
-        : hidden,
-    );
-  }, []);
-
-  // A strip narrower than its tabs scrolls; keep the selected one in view.
-  useEffect(() => {
-    if (!active) return;
-    const trigger = strip.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    trigger?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    measure();
-  }, [active, measure]);
-
-  useEffect(() => {
-    const element = strip.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    // The scroller keeps its size while labels grow (counts arrive): watch the list too.
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (list.current) observer.observe(list.current);
-    element.addEventListener("scroll", measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      element.removeEventListener("scroll", measure);
-    };
-  }, [measure]);
-
-  const compact = useIsMobile(640);
-  const hiddenTabs = tabs.filter((tab) => clipped.includes(tab.value));
-
   return (
     <div className={mergeClasses(styles.bar, className)}>
-      <div ref={strip} className={styles.strip}>
+      <Overflow>
         <TabList
-          ref={list}
           aria-label="Views"
-          selectedValue={active}
+          selectedValue={state?.active}
           onTabSelect={(_, data) => state?.select(String(data.value))}
           className={mergeClasses(styles.list, listClassName)}
         >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const glyphOnly = compact && Icon;
-            const name = [tab.label, tab.count, tab.dirty && "Unsaved"].filter(Boolean).join(" ");
-            const item = (
-              <Tab
+          {tabs
+            .filter((tab) => !tab.menuOnly)
+            .map((tab) => (
+              <OverflowItem
                 key={tab.value}
-                value={tab.value}
-                data-value={tab.value}
-                disabled={tab.disabled}
-                className={triggerClassName}
-                aria-label={glyphOnly ? name : undefined}
-                icon={glyphOnly ? <Icon /> : undefined}
+                id={tab.value}
+                priority={state?.active === tab.value ? 1 : 0}
               >
-                {glyphOnly ? undefined : <ViewLabel {...tab} />}
-              </Tab>
-            );
-            return glyphOnly ? (
-              <Tooltip key={tab.value} content={name} relationship="label">
-                {item}
-              </Tooltip>
-            ) : (
-              item
-            );
-          })}
-        </TabList>
-      </div>
-      {hiddenTabs.length > 0 && state ? (
-        <Menu>
-          <MenuTrigger disableButtonEnhancement>
-            <Button
-              appearance="subtle"
-              aria-label={`${hiddenTabs.length} more views`}
-              icon={<ChevronDoubleRightRegular />}
-            >
-              {hiddenTabs.length}
-            </Button>
-          </MenuTrigger>
-          <MenuPopover>
-            <MenuList>
-              {hiddenTabs.map((tab) => (
-                <MenuItem
-                  key={tab.value}
+                <Tab
+                  value={tab.value}
+                  data-value={tab.value}
                   disabled={tab.disabled}
-                  onClick={() => state.select(tab.value)}
+                  className={triggerClassName}
                 >
-                  {tab.label}
-                </MenuItem>
-              ))}
-            </MenuList>
-          </MenuPopover>
-        </Menu>
-      ) : null}
+                  <ViewLabel {...tab} />
+                </Tab>
+              </OverflowItem>
+            ))}
+          <MoreViews tabs={tabs} />
+        </TabList>
+      </Overflow>
       {trailing ? <div className={layoutStyles.row}>{trailing}</div> : null}
     </div>
   );

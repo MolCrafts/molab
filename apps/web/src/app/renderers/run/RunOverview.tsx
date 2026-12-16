@@ -11,6 +11,8 @@ import { assetsApi } from "@/api";
 import { EmptyState } from "@/app/components/entity/EmptyState";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
+import { roleLabels } from "@/plugins/knowledge/research-ui";
+import { METRICS_PLOT_VIEW } from "./runTabs";
 
 /**
  * Run Overview: the shared `OverviewTemplate` with the run's workflow tasks as
@@ -84,6 +86,15 @@ import { entityCitationsQueryOptions } from "@/plugins/knowledge/queries";
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 
 const useLayoutStyles = makeStyles({
+  line: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    minHeight: "26px",
+    minWidth: 0,
+    "& > :last-child": { marginLeft: "auto", flexShrink: 0 },
+    "& > :nth-child(2)": { minWidth: 0, overflowWrap: "anywhere" },
+  },
   menu: { marginInlineStart: "auto" },
   busy: {
     animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
@@ -245,6 +256,7 @@ const useLayoutStyles = makeStyles({
     },
   },
   verdictIcon: workbenchLayout.compactIcon,
+  compactOutputs: { margin: 0, padding: 0, listStyleType: "none" },
   ul: {
     margin: 0,
     padding: 0,
@@ -438,6 +450,8 @@ export interface OpenInView {
 }
 
 export interface RunOverviewProps {
+  compact?: boolean;
+  figures?: readonly { name: string; relPath: string }[];
   onStart: () => void;
   attemptMenu: ReactNode;
   run: RunSummary;
@@ -576,6 +590,7 @@ const Verdict = ({
 interface OutputRow {
   key: string;
   name: string;
+  size: string;
   meta: string;
   assetId: string | null;
   view: OpenInView | null;
@@ -596,7 +611,8 @@ const outputRows = (
     ...(outputs?.assets ?? []).map((asset) => ({
       key: `asset:${asset.id}`,
       name: asset.file ? basename(asset.file) : asset.title,
-      meta: [asset.mediaType, formatBytes(asset.size)].filter(Boolean).join(" · "),
+      size: formatBytes(asset.size),
+      meta: asset.mediaType ?? "",
       assetId: asset.id,
       view: asset.file ? viewOf(asset.file) : null,
     })),
@@ -606,7 +622,8 @@ const outputRows = (
       .map((item) => ({
         key: `evidence:${item.path}`,
         name: basename(item.path),
-        meta: [item.kind, formatBytes(item.size)].filter(Boolean).join(" · "),
+        size: formatBytes(item.size),
+        meta: item.kind,
         assetId: null,
         view: viewOf(item.path),
       })),
@@ -614,23 +631,25 @@ const outputRows = (
 };
 
 const Outputs = ({
+  compact,
   rows,
   onPreviewAsset,
   onOpenView,
 }: {
+  compact: boolean;
   rows: readonly OutputRow[];
   onPreviewAsset?: (assetId: string) => void;
   onOpenView?: RunOverviewProps["onOpenView"];
 }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
-    <ul className={layoutStyles.ul}>
+    <ul className={compact ? layoutStyles.compactOutputs : layoutStyles.ul}>
       {rows.map((row) => {
         const Icon = row.view?.Icon;
         return (
-          <li key={row.key} className={layoutStyles.li}>
+          <li key={row.key} className={compact ? layoutStyles.line : layoutStyles.li}>
             <DocumentTextRegular aria-hidden className={layoutStyles.outputsIcon} />
-            {row.assetId && onPreviewAsset ? (
+            {!compact && row.assetId && onPreviewAsset ? (
               <Button
                 appearance="transparent"
                 type="button"
@@ -640,10 +659,14 @@ const Outputs = ({
                 {row.name}
               </Button>
             ) : (
-              <span className={layoutStyles.outputsIdentifier2}>{row.name}</span>
+              <span className={compact ? undefined : layoutStyles.outputsIdentifier2}>
+                {row.name}
+              </span>
             )}
-            <span className={layoutStyles.caption}>{row.meta}</span>
-            {row.view && onOpenView ? (
+            <span className={compact ? undefined : layoutStyles.caption}>
+              {compact ? row.size : [row.meta, row.size].filter(Boolean).join(" · ")}
+            </span>
+            {!compact && row.view && onOpenView ? (
               <Tooltip content={`Open in ${row.view.label}`} relationship="label">
                 <Button
                   appearance="transparent"
@@ -655,7 +678,7 @@ const Outputs = ({
                 </Button>
               </Tooltip>
             ) : null}
-            {row.assetId && (
+            {!compact && row.assetId && (
               <Tooltip content={`Download ${row.name}`} relationship="label">
                 <Button
                   appearance="subtle"
@@ -824,21 +847,7 @@ const Note = ({ children }: { children: ReactNode }): JSX.Element => {
   return <p className={layoutStyles.runOverviewText2}>{children}</p>;
 };
 
-export const RunOverview = ({
-  attemptMenu,
-  onStart,
-  run,
-  attempt,
-  outputs,
-  openIn,
-  onOpenView,
-  onPreviewTask,
-  onPreviewRun,
-  onPreviewAsset,
-  onOpenKnowledge,
-}: RunOverviewProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
+export function useRunFacts(run: RunSummary, attempt: ExecutionRecordSummary | null) {
   const history = run.executionHistory;
   const journal = useQuery({
     ...executionJournalQueryOptions(
@@ -872,25 +881,10 @@ export const RunOverview = ({
     }
   }, [journal.data, run.workflowSource, attempt]);
   const now = useMemo(() => Date.now(), []);
-  const results = outputs?.results as Record<string, unknown> | undefined;
-  const figures = useMemo(() => resultFigures(results), [results]);
-  const scoped = useMemo(
-    () => ({
-      ...run,
-      executionHistory: attempt ? history.slice(0, history.indexOf(attempt) + 1) : [],
-    }),
-    [run, history, attempt],
-  );
-  const verdict = runVerdict(scoped, graph, now, figures);
   const tasks = useMemo(
     () => runTasks(graph, journal.data, attempt, now),
     [graph, journal.data, attempt, now],
   );
-  const counts = useMemo(() => taskCounts(tasks), [tasks]);
-  const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
-  const succeeded = verdict.status === "succeeded";
-  const outputsList = succeeded ? outputRows(outputs, openIn) : [];
-
   const { siblings } = useRunSiblings(run);
   const definition = useMemo(() => {
     const self: ComparedRun = {
@@ -906,6 +900,42 @@ export const RunOverview = ({
       history,
     );
   }, [run, siblings, tasks, history]);
+  return { history, journal, graph, now, tasks, definition };
+}
+
+export const RunOverview = ({
+  compact = false,
+  figures: figureFiles = [],
+  attemptMenu,
+  onStart,
+  run,
+  attempt,
+  outputs,
+  openIn,
+  onOpenView,
+  onPreviewTask,
+  onPreviewRun,
+  onPreviewAsset,
+  onOpenKnowledge,
+}: RunOverviewProps): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+
+  const { history, journal, graph, now, tasks, definition } = useRunFacts(run, attempt);
+  const results = outputs?.results as Record<string, unknown> | undefined;
+  const figures = useMemo(() => resultFigures(results), [results]);
+  const scoped = useMemo(
+    () => ({
+      ...run,
+      executionHistory: attempt ? history.slice(0, history.indexOf(attempt) + 1) : [],
+    }),
+    [run, history, attempt],
+  );
+  const verdict = runVerdict(scoped, graph, now, figures);
+  const counts = useMemo(() => taskCounts(tasks), [tasks]);
+  const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
+  const succeeded = verdict.status === "succeeded";
+  const outputsList = succeeded || compact ? outputRows(outputs, openIn) : [];
+
   const citations = useQuery(
     entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
   );
@@ -913,7 +943,7 @@ export const RunOverview = ({
 
   // The attempt's own error is the lead's verdict, expandable there; it is not repeated here.
   const attention: OverviewAttentionItem[] = runAttention(tasks, attempt, history)
-    .filter((item) => !attempt || item.key !== `attempt:${attempt.executionId}`)
+    .filter((item) => compact || !attempt || item.key !== `attempt:${attempt.executionId}`)
     .map((item) => {
       const target = item.target;
       return {
@@ -1005,6 +1035,7 @@ export const RunOverview = ({
 
   return (
     <OverviewTemplate
+      compact={compact}
       label="Run overview"
       lead={
         attempt ? (
@@ -1020,12 +1051,51 @@ export const RunOverview = ({
       tiles={overviewTiles(attempt, tasks, now)}
       dashboard={
         <>
-          <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />
-          {outputsList.length > 0 ? (
-            <Section title="Outputs">
-              <Outputs rows={outputsList} onPreviewAsset={onPreviewAsset} onOpenView={onOpenView} />
+          {!compact && <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />}
+          {compact && (
+            <Section title="Figures" readout={String(figureFiles.length)}>
+              {figureFiles.map(({ name, relPath }) => (
+                <div className={layoutStyles.line} key={relPath}>
+                  <DocumentTextRegular />
+                  <Button
+                    size="small"
+                    appearance="transparent"
+                    onClick={() => onOpenView?.(METRICS_PLOT_VIEW)}
+                  >
+                    {name}
+                  </Button>
+                  <span />
+                </div>
+              ))}
             </Section>
-          ) : null}
+          )}
+          {(compact || outputsList.length > 0) && (
+            <Section title="Outputs" readout={compact ? String(outputsList.length) : undefined}>
+              <Outputs
+                compact={compact}
+                rows={outputsList}
+                onPreviewAsset={onPreviewAsset}
+                onOpenView={onOpenView}
+              />
+            </Section>
+          )}
+          {compact && (
+            <Section title="Knowledge" readout={String(citedBy.length)}>
+              {citedBy.map((row) => (
+                <div className={layoutStyles.line} key={row.path + row.role}>
+                  <DocumentTextRegular />
+                  <Button
+                    appearance="transparent"
+                    size="small"
+                    onClick={() => onOpenKnowledge?.(row.path)}
+                  >
+                    {row.title}
+                  </Button>
+                  <span>{roleLabels[row.role]}</span>
+                </div>
+              ))}
+            </Section>
+          )}
         </>
       }
       status={{
@@ -1052,13 +1122,26 @@ export const RunOverview = ({
       }}
       list={{
         title: "Tasks",
-        readout: tasks.length > 0 ? taskWord : undefined,
-        action: onOpenView ? (
-          <Button appearance="transparent" size="small" onClick={() => onOpenView("artifacts")}>
-            Open Artifacts
-          </Button>
-        ) : undefined,
-        children: (
+        readout: compact ? String(tasks.length) : tasks.length > 0 ? taskWord : undefined,
+        action:
+          !compact && onOpenView ? (
+            <Button appearance="transparent" size="small" onClick={() => onOpenView("artifacts")}>
+              Open Artifacts
+            </Button>
+          ) : undefined,
+        children: compact ? (
+          tasks.length ? (
+            tasks.map((task) => (
+              <div key={task.id} className={layoutStyles.line}>
+                <StatusIcon status={task.status} />
+                <span>{task.label}</span>
+                <span>{durationOf(task)}</span>
+              </div>
+            ))
+          ) : (
+            none
+          )
+        ) : (
           <DataTable
             columns={TASK_COLUMNS}
             data={tasks}

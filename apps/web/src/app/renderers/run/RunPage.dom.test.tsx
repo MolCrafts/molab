@@ -95,6 +95,32 @@ const journalKey = (executionId: string) =>
 const text = (html: { container: HTMLElement }): string => html.container.textContent ?? "";
 
 describe("RunOverview on the overview template", () => {
+  it("keeps failed tasks and attention in the compact overview", () => {
+    const attempt = execution("e01", "failed");
+    const html = story(
+      <RunOverview
+        compact
+        run={run([attempt])}
+        attempt={attempt}
+        attemptMenu={null}
+        outputs={null}
+        onStart={() => undefined}
+        figures={[{ name: "sample.mlp.vl.json", relPath: "sample.mlp.vl.json" }]}
+      />,
+      (client) =>
+        client.setQueryData(
+          journalKey("e01"),
+          journal({ status: "failed", error: "RuntimeError: boom" }),
+        ),
+    );
+    expect(html.getByRole("region", { name: "Tasks" }).textContent).toContain("simulate");
+    expect(html.getByRole("region", { name: "Figures" }).textContent).toContain(
+      "sample.mlp.vl.json",
+    );
+    expect(html.getByRole("region", { name: "Needs attention" }).textContent).toContain("boom");
+    expect(html.queryByRole("region", { name: "Definition" })).toBeNull();
+  });
+
   it("keeps the tiles and offers to start a run that has no attempt", () => {
     const html = story(
       <RunOverview

@@ -1,3 +1,4 @@
+import { mountPath } from "@/lib/mount";
 /**
  * Workspace filesystem — the frontend view of ``Workspace.fs``, the disk.
  *
@@ -207,7 +208,7 @@ export class HttpWorkspaceFs implements WorkspaceFs {
   constructor(options: HttpWorkspaceFsOptions = {}) {
     this.root = options.root ?? null;
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
-    this.apiBase = options.apiBase ?? "/api";
+    this.apiBase = options.apiBase ?? `${mountPath}/api`;
   }
 
   /** Return a copy bound to a known workspace root (for relative API paths). */

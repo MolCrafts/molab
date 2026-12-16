@@ -11,8 +11,11 @@ import {
 } from "@fluentui/react-components";
 import { ArrowClockwiseRegular, DismissRegular, PanelRightRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
-import { isValidElement, type ReactNode, useState } from "react";
+import { createContext, isValidElement, type ReactNode, useContext, useState } from "react";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
+
+/** The owning run editor sets the layout for all contributed output views. */
+export const CompactRun = createContext(false);
 
 export interface RunViewFileItem {
   id: string;
@@ -36,7 +39,7 @@ const useStyles = makeStyles({
     height: "100%",
     minHeight: 0,
     backgroundColor: tokens.colorNeutralBackground1,
-    "@media(max-width:767px)": { flexDirection: "column" },
+    '&[data-compact="true"]': { flexDirection: "column" },
   },
   center: { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, flex: 1 },
   header: {
@@ -51,7 +54,7 @@ const useStyles = makeStyles({
     width: "min(20%, 16rem)",
     overflow: "auto",
     padding: tokens.spacingHorizontalS,
-    "@media(max-width:767px)": { width: "auto", maxHeight: "8rem" },
+    '[data-compact="true"] > &': { width: "auto", maxHeight: "8rem" },
   },
   list: {
     display: "flex",
@@ -67,7 +70,7 @@ const useStyles = makeStyles({
     overflow: "auto",
     width: "min(26%,18rem)",
     backgroundColor: tokens.colorNeutralBackground2,
-    "@media(max-width:767px)": {
+    '[data-compact="true"] > &': {
       position: "absolute",
       insetInline: 0,
       bottom: 0,
@@ -149,12 +152,13 @@ export function RunOutputView({
   children?: ReactNode;
 }) {
   const styles = useStyles();
-  const [open, setOpen] = useState(
-    () => !(typeof window !== "undefined" && window.matchMedia?.("(max-width:767px)").matches),
-  );
+  const compact = useContext(CompactRun);
+  const [styleOpen, setStyleOpen] = useState<{ compact: boolean; open: boolean }>();
+  const open = styleOpen?.compact === compact ? styleOpen.open : !compact;
+  const setOpen = (open: boolean) => setStyleOpen({ compact, open });
   const reload = state?.kind === "error" ? state.onRetry : undefined;
   return (
-    <div className={styles.view}>
+    <div className={styles.view} data-compact={compact}>
       {files}
       <div className={styles.center}>
         {(header || actions || reload || (style && !open)) && (

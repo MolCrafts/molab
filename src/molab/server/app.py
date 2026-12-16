@@ -159,14 +159,17 @@ def _mount_webapp(app: FastAPI, webapp_dir: Path) -> None:
         )
 
     # SPA fallback — serves index.html for every non-API, non-static path.
-    # ``index.html`` is the only un-hashed asset, so it MUST never be cached
+    # HTML entry points are un-hashed, so they MUST never be cached
     # by the browser; otherwise a fresh build's new JS hashes won't be loaded.
     # Unmatched ``/api/*`` must NOT fall through to index.html (200 HTML) —
     # the SPA client then tries ``response.json()`` and floods the console
     # with "Unexpected token '<'" parse errors.
     from fastapi import HTTPException
 
-    no_cache_headers = {"Cache-Control": "no-store, must-revalidate"}
+    no_cache_headers = {
+        "Cache-Control": "no-store, must-revalidate",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+    }
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def _spa_fallback(full_path: str) -> FileResponse:
@@ -177,7 +180,8 @@ def _mount_webapp(app: FastAPI, webapp_dir: Path) -> None:
         if not candidate.is_relative_to(root):
             raise HTTPException(status_code=404, detail="Not found")
         if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
+            headers = no_cache_headers if candidate.suffix == ".html" else None
+            return FileResponse(str(candidate), headers=headers)
         return FileResponse(index_html, headers=no_cache_headers)
 
 

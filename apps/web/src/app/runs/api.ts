@@ -1,7 +1,8 @@
+import { mountPath } from "@/lib/mount";
 import { withRunTitles } from "./runTitle";
 import type { WorkspaceRunsResponse } from "./types";
 
-const ENDPOINT = "/api/workspace/runs";
+const ENDPOINT = `${mountPath}/api/workspace/runs`;
 
 const handle = async <T>(response: Response, label: string): Promise<T> => {
   if (!response.ok) {

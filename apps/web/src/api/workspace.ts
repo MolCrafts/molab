@@ -2,6 +2,7 @@ import { ApiError } from "@/api/generated/core/ApiError";
 import { WorkspaceService } from "@/api/generated/services/WorkspaceService";
 import { emitWorkspaceSwitching } from "@/app/state/workspaceSwitchEvents";
 import type { ServedWorkspaceSummary, ServeScope } from "@/app/types";
+import { mountPath } from "@/lib/mount";
 
 /** Wire node for `mapWorkspaceTree` (HTTP listing adapted via WorkspaceFs). */
 export interface WorkspaceFileNode {
@@ -24,11 +25,11 @@ export interface WorkspaceFilesResponse {
   children?: WorkspaceFileNode[];
 }
 
-/** Active workspace (`/api/workspace/*`): info, open, files, cache. */
+/** Active workspace (`${mountPath}/api/workspace/*`): info, open, files, cache. */
 export const workspaceApi = {
   getWorkspaceInfo: () => WorkspaceService.getWorkspaceInfo(),
   getServeScope: async (): Promise<ServeScope> => {
-    const response = await fetch("/api/workspace/scope");
+    const response = await fetch(`${mountPath}/api/workspace/scope`);
     if (!response.ok) {
       throw new Error(`Request failed: ${response.status} ${response.statusText}`);
     }
@@ -63,7 +64,7 @@ export const workspaceApi = {
     // image/PDF allow-list so a trajectory (DCD) can be read as bytes.
     const query = new URLSearchParams({ path });
     if (options?.download) query.set("download", "true");
-    const response = await fetch(`/api/workspace/file/blob?${query}`);
+    const response = await fetch(`${mountPath}/api/workspace/file/blob?${query}`);
     if (!response.ok) {
       throw new Error(`Request failed: ${response.status} ${response.statusText}`);
     }
@@ -72,7 +73,7 @@ export const workspaceApi = {
   uploadFile: async (path: string, file: File, workspace?: string): Promise<void> => {
     const query = new URLSearchParams({ path });
     if (workspace) query.set("ws", workspace);
-    const url = `/api/workspace/file/upload?${query}`;
+    const url = `${mountPath}/api/workspace/file/upload?${query}`;
     const uncertain =
       "Upload result could not be confirmed. Check the destination before uploading again.";
     let response: Response;
@@ -101,7 +102,7 @@ export const workspaceApi = {
   downloadUrl: (path: string, workspace?: string): string => {
     const query = new URLSearchParams({ path, download: "true" });
     if (workspace) query.set("ws", workspace);
-    return `/api/workspace/file/blob?${query}`;
+    return `${mountPath}/api/workspace/file/blob?${query}`;
   },
   getWorkspaceTree: async (
     options: { path?: string; maxDepth?: number; includeCatalog?: boolean } = {},

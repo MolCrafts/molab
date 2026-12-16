@@ -5,6 +5,7 @@ import { EmbedRequest } from "@/api/generated/models/EmbedRequest";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { KnowledgeService } from "@/api/generated/services/KnowledgeService";
+import { mountPath } from "@/lib/mount";
 
 export type { EntityCard } from "@/api/generated/models/EntityCard";
 
@@ -100,11 +101,14 @@ export const knowledgeApi = {
   uploadDocMedia: async (path: string, file: File): Promise<string> => {
     const body = new FormData();
     body.append("file", file);
-    const response = await fetch(`/api/knowledge/doc/media?path=${encodeURIComponent(path)}`, {
-      method: "POST",
-      body,
-      credentials: "same-origin",
-    });
+    const response = await fetch(
+      `${mountPath}/api/knowledge/doc/media?path=${encodeURIComponent(path)}`,
+      {
+        method: "POST",
+        body,
+        credentials: "same-origin",
+      },
+    );
     if (!response.ok) {
       throw new Error((await response.text()) || response.statusText);
     }
@@ -112,7 +116,7 @@ export const knowledgeApi = {
     return payload.path;
   },
   notebookExportUrl: (hostPath: string): string =>
-    `/api/knowledge/export?hostPath=${encodeURIComponent(hostPath)}`,
+    `${mountPath}/api/knowledge/export?hostPath=${encodeURIComponent(hostPath)}`,
   renameDoc: (path: string, name: string) => KnowledgeService.moveDoc(path, { name }),
   moveDoc: (path: string, hostPath: string) => KnowledgeService.moveDoc(path, { hostPath }),
   deleteDoc: async (path: string): Promise<void> => {
@@ -123,5 +127,5 @@ export const knowledgeApi = {
   docBibliography: async (path: string): Promise<string> =>
     String(await KnowledgeService.getDocBibliography(path)),
   docExportUrl: (path: string): string =>
-    `/api/knowledge/doc/export?path=${encodeURIComponent(path)}`,
+    `${mountPath}/api/knowledge/doc/export?path=${encodeURIComponent(path)}`,
 };
