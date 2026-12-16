@@ -25,13 +25,24 @@ class SessionWrites:
     def shell(self, command: str, cwd: Path, start: float) -> None:
         self.since[cwd] = min(start, self.since.get(cwd, start))
         for name in named_paths(command, str(cwd)):
-            # An argument can be arbitrary text. Only probe workspace ancestry
-            # for real operands, including a removed file's surviving parent.
-            location = Path(name)
-            if not location.is_dir():
-                location = location.parent
-            if location != cwd and location.is_dir():
+            location = _directory(Path(name))
+            if location is not None and location != cwd:
                 self.since[location] = min(start, self.since.get(location, start))
+
+
+def _directory(path: Path) -> Path | None:
+    """The directory an operand names: itself, or a removed file's surviving parent.
+
+    An argument can be arbitrary text, such as an inline script. Text the
+    filesystem cannot even look up (too long, an embedded NUL) names no
+    location.
+    """
+    try:
+        if path.is_dir():
+            return path
+        return path.parent if path.parent.is_dir() else None
+    except (OSError, ValueError):
+        return None
 
 
 def _claude(rows: Iterable[Row], cwd: Path) -> SessionWrites:
