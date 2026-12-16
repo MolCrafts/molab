@@ -12,16 +12,9 @@
  * would offer an empty chart.
  */
 
-import {
-  listMetricReaderContributions,
-  resolveMetricReaderForPath,
-} from "@/lib/contribution-runtime";
+import { resolveMetricReaderForPath } from "@/lib/contribution-runtime";
 
 /** True when some contributed reader claims this file by name. */
 export const isMetricSurface = (file: { name: string; relPath: string }): boolean =>
   resolveMetricReaderForPath(file.relPath) !== undefined ||
   resolveMetricReaderForPath(file.name) !== undefined;
-
-/** Every format currently contributed, for the format picker. */
-export const knownMetricFormats = (): { format: string; label: string }[] =>
-  listMetricReaderContributions().map(({ format, label }) => ({ format, label }));

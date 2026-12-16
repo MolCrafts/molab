@@ -10,8 +10,7 @@ per-execution *state* lock. ``seal`` additionally holds the per-execution
 *seal* lock, and always takes it first: seal -> state, never the reverse. No
 code path holds the state lock and then asks for the seal lock. Locks are
 ``file_lock`` (flock / O_EXCL) and are not reentrant, so code already holding
-the state lock calls the lock-free ``_transition_locked`` kernel instead of
-``transition``. History (``_record``) runs outside the state lock, so git never
+the state lock calls the lock-free ``_transition_locked`` kernel. History (``_record``) runs outside the state lock, so git never
 blocks a writer of the record. ``merge_remote`` (folding a worker's record from
 another filesystem into the local one) follows the same seal -> state order.
 
@@ -142,7 +141,7 @@ def _probe_span(fs: object, exec_dir: str) -> int:
 
 The prune stamp is the single named exception to "sealed means immutable".
 ``mark_pruned`` is the only writer of these keys, and it writes nothing else.
-``transition`` and ``update_operational`` both raise ``ValueError`` when an
+The transition kernel and ``update_operational`` both raise ``ValueError`` when an
 update names one of them, so the keys are never set on an open attempt.
 """
 
@@ -165,7 +164,7 @@ also writes one: an attempt sealed straight from QUEUED never started, so
 ``seal`` fills ``started_at`` with ``created_at``.
 """
 
-"""Every field ``transition`` and ``update_operational`` refuse.
+"""Every field the transition kernel and ``update_operational`` refuse.
 
 Composed from the three named sets rather than listing their members, so a
 field added to any of them (for example a new post-seal field) is refused here
@@ -761,41 +760,6 @@ class ExecutionRepository:
         self._record("ExecutionStarted", started, when=started.started_at)
         return started
 
-    def transition(
-        self,
-        execution_id: str,
-        status: ExecutionStatus,
-        **updates: object,
-    ) -> Execution:
-        """Move the attempt to ``status`` under its state lock.
-
-        Never the way into RUNNING: ``start`` is, because it checks QUEUED
-        under the lock and merges the start-time facts without overwriting.
-
-        Args:
-            execution_id: The attempt to move (``e01``).
-            status: The target status; must be allowed from the current one,
-                and must not be RUNNING.
-            **updates: Extra fields written in the same record update; none
-                may be an identity, provenance or post-seal field.
-
-        Returns:
-            The record as written (unchanged when already in ``status``).
-
-        Raises:
-            ValueError: The transition is not allowed, ``status`` is RUNNING,
-                or ``updates`` names an immutable field (``_IMMUTABLE_FIELDS``).
-            KeyError: No attempt ``execution_id`` exists under this Run.
-        """
-        _refuse_immutable_updates(updates)
-        if status is ExecutionStatus.RUNNING:
-            raise ValueError(
-                f"cannot transition Execution {execution_id!r} to running; "
-                "use start(): an Execution is started exactly once"
-            )
-        with file_lock(self._state_lock(execution_id)):
-            return self._transition_locked(execution_id, status, updates=updates)
-
     def _transition_locked(
         self,
         execution_id: str,
@@ -845,8 +809,7 @@ class ExecutionRepository:
         known only after the job is submitted, which is normally after
         creation and before start. Every other field is refused:
         ``_IMMUTABLE_FIELDS`` (identity, provenance, prune stamp) first, then
-        the lifecycle fields, which change only through ``start`` /
-        ``transition`` / ``seal``.
+        the lifecycle fields, which change only through ``start`` / ``seal``.
 
         The ``executor`` merge is add-only: the written value is
         ``{**updates["executor"], **current.executor}``, so a key already on

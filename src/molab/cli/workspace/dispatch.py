@@ -557,7 +557,6 @@ def _dispatch_runs(
     explicit_workspace: bool,
     run_handler: RunHandler,
     mode_label: str,
-    suppress_ok: bool = False,
     show_progress: bool = False,
     fresh: bool = False,
     require_recoverable: bool = False,
@@ -575,7 +574,6 @@ def _dispatch_runs(
         explicit_workspace: Whether ``-ws`` was given explicitly.
         run_handler: Executes or submits one run.
         mode_label: Human label for the dispatch mode.
-        suppress_ok: Leave the final OK line to the caller.
         show_progress: Draw a progress bar while dispatching.
         fresh: Record that each new attempt bypasses the workflow node cache.
         require_recoverable: Refuse, before any attempt is created, a run whose
@@ -663,11 +661,7 @@ def _dispatch_runs(
         selected_tasks=selected_tasks,
         task_executor=task_executor,
     )
-    dispatched_count = len(dispatched_runs)
-    if not suppress_ok:
-        verb = {"resume": "resumed", "rerun": "reran"}.get(continue_verb or "", "completed")
-        rprint(f"\n[green]OK[/green] {dispatched_count} runs {verb}.")
-    return dispatched_count, dispatched_runs
+    return len(dispatched_runs), dispatched_runs
 
 
 def _make_local_inprocess_handler() -> RunHandler:

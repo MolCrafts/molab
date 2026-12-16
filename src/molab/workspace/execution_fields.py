@@ -4,9 +4,9 @@ Immutable fields. ``_IMMUTABLE_FIELDS`` is the union of three named sets:
 ``_IDENTITY_FIELDS`` (what the attempt is), ``_POST_SEAL_FIELDS`` (the prune
 stamp, written only by ``mark_pruned``) and ``_PROVENANCE_FIELDS`` (the
 creation-time and start-time facts). The union is composed, not copied, so a
-field added to any one set is refused automatically. ``transition`` refuses
-all of them, and is never the way into RUNNING: ``start`` is, and it is the
-only caller that hands start-time provenance to the transition kernel.
+field added to any one set is refused automatically. The transition kernel
+refuses all of them in an update. ``start`` is the way into RUNNING and the
+only caller that hands start-time provenance to the kernel.
 ``update_operational`` writes ``executor`` and nothing else, add-only and
 never a start-time key. Lifecycle fields (status, seal, evidence) change only
 through their own verbs, in :class:`~molab.workspace.execution_repository.ExecutionRepository`,
@@ -31,8 +31,8 @@ from .execution_dirs import execution_dir_names
 _ALLOWED_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
     ExecutionStatus.QUEUED: frozenset({ExecutionStatus.RUNNING}),
     ExecutionStatus.RUNNING: frozenset({ExecutionStatus.FINALIZING}),
-    # A terminal status is written by ``seal`` (and by ``adopt`` /
-    # ``merge_remote``), never by ``transition``. Those writers set
+    # A terminal status is written only by ``seal`` (and by ``adopt`` /
+    # ``merge_remote``). Those writers set
     # ``sealed_at`` in the same update.
     ExecutionStatus.FINALIZING: frozenset(),
     ExecutionStatus.SUCCEEDED: frozenset(),
