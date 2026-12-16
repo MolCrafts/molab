@@ -30,14 +30,11 @@ def test_every_user_file_hangs_off_user_dir(
         default_remote_cache_dir,
         default_workspace_targets_path,
     )
-    from molab.services.session_check import SESSION_DIR_ENV, session_dir
 
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv(SESSION_DIR_ENV, raising=False)
     root = tmp_path / ".molcrafts" / ".molab"
     assert default_workspace_targets_path() == root / "workspace_targets.json"
     assert default_remote_cache_dir("hpc") == root / "remote_cache" / "hpc"
-    assert session_dir() == root / "check"
 
 
 def test_no_source_spells_the_former_user_dir() -> None:

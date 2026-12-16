@@ -124,7 +124,7 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
         "Ask whether a shell command's writes are legal",
         "molab check command --command COMMAND --cwd DIR --json",
     ),
-    ("Check your changes before finishing", "molab check tree --new-only"),
+    ("Compare the workspace with its baseline", "molab check tree --new-only"),
 )
 
 #: ``(what you want to do, the Python line that does it)``, rendered in the
@@ -354,8 +354,7 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         _commands(),
         "",
-        "When molab is available, run `molab check tree --new-only` from the workspace "
-        "root before finishing and fix errors you introduced.",
+        "If the stop check blocks completion, fix the files it names and try again.",
         END_MARKER,
     ]
     return "\n".join(sections) + "\n"

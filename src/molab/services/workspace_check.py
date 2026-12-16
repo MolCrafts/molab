@@ -1,7 +1,7 @@
 """``molab check`` — the one home of the agent-facing rules (D91).
 
 Coding agents (Claude Code, Codex) write files into a workspace directly. A
-hook in ``molcrafts-harness`` forwards each write here and each stop to
+hook in ``molcrafts-harness`` forwards each stop to
 :mod:`molab.services.session_check`; it holds no rule of its own. This service composes the
 workspace layout law and the knowledge document law (neither may name the
 other) and answers these questions:
@@ -29,7 +29,7 @@ experiments and projects whose level changed after the snapshot
 (:func:`changed_scope`, a walk of the record levels by mtime that never
 descends into ``scratch/`` or an attempt's task directories).
 
-Every answer is a :class:`Verdict`, whose JSON is the harness contract::
+The standalone checks return a :class:`Verdict`::
 
     {
         "in_workspace": bool,
@@ -95,7 +95,7 @@ _NO_SNAPSHOT = "no snapshot; cannot tell what is new"
 
 
 class CheckIssue(BaseModel):
-    """One finding as the harness reads it."""
+    """One finding from a workspace check."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -105,9 +105,14 @@ class CheckIssue(BaseModel):
     hint: str
     detail: str = ""
 
+    @classmethod
+    def from_violation(cls, item: Violation) -> CheckIssue:
+        """Keep the validator's diagnosis and repair instructions together."""
+        return cls.model_validate(item, from_attributes=True)
+
 
 class Verdict(BaseModel):
-    """molab's answer to a hook: may this change (or this tree) stand?
+    """molab's verdict: may this change (or this tree) stand?
 
     ``in_workspace`` is False when the path is not inside a molab workspace;
     such a path is always allowed. A refusal names the ``rule`` it breaks,
@@ -560,19 +565,6 @@ def write_baseline(ws: Workspace, *, report: ValidationReport | None = None) -> 
     return path
 
 
-def _issues(items: Iterable[Violation]) -> tuple[CheckIssue, ...]:
-    return tuple(
-        CheckIssue(
-            rule=item.rule,
-            severity=item.severity,
-            path=item.path,
-            hint=item.hint,
-            detail=item.detail,
-        )
-        for item in items
-    )
-
-
 def since(ws: Workspace, name: str | None) -> Verdict:
     """The errors of *ws* that snapshot *name* did not have.
 
@@ -612,7 +604,7 @@ def _since(ws: Workspace, name: str | None) -> Verdict:
         reason=f"{len(fresh)} new layout error(s) since {source}; fix them before finishing.",
         command="molab check tree",
         root=root,
-        issues=_issues(fresh),
+        issues=tuple(map(CheckIssue.from_violation, fresh)),
     )
 
 
@@ -801,5 +793,5 @@ def check_tree(
         reason=report.summary(),
         command=None if report.ok else "molab check tree",
         root=root,
-        issues=_issues((*report.errors, *report.warnings)),
+        issues=tuple(map(CheckIssue.from_violation, (*report.errors, *report.warnings))),
     )

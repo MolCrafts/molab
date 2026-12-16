@@ -97,7 +97,6 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab check command` | yes | Would the files this command writes keep the workspace legal? |
 | `molab check hook` |  | Answer an agent hook: its event as JSON on stdin, the hook's answer as JSON on stdout |
 | `molab check path PATH` | yes | Would this write keep the workspace legal? Refusals name the molab command to use |
-| `molab check session SESSION` | yes | Are the files this session wrote legal as they are now? Other files are not its debt |
 | `molab check tree [DIRECTORY]` | yes | Check the enclosing workspace against the layout and knowledge laws |
 
 ### `config`
