@@ -121,7 +121,7 @@ describe("RunOverview on the overview template", () => {
     expect(html.queryByRole("region", { name: "Definition" })).toBeNull();
   });
 
-  it("keeps the tiles and offers to start a run that has no attempt", () => {
+  it("offers to start a run that has no attempt, and nothing else", () => {
     const html = story(
       <RunOverview
         attemptMenu={null}
@@ -132,7 +132,7 @@ describe("RunOverview on the overview template", () => {
       />,
     );
     expect(html.getByRole("region", { name: "Run overview" })).toBeDefined();
-    expect(html.getByRole("list", { name: "Headline" }).textContent).toContain("Progress");
+    expect(html.queryByRole("list", { name: "Headline" })).toBeNull();
     expect(html.getByRole("button", { name: "Start run" })).toBeDefined();
     expect(text(html)).not.toContain("Needs attention");
   });
@@ -159,9 +159,9 @@ describe("RunOverview on the overview template", () => {
     expect([...order].sort((left, right) => left - right)).toEqual(order);
     // The verdict leads, by its headline.
     expect(html.getByRole("region", { name: /^Succeeded in/ })).toBeDefined();
-    // Tiles: the attempt, the tasks done, a seeded task named as reused.
+    // Tiles: the tasks done, a seeded task named as reused. The status is the verdict's alone.
     const tiles = html.getByRole("list", { name: "Headline" }).textContent ?? "";
-    expect(tiles).toContain("attempt e02 · resume");
+    expect(tiles).not.toContain("Status");
     expect(tiles).toContain("1 reused from cache");
     // The tasks, in dependency order, with their executor.
     const structure = html.getByRole("list", { name: "Tasks in dependency order" });
@@ -198,10 +198,86 @@ describe("RunOverview on the overview template", () => {
           journal({ status: "failed", error: "RuntimeError: boom" }),
         ),
     );
-    expect(html.getByRole("list", { name: "Headline" }).textContent).toContain(
-      "attempt e01 · initial",
-    );
+    expect(html.getByRole("list", { name: "Headline" }).textContent).toContain("Wall time");
     expect(text(html)).toContain("RuntimeError: boom");
+  });
+});
+
+describe("RunOverview of a live run with no tasks (a tracked run)", () => {
+  const live = { ...execution("e01", "running"), finishedAt: null };
+  const record = (k: string, s: number, v: number, minute: number) => ({
+    t: "scalar",
+    k,
+    s,
+    w: `2026-03-01T12:${String(minute).padStart(2, "0")}:00Z`,
+    v,
+  });
+  const read: MetricsRead = {
+    sources: [
+      {
+        path: "metrics.mlp.jsonl",
+        format: "mlp_jsonl",
+        label: "Molab metrics",
+        revision: 1,
+        tailable: true,
+        records: [
+          record("train/F_RMSE", 1, 1184, 0),
+          record("train/F_RMSE", 10001, 792, 1),
+          record("train/F_RMSE", 20001, 588, 2),
+          record("eval/F_RMSE", 20001, 231.85, 3),
+        ],
+      },
+    ],
+    records: [],
+  };
+  read.records = read.sources.flatMap((source) => source.records);
+
+  const overview = () =>
+    story(
+      <RunOverview
+        attemptMenu={null}
+        onStart={() => undefined}
+        run={run([live])}
+        attempt={live}
+        outputs={null}
+        onOpenView={() => undefined}
+      />,
+      (client) => {
+        client.setQueryData(journalKey("e01"), null);
+        client.setQueryData(runKeys.metrics("proj-alpha", "exp-001", "run-abc", "e01"), read);
+      },
+    );
+
+  it("shows the metrics instead of empty task panels", () => {
+    const html = overview();
+    const headings = html.getAllByRole("heading").map((heading) => heading.textContent ?? "");
+    for (const task of ["Status", "Structure", "Timeline", "Tasks", "Needs attention"]) {
+      expect(headings).not.toContain(task);
+    }
+    expect(text(html)).not.toContain("recorded no tasks");
+    const metrics = html.getByRole("region", { name: "Metrics" });
+    // A one-sample metric is a latest value, at its step.
+    const latest = html.getByRole("list", { name: "Latest values" }).textContent ?? "";
+    expect(latest).toContain("eval/F_RMSE");
+    expect(latest).toContain("231.85");
+    expect(latest).toContain("step 20 001");
+    // A series is a chart whose heading carries its latest value.
+    const series = html.getByRole("region", { name: "train/F_RMSE" });
+    expect(metrics.contains(series)).toBe(true);
+    expect(series.textContent).toContain("588");
+    expect(html.getByRole("button", { name: "Open in Metrics" })).toBeDefined();
+  });
+
+  it("says Running once, takes Last activity from the metrics, and drops Progress", () => {
+    const html = overview();
+    expect(text(html).match(/Running/g)).toHaveLength(1);
+    const tiles = html.getByRole("list", { name: "Headline" }).textContent ?? "";
+    expect(tiles).not.toContain("Progress");
+    expect(tiles).toContain("Last activity");
+    expect(tiles).toContain("step 20 001");
+    expect(
+      html.container.querySelector('time[datetime="2026-03-01T12:03:00.000Z"]'),
+    ).not.toBeNull();
   });
 });
 

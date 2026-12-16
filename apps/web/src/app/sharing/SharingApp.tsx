@@ -18,7 +18,7 @@ import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { ProductMark } from "@/app/shell/ProductMark";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
 import { formatDateTime } from "@/lib/datetime";
 import { AssetSharingPanel } from "./AssetSharingPanel";
@@ -698,7 +698,7 @@ function PublishedRunRow({ run }: { run: PublishedRun }): JSX.Element {
     >
       <summary className={layoutStyles.summary}>
         <span className={layoutStyles.publishedRunRowRow}>
-          <StatusBadge status={run.status} />
+          <StatusIcon status={run.status} />
           <span className={layoutStyles.identifier}>{run.name}</span>
         </span>
       </summary>

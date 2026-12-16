@@ -132,32 +132,31 @@ describe("runTasks", () => {
     expect([counts.total, counts.succeeded, counts.failed]).toEqual([3, 2, 1]);
   });
 
-  it("fills the four tiles from the attempt and its tasks", () => {
+  it("fills the tiles from the attempt and its tasks; the status is the verdict's", () => {
     const tiles = overviewTiles(e02, tasks, NOW);
-    expect(tiles.map((tile) => tile.label)).toEqual([
-      "Status",
-      "Progress",
-      "Wall time",
-      "Last activity",
-    ]);
+    expect(tiles.map((tile) => tile.label)).toEqual(["Progress", "Wall time", "Last activity"]);
     expect(tiles[0]).toMatchObject({
-      value: "Failed",
-      status: "failed",
-      caption: "attempt e02 · resume",
-    });
-    expect(tiles[1]).toMatchObject({
       value: "2 of 3",
       unit: "tasks",
       caption: "1 reused from cache · 1 failed",
     });
-    expect(tiles[2]).toMatchObject({ value: "5m", caption: "hpc" });
-    expect(tiles[3]?.caption).toBe("c failed");
+    expect(tiles[1]).toMatchObject({ value: "5m", caption: "hpc" });
+    expect(tiles[2]?.caption).toBe("c failed");
+    expect(tiles[2]?.instant).toBeTruthy();
   });
 
-  it("says a run with no attempt has not started", () => {
-    const tiles = overviewTiles(null, [], NOW);
-    expect(tiles[0]).toMatchObject({ value: "Pending", status: "pending" });
-    expect(tiles.slice(1).map((tile) => tile.value)).toEqual(["—", "—", "—"]);
+  it("has no tiles for a run with no attempt", () => {
+    expect(overviewTiles(null, [], NOW)).toEqual([]);
+  });
+
+  it("drops Progress for a task-less attempt and takes its last activity from the metrics", () => {
+    const live = attempt("e01", "running", { finishedAt: null });
+    const tiles = overviewTiles(live, [], NOW, {
+      at: "2026-03-01T12:04:00Z",
+      caption: "step 190 001",
+    });
+    expect(tiles.map((tile) => tile.label)).toEqual(["Wall time", "Last activity"]);
+    expect(tiles[1]).toMatchObject({ instant: "2026-03-01T12:04:00Z", caption: "step 190 001" });
   });
 
   it("puts a bar on the clock for what ran and a word for what did not", () => {

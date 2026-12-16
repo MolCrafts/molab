@@ -107,6 +107,7 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
       },
       environment: {},
       error: null,
+      lastActivityAt: execution.lastActivityAt ?? null,
     })),
     errorMessage: runFailureReason(row),
     workspaceKey: row.workspaceKey,

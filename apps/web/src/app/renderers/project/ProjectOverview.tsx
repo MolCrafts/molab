@@ -32,7 +32,7 @@ import {
   Schedule,
   spanScale,
 } from "@/app/components/entity";
-import { durationSeriesBy, EmptyLine } from "@/app/dashboard/dashboardWidgets";
+import { durationSeriesBy } from "@/app/dashboard/dashboardWidgets";
 import { Gauges } from "@/app/dashboard/scopeGauges";
 import { runPath } from "@/app/entities/paths";
 import {
@@ -46,11 +46,10 @@ import {
 import { outcomeByGroup, type ScopeRun, scopeVerdict } from "@/app/renderers/scopeStory";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { statusWord } from "@/app/status/vocabulary";
 import type { ExperimentSummary } from "@/app/types";
+import { RelativeTime } from "@/components/RelativeTime";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatRelative } from "@/lib/format-time";
 
 const useLayoutStyles = makeStyles({
   project: {
@@ -250,7 +249,6 @@ export const ProjectOverview = ({
       cell: (fact) => (
         <span className={layoutStyles.cellStatus}>
           <StatusIcon status={fact.status} />
-          {statusWord(fact.status)}
         </span>
       ),
     },
@@ -266,9 +264,9 @@ export const ProjectOverview = ({
       align: "right",
       cell: (fact) => (
         <span className={layoutStyles.quiet}>
-          {fact.lastActivityAt === null
-            ? "—"
-            : formatRelative(new Date(fact.lastActivityAt).toISOString())}
+          <RelativeTime
+            iso={fact.lastActivityAt === null ? null : new Date(fact.lastActivityAt).toISOString()}
+          />
         </span>
       ),
     },
@@ -359,48 +357,48 @@ export const ProjectOverview = ({
             wording={RUN_WORDING}
           />
         </GaugeSection>
-        <GaugeSection title="Duration by experiment">
-          {durations.length ? (
-            <div className={layoutStyles.ranges}>
-              {durations.map(({ id, label, min, max, median }) => {
-                const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
-                return (
-                  <Fragment key={id}>
-                    <FluentLink
-                      appearance="subtle"
-                      as="button"
-                      className={layoutStyles.experiment}
-                      onClick={() => onPreviewExperiment(id)}
-                    >
-                      {label}
-                    </FluentLink>
-                    <span
-                      role="img"
-                      aria-label={description}
-                      title={description}
-                      className={layoutStyles.track}
-                    >
+        {durations.length === 0 ? null : (
+          <GaugeSection title="Duration by experiment">
+            {durations.length ? (
+              <div className={layoutStyles.ranges}>
+                {durations.map(({ id, label, min, max, median }) => {
+                  const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
+                  return (
+                    <Fragment key={id}>
+                      <FluentLink
+                        appearance="subtle"
+                        as="button"
+                        className={layoutStyles.experiment}
+                        onClick={() => onPreviewExperiment(id)}
+                      >
+                        {label}
+                      </FluentLink>
                       <span
-                        className={layoutStyles.interval}
-                        style={{
-                          left: `${100 * axis.at(min)}%`,
-                          width: `${100 * (axis.at(max) - axis.at(min))}%`,
-                        }}
-                      />
-                      <span
-                        className={layoutStyles.median}
-                        style={{ left: `${100 * axis.at(median)}%` }}
-                      />
-                    </span>
-                    <span>{formatSpan(median)}</span>
-                  </Fragment>
-                );
-              })}
-            </div>
-          ) : (
-            <EmptyState density="compact" title="No finished runs" />
-          )}
-        </GaugeSection>
+                        role="img"
+                        aria-label={description}
+                        title={description}
+                        className={layoutStyles.track}
+                      >
+                        <span
+                          className={layoutStyles.interval}
+                          style={{
+                            left: `${100 * axis.at(min)}%`,
+                            width: `${100 * (axis.at(max) - axis.at(min))}%`,
+                          }}
+                        />
+                        <span
+                          className={layoutStyles.median}
+                          style={{ left: `${100 * axis.at(median)}%` }}
+                        />
+                      </span>
+                      <span>{formatSpan(median)}</span>
+                    </Fragment>
+                  );
+                })}
+              </div>
+            ) : null}
+          </GaugeSection>
+        )}
       </div>
     </div>
   );
@@ -408,7 +406,14 @@ export const ProjectOverview = ({
   return (
     <OverviewTemplate
       label="Project overview"
-      tiles={loading ? pendingTiles() : runs.length === 0 ? [] : overviewTilesOf(facts)}
+      // The headline verdict below is the status; it is not a tile again.
+      tiles={
+        loading
+          ? pendingTiles().filter((tile) => tile.key !== "Status")
+          : runs.length === 0
+            ? []
+            : overviewTilesOf(facts).filter((tile) => tile.key !== "status")
+      }
       empty={empty}
       dashboard={dashboard}
       timeline={{
@@ -428,7 +433,6 @@ export const ProjectOverview = ({
                 </Button>
               ),
             }))}
-            empty={<EmptyLine>No run has started yet.</EmptyLine>}
           />
         ),
       }}

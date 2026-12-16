@@ -5,7 +5,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { leftPanelViewFromPath, listAllNavigationContributions } from "@/app/navigation/sections";
+import {
+  leftPanelViewFromPath,
+  listAllNavigationContributions,
+  navigationVisibleAtScope,
+} from "@/app/navigation/sections";
 import { buildSelectionFromLocation } from "@/app/state/useNavigationState";
 import type { LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
 import { describeEditorTab } from "./describeEditorTab";
@@ -20,6 +24,7 @@ import {
   followLocation,
   parseStoredEditorTabs,
   pinEditorTab,
+  withoutHiddenSections,
 } from "./editorTabs";
 import { useTabSnapshot } from "./useTabSnapshot";
 
@@ -81,10 +86,18 @@ export const useEditorTabs = (
   /** The active tab asked to close; it goes once the URL has left it. */
   const pendingClose = useRef<string | null>(null);
 
+  // A section above the served directory (a project serve's Dashboard) is
+  // sent back to the served root: it gets no tab, and a stored one goes.
+  const scopeKind = workspaceSnapshot.serveScope?.kind ?? null;
+  const prune = useCallback(
+    (tabs: EditorTabsState): EditorTabsState =>
+      withoutHiddenSections(tabs, (id) => navigationVisibleAtScope(id as LeftPanelView, scopeKind)),
+    [scopeKind],
+  );
   const section = listAllNavigationContributions().find(({ id }) => id === leftPanelView);
   const tabKey = editorTabKey(selection, {
     id: leftPanelView,
-    hasLanding: Boolean(section?.landing),
+    hasLanding: Boolean(section?.landing) && navigationVisibleAtScope(leftPanelView, scopeKind),
   });
   const path = `${location.pathname}${location.search}`;
   const openMode = editorOpenMode(location.state);
@@ -100,15 +113,15 @@ export const useEditorTabs = (
   );
   if (loadedKey !== key) {
     setLoadedKey(key);
-    setState(followLocation(readTabs(key), current, null, openMode));
+    setState(prune(followLocation(readTabs(key), current, null, openMode)));
     pendingClose.current = null;
   }
 
   useEffect(() => {
     const pending = pendingClose.current !== tabKey ? pendingClose.current : null;
     if (pending) pendingClose.current = null;
-    setState((previous) => followLocation(previous, current, pending, openMode));
-  }, [current, tabKey, openMode]);
+    setState((previous) => prune(followLocation(previous, current, pending, openMode)));
+  }, [current, tabKey, openMode, prune]);
 
   // Nothing is stored until a workspace is known: a set saved under no key
   // would be handed to whichever workspace loads next.

@@ -25,5 +25,9 @@ export type ExecutionResponse = {
      * Tasks a partial rerun re-executes; empty when the attempt runs every task.
      */
     selectedTasks?: Array<string>;
+    /**
+     * A live attempt's newest task event or metric record; null once sealed.
+     */
+    lastActivityAt?: (string | null);
 };
 

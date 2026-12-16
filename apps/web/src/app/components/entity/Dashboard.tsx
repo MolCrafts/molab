@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   makeStyles,
   mergeClasses,
@@ -208,24 +207,6 @@ const useLayoutStyles = makeStyles({
     ...shorthands.borderWidth("1px"),
     ...shorthands.borderColor(tokens.colorNeutralForeground1),
     backgroundColor: tokens.colorNeutralBackground1,
-  },
-  badge: {
-    maxWidth: "160px",
-    gap: "4px",
-    fontWeight: tokens.fontWeightRegular,
-  },
-  paramChipLabel: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    color: tokens.colorNeutralForeground2,
-  },
-  paramChipIdentifier: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    color: tokens.colorNeutralForeground1,
   },
 });
 
@@ -585,29 +566,4 @@ export const StatusDistribution = ({
   }
 
   return <StatusBarChart counts={counts} groups={groups} label={label} height={height} />;
-};
-
-// ── Chip / tag ───────────────────────────────────────────────────────────────
-
-interface ParamChipProps {
-  /** Optional key; omit for bare value chips in a labeled axis row. */
-  name?: string;
-  value: string;
-  className?: string;
-}
-
-/** Compact key=value (or value-only) chip used in param previews. */
-export const ParamChip = ({ name, value, className }: ParamChipProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <Badge
-      className={mergeClasses(layoutStyles.badge, className)}
-      title={name ? `${name}=${value}` : value}
-      appearance="tint"
-      color="informative"
-    >
-      {name ? <span className={layoutStyles.paramChipLabel}>{name}</span> : null}
-      <span className={layoutStyles.paramChipIdentifier}>{value}</span>
-    </Badge>
-  );
 };

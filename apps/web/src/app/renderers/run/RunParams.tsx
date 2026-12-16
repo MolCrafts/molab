@@ -67,9 +67,6 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground1,
   },
   dd: {
@@ -77,9 +74,6 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     alignItems: "center",
     gap: "4px",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
   },
   label: {
     minWidth: "0",

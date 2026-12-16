@@ -7,7 +7,7 @@
 import { Button, Checkbox, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import { ArrowResetRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 import type { FacetCount, FacetSnapshot } from "./aggregates";
 import {
@@ -194,7 +194,7 @@ const FacetSection = ({
         <Row
           key={option.value}
           label={option.label}
-          lead={glyphs ? <StatusBadge status={option.value} /> : undefined}
+          lead={glyphs ? <StatusIcon status={option.value} /> : undefined}
           count={option.count}
           checked={selected.has(option.value)}
           onToggle={() => onFiltersChange(toggleArrayFilter(filters, facetKey, option.value))}

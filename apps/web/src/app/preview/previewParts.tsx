@@ -1,5 +1,5 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 /** Level 2 / Level 3 pieces every Preview body is built from (L12). */
 
 import type { JSX, ReactNode } from "react";
@@ -97,7 +97,7 @@ export const PreviewVerdict = ({
   return (
     // Icon OR text (retrofit R3): the glyph carries the status; the subject says what.
     <div className={layoutStyles.row}>
-      {status !== "none" ? <StatusBadge status={status} /> : null}
+      {status !== "none" ? <StatusIcon status={status} /> : null}
       {subject ? <span className={layoutStyles.label}>{subject}</span> : null}
       {right ? <span className={layoutStyles.text}>{right}</span> : null}
     </div>
@@ -117,7 +117,7 @@ export const StatusWords = ({ counts }: { counts: StatusCounts }): JSX.Element =
     <ul className={layoutStyles.ul}>
       {CHART_GROUPS.filter((group) => counts[group.id] > 0).map((group) => (
         <li key={group.id} className={layoutStyles.li}>
-          <StatusBadge status={group.id} />
+          <StatusIcon status={group.id} />
           {group.label.toLowerCase()}
         </li>
       ))}
@@ -140,7 +140,7 @@ export const PreviewRow = ({
   const layoutStyles = useLayoutStyles();
   return (
     <li className={mergeClasses(layoutStyles.previewRowLi, className)}>
-      {status ? <StatusBadge status={status} /> : null}
+      {status ? <StatusIcon status={status} /> : null}
       <span className={layoutStyles.previewRowLabel}>{children}</span>
       {figure ? <span className={layoutStyles.previewRowText}>{figure}</span> : null}
     </li>

@@ -19,5 +19,6 @@ export type WorkspaceExecutionRow = {
     schedulerJobId?: (string | null);
     backend?: (string | null);
     backendMetadata?: Record<string, string>;
+    lastActivityAt?: (string | null);
 };
 

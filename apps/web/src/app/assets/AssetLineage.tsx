@@ -1,5 +1,5 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
  * Two hops of lineage (L08 v3): inputs → the producing run → this asset →
@@ -220,7 +220,7 @@ const LineageNode = ({
 
   const body = (
     <>
-      {node.status !== undefined ? <StatusBadge status={node.status} /> : node.icon}
+      {node.status !== undefined ? <StatusIcon status={node.status} /> : node.icon}
       <span className={layoutStyles.column}>
         <span
           className={mergeClasses(

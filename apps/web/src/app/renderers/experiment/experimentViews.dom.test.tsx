@@ -59,14 +59,35 @@ describe("ExperimentOverview", () => {
     overview(grid());
     const page = screen.getByRole("region", { name: "Experiment overview" });
     const tiles = within(page).getByRole("list", { name: "Headline" }).textContent ?? "";
-    for (const part of ["Status", "Progress", "Wall time", "Last activity", "6 of 6"]) {
+    for (const part of ["Progress", "Wall time", "Last activity", "6 of 6"]) {
       expect(tiles).toContain(part);
     }
+    // The verdict line is the status: it is not a tile again.
+    expect(tiles).not.toContain("Status");
     expect(tiles).toContain("3 × 2 parameter grid");
     expect(within(page).getByRole("region", { name: "Runs" }).textContent).toContain(
       "6 · latest first",
     );
-    expect(screen.getByText("Nothing needs attention")).toBeTruthy();
+    // Nothing needs attention: the section is not drawn at all.
+    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
+  });
+
+  it("names the last run under Last activity in a caption the width of a timeline label", async () => {
+    overview(grid());
+    const tiles = within(screen.getByRole("region", { name: "Experiment overview" })).getByRole(
+      "list",
+      { name: "Headline" },
+    );
+    const item = within(tiles)
+      .getAllByRole("listitem")
+      .find((entry) => entry.textContent?.startsWith("Last activity"));
+    // The value is the relative time; the caption under it names the run.
+    const caption = [...(item?.querySelectorAll<HTMLElement>("[aria-describedby]") ?? [])].at(-1);
+    expect(caption?.textContent).toBe("1 · a · 100");
+    // The whole name is told on hover.
+    fireEvent.pointerEnter(caption as HTMLElement);
+    const tooltip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
+    expect(tooltip.textContent).toBe(caption?.textContent);
   });
 
   it("draws a two-parameter sweep as a status grid, one cell per run", () => {
@@ -105,8 +126,9 @@ describe("ExperimentOverview", () => {
 
   it("names what varies, what is constant, the workflow and the revision", () => {
     overview(grid());
-    const definition = screen.getByRole("region", { name: "Definition" }).textContent ?? "";
-    expect(definition).toContain("3 values");
+    const region = screen.getByRole("region", { name: "Definition" });
+    const definition = region.textContent ?? "";
+    expect(region.querySelector('[title="3 values"]')).not.toBeNull();
     expect(definition).toContain("steps");
     expect(definition).toContain("workflow.py · build → simulate");
     expect(definition).toContain("rev-1");

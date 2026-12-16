@@ -19,7 +19,7 @@ import {
 import { durationPointsOf, inFlightMarks, useOpenRun } from "@/app/dashboard/dashboardWidgets";
 import type { ExperimentVerdict } from "@/app/renderers/experiment/experimentStory";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { countStatuses, isActiveStatus } from "@/app/status/vocabulary";
+import { countStatuses, FINISHED_GROUPS, isActiveStatus } from "@/app/status/vocabulary";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useLayoutStyles = makeStyles({
@@ -180,7 +180,7 @@ export const Gauges = ({
   rows: readonly WorkspaceRunRow[];
   partial: boolean;
   onOpenRuns: (filter?: string) => void;
-}): JSX.Element => {
+}): JSX.Element | null => {
   const layoutStyles = useLayoutStyles();
 
   const counts = useMemo(() => countStatuses(runs.map((run) => run.status)), [runs]);
@@ -201,6 +201,10 @@ export const Gauges = ({
   // queued but is not in flight (the verdict's "n active" counts the same runs).
   const inFlight = useMemo(() => runs.filter((run) => isActiveStatus(run.status)).length, [runs]);
   const queued = inFlight - counts.running;
+  // Until a run finishes there is no outcome or duration to gauge, and what is
+  // in flight is the verdict line's own count: the strip would only repeat it.
+  const finished = FINISHED_GROUPS.reduce((sum, id) => sum + counts[id], 0);
+  if (finished === 0) return null;
   return (
     <InstrumentStrip label={label}>
       <Instrument>
@@ -212,7 +216,11 @@ export const Gauges = ({
       <Instrument
         title="In flight"
         figure={inFlight}
-        caption={`${counts.running} running · ${queued} queued`}
+        caption={
+          [counts.running > 0 && `${counts.running} running`, queued > 0 && `${queued} queued`]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
         onSelect={() => onOpenRuns("status:running,queued")}
         selectLabel={`In flight: ${counts.running} running, ${queued} queued runs. Open them`}
       >
@@ -226,13 +234,16 @@ export const Gauges = ({
           />
         )}
       </Instrument>
-      <Instrument
-        title="Duration"
-        figure={median === null ? "—" : formatSpan(median)}
-        caption={median === null ? undefined : `median of ${durations.length} finished`}
-      >
-        {showRunDetails && median !== null && <DurationRange seconds={durations} />}
-      </Instrument>
+      {/* No run has finished: there is no duration to show yet. */}
+      {median === null ? null : (
+        <Instrument
+          title="Duration"
+          figure={formatSpan(median)}
+          caption={`median of ${durations.length} finished`}
+        >
+          {showRunDetails && <DurationRange seconds={durations} />}
+        </Instrument>
+      )}
     </InstrumentStrip>
   );
 };

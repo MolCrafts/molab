@@ -1,4 +1,11 @@
-import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+  typographyStyles,
+} from "@fluentui/react-components";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The frame every Overview tab shares: a canvas with a generous margin, one
@@ -40,24 +47,23 @@ const useLayoutStyles = makeStyles({
     columnGap: tokens.spacingHorizontalM,
     rowGap: "4px",
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    borderBottomWidth: tokens.strokeWidthThin,
+    borderBottomColor: tokens.colorNeutralStroke2,
     paddingBottom: tokens.spacingVerticalS,
   },
   h2: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightMedium,
+    margin: "0",
+    ...typographyStyles.subtitle2,
     color: tokens.colorNeutralForeground1,
   },
   caption: {
+    margin: "0",
     marginLeft: "auto",
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     color: tokens.colorNeutralForeground2,
   },
   gaugeSectionContent: {

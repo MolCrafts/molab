@@ -11,7 +11,7 @@ import {
   TableRow,
   tokens,
 } from "@fluentui/react-components";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
  * Workspace runs (L05). Each row shows the status, title, experiment and latest attempt.
@@ -136,13 +136,11 @@ const useLayoutStyles = makeStyles({
   workspaceRunsTableTd4: {
     whiteSpace: "nowrap",
     paddingInline: tokens.spacingHorizontalS,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
     "@media (width < 48rem)": {
       display: "none",
     },
+    fontVariantNumeric: "tabular-nums",
   },
   workspaceRunsTableTd5: {
     paddingInline: tokens.spacingHorizontalS,
@@ -171,13 +169,11 @@ const useLayoutStyles = makeStyles({
     whiteSpace: "nowrap",
     paddingInline: tokens.spacingHorizontalS,
     paddingRight: tokens.spacingHorizontalXXL,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
     "@media (width < 64rem)": {
       display: "none",
     },
+    fontVariantNumeric: "tabular-nums",
   },
 });
 
@@ -427,7 +423,7 @@ export const WorkspaceRunsTable = ({
                 />
               </TableCell>
               <TableCell className={layoutStyles.workspaceRunsTableTd}>
-                <StatusBadge status={row.status} />
+                <StatusIcon status={row.status} />
               </TableCell>
               <TableCell className={layoutStyles.workspaceRunsTableTd2}>
                 <span className={layoutStyles.runName} title={row.title}>

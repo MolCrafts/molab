@@ -1,4 +1,11 @@
-import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+  typographyStyles,
+} from "@fluentui/react-components";
 
 import { type JSX, type ReactNode, useId } from "react";
 
@@ -34,26 +41,26 @@ const useLayoutStyles = makeStyles({
     alignItems: "flex-end",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalS,
-    paddingBottom: "4px",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    paddingBottom: tokens.spacingVerticalXXS,
+    ...typographyStyles.caption1,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground2,
   },
+  // The axis labels share one line. A label that does not fit wraps onto a
+  // second line that is clipped, so two labels never print over each other.
   detail: {
-    position: "relative",
-    display: "block",
-    height: "16px",
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: tokens.spacingHorizontalS,
+    height: tokens.lineHeightBase200,
+    overflow: "hidden",
   },
   overlay: {
-    position: "absolute",
-    bottom: "0",
+    whiteSpace: "nowrap",
   },
   scheduleOverlay: {
-    position: "absolute",
-    right: "0",
-    bottom: "0",
+    whiteSpace: "nowrap",
     color: tokens.colorNeutralForeground1,
   },
   ol: {
@@ -121,9 +128,7 @@ const useLayoutStyles = makeStyles({
   },
   identifier: {
     textAlign: "right",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    ...typographyStyles.caption1,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground2,
   },
@@ -385,6 +390,8 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
   const span = Math.max(1, max - min);
   const ticks = [0, 1 / 3, 2 / 3].map((fraction) => min + span * fraction);
   const pct = (ms: number): string => `${(((ms - min) / span) * 100).toFixed(3)}%`;
+  // A short window prints the same minute more than once; print it once.
+  const axisLabels = [...new Set(ticks.map((tick) => formatScheduleAxis(tick, span)))];
 
   return (
     <div className={className}>
@@ -395,9 +402,9 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
       >
         <span />
         <span className={layoutStyles.detail}>
-          {ticks.map((tick) => (
-            <span key={tick} className={layoutStyles.overlay} style={{ left: pct(tick) }}>
-              {formatScheduleAxis(tick, span)}
+          {axisLabels.map((label) => (
+            <span key={label} className={layoutStyles.overlay}>
+              {label}
             </span>
           ))}
           <span className={layoutStyles.scheduleOverlay}>now</span>

@@ -245,6 +245,32 @@ export const parseStoredEditorTabs = (raw: string | null): EditorTabsState => {
  * edits, "stay") therefore keeps the tab, its strip entry and its content in
  * step instead of dropping the tab while its page is still on screen.
  */
+/** The section a `section:<id>` tab shows; null for an entity's tab. */
+export const sectionOfTab = (tab: Pick<EditorTab, "key" | "kind">): string | null =>
+  tab.kind === "section" && tab.key.startsWith("section:")
+    ? tab.key.slice("section:".length)
+    : null;
+
+/**
+ * Drop the tabs of sections the served scope hides. Such a section sends its
+ * route back to the served root (a project serve has no Dashboard), so its
+ * tab could never open: clicking it would land on the root again.
+ */
+export const withoutHiddenSections = (
+  state: EditorTabsState,
+  visible: (section: string) => boolean,
+): EditorTabsState => {
+  const tabs = state.tabs.filter((tab) => {
+    const section = sectionOfTab(tab);
+    return section === null || visible(section);
+  });
+  if (tabs.length === state.tabs.length) return state;
+  return {
+    tabs,
+    activeKey: tabs.some((tab) => tab.key === state.activeKey) ? state.activeKey : null,
+  };
+};
+
 export const followLocation = (
   state: EditorTabsState,
   current: EditorTab | null,

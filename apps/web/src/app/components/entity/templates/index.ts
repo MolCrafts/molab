@@ -29,6 +29,6 @@ export type {
   OverviewTemplateProps,
   OverviewTile,
 } from "./OverviewTemplate";
-export { OverviewTemplate } from "./OverviewTemplate";
+export { OverviewTemplate, OverviewTiles } from "./OverviewTemplate";
 export type { TemplateCardProps } from "./TemplateCard";
 export { TemplateCard } from "./TemplateCard";

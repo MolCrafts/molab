@@ -1,5 +1,5 @@
 import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 /**
  * `<molab-links>` (L10, Figma v4_01): what the document links to ("Linked":
@@ -189,7 +189,7 @@ const LinkedRow = ({ card }: { card: EntityCard }): JSX.Element => {
       >
         <Icon aria-hidden className={layoutStyles.icon} />
         <RowText name={card.title} kind={card.kind} />
-        {status ? <StatusBadge status={status} /> : null}
+        {status ? <StatusIcon status={status} /> : null}
       </Button>
     </li>
   );

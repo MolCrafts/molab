@@ -28,8 +28,7 @@ describe("exploreModel", () => {
     const facets = facetsOf(RUNS, { status: "Status" });
     expect(facets.map((facet) => facet.key)).toEqual(["field_GV_m", "seed", "status"]);
     expect(facets[0]?.values.map((entry) => entry.value)).toEqual(["0", "1", "6.1"]);
-    expect(facets[0]?.mono).toBe(true);
-    expect(facets[2]).toMatchObject({ label: "Status", mono: false });
+    expect(facets[2]).toMatchObject({ label: "Status" });
     expect(facetCounts(RUNS, "seed")).toEqual({ "20031": 3, "20032": 3 });
   });
 

@@ -1,6 +1,6 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import type { JSX } from "react";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 import type { TaskProduct } from "./taskProducts";
 
@@ -111,7 +111,7 @@ export const TaskProductList = ({
           <li key={product.taskId} className={layoutStyles.li}>
             <div className={layoutStyles.row}>
               <span className={layoutStyles.identifier}>{product.taskId}</span>
-              <StatusBadge status={product.status} />
+              <StatusIcon status={product.status} />
             </div>
             {product.scalars.length > 0 ? (
               <dl className={layoutStyles.dl}>

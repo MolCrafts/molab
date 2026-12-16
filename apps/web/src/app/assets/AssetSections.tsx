@@ -20,6 +20,7 @@ import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { formatParameterValue } from "@/app/runs/runTitle";
 import type { WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import type { AssetSummary } from "@/app/types";
+import { KeyValueTag } from "@/components/KeyValueTag";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 
@@ -87,23 +88,6 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
   },
   icon: workbenchLayout.compactIcon,
-  paramChipRow: {
-    display: "inline-flex",
-    height: "24px",
-    alignItems: "center",
-    gap: "4px",
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-  },
-  paramChipText: {
-    color: tokens.colorNeutralForeground2,
-  },
-  paramChipIdentifier: {
-    fontFamily: tokens.fontFamilyMonospace,
-  },
   paramsRow: {
     display: "flex",
     flexWrap: "wrap",
@@ -290,16 +274,6 @@ const CopyValue = ({
   );
 };
 
-const ParamChip = ({ name, value }: { name: string; value: unknown }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <span className={layoutStyles.paramChipRow}>
-      <span className={layoutStyles.paramChipText}>{name}</span>
-      <span className={layoutStyles.paramChipIdentifier}>{formatParameterValue(name, value)}</span>
-    </span>
-  );
-};
-
 const Params = ({ parameters }: { parameters: Record<string, unknown> }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
@@ -307,7 +281,7 @@ const Params = ({ parameters }: { parameters: Record<string, unknown> }): JSX.El
   return entries.length ? (
     <span className={layoutStyles.paramsRow}>
       {entries.map(([name, value]) => (
-        <ParamChip key={name} name={name} value={value} />
+        <KeyValueTag key={name} name={name} value={formatParameterValue(name, value)} />
       ))}
     </span>
   ) : (
@@ -482,8 +456,7 @@ export const RunDetails = ({
       <Group title="Attempt">
         <Fact label="Status">
           <span className={layoutStyles.runDetailsRow}>
-            <StatusBadge status={attempt?.status ?? null} />
-            {attempt?.status ?? "not started"}
+            <StatusBadge status={attempt?.status ?? "pending"} />
           </span>
         </Fact>
         {attempt ? (

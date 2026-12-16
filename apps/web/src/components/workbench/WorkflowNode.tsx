@@ -10,7 +10,7 @@ import {
 import { BranchRegular } from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import { statusSpec } from "@/app/status/vocabulary";
-import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useStyles = makeStyles({
   node: {
@@ -105,7 +105,7 @@ export const WorkflowNode = ({
     <>
       <span className={styles.row}>
         <Text weight="semibold">{title}</Text>
-        {status && <StatusBadge status={status} />}
+        {status && <StatusIcon status={status} />}
         {percent !== null && <span className={styles.percent}>{percent}%</span>}
       </span>
       {execution ? (

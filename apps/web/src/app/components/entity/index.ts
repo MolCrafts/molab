@@ -7,7 +7,6 @@ export {
   OverviewInstruments,
   OverviewList,
   OverviewSurface,
-  ParamChip,
   StatusDistribution,
 } from "./Dashboard";
 export type { DataTableColumn, DataTableProps, DataTableRowAction } from "./DataTable";

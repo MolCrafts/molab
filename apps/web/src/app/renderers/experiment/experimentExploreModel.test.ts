@@ -60,7 +60,7 @@ describe("exploreFacets", () => {
       "finalizing",
     ]);
     expect(facets[0]?.values[1]).toMatchObject({ label: "Failed", swatch: toneColor("failed") });
-    expect(facets[1]).toMatchObject({ label: "alpha", mono: true });
+    expect(facets[1]).toMatchObject({ label: "alpha" });
     expect(facets[1]?.values.map((entry) => entry.value)).toEqual(["1", "2", "10"]);
   });
 });
