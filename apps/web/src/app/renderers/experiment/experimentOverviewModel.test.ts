@@ -93,6 +93,15 @@ describe("lastActivity", () => {
     ];
     expect(lastActivity(runs)).toEqual({ at: "2026-03-02T09:00:00Z", runId: "new", title: "2" });
   });
+
+  it("takes a live attempt's newest task event or metric record, as the run page does", () => {
+    const live = {
+      ...attempt("e01", "running", "2026-03-02T08:00:00Z", null),
+      lastActivityAt: "2026-03-02T08:54:00Z",
+    };
+    const runs = [run("live", { alpha: 1 }, [live])];
+    expect(lastActivity(runs)?.at).toBe("2026-03-02T08:54:00Z");
+  });
 });
 
 describe("runListRows", () => {

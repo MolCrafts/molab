@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from molab.fs import FileSystem
+from molab.server.activity import last_activity
 from molab.workspace import (
     Execution,
     Experiment,
@@ -303,6 +304,10 @@ class ExecutionResponse(ApiModel):
         default_factory=list,
         description="Tasks a partial rerun re-executes; empty when the attempt runs every task.",
     )
+    lastActivityAt: str | None = Field(
+        default=None,
+        description="A live attempt's newest task event or metric record; null once sealed.",
+    )
 
 
 def workspace_relative(root: object, full: object) -> str:
@@ -410,6 +415,7 @@ class RunResponse(ApiModel):
                 environment=rec.environment,
                 error=rec.error,
                 selectedTasks=list(rec.selected_tasks),
+                lastActivityAt=last_activity(run, rec),
             )
             for rec in records
         ]

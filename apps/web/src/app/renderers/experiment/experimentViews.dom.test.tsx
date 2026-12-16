@@ -72,6 +72,24 @@ describe("ExperimentOverview", () => {
     expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
   });
 
+  it("names the last run under Last activity in a caption the width of a timeline label", async () => {
+    overview(grid());
+    const tiles = within(screen.getByRole("region", { name: "Experiment overview" })).getByRole(
+      "list",
+      { name: "Headline" },
+    );
+    const item = within(tiles)
+      .getAllByRole("listitem")
+      .find((entry) => entry.textContent?.startsWith("Last activity"));
+    // The value is the relative time; the caption under it names the run.
+    const caption = [...(item?.querySelectorAll<HTMLElement>("[aria-describedby]") ?? [])].at(-1);
+    expect(caption?.textContent).toBe("1 · a · 100");
+    // The whole name is told on hover.
+    fireEvent.pointerEnter(caption as HTMLElement);
+    const tooltip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
+    expect(tooltip.textContent).toBe(caption?.textContent);
+  });
+
   it("draws a two-parameter sweep as a status grid, one cell per run", () => {
     const opened: string[] = [];
     overview(grid(), opened);

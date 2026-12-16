@@ -258,7 +258,8 @@ export const overviewTiles = (
   const seconds = attemptSeconds(attempt, now);
   const task = lastActivity(tasks);
   const otherAt = other ? parseInstant(other.at) : null;
-  const attemptInstant = attempt.finishedAt ?? attempt.startedAt ?? attempt.createdAt;
+  const attemptInstant =
+    attempt.finishedAt ?? attempt.lastActivityAt ?? attempt.startedAt ?? attempt.createdAt;
   const activity: { at: string; caption: string } | null =
     task && (otherAt === null || task.at >= otherAt)
       ? { at: new Date(task.at).toISOString(), caption: `${task.task.label} ${task.verb}` }

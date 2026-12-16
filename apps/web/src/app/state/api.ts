@@ -136,6 +136,7 @@ export const executionSummary = (
   executor: rec.executor ?? {},
   environment: rec.environment ?? {},
   error: rec.error ?? null,
+  lastActivityAt: rec.lastActivityAt ?? null,
 });
 
 export const mapRuns = (

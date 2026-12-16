@@ -131,8 +131,14 @@ const factsOf = (
     finishedRuns: durations.length,
     startedAt: least(instants(rows, (execution) => [execution.startedAt])),
     finishedAt: most(instants(rows, (execution) => [execution.finishedAt])),
+    // The same instant the run page shows: a live attempt's newest task
+    // event or metric record, else when an attempt started or finished.
     lastActivityAt: most(
-      instants(rows, (execution) => [execution.startedAt, execution.finishedAt]),
+      instants(rows, (execution) => [
+        execution.startedAt,
+        execution.finishedAt,
+        execution.lastActivityAt ?? null,
+      ]),
     ),
     active: statuses.some((status) => isActiveStatus(status)),
     workflowKind: experiment.workflowKind ?? null,

@@ -19,6 +19,8 @@ export interface WorkspaceExecutionRow {
   schedulerJobId: string | null;
   backend: string | null;
   backendMetadata: Record<string, string>;
+  /** A live attempt's newest task event or metric record (server-read); null once sealed. */
+  lastActivityAt?: string | null;
 }
 
 export interface RunStatusSummary {

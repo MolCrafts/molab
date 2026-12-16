@@ -104,14 +104,23 @@ export const wallTime = (
   };
 };
 
-/** The latest instant any attempt was created, started or finished, and whose it was. */
+/**
+ * The latest instant any attempt moved, and whose it was: a live attempt's
+ * newest task event or metric record (the run page's Last activity), else
+ * when an attempt was created, started or finished.
+ */
 export const lastActivity = (
   runs: readonly OverviewRun[],
 ): { at: string; runId: string; title: string } | null => {
   let best: { at: string; ms: number; runId: string; title: string } | null = null;
   for (const run of runs) {
     for (const attempt of run.executionHistory) {
-      for (const at of [attempt.finishedAt, attempt.startedAt, attempt.createdAt]) {
+      for (const at of [
+        attempt.lastActivityAt ?? null,
+        attempt.finishedAt,
+        attempt.startedAt,
+        attempt.createdAt,
+      ]) {
         const ms = parseInstant(at);
         if (at && ms !== null && (best === null || ms > best.ms)) {
           best = { at, ms, runId: run.id, title: runLabel(run) };

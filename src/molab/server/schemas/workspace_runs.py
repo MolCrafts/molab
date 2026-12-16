@@ -10,6 +10,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from molab._typing import JSONValue
+from molab.server.activity import last_activity
 from molab.workspace import Run
 from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution, RunStatusSummary
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
@@ -34,6 +35,8 @@ class WorkspaceExecutionRow(ApiModel):
     schedulerJobId: str | None = None
     backend: str | None = None
     backendMetadata: dict[str, str] = Field(default_factory=dict)
+    lastActivityAt: str | None = None
+    """A live attempt's newest task event or metric record; null once sealed."""
 
 
 class WorkspaceRunRow(ApiModel):
@@ -73,7 +76,7 @@ class WorkspaceRunRow(ApiModel):
         # One read of the attempts serves both the rows and the counts (G9:
         # ``run.status_summary`` would list and parse them a second time).
         records = run.executions
-        executions = [_build_execution_row(run.id, record) for record in records]
+        executions = [_build_execution_row(run, record) for record in records]
         summary = RunStatusSummary.from_executions(records)
         return cls(
             id=run.id,
@@ -112,7 +115,7 @@ def _string_metadata(values: dict[str, JSONValue]) -> dict[str, str]:
     return metadata
 
 
-def _build_execution_row(run_id: str, record: Execution) -> WorkspaceExecutionRow:
+def _build_execution_row(run: Run, record: Execution) -> WorkspaceExecutionRow:
     started = record.started_at
     finished = record.finished_at
     duration: float | None = None
@@ -126,7 +129,7 @@ def _build_execution_row(run_id: str, record: Execution) -> WorkspaceExecutionRo
     message = (record.error or {}).get("message")
     return WorkspaceExecutionRow(
         executionId=record.id,
-        runId=run_id,
+        runId=run.id,
         mode=record.mode.value,
         status=record.status.value,
         createdAt=record.created_at.isoformat(),
@@ -138,6 +141,7 @@ def _build_execution_row(run_id: str, record: Execution) -> WorkspaceExecutionRo
         schedulerJobId=scheduler_job_id,
         backend=backend,
         backendMetadata=executor,
+        lastActivityAt=last_activity(run, record),
     )
 
 

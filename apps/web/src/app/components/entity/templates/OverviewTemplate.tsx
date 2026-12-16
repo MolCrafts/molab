@@ -12,6 +12,7 @@ import {
   Button,
   makeStyles,
   mergeClasses,
+  Tooltip,
   tokens,
   typographyStyles,
 } from "@fluentui/react-components";
@@ -96,8 +97,11 @@ const useLayoutStyles = makeStyles({
     ...typographyStyles.body1,
     color: tokens.colorNeutralForeground2,
   },
+  // A caption is a hint, not a record: a long one (a run's full parameter
+  // slug) is cut where the timeline cuts its labels and told in full on hover.
   tileCaption: {
     minWidth: "0",
+    maxWidth: "15rem",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -304,7 +308,11 @@ const Tile = ({ tile }: { tile: OverviewTile }): JSX.Element => {
         </span>
         {tile.unit ? <span className={layoutStyles.tileUnit}>{tile.unit}</span> : null}
       </span>
-      {tile.caption != null ? (
+      {typeof tile.caption === "string" ? (
+        <Tooltip content={tile.caption} relationship="description">
+          <span className={layoutStyles.tileCaption}>{tile.caption}</span>
+        </Tooltip>
+      ) : tile.caption != null ? (
         <span className={layoutStyles.tileCaption}>{tile.caption}</span>
       ) : null}
     </>

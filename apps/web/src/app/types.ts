@@ -178,6 +178,12 @@ export interface ExecutionRecordSummary {
   executor: Record<string, unknown>;
   environment: Record<string, unknown>;
   error: Record<string, unknown> | null;
+  /**
+   * A live attempt's newest task event or metric record, as the server read
+   * it; null once sealed (`finishedAt` says it). The run page reads the same
+   * from the journal and the metrics, so every level shows one Last activity.
+   */
+  lastActivityAt?: string | null;
 }
 
 export interface RunSummary {

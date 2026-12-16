@@ -113,6 +113,14 @@ describe("projectFactsOf", () => {
     expect(gamma?.lastActivityAt).toBeNull();
   });
 
+  it("takes a live attempt's newest task event or metric record as its last activity", () => {
+    const live = run("l1", "c", [{ status: "running", startedAt: at(1), finishedAt: null }]);
+    const [first] = live.executions;
+    if (first) first.lastActivityAt = at(5, 30);
+    const [, , gamma] = projectFactsOf(experiments, [live]).experiments;
+    expect(gamma?.lastActivityAt).toBe(Date.parse(at(5, 30)));
+  });
+
   it("rolls the project up from the latest status of each run", () => {
     expect(facts.status).toBe("failed");
     expect(facts.runCount).toBe(5);
