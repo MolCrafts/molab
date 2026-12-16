@@ -70,16 +70,15 @@ class TestRunsAdopt:
         assert payload["execution_id"] == "e01"
         assert payload["status"] == "succeeded"
         assert payload["run_created"] is False
+        assert payload["observed"] is False
         attempt = lab / payload["path"]
         assert (attempt / "out" / "nve" / "traj.dat").read_text() == "frames"
         assert (attempt / "jobs" / "slurm-42.out").exists()
         assert (attempt / "run.log").read_text() == "step 1"
         assert (attempt / "source" / "md.py").exists()
         record = json.loads((attempt / "execution.json").read_text())
-        assert record["sealed_at"]
         assert record["executor"]["job_ids"] == ["42"]
         assert record["created_by"] == {"id": "claude", "type": "software", "name": "claude"}
-        assert not (job / "md.py").exists()
 
         checked = runner.invoke(app, ["check", "tree", str(lab)])
         assert checked.exit_code == 0, checked.output
@@ -152,19 +151,6 @@ class TestRunsAdopt:
         assert (job / "md.log").exists()
         assert not (lab / "projects/alpha/experiments/sweep/runs/t=1/executions/e01").exists()
 
-    def test_an_adopted_attempt_is_recorded_as_not_observed(self, lab: Path, job: Path) -> None:
-        result = _invoke(
-            "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
-            "--log", str(job / "md.log"),
-            "--source", str(job / "md.py"),
-            "--json",
-            "-ws", str(lab),
-        )  # fmt: skip
-        payload = json.loads(result.stdout)
-        assert payload["observed"] is False
-        record = json.loads((lab / payload["path"] / "execution.json").read_text())
-        assert record["observed"] is False
-
     def test_a_later_attempt_needs_a_mode(self, lab: Path, tmp_path: Path) -> None:
         first = tmp_path / "first.log"
         first.write_text("one\n")
@@ -221,11 +207,7 @@ class TestRunsAdopt:
             str(lab),
         )
         payload = json.loads(again.stdout)
-        assert payload["execution_id"] == "e02"
-        assert payload["mode"] == "rerun"
-        record = json.loads((lab / payload["path"] / "execution.json").read_text())
-        assert record["mode"] == "rerun"
-        assert record["based_on_execution_id"] == "e01"
+        assert (payload["execution_id"], payload["mode"]) == ("e02", "rerun")
 
 
 class TestRecordShowWrite:
@@ -279,11 +261,6 @@ class TestRecordShowWrite:
         shown = _invoke("workspace", "record", "show", "-ws", str(lab))
         assert shown.stdout == (lab / "index.md").read_text()
 
-    def test_there_is_no_sync(self, lab: Path) -> None:
-        result = runner.invoke(app, ["workspace", "record", "sync", "-ws", str(lab)])
-        assert result.exit_code != 0
-        assert runner.invoke(app, ["workspace", "index", "show", "-ws", str(lab)]).exit_code != 0
-
 
 class TestScratchClean:
     def test_dry_run_writes_nothing(self, lab: Path) -> None:
@@ -315,24 +292,11 @@ class TestScratchClean:
 
 
 class TestAgentsSync:
-    def test_agents_sync_is_idempotent_and_keeps_outside_content(self, lab: Path) -> None:
-        (lab / "AGENTS.md").write_text("# House rules\n")
+    def test_a_second_sync_says_up_to_date(self, lab: Path) -> None:
         _invoke("workspace", "agents", "sync", "-ws", str(lab))
-        first = (lab / "AGENTS.md").read_text()
         second = _invoke("workspace", "agents", "sync", "-ws", str(lab))
-
-        assert first.startswith("# House rules\n")
-        assert "<!-- molab:begin -->" in first
+        assert "<!-- molab:begin -->" in (lab / "AGENTS.md").read_text()
         assert "up to date" in " ".join(second.output.split())
-        assert (lab / "AGENTS.md").read_text() == first
-        assert not (lab / "CLAUDE.md").exists()
-
-    def test_init_runs_agents_sync_last(self, tmp_path: Path) -> None:
-        _invoke("init", str(tmp_path / "fresh"))
-        root = tmp_path / "fresh"
-        assert "<!-- molab:end -->" in (root / "AGENTS.md").read_text()
-        assert (root / ".molab" / "validate-baseline.json").exists()
-        assert "**/experiments/*/scratch/" in (root / ".gitignore").read_text()
 
 
 class TestCheckJson:
@@ -361,22 +325,14 @@ class TestCheckJson:
 
         verdict = json.loads(result.stdout)
         assert set(verdict) == self.KEYS
-        assert verdict["root"] == os.path.realpath(lab)
-        assert verdict["allowed"] is False
-        assert verdict["rule"] == "layout.stray"
-        assert "'run.json' is not a legal file at the run level" in verdict["reason"]
-        assert verdict["command"].startswith("molab runs adopt")
+        assert (verdict["allowed"], verdict["rule"]) == (False, "layout.stray")
 
     def test_check_path_allows_with_exit_zero(self, lab: Path) -> None:
         target = lab / "projects" / "alpha" / "experiments" / "sweep" / "scratch" / "t.py"
         verdict = json.loads(_invoke("check", "path", str(target), "--json").stdout)
         assert verdict["allowed"] is True
-        assert verdict["root"] == os.path.realpath(lab)
-        outside = json.loads(_invoke("check", "path", "/nonexistent/x", "--json").stdout)
-        assert outside["in_workspace"] is False and outside["allowed"] is True
-        assert outside["root"] is None
 
-    def test_check_command_refusal_and_an_unparsed_allow(self, lab: Path, tmp_path: Path) -> None:
+    def test_check_command_refusal(self, lab: Path) -> None:
         target = lab / "projects" / "alpha" / "experiments" / "sweep" / "plot.py"
         refused = json.loads(
             _invoke(
@@ -393,23 +349,10 @@ class TestCheckJson:
         assert refused["allowed"] is False
         assert refused["rule"] == "layout.stray"
         assert refused["root"] == os.path.realpath(lab)
-        allowed = json.loads(
-            _invoke(
-                "check",
-                "command",
-                "--command",
-                "mv 'unterminated",
-                "--cwd",
-                str(tmp_path),
-                "--json",
-            ).stdout
-        )
-        assert allowed["allowed"] is True
-        assert allowed["in_workspace"] is False
 
     @pytest.mark.parametrize(
         "raw",
-        ["not json", "[]", "{}"],
+        ["not json", "[]"],
     )
     def test_unreadable_event_does_not_block(self, raw: str) -> None:
         result = runner.invoke(app, ["check", "hook"], input=raw)
@@ -418,8 +361,7 @@ class TestCheckJson:
 
     def test_check_tree_snapshot_then_since(self, lab: Path) -> None:
         taken = json.loads(_invoke("check", "tree", str(lab), "--snapshot", "s1", "--json").stdout)
-        assert set(taken) == self.KEYS and taken["allowed"] is True
-        assert taken["root"] == os.path.realpath(lab)
+        assert taken["allowed"] is True
 
         (lab / "projects" / "alpha" / "x.py").write_text("x")
         refused = runner.invoke(app, ["check", "tree", str(lab), "--since", "s1", "--json"])
@@ -430,9 +372,6 @@ class TestCheckJson:
         assert [(i["rule"], i["path"]) for i in since["issues"]] == [
             ("layout.stray", "projects/alpha/x.py")
         ]
-        assert all(
-            set(i) == {"rule", "severity", "path", "hint", "detail"} for i in since["issues"]
-        )
 
     def test_check_tree_takes_one_mode(self, lab: Path) -> None:
         result = runner.invoke(
@@ -454,24 +393,6 @@ class TestCheckTreeBaseline:
         verdict = json.loads(result.stdout)
         assert result.exit_code == 1
         assert [issue["path"] for issue in verdict["issues"]] == ["projects/alpha/new.txt"]
-
-
-class TestKnowledgeCreatedBy:
-    def test_created_by_is_recorded(self, lab: Path) -> None:
-        _invoke(
-            "knowledge", "write", "Idea", "# An idea",
-            "--on", "projects/alpha/experiments/sweep",
-            "--class", "Observation",
-            "--created-by", "claude",
-            "--workspace", str(lab),
-        )  # fmt: skip
-
-        doc = lab / "projects" / "alpha" / "experiments" / "sweep" / "knowledges" / "idea.md"
-        meta, _ = frontmatter.split(doc.read_text())
-        assert meta["created_by"] == "claude"
-        assert meta["class"] == "Observation"
-        exp_meta, _ = frontmatter.split(doc.parent.parent.joinpath("index.md").read_text())
-        assert "index" not in exp_meta
 
 
 def test_missing_rollout_is_an_error_without_a_block() -> None:

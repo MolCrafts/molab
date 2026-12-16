@@ -86,6 +86,7 @@ class TestPushAndClone:
         a = Workspace.load(machines["a"])
         result = push_workspace(a, str(machines["origin"]))
         assert result.data is not None and result.data.objects == 1
+        assert push_assets(a, data_store_of(a)).objects == 0  # type: ignore[arg-type]
 
         b = _clone(machines)
         (state,) = asset_states(b, data_store_of(b))
@@ -97,13 +98,6 @@ class TestPushAndClone:
         assert report.fetched == 1
         assert [s.state for s in asset_states(b)] == ["ok"]
         assert state.path.read_text() == "step,e\n0,-1.0\n"
-
-    def test_a_second_push_sends_nothing_new(self, machines: dict[str, Path]) -> None:
-        a = Workspace.load(machines["a"])
-        store = data_store_of(a)
-        assert store is not None
-        push_assets(a, store)
-        assert push_assets(a, store).objects == 0
 
     def test_bytes_go_to_the_remote_before_git_is_pushed(
         self, machines: dict[str, Path], tmp_path: Path

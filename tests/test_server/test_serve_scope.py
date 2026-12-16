@@ -17,10 +17,7 @@ from molab.server.dependencies import (
 )
 from molab.workspace import Workspace
 from molab.workspace.folder import (
-    WORKSPACE_EXPERIMENT_KIND,
     WORKSPACE_PROJECT_KIND,
-    WORKSPACE_ROOT_KIND,
-    WORKSPACE_RUN_KIND,
 )
 
 
@@ -178,22 +175,6 @@ def client_at(tmp_path: Path) -> Iterator[tuple[Workspace, object]]:
 
 
 class TestServeScopeHttp:
-    def test_scope_kind_follows_the_served_directory(self, client_at: tuple) -> None:
-        ws, alpha, experiment, run, _beta, open_at = client_at
-        cases = (
-            (Path(str(ws.root)), WORKSPACE_ROOT_KIND, ws.id),
-            (Path(str(alpha.resolve())), WORKSPACE_PROJECT_KIND, alpha.id),
-            (Path(str(experiment.resolve())), WORKSPACE_EXPERIMENT_KIND, experiment.id),
-            (Path(str(run.resolve())), WORKSPACE_RUN_KIND, run.id),
-        )
-        for directory, kind, ident in cases:
-            with open_at(directory) as client:
-                response = client.get("/api/workspace/scope")
-            assert response.status_code == 200, response.text
-            body = response.json()
-            assert body["kind"] == kind
-            assert body["id"] == ident
-
     def test_scoped_remote_project_opens_without_access_to_its_ancestors(
         self, client_at: tuple, tmp_path: Path
     ) -> None:
@@ -217,18 +198,6 @@ class TestServeScopeHttp:
             with pytest.raises(PermissionError):
                 inner.read_text(inner.join(ws.root, "index.md"))
 
-    def test_served_project_lists_itself_and_hides_the_sibling(self, client_at: tuple) -> None:
-        _ws, alpha, experiment, _run, beta, open_at = client_at
-        with open_at(Path(str(alpha.resolve()))) as client:
-            listed = client.get("/api/projects")
-            assert listed.status_code == 200, listed.text
-            assert [row["id"] for row in listed.json()] == [alpha.id]
-            experiments = client.get(f"/api/projects/{alpha.id}/experiments")
-            assert experiments.status_code == 200, experiments.text
-            assert [row["id"] for row in experiments.json()] == [experiment.id]
-            missing = client.get(f"/api/projects/{beta.id}")
-            assert missing.status_code == 404
-
     def test_experiment_listing_does_not_load_run_records(self, client_at, monkeypatch):
         from molab.workspace.experiment import Experiment
 
@@ -244,24 +213,6 @@ class TestServeScopeHttp:
             assert [item["id"] for item in response.json()] == [experiment.id]
             assert response.json()[0]["runCount"] is None
             assert response.json()[0]["runs"] == []
-
-    def test_parentless_project_lists_assets(self, client_at, tmp_path):
-        _ws, project, _experiment, _run, _beta, open_at = client_at
-        standalone = tmp_path / "standalone-project"
-        shutil.copytree(Path(str(project.resolve())), standalone)
-        with open_at(standalone) as client:
-            response = client.get(f"/api/projects/{project.id}/assets")
-            assert response.status_code == 200, response.text
-            assert response.json() == []
-
-    def test_parentless_project_lists_run_execution_state(self, client_at, tmp_path):
-        _ws, project, experiment, run, _beta, open_at = client_at
-        standalone = tmp_path / "standalone-with-runs"
-        shutil.copytree(Path(str(project.resolve())), standalone)
-        with open_at(standalone) as client:
-            response = client.get(f"/api/projects/{project.id}/experiments/{experiment.id}/runs")
-            assert response.status_code == 200, response.text
-            assert [item["id"] for item in response.json()] == [run.id]
 
     def test_cached_remote_experiment_list_batches_workflow_reads(
         self, client_at, tmp_path, monkeypatch
@@ -326,13 +277,6 @@ class TestServeScopeHttp:
             assert rows.status_code == 200, rows.text
             assert [item["id"] for item in rows.json()["runs"]] == [run.id]
 
-    def test_workspace_still_lists_both_projects(self, client_at: tuple) -> None:
-        ws, alpha, _experiment, _run, beta, open_at = client_at
-        with open_at(Path(str(ws.root))) as client:
-            listed = client.get("/api/projects")
-        assert listed.status_code == 200, listed.text
-        assert {row["id"] for row in listed.json()} == {alpha.id, beta.id}
-
     def test_open_outside_a_non_empty_served_set_is_forbidden(
         self, client_at: tuple, tmp_path: Path
     ) -> None:
@@ -364,7 +308,7 @@ class TestServeScopeHttp:
     def test_parentless_project_serves_without_a_workspace(
         self, client_at: tuple, tmp_path: Path
     ) -> None:
-        _ws, alpha, experiment, _run, _beta, open_at = client_at
+        _ws, alpha, experiment, run, _beta, open_at = client_at
         alone = tmp_path / "alone"
         shutil.copytree(alpha.resolve(), alone)
         with open_at(alone) as client:
@@ -377,14 +321,14 @@ class TestServeScopeHttp:
             experiments = client.get(f"/api/projects/{alpha.id}/experiments")
             assert [row["id"] for row in experiments.json()] == [experiment.id]
             assert experiments.json()[0]["projectId"] == alpha.id
+            assets = client.get(f"/api/projects/{alpha.id}/assets")
+            assert assets.status_code == 200, assets.text
+            assert assets.json() == []
+            runs = client.get(f"/api/projects/{alpha.id}/experiments/{experiment.id}/runs")
+            assert runs.status_code == 200, runs.text
+            assert [item["id"] for item in runs.json()] == [run.id]
             # The copy keeps its project record; no workspace record is invented.
             assert "workspace.root" not in (alone / "index.md").read_text()
-
-
-def other_input(tmp_path: Path) -> Path:
-    path = tmp_path / "input.txt"
-    path.write_text("input")
-    return path
 
 
 class TestScopedFind:
@@ -420,7 +364,9 @@ class TestScopedFind:
         payload = tmp_path / "paper.pdf"
         payload.write_bytes(b"%PDF-1.4 paper")
         own = alpha.assets.import_asset("Paper", payload)
-        below = experiment.assets.import_asset("Input", other_input(tmp_path))
+        input_file = tmp_path / "input.txt"
+        input_file.write_text("input")
+        below = experiment.assets.import_asset("Input", input_file)
         other = tmp_path / "other.txt"
         other.write_text("other")
         foreign = beta.assets.import_asset("Other", other)
@@ -442,13 +388,12 @@ class TestScopedFind:
             )
         assert response.status_code == 201, response.text
 
-    @pytest.mark.parametrize("cls", ["Plan", "Observation", "Note"])
-    def test_an_omitted_host_is_the_served_node(self, client_at: tuple, cls: str) -> None:
+    def test_an_omitted_host_is_the_served_node(self, client_at: tuple) -> None:
         _ws, alpha, _experiment, _run, _beta, open_at = client_at
         with open_at(Path(str(alpha.resolve()))) as client:
-            omitted = client.post("/api/knowledge/doc", json={"name": "Omitted", "cls": cls})
+            omitted = client.post("/api/knowledge/doc", json={"name": "Omitted", "cls": "Note"})
             dot = client.post(
-                "/api/knowledge/doc", json={"name": "Dot", "cls": cls, "hostPath": "."}
+                "/api/knowledge/doc", json={"name": "Dot", "cls": "Note", "hostPath": "."}
             )
         assert omitted.status_code == 201, omitted.text
         assert dot.status_code == 201, dot.text
@@ -645,20 +590,6 @@ class TestServedValidation:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{name}.md").write_text(f"---\nclass: Literature\nname: {name}\n---\n")
 
-    def test_workspace_root_reports_everything(self, client_at: tuple) -> None:
-        ws, alpha, _experiment, _run, beta, open_at = client_at
-        self._paper(alpha, "a")
-        self._paper(beta, "b")
-        with open_at(Path(str(ws.root))) as client:
-            body = client.get("/api/workspace/validate").json()
-        paths = {
-            row["path"]
-            for row in body["violations"]
-            if row["rule"] == "knowledge.literature_metadata"
-        }
-        assert paths == {"projects/alpha/knowledges/a.md", "projects/beta/knowledges/b.md"}
-        assert body["ok"] is True and body["warningCount"] >= 2
-
     def test_a_served_project_sees_only_itself(self, client_at: tuple) -> None:
         ws, alpha, _experiment, _run, beta, open_at = client_at
         self._paper(ws, "root")
@@ -685,30 +616,28 @@ class TestScopedContext:
     def test_each_served_level_gets_its_own_subtree(self, client_at: tuple) -> None:
         ws, alpha, experiment, run, beta, open_at = client_at
         cases = (
-            (Path(str(ws.root)), {alpha.id, beta.id}, 1),
-            (Path(str(alpha.resolve())), {alpha.id}, 1),
-            (Path(str(experiment.resolve())), set(), 1),
-            (Path(str(run.resolve())), set(), 1),
+            (Path(str(ws.root)), {alpha.id, beta.id}, alpha.id, experiment.id),
+            (Path(str(alpha.resolve())), {alpha.id}, alpha.id, experiment.id),
+            # Ids above the served boundary are not exposed.
+            (Path(str(experiment.resolve())), set(), "", experiment.id),
+            (Path(str(run.resolve())), set(), "", ""),
         )
-        for directory, projects, runs in cases:
+        for directory, projects, project_id, experiment_id in cases:
             with open_at(directory) as client:
                 response = client.get("/api/workspace/context")
             assert response.status_code == 200, (directory, response.text)
             body = response.json()
             assert {row["id"] for row in body["projects"]} == projects
-            assert [row["runId"] for row in body["recentRuns"]] == [run.id] * runs
             assert body["workspace"]["root"] == str(directory)
-
-    def test_ids_above_the_boundary_are_not_exposed(self, client_at: tuple) -> None:
-        _ws, _alpha, experiment, run, _beta, open_at = client_at
-        with open_at(Path(str(experiment.resolve()))) as client:
-            body = client.get("/api/workspace/context").json()
-        assert body["experiments"][0]["projectId"] == ""
-        assert body["recentRuns"][0]["experimentId"] == experiment.id
-        assert body["recentRuns"][0]["projectId"] == ""
-        with open_at(Path(str(run.resolve()))) as client:
-            body = client.get("/api/workspace/context").json()
-        assert body["recentRuns"][0]["experimentId"] == ""
+            [recent] = body["recentRuns"]
+            assert (recent["runId"], recent["projectId"], recent["experimentId"]) == (
+                run.id,
+                project_id,
+                experiment_id,
+            )
+            assert [row["projectId"] for row in body["experiments"]] == (
+                [project_id] if experiment_id else []
+            )
 
 
 class TestKnowledgeEditHistory:

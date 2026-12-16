@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import inspect
-
 import pydantic
 import pytest
 
-import molab.workspace
 from molab.workspace import Experiment, Project, Workspace
 from molab.workspace.refs import (
-    REF_SCHEME,
     AmbiguousRefError,
     InvalidRefError,
     MolabRef,
@@ -34,20 +30,12 @@ _FIVE_GOLDENS: tuple[tuple[str, MolabRef], ...] = (
 
 
 class TestIsRef:
-    def test_scheme_is_molab_prefix(self) -> None:
-        assert REF_SCHEME == "molab:"
-
-    def test_prefix_matches_experiment_and_garbage(self) -> None:
+    def test_the_scheme_prefix_alone_decides(self) -> None:
         assert is_ref("molab:experiment/E") is True
         assert is_ref("molab:garbage") is True
-
-    def test_url_bare_id_and_empty_are_not_refs(self) -> None:
         assert is_ref("molab://x") is False
         assert is_ref("r1") is False
         assert is_ref("") is False
-
-    def test_parse_ref_calls_is_ref(self) -> None:
-        assert "is_ref(" in inspect.getsource(parse_ref)
 
 
 class TestMolabRef:
@@ -55,48 +43,26 @@ class TestMolabRef:
         kinds = [ref.kind for _, ref in _FIVE_GOLDENS]
         assert kinds == ["project", "experiment", "run", "execution", "asset"]
 
-    def test_project_and_experiment_together_rejected(self) -> None:
+    @pytest.mark.parametrize(
+        "segments",
+        [
+            {"project_id": "P", "experiment_id": "E"},
+            {"run_id": "r1"},
+            {"asset_id": "x", "experiment_id": "e"},
+            {"project_id": "a/b"},
+            {"project_id": ".."},
+        ],
+    )
+    def test_an_illegal_combination_or_segment_is_rejected(self, segments: dict) -> None:
         with pytest.raises(pydantic.ValidationError):
-            MolabRef(project_id="P", experiment_id="E")
-
-    def test_run_without_experiment_rejected(self) -> None:
-        with pytest.raises(pydantic.ValidationError):
-            MolabRef(run_id="r1")
-
-    def test_execution_and_asset_together_rejected(self) -> None:
-        with pytest.raises(pydantic.ValidationError):
-            MolabRef(
-                experiment_id="E",
-                run_id="r1",
-                execution_id="e01",
-                asset_id="A",
-            )
-
-    def test_segment_containing_slash_rejected(self) -> None:
-        with pytest.raises(pydantic.ValidationError):
-            MolabRef(project_id="a/b")
-
-    def test_segment_dotdot_rejected(self) -> None:
-        with pytest.raises(pydantic.ValidationError):
-            MolabRef(project_id="..")
-
-    def test_str_goldens(self) -> None:
-        for golden, ref in _FIVE_GOLDENS:
-            assert str(ref) == golden
-
-    def test_asset_kind(self) -> None:
-        assert parse_ref("molab:asset/X").kind == "asset"
-
-    def test_asset_excludes_every_other_segment(self) -> None:
-        with pytest.raises(pydantic.ValidationError):
-            MolabRef(asset_id="x", experiment_id="e")
+            MolabRef(**segments)
 
 
 class TestParseRef:
     @pytest.mark.parametrize(("golden", "ref"), _FIVE_GOLDENS)
     def test_round_trip(self, golden: str, ref: MolabRef) -> None:
-        assert str(parse_ref(golden)) == golden
-        assert parse_ref(str(ref)) == ref
+        assert parse_ref(golden) == ref
+        assert str(ref) == golden
 
     @pytest.mark.parametrize(
         "bad",
@@ -107,7 +73,6 @@ class TestParseRef:
             "molab:experiment/E/artifact/A",
             "molab:experiment/E/run/r1/",
             "molab:experiment//run/r1",
-            "molab:experiment/E/run/r1/execution/e01/artifact/A",
             "molab:experiment/E/asset/X",
             "molab:asset/",
         ],
@@ -123,14 +88,6 @@ class TestParseRef:
     def test_kind_run_on_experiment_ref_rejected(self) -> None:
         with pytest.raises(InvalidRefError, match="expected a run reference"):
             parse_ref("molab:experiment/E", kind="run")
-
-    def test_asset_round_trip(self) -> None:
-        parsed = parse_ref("molab:asset/0190abc")
-        assert parsed.asset_id == "0190abc"
-        assert parsed.kind == "asset"
-        assert str(parsed) == "molab:asset/0190abc"
-        assert str(parse_ref("molab:asset/X")) == "molab:asset/X"
-        assert parse_ref("molab:asset/X").kind == "asset"
 
 
 class TestRefOf:
@@ -153,9 +110,6 @@ class TestRefOf:
             ref_of(object())
         with pytest.raises(TypeError):
             ref_of(project, asset_id="A")  # type: ignore[call-arg]
-
-    def test_not_exported_from_workspace_package(self) -> None:
-        assert "ref_of" not in molab.workspace.__all__
 
 
 class TestQualifyRunId:
@@ -185,6 +139,3 @@ class TestQualifyRunId:
         assert err.segment == "run"
         assert err.ref is None
         assert "run 'r1' not found" in str(err)
-
-    def test_not_exported_from_workspace_package(self) -> None:
-        assert "qualify_run_id" not in molab.workspace.__all__

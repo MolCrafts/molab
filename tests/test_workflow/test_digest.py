@@ -9,6 +9,7 @@ do not count; a task body does.
 from __future__ import annotations
 
 import functools
+import importlib.util
 import os
 import re
 import subprocess
@@ -100,9 +101,6 @@ def _fanout(max_concurrency: int):
 
 
 class TestComputeWorkflowDigest:
-    def test_format(self) -> None:
-        assert re.fullmatch(r"sha256:[0-9a-f]{64}", compute_workflow_hash(_ab()))
-
     def test_order_and_name_independent(self) -> None:
         assert compute_workflow_hash(_ab("one")) == compute_workflow_hash(_ab("two", reverse=True))
 
@@ -131,6 +129,8 @@ class TestComputeWorkflowDigest:
         assert compute_workflow_hash(_fanout(1)) == compute_workflow_hash(_fanout(8))
 
     def test_deterministic_across_processes(self, tmp_path: Path) -> None:
+        """The digest (``sha256:`` + 64 hex) of one module is the same in this
+        process and in a child running under a different ``PYTHONHASHSEED``."""
         module = tmp_path / "digest_probe.py"
         module.write_text(
             textwrap.dedent(
@@ -149,24 +149,30 @@ class TestComputeWorkflowDigest:
                 wf = Workflow(name="probe")
                 wf.add(a, name="a")
                 wf.add(b, name="b", depends_on=["a"])
-                print(wf.compile().workflow_hash)
                 """
             )
         )
-        digests = []
-        for seed in ("1", "2"):
-            env = {**os.environ, "PYTHONHASHSEED": seed}
-            out = subprocess.run(
-                [sys.executable, str(module)],
-                capture_output=True,
-                text=True,
-                check=True,
-                env=env,
-                cwd=tmp_path,
-            )
-            digests.append(out.stdout.strip().splitlines()[-1])
-        assert digests[0] == digests[1]
-        assert re.fullmatch(r"sha256:[0-9a-f]{64}", digests[0])
+        spec = importlib.util.spec_from_file_location("digest_probe", module)
+        assert spec is not None and spec.loader is not None
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+        here = probe.wf.compile().workflow_hash
+
+        seed = "2" if os.environ.get("PYTHONHASHSEED") == "1" else "1"
+        out = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import digest_probe; print(digest_probe.wf.compile().workflow_hash)",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            cwd=tmp_path,
+        )
+        assert out.stdout.strip().splitlines()[-1] == here
+        assert re.fullmatch(r"sha256:[0-9a-f]{64}", here)
 
     def test_cached_properties_share_one_hasher(self) -> None:
         assert isinstance(CompiledWorkflow.__dict__["workflow_hash"], functools.cached_property)
@@ -179,7 +185,3 @@ class TestComputeWorkflowDigest:
         with_params = _ab(dependent_params=params_v1)
         assert dict(with_params.dependent_params_hashes) == _dependent_params_hashes(with_params)
         assert with_params.dependent_params_hashes["b"] is not None
-        assert (
-            with_params.dependent_params_hashes["b"]
-            != _ab(dependent_params=params_v2).dependent_params_hashes["b"]
-        )

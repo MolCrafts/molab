@@ -46,24 +46,11 @@ BAD_DOC = {
 
 
 class TestCompileWorkflowDocument:
-    def test_doc_a_returns_registration_spec(self) -> None:
-        compiled = compile_workflow_document(DOC_A)
+    def test_registers_every_task_and_normalizes_to_a_fixed_point(self) -> None:
+        spec, normalized = compile_workflow_document(DOC_A)
 
-        assert isinstance(compiled, tuple)
-        spec = compiled[0]
         assert sorted(spec.registration_by_name) == ["a", "b", "c"]
-
-    def test_doc_a_second_item_is_dict(self) -> None:
-        compiled = compile_workflow_document(DOC_A)
-
-        assert isinstance(compiled[1], dict)
-
-    def test_normalized_dict_recompiles_to_itself(self) -> None:
-        normalized = compile_workflow_document(DOC_A)[1]
-
-        again = compile_workflow_document(normalized)[1]
-
-        assert again == normalized
+        assert compile_workflow_document(normalized)[1] == normalized
 
     def test_unknown_link_source_raises_value_error(self) -> None:
         with pytest.raises(ValueError):

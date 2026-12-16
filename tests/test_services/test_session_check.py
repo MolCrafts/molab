@@ -79,19 +79,11 @@ class TestCheckSession:
         writes.files.add(target)
         target.parent.mkdir(exist_ok=True)
         target.write_text("x")
-        # Someone else, or a rule that changed, left errors in the same experiment and beyond.
+        # Someone else, or a rule that changed, left errors in the same experiment and beyond;
+        # a broken record of the level the session wrote in is not its own either.
         (lab["exp"] / "stray.txt").write_text("x")
-        _break_record(lab["root"] / "projects" / "alpha" / "index.md")
-        assert session_check.check_session(writes).allowed
-
-    def test_a_broken_record_is_not_owed_by_a_session_that_wrote_another_file_there(
-        self, writes: SessionWrites, lab: dict[str, Any]
-    ) -> None:
-        target = lab["exp"] / "scratch" / "try.py"
-        writes.files.add(target)
-        target.parent.mkdir(exist_ok=True)
-        target.write_text("x")
         _break_record(lab["exp"] / "index.md")
+        _break_record(lab["root"] / "projects" / "alpha" / "index.md")
         assert session_check.check_session(writes).allowed
 
     def test_a_file_under_a_directory_the_session_made_is_its_own(

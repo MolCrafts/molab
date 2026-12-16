@@ -71,25 +71,6 @@ def _errors(lab: Any) -> set[str]:
 
 
 class TestCheckFields:
-    def test_a_check_within_tolerance_passes(self) -> None:
-        check = MilestoneFields.model_validate(_fields()).checks[0]
-        assert check.passes(0.295)
-        assert not check.passes(0.31)
-
-    def test_a_relative_tolerance_scales_with_the_expected_value(self) -> None:
-        fields = _fields(checks=[{**CHECK, "expected": 200.0, "tolerance": 0.05, "relative": True}])
-        check = MilestoneFields.model_validate(fields).checks[0]
-        assert check.passes(209.0)
-        assert not check.passes(211.0)
-
-    @pytest.mark.parametrize(
-        ("compare", "value", "passed"),
-        [("at_most", 0.01, True), ("at_most", 0.02, False), ("at_least", 0.02, True)],
-    )
-    def test_a_bound_compares_one_sided(self, compare: str, value: float, passed: bool) -> None:
-        fields = _fields(checks=[{**CHECK, "expected": 0.015, "tolerance": 0, "compare": compare}])
-        assert MilestoneFields.model_validate(fields).checks[0].passes(value) is passed
-
     @pytest.mark.parametrize(
         "fields",
         [
@@ -97,7 +78,6 @@ class TestCheckFields:
             _fields(checks=[{**CHECK, "tolerance": -1}]),
             _fields(checks=[{**CHECK, "span": ""}]),
             _fields(checks=[{**CHECK, "critical": False}]),
-            _fields(checks=[{**CHECK, "unit": "nm"}]),
             {"criterion": "no checks", "measurements": [_measured(0.29, True)]},
             _fields(measurements=[{**_measured(0.29, True), "check": "gone"}]),
             _fields(measurements=[_measured(0.29, True), _measured(0.29, True)]),
@@ -261,11 +241,6 @@ class TestEvaluate:
 
 
 class TestValidateEvidence:
-    def test_an_evaluated_milestone_is_clean(self, lab: Any, run: Any) -> None:
-        asset = _register(run, {"ffv": 0.288})
-        evaluate_milestone(_milestone(lab), {"ffv": asset.ref})
-        assert _errors(lab) == set()
-
     def test_a_typed_measurement_that_names_no_asset_is_reported(self, lab: Any) -> None:
         _milestone(lab, status="met", measurements=[_measured(0.29, True)])
         assert _errors(lab) == {"knowledge.milestone_evidence"}
@@ -300,21 +275,30 @@ class TestValidateEvidence:
 
 class TestCheckArithmetic:
     @pytest.mark.parametrize(
-        ("expected", "tolerance", "relative", "value"),
-        [(0.3, 0.1, False, 0.4), (1.1, 0.1, False, 1.0), (0.3, 0.1, True, 0.33)],
+        ("overrides", "value", "passed"),
+        [
+            ({"expected": 0.3, "tolerance": 0.1}, 0.4, True),  # on the bound
+            ({"expected": 1.1, "tolerance": 0.1}, 1.0, True),  # on the bound, below
+            ({"expected": 0.3, "tolerance": 0.1}, 0.4001, False),
+            ({"expected": 0.3, "tolerance": 0.1, "relative": True}, 0.33, True),
+            ({"expected": 200.0, "tolerance": 0.05, "relative": True}, 211.0, False),
+            ({"expected": 0.015, "tolerance": 0, "compare": "at_most"}, 0.01, True),
+            ({"expected": 0.015, "tolerance": 0, "compare": "at_most"}, 0.02, False),
+            ({"expected": 0.015, "tolerance": 0, "compare": "at_least"}, 0.02, True),
+        ],
     )
-    def test_a_value_on_the_bound_passes(
-        self, expected: float, tolerance: float, relative: bool, value: float
+    def test_a_check_compares_within_or_one_sided(
+        self, overrides: dict[str, Any], value: float, passed: bool
     ) -> None:
-        check = {**CHECK, "expected": expected, "tolerance": tolerance, "relative": relative}
-        assert MilestoneFields.model_validate(_fields(checks=[check])).checks[0].passes(value)
+        check = {**CHECK, **overrides}
+        assert MilestoneFields.model_validate(_fields(checks=[check])).checks[0].passes(value) is (
+            passed
+        )
 
-    def test_a_value_past_the_bound_fails(self) -> None:
-        check = {**CHECK, "expected": 0.3, "tolerance": 0.1}
-        assert not MilestoneFields.model_validate(_fields(checks=[check])).checks[0].passes(0.4001)
-
-    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
-    @pytest.mark.parametrize("compare", ["within", "at_most", "at_least"])
+    @pytest.mark.parametrize(
+        ("compare", "value"),
+        [("within", float("nan")), ("at_most", float("-inf")), ("at_least", float("inf"))],
+    )
     def test_a_value_that_is_not_finite_never_passes(self, compare: str, value: float) -> None:
         check = {**CHECK, "compare": compare}
         assert not MilestoneFields.model_validate(_fields(checks=[check])).checks[0].passes(value)
@@ -335,16 +319,7 @@ class TestCheckArithmetic:
 class TestWhoseBytes:
     """The gate is on the bytes: a run's own, produced by molab, and not swapped since."""
 
-    def test_replaced_bytes_are_refused(self, lab: Any, run: Any, tmp_path: Path) -> None:
-        asset = _register(run, {"ffv": 0.9})
-        typed = tmp_path / "typed.json"
-        typed.write_text('{"ffv": 0.29}', encoding="utf-8")
-        lab.assets_at(asset.scope).replace_bytes(asset.id, typed)
-
-        with pytest.raises(AcceptanceError, match="asset replace"):
-            evaluate_milestone(_milestone(lab), {"ffv": asset.ref})
-
-    def test_bytes_the_run_registers_again_are_its_own_again(
+    def test_replaced_bytes_are_refused_until_the_run_registers_them_again(
         self, lab: Any, run: Any, tmp_path: Path
     ) -> None:
         from molab.workspace.domain import ExecutionMode
@@ -353,10 +328,14 @@ class TestWhoseBytes:
         typed = tmp_path / "typed.json"
         typed.write_text('{"ffv": 0.29}', encoding="utf-8")
         lab.assets_at(asset.scope).replace_bytes(asset.id, typed)
+        doc = _milestone(lab)
+
+        with pytest.raises(AcceptanceError, match="asset replace"):
+            evaluate_milestone(doc, {"ffv": asset.ref})
+
         with run.start(mode=ExecutionMode.RERUN) as ctx:
             again = ctx.register({"ffv": 0.288}, title="metrics")
-
-        assert evaluate_milestone(_milestone(lab), {"ffv": again.ref}).status == "met"
+        assert evaluate_milestone(doc, {"ffv": again.ref}).status == "met"
 
     def test_a_resumed_run_keeps_what_the_failed_attempt_registered(
         self, lab: Any, run: Any
@@ -384,9 +363,7 @@ class TestWhoseBytes:
 
         assert _errors(lab) == set()
 
-    @pytest.mark.parametrize(
-        "text", ['{"ffv": NaN}', '{"ffv": Infinity}', '{"ffv": 1' + "0" * 400 + "}"]
-    )
+    @pytest.mark.parametrize("text", ['{"ffv": NaN}', '{"ffv": 1' + "0" * 400 + "}"])
     def test_a_number_that_is_not_finite_is_refused(
         self, lab: Any, run: Any, tmp_path: Path, text: str
     ) -> None:

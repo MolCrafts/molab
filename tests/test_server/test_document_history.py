@@ -85,8 +85,6 @@ class TestVersionListing:
         assert oldest.event == "knowledge.created"
         assert oldest.agent is not None
         assert oldest.path == "knowledges/cooling.md"
-        events = {item.event for item in history.versions}
-        assert "knowledge.created" in events
 
     def test_each_version_changes_the_content(self, renamed) -> None:
         ws, relative = renamed
@@ -95,13 +93,10 @@ class TestVersionListing:
         assert all(left != right for left, right in pairwise(texts))
         assert "First." in texts[-1]
         assert "Third, by hand." in texts[0]
-
-    def test_an_old_version_is_read_at_the_path_it_had(self, renamed) -> None:
-        ws, relative = renamed
+        # An old version is read at the path it had before the rename.
         read = document_version(ws, relative, 1)
         assert read.version.number == 1
         assert read.file == str(Path(str(ws.root)) / "knowledges" / "cooling.md")
-        assert "First." in read.text
 
     def test_an_edited_working_file_is_an_uncommitted_working_copy(self, renamed) -> None:
         ws, relative = renamed

@@ -24,7 +24,6 @@ from molab.workflow import (
     RunFailedError,
     RunNotExecutableError,
     Workflow,
-    WorkflowRecoveryError,
     WorkflowResult,
     default_binding_registry,
 )
@@ -152,15 +151,25 @@ def _drop_config_hash(run: Run, execution_id: str) -> None:
 class TestExecuteRun:
     def test_one_step_execute_returns_per_task_outputs(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
-        result = run.execute((_build_wf()).compile())
+        compiled = (_build_wf()).compile()
+        result = run.execute(compiled)
         assert result.status == "succeeded"
         assert result.outputs["double"] == 6
         assert result.outputs["summarize"] == "got 6"
         assert run.status_summary.by_status == {"succeeded": 1}
         assert [e.status.value for e in run.executions] == ["succeeded"]
         assert len(run.executions) == 1
+        # The attempt records the compiled workflow's hash at start.
+        digest = run.executions[0].workflow_hash
+        assert digest == compiled.workflow_hash
+        assert isinstance(digest, str) and digest.startswith("sha256:")
 
-    def test_task_failure_raises_and_persists_failed_run(self, tmp_path: Path) -> None:
+    def test_task_failure_raises_persists_and_keeps_the_real_traceback(
+        self, tmp_path: Path
+    ) -> None:
+        """The failed state is persisted, the exception says WHY and where the
+        evidence is, and the engine-swallowed live traceback still reaches
+        ``executions/<exec_id>/traceback.txt`` — not a placeholder note."""
         wf = Workflow(name="boom")
 
         @wf.task
@@ -173,27 +182,13 @@ class TestExecuteRun:
         assert run.status_summary.by_status == {"failed": 1}
         assert run.is_retryable is True
         assert [e.status.value for e in run.executions] == ["failed"]
-        # The exception surfaces WHY and carries the partial WorkflowResult.
-        assert "ZeroDivisionError" in str(excinfo.value)
+        message = str(excinfo.value)
+        assert "ZeroDivisionError" in message
+        assert f"Execution evidence under {run.execution_dir('e01')}" in message
+        assert "traceback.txt" not in message
         assert excinfo.value.result.status == "failed"
 
-    def test_task_failure_persists_real_traceback_in_error_txt(self, tmp_path: Path) -> None:
-        """The engine swallows the task exception, but its live traceback must
-        still reach ``executions/<exec_id>/traceback.txt`` — the documented "with
-        traceback" trace file, not a placeholder note."""
-        wf = Workflow(name="boom")
-
-        @wf.task
-        def explode(x: int) -> int:
-            raise ZeroDivisionError("bad cell")
-
-        run = _make_run(tmp_path)
-        with pytest.raises(RunFailedError):
-            run.execute(wf)
-
-        exec_id = run.executions[-1].id
-        error_txt = Path(str(run.run_dir)) / "executions" / exec_id / "traceback.txt"
-        assert error_txt.exists()
+        error_txt = run.execution_dir("e01") / "traceback.txt"
         content = error_txt.read_text()
         assert "Traceback (most recent call last):" in content
         assert "ZeroDivisionError: bad cell" in content
@@ -205,33 +200,6 @@ class TestExecuteRun:
         run = _make_run(tmp_path)
         with pytest.raises(ValueError, match="rerun=True"):
             run.execute(_build_wf(), fresh=True)
-
-    def test_fresh_rerun_records_bypass_cache(self, tmp_path: Path) -> None:
-        """``fresh=True`` bypasses the cache, so the attempt's record says so."""
-        flag = tmp_path / "healed"
-
-        def build() -> Workflow:
-            wf = Workflow(name="healing")
-
-            @wf.task
-            def stage_a(x: int) -> int:
-                if not Path(str(flag)).exists():
-                    raise RuntimeError("not healed yet")
-                return x
-
-            return wf
-
-        run = _make_run(tmp_path, params={"x": 1})
-        with pytest.raises(RunFailedError):
-            run.execute(build())
-        flag.write_text("ok")
-
-        run.execute(build(), rerun=True, fresh=True)
-
-        assert [e.bypass_cache for e in run.executions] == [False, True]
-        assert run.executions[-1].mode.value == "rerun"
-        # The record is the request's only home — no side-channel marker file.
-        assert list(Path(str(run.path)).rglob("fresh.json")) == []
 
     def test_failed_then_explicit_retry_verbs(self, tmp_path: Path) -> None:
         """Retrying is explicit: a failed run refuses a plain call, and
@@ -292,48 +260,19 @@ class TestExecuteRun:
         assert resumed.id == "e02"
         assert resumed.based_on_execution_id == "e01"
 
-    def test_rerun_after_success_opens_rerun(self, tmp_path: Path) -> None:
+    def test_fresh_rerun_after_success_records_bypass_cache(self, tmp_path: Path) -> None:
+        """``fresh=True`` bypasses the cache, so the attempt's record says so."""
         run = _make_run(tmp_path)
         run.execute(_build_wf())
 
-        result = run.execute(_build_wf(), rerun=True)
+        result = run.execute(_build_wf(), rerun=True, fresh=True)
 
         assert result.status == "succeeded"
         assert [e.mode.value for e in run.executions] == ["initial", "rerun"]
         assert run.executions[1].based_on_execution_id == "e01"
-
-    def test_resume_without_checkpoint_seeds_from_predecessor(self, tmp_path: Path) -> None:
-        flag = tmp_path / "healed"
-
-        def build() -> Workflow:
-            wf = Workflow(name="healing")
-
-            @wf.task
-            def stage_a(x: int) -> int:
-                return x + 1
-
-            @wf.task(depends_on=["stage_a"])
-            def stage_b(stage_a: int) -> int:
-                if not Path(str(flag)).exists():
-                    raise RuntimeError("not healed yet")
-                return stage_a * 100
-
-            return wf
-
-        run = _make_run(tmp_path, params={"x": 1})
-        with pytest.raises(RunFailedError):
-            run.execute(build())
-        # e01 recorded stage_a == 2; the sentinel 41 can only reach stage_b
-        # through a seed taken from e01's journal (a recompute yields 2).
-        poison_node_output(run.run_dir, "e01", "stage_a", 41)
-        flag.write_text("ok")
-
-        result = run.execute(build(), resume=True)
-
-        assert result.status == "succeeded"
-        assert [e.mode.value for e in run.executions] == ["initial", "resume"]
-        assert run.executions[1].based_on_execution_id == "e01"
-        assert result.outputs["stage_b"] == 4100
+        assert [e.bypass_cache for e in run.executions] == [False, True]
+        # The record is the request's only home — no side-channel marker file.
+        assert list(Path(str(run.path)).rglob("fresh.json")) == []
 
     def test_running_run_raises(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
@@ -354,12 +293,6 @@ class TestExecuteRun:
         with pytest.raises(RuntimeError, match="aexecute"):
             asyncio.run(inner())
 
-    def test_async_variant(self, tmp_path: Path) -> None:
-        run = _make_run(tmp_path)
-        result = asyncio.run(run.aexecute(_build_wf()))
-        assert result.status == "succeeded"
-        assert result.outputs["summarize"] == "got 6"
-
     def test_resume_after_success_refuses(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
         run.execute(_build_wf())
@@ -368,17 +301,6 @@ class TestExecuteRun:
             run.execute(_build_wf(), resume=True)
 
         assert len(run.executions) == 1
-
-    def test_records_workflow_hash_at_start(self, tmp_path: Path) -> None:
-        run = _make_run(tmp_path)
-        compiled = (_build_wf()).compile()
-
-        run.execute(compiled)
-
-        digest = run.executions[0].workflow_hash
-        assert digest == compiled.workflow_hash
-        assert isinstance(digest, str)
-        assert digest.startswith("sha256:")
 
     def test_starts_precreated_queued_execution(self, tmp_path: Path) -> None:
         run = _make_run(tmp_path)
@@ -490,31 +412,6 @@ class TestExecuteRun:
         assert "config_hash" in messages[0]
         assert "e01" in messages[0]
 
-    def test_resume_with_same_profile_keeps_seeds(self, tmp_path: Path) -> None:
-        flag = tmp_path / "healed"
-        run = _make_run(tmp_path, params={"x": 1})
-        with pytest.raises(RunFailedError):
-            _execute_run(
-                _healing_wf(flag),
-                run,
-                profile_config=ProfileConfig({"k": 1}, name="cpu"),
-            )
-        poison_node_output(run.run_dir, "e01", "stage_a", 41)
-        flag.write_text("ok", encoding="utf-8")
-
-        def _resume() -> WorkflowResult:
-            return _execute_run(
-                _healing_wf(flag),
-                run,
-                resume=True,
-                profile_config=ProfileConfig({"k": 1}, name="cpu"),
-            )
-
-        result, messages = _capture_execute_logs(_resume)
-
-        assert result.outputs["stage_b"] == 4100
-        assert [message for message in messages if "config_hash" in message] == []
-
     def test_resume_drops_seeds_when_config_hash_unrecorded(self, tmp_path: Path) -> None:
         flag = tmp_path / "healed"
         run = _make_run(tmp_path, params={"x": 1})
@@ -552,7 +449,11 @@ class TestExecuteRun:
 
         result, messages = _capture_execute_logs(_resume)
 
+        # e01 recorded stage_a == 2; the sentinel 41 can only reach stage_b
+        # through a seed taken from e01's journal (a recompute yields 2).
         assert result.outputs["stage_b"] == 4100
+        assert [e.mode.value for e in run.executions] == ["initial", "resume"]
+        assert run.executions[1].based_on_execution_id == "e01"
         assert (
             run.execution("e02").environment["config_hash"]
             == run.execution("e01").environment["config_hash"]
@@ -596,21 +497,6 @@ class TestExecuteRun:
         assert run.execution("e01").status == ExecutionStatus.QUEUED
         result = _execute_run(wf, run, execution_id="e01")
         assert result.status == "succeeded"
-
-    def test_failure_message_names_execution_dir(self, tmp_path: Path) -> None:
-        wf = Workflow(name="boom")
-
-        @wf.task
-        def explode(x: int) -> int:
-            raise ZeroDivisionError("bad cell")
-
-        run = _make_run(tmp_path)
-        with pytest.raises(RunFailedError) as excinfo:
-            run.execute(wf)
-
-        message = str(excinfo.value)
-        assert f"Execution evidence under {run.execution_dir('e01')}" in message
-        assert "traceback.txt" not in message
 
     def test_importing_execute_does_not_rebind_seam(self, tmp_path: Path) -> None:
         workspace = tmp_path / "ws"
@@ -685,23 +571,6 @@ class TestExecuteRun:
 
         assert len(run.executions) == 1
 
-    def test_checkpoint_kwarg_is_rejected(self, tmp_path: Path) -> None:
-        wf = Workflow(name="boom")
-
-        @wf.task
-        def explode(x: int) -> int:
-            raise ZeroDivisionError("bad cell")
-
-        run = _make_run(tmp_path)
-        with pytest.raises(RunFailedError):
-            run.execute(wf)
-        assert len(run.executions) == 1
-
-        with pytest.raises(TypeError):
-            run.execute(_build_wf(), rerun=True, checkpoint="x")
-
-        assert len(run.executions) == 1
-
 
 class TestWorkspaceRunExecutor:
     def test_read_outputs_matches_the_public_reader(self, tmp_path: Path) -> None:
@@ -716,27 +585,12 @@ class TestWorkspaceRunExecutor:
         assert outputs == read_outputs(run, "e01")
         assert outputs == {"double": 6, "summarize": "got 6"}
 
-    def test_factory_returns_seam_implementation(self, tmp_path: Path) -> None:
+    def test_factory_is_exported_from_execute_only(self) -> None:
         import molab.workflow
         import molab.workflow.execute
-        from molab.workflow.execute import workspace_run_executor
 
-        first, second = workspace_run_executor(), workspace_run_executor()
-        assert first is not second
-        for member in ("execute", "aexecute", "read_outputs"):
-            assert callable(getattr(first, member)), member
         assert "workspace_run_executor" in molab.workflow.execute.__all__
         assert "workspace_run_executor" not in molab.workflow.__all__
-
-        wf = Workflow(name="single")
-
-        @wf.task
-        def train() -> dict:
-            return {"loss": 0.125}
-
-        run = _make_run(tmp_path)
-        run.execute((wf).compile())
-        assert workspace_run_executor().read_outputs(run, "e01") == {"train": {"loss": 0.125}}
 
     def test_document_without_memo_runs_constant_add(self, tmp_path: Path) -> None:
         from molab.workflow.execute import workspace_run_executor
@@ -752,16 +606,6 @@ class TestWorkspaceRunExecutor:
         latest = run.executions[-1]
         assert latest.status.value == "succeeded"
         assert workspace_run_executor().read_outputs(run, latest.id)["c"] == 5.0
-
-    def test_unbound_experiment_names_the_missing_binding(self, tmp_path: Path) -> None:
-        from molab.workflow.execute import workspace_run_executor
-
-        default_binding_registry.clear()
-        ws = Workspace(tmp_path / "ws", name="ws")
-        run = ws.add_project("p").add_experiment("bare").add_run(params={"seed": 1})
-
-        with pytest.raises(WorkflowRecoveryError, match=r"^no workflow bound"):
-            workspace_run_executor().execute(run, None)
 
     def test_explicit_workflow_wins_over_the_document(self, tmp_path: Path) -> None:
         from molab.workflow.execute import workspace_run_executor

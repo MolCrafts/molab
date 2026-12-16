@@ -57,13 +57,16 @@ def _ir_constant_add() -> dict:
 
 
 class TestFromIR:
-    def test_topology_is_recovered(self, registry: TaskTypeRegistry) -> None:
+    @pytest.mark.asyncio
+    async def test_recovers_topology_and_runs(self, registry: TaskTypeRegistry) -> None:
+        """The legacy ``workflow_id`` key in the input is ignored."""
         spec = CompiledWorkflow.from_ir(_ir_constant_add(), registry=registry)
-        names = {t.name for t in spec._tasks}
-        assert names == {"a", "b", "c"}
-
+        assert {t.name for t in spec._tasks} == {"a", "b", "c"}
         c = next(t for t in spec._tasks if t.name == "c")
         assert sorted(c.depends_on) == ["a", "b"]
+
+        result = await WorkflowRuntime().execute(spec)
+        assert result.outputs["c"] == 5.0
 
     def test_unknown_slug_raises(self, registry: TaskTypeRegistry) -> None:
         ir = _ir_constant_add()
@@ -77,17 +80,6 @@ class TestFromIR:
         with pytest.raises(ValueError, match="ghost"):
             CompiledWorkflow.from_ir(ir, registry=registry)
 
-    def test_legacy_workflow_id_is_ignored(self, registry: TaskTypeRegistry) -> None:
-        spec = CompiledWorkflow.from_ir(_ir_constant_add(), registry=registry)
-        assert {t.name for t in spec._tasks} == {"a", "b", "c"}
-
-    @pytest.mark.asyncio
-    async def test_reconstructed_spec_is_runnable(self, registry: TaskTypeRegistry) -> None:
-        spec = CompiledWorkflow.from_ir(_ir_constant_add(), registry=registry)
-        result = await WorkflowRuntime().execute(spec)
-        # Final task `c` should receive a + b = 5
-        assert result.outputs["c"] == 5.0
-
 
 class TestToIR:
     def test_to_ir_then_from_ir_preserves_workflow_hash(self, registry: TaskTypeRegistry) -> None:
@@ -98,23 +90,6 @@ class TestToIR:
         assert "workflow_id" not in ir
         assert rebuilt.name == original.name
         assert {t.name for t in rebuilt._tasks} == {t.name for t in original._tasks}
-
-    def test_python_built_spec_serializes_with_registry_slugs(
-        self, registry: TaskTypeRegistry
-    ) -> None:
-        from molab.workflow.registry import _Add, _Constant
-
-        wf = Workflow(name="py_built")
-        wf.add(_Constant(value=4), name="four")
-        wf.add(_Constant(value=6), name="six")
-        wf.add(_Add(), name="sum", depends_on=["four", "six"])
-        spec = (wf).compile()
-        ir = spec.to_ir()
-        # IR reflects the topology faithfully
-        assert ir["name"] == "py_built"
-        assert {t["task_id"] for t in ir["task_configs"]} == {"four", "six", "sum"}
-        sources_for_sum = sorted(link["source"] for link in ir["links"] if link["target"] == "sum")
-        assert sources_for_sum == ["four", "six"]
 
     def test_to_ir_rejects_unslugged_tasks(self) -> None:
         from molab.workflow import Task
@@ -163,9 +138,13 @@ class TestTypedEdgeRoundtrip:
         self._slug(wf, "rollback", 4, deps=["validate"])
         spec = (wf).compile()
 
-        ir = default_codec.spec_to_ir(spec)  # does not raise
+        ir = spec.to_ir()  # does not raise
         assert ir["entries"] == ["fetch"]
         assert {link["kind"] for link in ir["links"]} == {"data", "branch"}
+        assert {tc["task_type"] for tc in ir["task_configs"]} == {"core.constant"}
+        assert ("fetch", "validate") in {
+            (link["source"], link["target"]) for link in ir["links"] if link["kind"] == "data"
+        }
         branch = {
             (link["source"], link["condition"], link["target"])
             for link in ir["links"]

@@ -19,19 +19,15 @@ from pathlib import Path
 
 import pytest
 
-import molab
-from molab.workspace import tracking, tracking_state
+from molab.workspace import tracking
 from molab.workspace.domain import ExecutionStatus
 from molab.workspace.tracking import print
 from molab.workspace.tracking_state import current
 
 _PRINT_CASES: list[tuple[tuple[object, ...], dict[str, object]]] = [
     (("a", 1, 2.5), {}),
-    (("a", "b"), {"sep": "-"}),
-    (("a", "b"), {"sep": None}),
-    (("a", "b"), {"end": "|"}),
-    (("a", "b"), {"end": None}),
-    (("x",), {"sep": "", "end": ""}),
+    (("a", "b"), {"sep": "-", "end": "|"}),
+    (("a", "b"), {"sep": None, "end": None}),
     ((), {}),
     (("flushed",), {"flush": True}),
 ]
@@ -43,19 +39,6 @@ def _stdout_log(ctx) -> Path:
 
 def _stderr_log(ctx) -> Path:
     return ctx.execution_dir / "stderr.log"
-
-
-class TestPublicSurface:
-    def test_top_level_exports(self) -> None:
-        assert molab.print is tracking.print
-        assert molab.current is tracking_state.current
-        assert {"print", "current"} <= set(molab.__all__)
-
-    def test_execution_context_is_a_tracker(self, run) -> None:
-        with run.start() as ctx:
-            assert isinstance(ctx, tracking_state.Tracker)
-            assert current() is ctx
-        assert current() is None
 
 
 class TestBuiltinParity:

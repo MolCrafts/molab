@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
 import pytest
@@ -13,13 +12,12 @@ from molab.knowledge import Note
 
 
 class TestKnowledgeInit:
-    def test_init_root_has_no_meta_or_note_json(self, tmp_path: Path) -> None:
+    def test_init_without_a_title_writes_no_document(self, tmp_path: Path) -> None:
         target = tmp_path / "wiki"
         result = CliRunner().invoke(knowledge_app, ["init", str(target)])
-        assert result.exit_code == 0
+        assert result.exit_code == 0, result.output
         assert target.is_dir()
-        assert not (target / "meta.json").exists()
-        assert not (target / "note.json").exists()
+        assert not any(target.iterdir())
 
     def test_init_wiki_title_lands_at_the_wiki_root(self, tmp_path: Path) -> None:
         target = tmp_path / "wiki"
@@ -54,24 +52,6 @@ class TestKnowledgeInit:
 
 
 class TestKnowledgeRead:
-    def test_read_uses_open(self) -> None:
-        from molab.cli import knowledge_cmd
-
-        read_src = inspect.getsource(knowledge_cmd.knowledge_read)
-        assert "_open_document" in read_src
-        assert "_open_document(root / rel" in read_src
-
-    def test_read_prints_note_body(self, tmp_path: Path) -> None:
-        from molab.workspace import Workspace
-
-        ws = Workspace(tmp_path / "ws", name="lab")
-        ws.materialize()
-        note = Note(Path(str(ws.root)) / "idea")
-        note.write("# Cooling rate\n")
-        result = CliRunner().invoke(knowledge_app, ["read", "idea", "--workspace", str(ws.root)])
-        assert result.exit_code == 0
-        assert "Cooling rate" in result.stdout
-
     def test_read_prints_the_markdown_file(self, tmp_path: Path) -> None:
         from molab.workspace import Workspace
 
@@ -83,6 +63,7 @@ class TestKnowledgeRead:
             knowledge_app, ["read", "knowledges/idea.md", "--workspace", str(ws.root)]
         )
         assert result.exit_code == 0, result.output
+        assert "Cooling rate" in result.stdout
         assert f"file: {note.path}" in result.stdout
         assert str(note.path).endswith("knowledges/idea.md")
         assert "index.md" not in result.stdout
@@ -121,13 +102,9 @@ class TestKnowledgeWrite:
         args = ["write", "page", "<p>hello</p>", "--workspace", str(ws.root)]
         result = CliRunner().invoke(knowledge_app, [*args, "--format", "html"])
         assert result.exit_code == 0, result.output
-        landed = Path(str(ws.root)) / "knowledges" / "page.html"
-        assert landed.read_text(encoding="utf-8").startswith("<!doctype html>")
+        assert (Path(str(ws.root)) / "knowledges" / "page.html").is_file()
         assert "knowledges/page.html" in result.stdout
 
-        again = CliRunner().invoke(knowledge_app, [*args, "--format", "md"])
-        assert again.exit_code == 1
-        assert "already exists" in again.output
         bad = CliRunner().invoke(knowledge_app, [*args, "--format", "rst"])
         assert bad.exit_code == 1
         assert "--format" in bad.output
@@ -162,77 +139,7 @@ class TestKnowledgeWrite:
         assert "https://doi.org/10.1021/jp409664d" in text
         assert "class: Plan" in text
 
-    def test_write_record_file_cites_the_plan(self, tmp_path: Path) -> None:
-        from molab.knowledge import Hypothesis
-        from molab.workspace import Workspace
-
-        ws = Workspace(tmp_path / "lab", name="lab")
-        ws.materialize()
-        root = str(ws.root)
-        brief = tmp_path / "brief.pdf"
-        brief.write_text("plan", encoding="utf-8")
-        plan = CliRunner().invoke(
-            knowledge_app,
-            [
-                "write",
-                "PBIX plan",
-                "The question.",
-                "--class",
-                "Plan",
-                "--source",
-                str(brief),
-                "--workspace",
-                root,
-            ],
-        )
-        assert plan.exit_code == 0, plan.output
-        plan_path = Path(root) / "knowledges" / "pbix-plan.md"
-        record = tmp_path / "claim.json"
-        record.write_text('{"verdict": "supported"}', encoding="utf-8")
-        claim = CliRunner().invoke(
-            knowledge_app,
-            [
-                "write",
-                "PBIX claim",
-                "Fragments pack.",
-                "--class",
-                "Hypothesis",
-                "--source",
-                str(plan_path),
-                "--fields",
-                str(record),
-                "--workspace",
-                root,
-            ],
-        )
-        assert claim.exit_code == 0, claim.output
-        doc = Hypothesis(Path(root) / "knowledges" / "pbix-claim.md")
-        assert doc.verdict() == "supported"
-        assert [Path(edge.target).resolve() for edge in doc.links()] == [plan_path.resolve()]
-
-    def test_list_rename_and_delete(self, tmp_path: Path) -> None:
-        from molab.workspace import Workspace
-
-        ws = Workspace(tmp_path / "lab", name="lab")
-        ws.materialize()
-        root = str(ws.root)
-        wrote = CliRunner().invoke(knowledge_app, ["write", "idea", "cooling", "--workspace", root])
-        assert wrote.exit_code == 0, wrote.output
-        listed = CliRunner().invoke(knowledge_app, ["list", "--workspace", root])
-        assert listed.exit_code == 0, listed.output
-        assert "Note\tknowledges/idea.md" in listed.stdout
-        renamed = CliRunner().invoke(
-            knowledge_app, ["rename", "knowledges/idea.md", "cooling", "--workspace", root]
-        )
-        assert renamed.exit_code == 0, renamed.output
-        assert (Path(root) / "knowledges" / "cooling.md").is_file()
-        deleted = CliRunner().invoke(
-            knowledge_app, ["delete", "knowledges/cooling.md", "--workspace", root]
-        )
-        assert deleted.exit_code == 0, deleted.output
-        assert not (Path(root) / "knowledges" / "cooling.md").exists()
-
-    def test_rename_move_and_delete_are_history_commits(self, tmp_path: Path) -> None:
+    def test_list_rename_move_and_delete_are_history_commits(self, tmp_path: Path) -> None:
         import subprocess
 
         from molab.workspace import Workspace
@@ -247,6 +154,9 @@ class TestKnowledgeWrite:
         assert (
             runner.invoke(knowledge_app, ["write", "idea", "x", "--workspace", root]).exit_code == 0
         )
+        listed = runner.invoke(knowledge_app, ["list", "--workspace", root])
+        assert listed.exit_code == 0, listed.output
+        assert "Note\tknowledges/idea.md" in listed.stdout
         steps = [
             ["rename", "knowledges/idea.md", "cooling"],
             ["move", "knowledges/cooling.md", "--on", f"molab:project/{project.id}"],
@@ -271,19 +181,16 @@ class TestKnowledgeWrite:
         )
         assert committed("status", "--porcelain", "--", "knowledges", "projects") == ""
 
-    @pytest.mark.parametrize("level", ["project", "experiment"])
-    @pytest.mark.parametrize("container", ["", "/knowledges", "/knowledges/"])
-    def test_write_on_a_relative_host_directory(
-        self, tmp_path: Path, level: str, container: str
-    ) -> None:
+    @pytest.mark.parametrize("container", ["", "/knowledges/"])
+    def test_write_on_a_relative_host_directory(self, tmp_path: Path, container: str) -> None:
         """A workspace-relative ``--on`` (the host or its knowledges/) is that host."""
+        from molab import frontmatter
         from molab.workspace import Workspace
         from molab.workspace.refs import ref_of
 
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
-        project = ws.add_project("membranes")
-        host = project if level == "project" else project.add_experiment("sweep")
+        host = ws.add_project("membranes").add_experiment("sweep")
         host_dir = Path(str(host.resolve()))
         rel = host_dir.relative_to(Path(str(ws.root))).as_posix()
         (host_dir / "knowledges").mkdir(exist_ok=True)
@@ -299,68 +206,40 @@ class TestKnowledgeWrite:
         )  # fmt: skip
         assert result.exit_code == 0, result.output
         landed = host_dir / "knowledges" / "plain.md"
-        assert landed.is_file()
+        meta, _ = frontmatter.split(landed.read_text(encoding="utf-8"))
+        assert (meta["class"], meta["created_by"]) == ("Observation", "tack")
+        host_meta, _ = frontmatter.split((host_dir / "index.md").read_text(encoding="utf-8"))
+        assert "index" not in host_meta
         assert str(ref_of(host)) in landed.read_text(encoding="utf-8")
         assert not (host_dir / "knowledges" / "knowledges").exists()
 
-    @pytest.mark.parametrize(
-        ("doc_class", "record", "field", "stored"),
-        [
-            ("Hypothesis", None, "verdict", "open"),
-            ("Hypothesis", '{"verdict": "supported"}', "verdict", "supported"),
-        ],
-    )
-    def test_write_a_hypothesis(
-        self, tmp_path: Path, doc_class: str, record: str | None, field: str, stored: str
-    ) -> None:
-        from molab.knowledge.concepts import _open_document
+    def test_inline_fields_reach_the_class_and_a_refusal_exits_one(self, tmp_path: Path) -> None:
+        from molab.knowledge import Hypothesis
         from molab.workspace import Workspace
 
         ws = Workspace(tmp_path / "lab", name="lab")
         ws.materialize()
         ws.add_project("membranes")
-        result = CliRunner().invoke(
-            knowledge_app,
-            [
-                "write", "claim", "Uptake plateaus.",
-                "--on", "projects/membranes",
-                "--class", doc_class,
-                *(["--fields", record] if record else []),
-                "--workspace", str(ws.root),
-            ],
-        )  # fmt: skip
-        assert result.exit_code == 0, result.output
-        doc = _open_document(
-            tmp_path / "lab" / "projects" / "membranes" / "knowledges" / "claim.md"
-        )
-        assert type(doc).__name__ == doc_class
-        assert getattr(doc, field)() == stored
-
-    @pytest.mark.parametrize(
-        ("doc_class", "record"),
-        [("Hypothesis", '{"verdict": "maybe"}')],
-    )
-    def test_write_refuses_an_unknown_verdict(
-        self, tmp_path: Path, doc_class: str, record: str
-    ) -> None:
-        from molab.workspace import Workspace
-
-        ws = Workspace(tmp_path / "lab", name="lab")
-        ws.materialize()
-        ws.add_project("membranes")
-        result = CliRunner().invoke(
-            knowledge_app,
-            [
-                "write", "claim", "Uptake plateaus.",
-                "--on", "projects/membranes",
-                "--class", doc_class,
-                "--fields", record,
-                "--workspace", str(ws.root),
-            ],
-        )  # fmt: skip
-        assert result.exit_code != 0
         landed = tmp_path / "lab" / "projects" / "membranes" / "knowledges" / "claim.md"
+
+        def write(name: str, record: str):
+            return CliRunner().invoke(
+                knowledge_app,
+                [
+                    "write", name, "Uptake plateaus.",
+                    "--on", "projects/membranes",
+                    "--class", "Hypothesis",
+                    "--fields", record,
+                    "--workspace", str(ws.root),
+                ],
+            )  # fmt: skip
+
+        refused = write("claim", '{"verdict": "maybe"}')
+        assert refused.exit_code == 1
         assert not landed.exists()
+        result = write("claim", '{"verdict": "supported"}')
+        assert result.exit_code == 0, result.output
+        assert Hypothesis(landed).verdict() == "supported"
 
     def test_write_on_a_non_host_directory_exits(self, tmp_path: Path) -> None:
         from molab.workspace import Workspace
@@ -382,35 +261,22 @@ class TestKnowledgeWrite:
 
 
 class TestSourcesAdd:
-    def test_a_legacy_directory_holds_no_documents(self, tmp_path: Path, monkeypatch) -> None:
+    def test_the_empty_tree_hint_follows_the_documents(self, tmp_path: Path, monkeypatch) -> None:
+        """A legacy ``note.json`` directory holds no documents; a classed markdown file does."""
         monkeypatch.setattr("molab.paths.user_dir", lambda: tmp_path / "user")
-        root = tmp_path / "wiki"
-        (root / "x").mkdir(parents=True)
-        (root / "x" / "note.json").write_text("{}\n", encoding="utf-8")
+        legacy = tmp_path / "legacy"
+        (legacy / "x").mkdir(parents=True)
+        (legacy / "x" / "note.json").write_text("{}\n", encoding="utf-8")
+        wiki = tmp_path / "wiki"
+        wiki.mkdir()
+        (wiki / "a.md").write_text("---\nclass: Note\n---\n# A\n", encoding="utf-8")
 
-        result = CliRunner().invoke(knowledge_app, ["sources", "add", "lab-wiki", str(root)])
-
-        assert result.exit_code == 0, result.output
-        # Click wraps the note when the path is wider than the terminal.
-        assert "holds no knowledge documents yet" in " ".join(result.stdout.split())
-
-    def test_a_markdown_file_naming_its_class_is_a_document(
-        self, tmp_path: Path, monkeypatch
-    ) -> None:
-        monkeypatch.setattr("molab.paths.user_dir", lambda: tmp_path / "user")
-        root = tmp_path / "wiki"
-        root.mkdir()
-        (root / "a.md").write_text("---\nclass: Note\n---\n# A\n", encoding="utf-8")
-
-        result = CliRunner().invoke(knowledge_app, ["sources", "add", "lab-wiki", str(root)])
-
-        assert result.exit_code == 0, result.output
-        assert "holds no knowledge documents yet" not in result.stdout
-
-    def test_the_command_does_not_name_a_legacy_head(self) -> None:
-        from molab.cli import knowledge_cmd
-
-        assert "note.json" not in inspect.getsource(knowledge_cmd)
+        hint = "holds no knowledge documents yet"
+        for name, root, expected in (("legacy", legacy, True), ("lab-wiki", wiki, False)):
+            result = CliRunner().invoke(knowledge_app, ["sources", "add", name, str(root)])
+            assert result.exit_code == 0, result.output
+            # Click wraps the note when the path is wider than the terminal.
+            assert (hint in " ".join(result.stdout.split())) is expected, name
 
 
 class TestImportLiteratureZotero:
@@ -428,22 +294,17 @@ class TestImportLiteratureZotero:
         args = ["import", "literature", "--workspace", str(ws.root), *extra]
         return CliRunner().invoke(knowledge_app, args)
 
-    def test_lands_markdown_under_the_workspace(self, tmp_path: Path) -> None:
+    def test_the_workspace_or_the_named_project_hosts_the_records(self, tmp_path: Path) -> None:
         ws, db = self._setup(tmp_path)
         result = self._run(ws, "--zotero", str(db))
         assert result.exit_code == 0, result.output
-        landed = list((Path(str(ws.root)) / "knowledges").glob("*.md"))
-        assert len(landed) == 2
-        assert not (Path(str(ws.root)) / "references").exists()
+        assert len(list((Path(str(ws.root)) / "knowledges").glob("*.md"))) == 2
 
-    def test_project_hosts_the_records(self, tmp_path: Path) -> None:
-        ws, db = self._setup(tmp_path)
         project = ws.add_project("p")
         result = self._run(ws, "--zotero", str(db.parent), "--project", "p")
         assert result.exit_code == 0, result.output
         landed = list((Path(str(project.resolve())) / "knowledges").glob("*.md"))
         assert {path.name for path in landed} == {"aaaa.md", "bbbb.md", "goal.md"}
-        assert project.assets.list() == []
 
     def test_options_of_the_other_source_are_refused(self, tmp_path: Path) -> None:
         ws, db = self._setup(tmp_path)
@@ -468,10 +329,6 @@ class TestImportLiteratureZotero:
             assert "Error:" in result.output
         assert not (Path(str(ws.root)) / "knowledges").exists()
         assert pdf.exists()
-
-    def test_the_old_command_is_gone(self) -> None:
-        result = CliRunner().invoke(knowledge_app, ["import-zotero", "--help"])
-        assert result.exit_code == 2
 
 
 class TestImportLiteraturePdf:

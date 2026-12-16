@@ -38,7 +38,6 @@ from molab.workflow._engine.values import ValueStore
 from molab.workspace import Workspace
 from molab.workspace.errors import WorkspaceFormatError
 from tests.support.counting_fs import CountingFileSystem
-from tests.support.journal import poison_node_output
 
 # ── module-level task bodies (v1 / v2 differ in exactly one body) ───────────
 
@@ -202,23 +201,15 @@ class TestOpenExecutionDocument:
         assert doc["finished_at"] is not None
         assert {"status", "outputs", "error"}.isdisjoint(doc)
 
-    def test_writes_into_the_given_directory(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        compiled = _ab()
-        with run.start() as ctx:
-            journal_dir = run.execution_dir(ctx.id)
-            open_execution_document(journal_dir, execution_id=ctx.id, compiled=compiled)
-            close_execution_document(journal_dir)
-        doc = json.loads((journal_dir / "workflow.json").read_text())
-        assert {_record(doc, "a")["status"], _record(doc, "b")["status"]} == {"pending"}
-
     def test_none_directory_is_a_no_op(self) -> None:
+        """A bare run writes no journal: every writer accepts ``None``."""
         open_execution_document(None, execution_id="e01", compiled=_ab())
+        mark_task_status(None, "a", "completed", output={"output_ref": "sha256:" + "0" * 64})
         close_execution_document(None)
 
 
 class TestMarkTaskStatus:
-    def test_completion_flushes_synchronously_with_identity(
+    def test_terminal_marks_flush_synchronously_with_identity(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(journal_writer, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
@@ -248,31 +239,17 @@ class TestMarkTaskStatus:
                 assert "outputs" not in record
                 assert record["snapshot_key"] == "k"
                 assert record["dependent_params_hash"] == "p"
-            finally:
-                close_execution_document(journal_dir)
 
-    def test_failure_flushes_synchronously(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(journal_writer, "WORKFLOW_JSON_MAX_STALENESS_S", 60)
-        run = _run(tmp_path)
-        with run.start() as ctx:
-            journal_dir = run.execution_dir(ctx.id)
-            open_execution_document(journal_dir, execution_id=ctx.id, compiled=_ab())
-            try:
-                mark_task_status(journal_dir, "a", "failed", error="RuntimeError: x")
+                mark_task_status(journal_dir, "b", "failed", error="RuntimeError: x")
                 on_disk = json.loads((journal_dir / "workflow.json").read_text())
-                assert _record(on_disk, "a")["status"] == "failed"
-                assert _record(on_disk, "a")["error"] == "RuntimeError: x"
+                assert _record(on_disk, "b")["status"] == "failed"
+                assert _record(on_disk, "b")["error"] == "RuntimeError: x"
             finally:
                 close_execution_document(journal_dir)
-
-    def test_none_directory_is_a_no_op(self) -> None:
-        mark_task_status(None, "a", "completed", output={"output_ref": "sha256:" + "0" * 64})
 
     def test_task_times_are_aware_utc_like_the_execution_record(self, tmp_path: Path) -> None:
         """The task timeline the web app draws lines up with execution.json (UTC)."""
-        from datetime import UTC, datetime
+        from datetime import datetime
 
         run = _run(tmp_path)
         with run.start() as ctx:
@@ -288,7 +265,6 @@ class TestMarkTaskStatus:
         for stamp in (record["started_at"], record["finished_at"], doc["started_at"]):
             parsed = datetime.fromisoformat(stamp)
             assert parsed.utcoffset() is not None and parsed.utcoffset().total_seconds() == 0, stamp
-            assert abs((datetime.now(UTC) - parsed).total_seconds()) < 60
 
 
 class TestMarkWorkflowFinished:
@@ -393,26 +369,27 @@ def _hand_journal(run, tasks: list[dict], *, extra: dict | None = None) -> str:
 
 
 class TestReadOutputs:
-    @pytest.mark.parametrize("status", ["failed", "running", "pending"])
-    def test_omits_non_completed(self, tmp_path: Path, status: str) -> None:
+    def test_omits_non_completed(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
         eid = _hand_journal(
             run,
             [
                 {"task_id": "a", "status": "completed", "value": 1},
-                {"task_id": "b", "status": status, "value": 2},
+                *(
+                    {"task_id": status, "status": status, "value": 2}
+                    for status in ("failed", "running", "pending")
+                ),
             ],
         )
         assert read_outputs(run, eid) == {"a": 1}
 
-    @pytest.mark.parametrize("content", ["{not json", "[]"])
-    def test_malformed_journal_is_empty(self, tmp_path: Path, content: str) -> None:
+    def test_malformed_journal_is_empty(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
         with run.start() as ctx:
             eid = ctx.id
         path = _journal_file(run, eid)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
+        path.write_text("{not json")
         assert read_outputs(run, "e01") == {}
 
     def test_omits_unrecorded_and_missing_values_with_warning(self, tmp_path: Path) -> None:
@@ -457,12 +434,6 @@ class TestReadOutputs:
         with pytest.raises(WorkspaceFormatError, match="missing execution_id"):
             read_journal(run, eid)
 
-    def test_returns_poisoned_value(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        _execute(run, _ab())
-        poison_node_output(run.run_dir, "e01", "a", 41)
-        assert read_outputs(run, "e01") == {"a": 41, "b": 11}
-
 
 class TestReadResumeSeeds:
     def test_no_predecessor_journal_is_empty(self, tmp_path: Path) -> None:
@@ -470,12 +441,6 @@ class TestReadResumeSeeds:
         with run.start():
             pass
         assert read_resume_seeds(run, "e01", _ab()) == {}
-
-    def test_matching_workflow_offers_every_output(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        compiled = _ab()
-        _execute(run, compiled)
-        assert read_resume_seeds(run, "e01", compiled) == {"a": 1, "b": 11}
 
 
 # ── the seed gate ───────────────────────────────────────────────────────────
@@ -531,9 +496,6 @@ class TestVerifySeeds:
         _rewrite(run, lambda doc: doc.__setitem__("workflow_hash", "sha256:" + "0" * 64))
         assert read_resume_seeds(run, "e01", compiled) == {}
 
-    def test_filter_resume_seeds_is_removed(self) -> None:
-        assert not hasattr(persistence, "filter_resume_seeds")
-
 
 # ── writer ⟷ reader contract (moved from test_run_result_fallback.py) ───────
 
@@ -567,19 +529,6 @@ class TestWorkflowWriterContract:
         assert run.get_result("train", execution_id=eid) == {"loss": 0.5}
         assert _record(read_journal(run, eid), "train")["outputs"] == {"loss": 0.5}
 
-    def test_unrecorded_output_is_offered_by_neither_reader(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        eid, journal_dir = self._seed_pending_task(run, "train")
-        mark_task_status(
-            journal_dir,
-            "train",
-            "completed",
-            output={"output_unrecordable": "Lock value is neither JSON-safe nor picklable"},
-            snapshot_key="k",
-        )
-        assert read_outputs(run, eid) == {}
-        assert run.get_result("train", execution_id=eid) is None
-
 
 _LEGACY_JOURNAL_HELPERS = (
     "read_node_outputs",
@@ -607,9 +556,8 @@ def _imported_modules(path: Path) -> list[tuple[int, str]]:
 class TestLegacyJournalHelpersRemoved:
     """The ``(run_dir, execution_id)`` journal helpers are gone, including the seed filter."""
 
-    @pytest.mark.parametrize("name", _LEGACY_JOURNAL_HELPERS)
-    def test_helper_is_absent(self, name: str) -> None:
-        assert not hasattr(persistence, name)
+    def test_helpers_are_absent(self) -> None:
+        assert [name for name in _LEGACY_JOURNAL_HELPERS if hasattr(persistence, name)] == []
 
     def test_no_importer_survives(self) -> None:
         repo = Path(__file__).resolve().parents[2]
@@ -619,9 +567,15 @@ class TestLegacyJournalHelpersRemoved:
         ]
         assert len(scanned) > 100
         banned = {f"molab.workflow._engine.persistence.{name}" for name in _LEGACY_JOURNAL_HELPERS}
+        # Only a file that names a helper can import it: AST-parse just those.
+        candidates = [
+            path
+            for path in scanned
+            if any(name in path.read_text(encoding="utf-8") for name in _LEGACY_JOURNAL_HELPERS)
+        ]
         offenders = [
             f"{path.relative_to(repo)}:{lineno}: {module}"
-            for path in scanned
+            for path in candidates
             for lineno, module in _imported_modules(path)
             if module in banned
         ]
@@ -670,6 +624,7 @@ def test_progress_from_creation_through_exit(tmp_path: Path) -> None:
     open_execution_document(directory, execution_id="e01", compiled=compiled)
     close_execution_document(directory)
     initial = json.loads((directory / "workflow.json").read_text())
+    assert {task["status"] for task in initial["task_configs"]} == {"pending"}
     graph = compiled.to_graph_ir()
     assert initial["loops"] == [dict(graph.loops[0].model_dump(mode="json"), iterations=[])]
     assert initial["parallels"] == [

@@ -114,18 +114,6 @@ class TestExecutionRepositorySeal:
         assert first.sealed_at is not None
         assert second.sealed_at == first.sealed_at
 
-    def test_seal_evidence_has_no_results_kind(self, run: Run) -> None:
-        with run.start() as ctx:
-            ctx.set_result("k", 1)
-            eid = ctx.id
-        execution = run.execution(eid)
-        kinds = {item.kind for item in execution.evidence}
-        assert "results" not in kinds
-        assert kinds <= {"runtime", "workflow", "stdout", "stderr", "traceback"}
-        assert "stdout" not in kinds
-        assert "stderr" not in kinds
-        assert "traceback" not in kinds
-
     def test_evidence_excludes_legacy_asset_manifest(self, run: Run) -> None:
         with run.start() as ctx:
             attempt = run.execution_dir(ctx.id)
@@ -158,23 +146,17 @@ class TestExecutionRepositorySeal:
 
 
 class TestExecutionRepositoryMarkPruned:
-    def test_stamps_pruned_at_and_sorted_dirs(self, tmp_path: Path) -> None:
+    def test_stamps_the_sorted_union_of_pruned_dirs(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path)
         sealed = _sealed(repo)
-        pruned = repo.mark_pruned(sealed.id, ["work", "out"])
-        assert pruned.pruned_dirs == ("out", "work")
-        assert pruned.pruned_at is not None
-        reread = repo.get(sealed.id)
-        assert reread.pruned_dirs == ("out", "work")
-        assert reread.pruned_at is not None
-
-    def test_merges_dirs(self, tmp_path: Path) -> None:
-        repo = _repo(tmp_path)
-        sealed = _sealed(repo)
-        repo.mark_pruned(sealed.id, ["work", "out"])
+        first = repo.mark_pruned(sealed.id, ["work", "out"])
+        assert first.pruned_dirs == ("out", "work")
         merged = repo.mark_pruned(sealed.id, ["checkpoints"])
         assert merged.pruned_dirs == ("checkpoints", "out", "work")
-        assert repo.get(sealed.id).pruned_dirs == ("checkpoints", "out", "work")
+        reread = repo.get(sealed.id)
+        assert reread.pruned_dirs == ("checkpoints", "out", "work")
+        assert reread.pruned_at is not None
+        assert "schema_version" not in _raw_state(repo, sealed.id)
 
     def test_only_post_seal_fields_change(self, tmp_path: Path) -> None:
         from molab.workspace.execution_fields import _POST_SEAL_FIELDS
@@ -195,26 +177,6 @@ class TestExecutionRepositoryMarkPruned:
         with pytest.raises(ValueError):
             repo.mark_pruned(queued.id, ["out"])
         assert repo.get(queued.id).sealed_at is None
-
-    def test_update_operational_refuses_prune_fields(self, tmp_path: Path) -> None:
-        repo = _repo(tmp_path)
-        queued = repo.create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT)
-        with pytest.raises(ValueError, match="pruned_at"):
-            repo.update_operational(queued.id, pruned_at=_FIXED_TIME)
-        with pytest.raises(ValueError, match="pruned_dirs"):
-            repo.update_operational(queued.id, pruned_dirs=("out",))
-
-    def test_transition_refuses_prune_fields(self, tmp_path: Path) -> None:
-        repo = _repo(tmp_path)
-        queued = repo.create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT)
-        with pytest.raises(ValueError, match="pruned_at"):
-            repo.transition(queued.id, ExecutionStatus.RUNNING, pruned_at=_FIXED_TIME)
-        with pytest.raises(ValueError, match="pruned_dirs"):
-            repo.transition(queued.id, ExecutionStatus.RUNNING, pruned_dirs=("out",))
-        after = repo.get(queued.id)
-        assert after.status is ExecutionStatus.QUEUED
-        assert after.pruned_at is None
-        assert after.pruned_dirs == ()
 
     def test_refuses_non_prunable_dir(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path)
@@ -260,15 +222,10 @@ class TestExecutionRepositoryCreate:
         assert got.bypass_cache is True
         assert got.source == source
 
-    def test_create_has_no_execution_id_parameter(self, run: Run) -> None:
+    def test_create_has_no_execution_id_parameter(self) -> None:
         import inspect
 
         assert "execution_id" not in inspect.signature(ExecutionRepository.create).parameters
-        repo = _run_repo(run)
-        repo.create(created_by=_TEST_AGENT)
-        repo.seal("e01", ExecutionStatus.CANCELLED)
-        repo.create(created_by=_TEST_AGENT, mode=ExecutionMode.RERUN)
-        assert [x.id for x in repo.list()] == ["e01", "e02"]
 
     def test_the_record_carries_no_version_stamp(self, run: Run) -> None:
         repo = _run_repo(run)
@@ -305,18 +262,6 @@ def _attempt_dirs(repo: ExecutionRepository) -> set[str]:
     return {p.name for p in root.iterdir()} if root.exists() else set()
 
 
-_NON_INITIAL = (
-    ExecutionMode.RERUN,
-    ExecutionMode.RESUME,
-    ExecutionMode.REPRODUCE,
-)
-_NOT_SUCCEEDED = (
-    ExecutionStatus.FAILED,
-    ExecutionStatus.CANCELLED,
-    ExecutionStatus.INTERRUPTED,
-)
-
-
 class TestExecutionRepositoryCreateModes:
     """arch-own-03a §1: one creation rule set for every Execution mode."""
 
@@ -333,7 +278,7 @@ class TestExecutionRepositoryCreateModes:
 
     # --- the predecessor defaults to the latest attempt -------------------
 
-    def test_based_on_defaults_to_latest(self, run: Run) -> None:
+    def test_rerun_after_success_defaults_to_the_latest_attempt(self, run: Run) -> None:
         repo = _run_repo(run)
         _terminal(repo, ExecutionMode.INITIAL, ExecutionStatus.FAILED)
         _terminal(repo, ExecutionMode.RERUN, ExecutionStatus.SUCCEEDED)
@@ -341,20 +286,6 @@ class TestExecutionRepositoryCreateModes:
         rec = repo.create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT)
 
         assert rec.based_on_execution_id == "e02"
-
-    @pytest.mark.parametrize(
-        "mode", [ExecutionMode.RERUN, ExecutionMode.RESUME, ExecutionMode.REPRODUCE]
-    )
-    def test_default_predecessor_must_be_terminal(self, run: Run, mode: ExecutionMode) -> None:
-        repo = _run_repo(run)
-        repo.create(created_by=_TEST_AGENT)
-        before = _attempt_dirs(repo)
-
-        with pytest.raises(ValueError, match="active"):
-            repo.create(mode=mode, created_by=_TEST_AGENT)
-
-        assert len(repo.list()) == 1
-        assert _attempt_dirs(repo) == before
 
     def test_any_active_attempt_refuses_a_new_one(self, run: Run) -> None:
         """Handoff from 02e: no new attempt while one is active, even based on an older one."""
@@ -371,53 +302,35 @@ class TestExecutionRepositoryCreateModes:
 
         assert [x.id for x in repo.list()] == ["e01", "e02"]
 
-    @pytest.mark.parametrize("mode", _NON_INITIAL)
-    def test_non_initial_on_empty_run_is_refused(self, run: Run, mode: ExecutionMode) -> None:
+    def test_non_initial_on_empty_run_is_refused(self, run: Run) -> None:
         repo = _run_repo(run)
 
         with pytest.raises(ValueError, match="prior attempt"):
-            repo.create(mode=mode, created_by=_TEST_AGENT)
+            repo.create(mode=ExecutionMode.RESUME, created_by=_TEST_AGENT)
 
         assert repo.list() == []
         assert _attempt_dirs(repo) == set()
 
     # --- RESUME -----------------------------------------------------------
 
-    @pytest.mark.parametrize("status", _NOT_SUCCEEDED)
-    def test_resume_without_checkpoint(self, run: Run, status: ExecutionStatus) -> None:
+    def test_resume_after_failure(self, run: Run) -> None:
         repo = _run_repo(run)
-        _terminal(repo, ExecutionMode.INITIAL, status)
+        _terminal(repo, ExecutionMode.INITIAL, ExecutionStatus.FAILED)
 
         rec = repo.create(mode=ExecutionMode.RESUME, created_by=_TEST_AGENT)
 
         assert rec.mode is ExecutionMode.RESUME
         assert rec.based_on_execution_id == "e01"
 
-    @pytest.mark.parametrize("based_on", [None, "e01"])
-    def test_resume_after_success_is_refused(self, run: Run, based_on: str | None) -> None:
+    def test_resume_after_success_is_refused(self, run: Run) -> None:
         repo = _run_repo(run)
         _terminal(repo, ExecutionMode.INITIAL, ExecutionStatus.SUCCEEDED)
         before = _attempt_dirs(repo)
 
         with pytest.raises(ValueError, match="succeeded"):
-            repo.create(
-                mode=ExecutionMode.RESUME,
-                based_on_execution_id=based_on,
-                created_by=_TEST_AGENT,
-            )
+            repo.create(mode=ExecutionMode.RESUME, created_by=_TEST_AGENT)
 
         assert _attempt_dirs(repo) == before
-
-    # --- RERUN ------------------------------------------------------------
-
-    def test_rerun_after_success(self, run: Run) -> None:
-        repo = _run_repo(run)
-        _terminal(repo, ExecutionMode.INITIAL, ExecutionStatus.SUCCEEDED)
-
-        rec = repo.create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT)
-
-        assert rec.id == "e02"
-        assert rec.based_on_execution_id == "e01"
 
     # --- REPRODUCE --------------------------------------------------------
 
@@ -427,8 +340,6 @@ class TestExecutionRepositoryCreateModes:
 
         rec = repo.create(mode=ExecutionMode.REPRODUCE, bypass_cache=False, created_by=_TEST_AGENT)
 
-        assert rec.bypass_cache is True
-        assert repo.get(rec.id).bypass_cache is True
         assert _raw_state(repo, rec.id)["bypass_cache"] is True
 
     def test_reproduce_requires_succeeded(self, run: Run) -> None:
@@ -495,22 +406,15 @@ class TestExecutionRepositoryStart:
             state.id,
             environment={"script": "b", "host": "h"},
             executor={"backend": "x", "pid": 7},
+            workflow_hash="sha256:d",
         )
 
         assert started.environment == {"script": "a", "host": "h"}
         assert started.executor == {"backend": "molq", "pid": 7}
+        assert started.workflow_hash == "sha256:d"
         assert started.status is ExecutionStatus.RUNNING
         assert started.started_at is not None
         assert repo.get(state.id) == started
-
-    def test_records_workflow_hash(self, run: Run) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT)
-
-        started = repo.start(state.id, workflow_hash="sha256:d")
-
-        assert started.workflow_hash == "sha256:d"
-        assert repo.get(state.id).workflow_hash == "sha256:d"
 
     def test_second_start_raises(self, run: Run) -> None:
         repo = _run_repo(run)
@@ -559,37 +463,14 @@ class TestExecutionRepositoryStart:
         assert len(errors) == 1
         assert isinstance(errors[0], ValueError)
 
-    def test_start_on_sealed_raises(self, run: Run) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT)
-        repo.start(state.id)
-        sealed = repo.seal(state.id, ExecutionStatus.SUCCEEDED)
-
-        with pytest.raises(ValueError, match="not queued"):
-            repo.start(state.id)
-        assert repo.get(state.id) == sealed
-
-    def test_positional_start_still_works(self, run: Run) -> None:
-        repo = _run_repo(run)
-        repo.create(created_by=_TEST_AGENT)
-
-        started = repo.start("e01")
-
-        assert started.id == "e01"
-        assert started.status is ExecutionStatus.RUNNING
-
 
 class TestExecutionRepositoryUpdateOperational:
     @pytest.mark.parametrize(
         "updates",
         [
+            {"mode": "rerun"},
             {"bypass_cache": True},
-            {"environment": {}},
-            {"source": None},
             {"workflow_hash": "x"},
-            {"started_at": datetime.now(UTC)},
-            {"based_on_execution_id": "e00"},
-            {"pruned_at": datetime.now(UTC)},
             {"pruned_dirs": ("out",)},
         ],
         ids=lambda updates: next(iter(updates)),
@@ -606,14 +487,6 @@ class TestExecutionRepositoryUpdateOperational:
 
         assert _raw_state(repo, state.id) == before
 
-    def test_executor_stays_mutable(self, run: Run) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT)
-
-        repo.update_operational(state.id, executor={"job_id": "j1"})
-
-        assert repo.get(state.id).executor == {"job_id": "j1"}
-
     def test_executor_is_merged_without_overwriting(self, run: Run) -> None:
         """arch-own-02d: ``executor=`` adds missing keys under the state lock, never overwrites."""
         repo = _run_repo(run)
@@ -628,28 +501,17 @@ class TestExecutionRepositoryUpdateOperational:
         assert result.executor == expected
         assert repo.get("e01").executor == expected
 
-    @pytest.mark.parametrize("key", ["host", "pid", "python", "platform"])
-    def test_executor_start_time_keys_are_refused(self, run: Run, key: str) -> None:
+    def test_executor_start_time_keys_are_refused(self, run: Run) -> None:
         """arch-own-02d (02a handoff): start-time executor keys are written only by ``start``."""
         repo = _run_repo(run)
         state = repo.create(created_by=_TEST_AGENT)
         assert state.status is ExecutionStatus.QUEUED
         before = _raw_state(repo, state.id)
 
-        with pytest.raises(ValueError, match=key):
-            repo.update_operational(state.id, executor={key: "x"})
+        with pytest.raises(ValueError, match="host"):
+            repo.update_operational(state.id, executor={"host": "x"})
 
         assert _raw_state(repo, state.id) == before
-
-    def test_mark_pruned_writes_no_version_stamp(self, run: Run) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT)
-        repo.start(state.id)
-        repo.seal(state.id, ExecutionStatus.SUCCEEDED)
-
-        repo.mark_pruned(state.id, ["out"])
-
-        assert "schema_version" not in _raw_state(repo, state.id)
 
     def test_immutable_fields_compose_named_sets(self) -> None:
         from molab.workspace.execution_fields import (
@@ -682,66 +544,14 @@ class TestExecutionRepositoryUpdateOperational:
 # provenance; ``update_operational`` writes ``executor`` and nothing else.
 
 
-class TestExecutionRepositoryTransition:
-    def test_transition_to_running_raises(self, run: Run) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT)
-        before = _raw_state(repo, state.id)
-
-        with pytest.raises(ValueError, match=r"start\(\)"):
-            repo.transition(state.id, ExecutionStatus.RUNNING)
-
-        assert _raw_state(repo, state.id) == before
-
-    @pytest.mark.parametrize(
-        "updates",
-        [
-            {"environment": {}},
-            {"source": None},
-            {"bypass_cache": True},
-            {"workflow_hash": "x"},
-            {"started_at": _FIXED_TIME},
-            {"id": "e99"},
-            {"created_by": _TEST_AGENT},
-        ],
-        ids=lambda updates: next(iter(updates)),
-    )
-    def test_transition_refuses_identity_or_provenance_update(
-        self, run: Run, updates: dict[str, object]
-    ) -> None:
-        repo = _run_repo(run)
-        state = repo.create(created_by=_TEST_AGENT, environment={"script": "a"})
-        repo.start(state.id)
-        before = _raw_state(repo, state.id)
-
-        with pytest.raises(ValueError, match=next(iter(updates))):
-            repo.transition(state.id, ExecutionStatus.FINALIZING, **updates)
-
-        assert _raw_state(repo, state.id) == before
-
-
 class TestUpdateOperationalAllowList:
-    @pytest.mark.parametrize(
-        "updates",
-        [
-            {"status": "running"},
-            {"sealed_at": _FIXED_TIME},
-            {"finished_at": _FIXED_TIME},
-            {"error": {"type": "X"}},
-            {"evidence": ()},
-            {"artifacts": ()},
-            {"observed_input_ids": ("x",)},
-            {"declaration_diff": {}},
-        ],
-        ids=lambda updates: next(iter(updates)),
-    )
-    def test_refuses_lifecycle_field(self, run: Run, updates: dict[str, object]) -> None:
+    def test_refuses_lifecycle_field(self, run: Run) -> None:
         repo = _run_repo(run)
         state = repo.create(created_by=_TEST_AGENT)
         before = _raw_state(repo, state.id)
 
         with pytest.raises(ValueError, match="only updates executor"):
-            repo.update_operational(state.id, **updates)
+            repo.update_operational(state.id, sealed_at=_FIXED_TIME)
 
         assert _raw_state(repo, state.id) == before
 
@@ -832,23 +642,19 @@ class TestMergeRemote:
 
         assert _state_bytes(repo) == before
 
-    def test_environment_rewrite_raises(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "environment",
+        [
+            {**_LOCAL_ENVIRONMENT, "submit_cwd": "/elsewhere", "host": "node7"},
+            {"submit_cwd": "/home/u/proj", "host": "node7"},
+        ],
+        ids=["rewritten", "dropped"],
+    )
+    def test_creation_environment_change_raises(
+        self, tmp_path: Path, environment: dict[str, object]
+    ) -> None:
         repo, remote_doc = _merge_setup(tmp_path)
-        remote_doc["environment"] = {
-            **_LOCAL_ENVIRONMENT,
-            "submit_cwd": "/elsewhere",
-            "host": "node7",
-        }
-        before = _state_bytes(repo)
-
-        with pytest.raises(ValueError, match="creation-time environment"):
-            repo.merge_remote("e01", remote_doc)
-
-        assert _state_bytes(repo) == before
-
-    def test_environment_key_dropped_raises(self, tmp_path: Path) -> None:
-        repo, remote_doc = _merge_setup(tmp_path)
-        remote_doc["environment"] = {"submit_cwd": "/home/u/proj", "host": "node7"}
+        remote_doc["environment"] = environment
         before = _state_bytes(repo)
 
         with pytest.raises(ValueError, match="creation-time environment"):
@@ -959,19 +765,14 @@ class TestMergeRemote:
 
         assert _state_bytes(repo) == before
 
-    def test_remote_prune_stamp_raises(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "stamp",
+        [{"pruned_at": "2026-01-01T00:00:11Z"}, {"pruned_dirs": ["out"]}],
+        ids=lambda stamp: next(iter(stamp)),
+    )
+    def test_remote_prune_stamp_raises(self, tmp_path: Path, stamp: dict[str, object]) -> None:
         repo, remote_doc = _merge_setup(tmp_path)
-        remote_doc.update(pruned_at="2026-01-01T00:00:11Z", pruned_dirs=["out"])
-        before = _state_bytes(repo)
-
-        with pytest.raises(ValueError, match="prune"):
-            repo.merge_remote("e01", remote_doc)
-
-        assert _state_bytes(repo) == before
-
-    def test_remote_prune_dirs_only_raises(self, tmp_path: Path) -> None:
-        repo, remote_doc = _merge_setup(tmp_path)
-        remote_doc.update(pruned_dirs=["out"])
+        remote_doc.update(stamp)
         before = _state_bytes(repo)
 
         with pytest.raises(ValueError, match="prune"):

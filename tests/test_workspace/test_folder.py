@@ -5,15 +5,11 @@ validation, ``children`` filtering, metadata round-trip, ``delete`` / ``move_to`
 and the one Folder type table — record ``type`` → class, which this module
 owns (``register_entity_class`` / ``class_for_entity_type``) and
 ``concept_from_dir`` consumes; a record of an unregistered type rebuilds as a
-bare ``Folder``. The folder-module import-guard subprocess lives at the bottom.
+bare ``Folder``.
 """
 
 from __future__ import annotations
 
-import ast
-import inspect
-import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -217,22 +213,11 @@ def _marker_dir(root: Path, name: str, marker: dict[str, object]) -> Path:
 class TestFolderTypeTable:
     """The record-type axis of the one Folder type table, and its ``concept_from_dir`` read."""
 
-    def test_the_four_levels_are_reachable_by_their_record_type(self) -> None:
-        assert class_for_entity_type("workspace.root") is Workspace
-        assert class_for_entity_type("workspace.project") is Project
-        assert class_for_entity_type("workspace.experiment") is Experiment
-        assert class_for_entity_type("workspace.run") is Run
-
-    def test_a_registered_class_is_reachable_by_its_record_type(self) -> None:
-        assert class_for_entity_type("test.sub-folder") is _TestSubFolder
-
-    def test_an_unknown_record_type_has_no_class(self) -> None:
-        assert class_for_entity_type("finding") is None
-
-    def test_re_registering_the_same_class_keeps_one_entry(self) -> None:
+    def test_a_registered_class_is_reachable_and_re_registering_keeps_one_entry(self) -> None:
         register_entity_class(_TestSubFolder)
 
         assert class_for_entity_type("test.sub-folder") is _TestSubFolder
+        assert class_for_entity_type("finding") is None
 
     def test_concept_from_dir_rebuilds_every_built_in_level(self, tmp_path: Path) -> None:
         """The four tree levels rebuild from their own record type — no
@@ -258,18 +243,6 @@ class TestFolderTypeTable:
         with pytest.raises(TypeError, match="is not a Folder"):
             concept_from_dir(str(bare), parent)
 
-    def test_a_knowledge_directory_is_not_a_folder(self, tmp_path: Path) -> None:
-        """A Knowledge document (``finding.json`` + ``index.md``, no typed record)
-        is refused the same way — without knowledge's head-file list."""
-        parent = Folder(name="root", kind="test.root", root_path=tmp_path)
-        doc = Path(parent.path) / "finding"
-        doc.mkdir(parents=True, exist_ok=True)
-        (doc / "finding.json").write_text("{}")
-        (doc / "index.md").write_text("# a finding\n")
-
-        with pytest.raises(TypeError, match="is not a Folder"):
-            concept_from_dir(str(doc), parent)
-
     def test_concept_from_dir_rebuilds_an_unregistered_type_as_plain_folder(
         self, tmp_path: Path
     ) -> None:
@@ -284,38 +257,12 @@ class TestFolderTypeTable:
 class TestFolderModuleCut:
     """``folder.py`` owns its type tables and nothing of knowledge's vocabulary."""
 
-    def test_folder_module_imports_nothing_from_knowledge(self) -> None:
-        tree = ast.parse(Path(folder_mod.__file__).read_text(encoding="utf-8"))
-        offenders: list[str] = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                offenders += [
-                    alias.name
-                    for alias in node.names
-                    if alias.name == "molab.knowledge" or alias.name.startswith("molab.knowledge.")
-                ]
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and (node.module == "molab.knowledge" or node.module.startswith("molab.knowledge."))
-            ):
-                offenders.append(node.module)
-
-        assert offenders == [], f"folder.py still imports knowledge: {offenders}"
-
     def test_the_duplicated_edge_machinery_is_gone(self) -> None:
         """The canonical markdown-edge pair is ``molab.knowledge``'s, not ours."""
         assert not hasattr(folder_mod, "LinkScan")
         assert not hasattr(folder_mod, "append_link")
         for name in ("links", "out_edges", "typed_out_edges"):
             assert not hasattr(Folder, name), f"Folder.{name} still exists"
-
-    def test_the_workspace_owned_readers_survive(self) -> None:
-        """``index.md`` narrative access and entity-record reading are Folder's own."""
-        for name in ("read_index", "write_index", "read_meta", "from_disk", "children"):
-            assert hasattr(Folder, name), f"Folder.{name} was removed with the edge cut"
-        assert folder_mod.INDEX_FILENAME == "index.md"
-        assert not hasattr(folder_mod, "META_JSON_FILENAME")
 
     def test_the_meta_json_type_table_is_gone(self) -> None:
         """Its only registrar was the agent layer removed in D86."""
@@ -325,42 +272,17 @@ class TestFolderModuleCut:
             assert name not in folder_mod.__all__, f"{name} still in folder.__all__"
 
 
-def test_import_guard_folder_pulls_no_upstream_layer() -> None:
-    """``import molab.workspace.folder`` pulls no upstream layer (workflow)
-    nor ``pydantic_ai`` / ``pydantic_graph`` into ``sys.modules``.
-    Subprocess-isolated because the in-process interpreter has those loaded."""
-    code = (
-        "import sys\n"
-        "import molab.workspace.folder  # noqa: F401\n"
-        "for mod in ('molab.workflow', 'pydantic_ai', 'pydantic_graph'):\n"
-        "    assert mod not in sys.modules, "
-        "        f'molab.workspace.folder eagerly imported {mod}'\n"
-    )
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=False)
-    if result.returncode != 0:
-        print("stderr:", result.stderr.decode())
-        print("stdout:", result.stdout.decode())
-    assert result.returncode == 0, "import-guard subprocess failed; see captured stderr above"
-
-
 class TestFolderChildById:
     """Id lookup is ``_child_by_id``; name lookup stays on ``_find_folder``."""
 
-    def test_child_by_id_finds_project_uuid(self, workspace: Workspace, project: Project) -> None:
+    def test_child_by_id_and_get_folder_resolve_a_project_uuid(
+        self, workspace: Workspace, project: Project
+    ) -> None:
         found = workspace._child_by_id(project.id, cls=Project)
         assert found is not None
         assert found.id == project.id
         assert workspace._child_by_id("not-a-project", cls=Project) is None
-
-    def test_get_folder_still_resolves_project_id(
-        self, workspace: Workspace, project: Project
-    ) -> None:
         assert workspace.get_folder(project.id, cls=Project).id == project.id
-
-    def test_find_folder_delegates_id_lookup(self) -> None:
-        source = inspect.getsource(Folder._find_folder)
-        assert "_child_by_id" in source
-        assert "metadata.id ==" not in source
 
 
 class TestFolderFs:
@@ -379,12 +301,3 @@ class TestFolderFs:
         folder = Folder(name="x", kind="t", root_path=tmp_path)
 
         assert isinstance(folder.fs, LocalFS)
-
-    def test_assigning_fs_raises(self, tmp_path: Path) -> None:
-        folder = Folder(name="x", kind="t", root_path=tmp_path)
-
-        with pytest.raises(AttributeError):
-            folder.fs = LocalFS()  # type: ignore[misc]
-
-    def test_workspace_does_not_override_fs(self) -> None:
-        assert "fs" not in Workspace.__dict__

@@ -138,27 +138,12 @@ class TestCanRecoverWorkflow:
         run = _bare_run(tmp_path / "ws", entrypoint=_script_entrypoint(tmp_path))
         assert can_recover_workflow(run) is True
 
-    def test_false_when_the_run_carries_neither_shape(self, tmp_path: Path) -> None:
-        assert can_recover_workflow(_bare_run(tmp_path)) is False
-
     def test_document_is_recoverable_only_while_the_ir_file_exists(self, tmp_path: Path) -> None:
         default_binding_registry.clear()
         _ws, exp, run = _seed(tmp_path)
         exp.bind_workflow("document", document=_constant_add_document())
         assert can_recover_workflow(run) is True
         Path(exp.experiment_dir).joinpath("workflow.ir.json").unlink()
-        assert can_recover_workflow(run) is False
-
-    def test_code_with_a_locator_is_recoverable(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, exp, run = _seed(tmp_path)
-        exp.bind_workflow("code", entrypoint=_script_entrypoint(tmp_path))
-        assert can_recover_workflow(run) is True
-
-    def test_code_without_a_locator_is_not_recoverable(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, exp, run = _seed(tmp_path)
-        exp.bind_workflow("code")
         assert can_recover_workflow(run) is False
 
     def test_kind_none_is_not_recoverable_even_with_an_entrypoint(self, tmp_path: Path) -> None:
@@ -185,20 +170,6 @@ class TestCanRecoverWorkflow:
         body.write_text('raise RuntimeError("imported")\n', encoding="utf-8")
         exp.bind_workflow("code", entrypoint=f"{body}:wf")
         assert can_recover_workflow(run) is True
-
-
-class TestNeitherShape:
-    def test_error_names_the_entrypoint_and_the_run(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, _exp, run = _seed(tmp_path)
-        with pytest.raises(WorkflowRecoveryError) as excinfo:
-            compiled_workflow_for_run(run)
-        message = str(excinfo.value)
-        assert "pass workflow=" in message
-        assert "bind a workflow" in message
-        assert run.id in message
-        assert "molab migrate" not in message
-        assert "molab plan" not in message
 
 
 class TestRecoverySurface:
@@ -249,18 +220,6 @@ class TestKindDispatch:
         assert resolved is not memo
         assert set(resolved.registration_by_name) == {"a", "b", "c"}
 
-    def test_code_file_locator_resolves_a_workflow_object(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        script = tmp_path / "script_demo.py"
-        script.write_text(
-            'from molab.workflow import Workflow\n\nwf = Workflow(name="script-demo")\n',
-            encoding="utf-8",
-        )
-        _ws, exp, run = _seed(tmp_path)
-        exp.bind_workflow("code", entrypoint=f"{script}:wf")
-        with pytest.warns(UserWarning, match="zero tasks"):
-            assert compiled_workflow_for_run(run).name == "script-demo"
-
     def test_code_package_locator_resolves_build_workflow(self, tmp_path: Path) -> None:
         default_binding_registry.clear()
         package = tmp_path / "pkgA" / "workflow"
@@ -286,13 +245,6 @@ class TestKindDispatch:
         exp.bind_workflow("code")
         with pytest.raises(WorkflowRecoveryError, match="re-run"):
             compiled_workflow_for_run(run)
-
-    def test_document_registers_constant_add_tasks(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, exp, run = _seed(tmp_path)
-        exp.bind_workflow("document", document=_constant_add_document())
-        resolved = compiled_workflow_for_run(run)
-        assert set(resolved.registration_by_name) == {"a", "b", "c"}
 
     def test_document_unknown_task_type_raises(self, tmp_path: Path) -> None:
         default_binding_registry.clear()
@@ -331,23 +283,13 @@ class TestUnmigratedExperiment:
         with pytest.raises(WorkflowRecoveryError) as excinfo:
             compiled_workflow_for_run(run)
         message = str(excinfo.value)
+        assert message.startswith("no workflow bound")
         assert "pass workflow=" in message
         assert "bind a workflow" in message
         assert "workflow_kind" in message
         assert run.id in message
         assert "molab migrate" not in message
         assert "molab plan" not in message
-
-    def test_can_recover_workflow_is_false(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, exp, run = _seed(tmp_path)
-        exp.metadata = exp.metadata.model_copy(
-            update={"workflow_entrypoint": _script_entrypoint(tmp_path)}
-        )
-        exp.save()
-        assert exp.workflow_kind is None
-        default_binding_registry.clear()
-        assert can_recover_workflow(run) is False
 
 
 class TestCompiledWorkflowForExperiment:
@@ -357,11 +299,3 @@ class TestCompiledWorkflowForExperiment:
         exp.bind_workflow("document", document=_constant_add_document())
         resolved = compiled_workflow_for_experiment(exp)
         assert set(resolved.registration_by_name) == {"a", "b", "c"}
-
-    def test_unbound_memo_cleared_says_no_workflow_bound(self, tmp_path: Path) -> None:
-        default_binding_registry.clear()
-        _ws, exp, _run = _seed(tmp_path)
-        assert exp.workflow_kind is None
-        with pytest.raises(WorkflowRecoveryError) as excinfo:
-            compiled_workflow_for_experiment(exp)
-        assert str(excinfo.value).startswith("no workflow bound")

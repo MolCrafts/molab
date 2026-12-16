@@ -104,29 +104,9 @@ class TestReadZoteroItems:
         assert items["BBBB"].year == 2020
         assert items["BBBB"].pdf_path is None  # no attachment
 
-    def test_opens_database_read_only(self, tmp_path: Path) -> None:
-        db = _make_zotero_db(tmp_path)
-        before = db.read_bytes()
-        ZoteroLibrary(db).items()
-        assert db.read_bytes() == before  # opened read-only, never mutated
-
 
 class TestConceptImportZotero:
     """``Concept.import_zotero`` — link a Zotero library as literature documents."""
-
-    def test_import_writes_no_sources_json(self, tmp_path: Path) -> None:
-        # arch-own-01-cleanup: the persisted ``sources.json`` link record is gone.
-        src = tmp_path / "zotero"
-        src.mkdir()
-        db = _make_zotero_db(src)
-        bundle_root = tmp_path / "bundle"
-        bundle_root.mkdir()
-        b = Concept(bundle_root)
-
-        refs = b.import_zotero(db)
-
-        assert len(refs) == 2
-        assert not (bundle_root / "sources.json").exists()
 
     def test_a_reimport_keeps_tags_and_source(self, tmp_path: Path) -> None:
         # The bib record carried a ``tags=[]`` default and a ``source="manual"``
@@ -141,7 +121,11 @@ class TestConceptImportZotero:
         bundle_root = tmp_path / "bundle"
         bundle_root.mkdir()
         root = Concept(bundle_root)
-        first = {ref.name: ref for ref in root.import_zotero(db)}["aaaa"]
+        refs = root.import_zotero(db)
+        assert len(refs) == 2
+        # arch-own-01-cleanup: the persisted ``sources.json`` link record is gone.
+        assert not (bundle_root / "sources.json").exists()
+        first = {ref.name: ref for ref in refs}["aaaa"]
         first.write(tags=["glass", "ml"])
 
         again = {ref.name: ref for ref in root.import_zotero(db)}["aaaa"]

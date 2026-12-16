@@ -13,8 +13,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import pytest
-
 from molab.workflow.snapshot import (
     TaskSnapshot,
     _dependency_entries,
@@ -222,10 +220,7 @@ class TestModuleDependencyIdentity:
         entries = _dependency_entries(_load_module(tmp_path, "wf_mod").task)
         assert entries == ["const DYN: val:3"]
 
-    @pytest.mark.parametrize("decorated", [False, True])
-    def test_helper_decorators_are_part_of_the_identity(self, tmp_path, decorated: bool):
+    def test_helper_decorators_are_part_of_the_identity(self, tmp_path):
         plain = "def helper():\n    return 1\n\ndef task(ctx):\n    return helper()\n"
         wrapped = "import functools\n\n@functools.cache\n" + plain
-        before = _code_hash(tmp_path, plain)
-        after = _code_hash(tmp_path, wrapped if decorated else plain)
-        assert (before != after) is decorated
+        assert _code_hash(tmp_path, plain) != _code_hash(tmp_path, wrapped)

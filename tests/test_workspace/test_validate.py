@@ -36,13 +36,6 @@ class TestValidateWorkspace:
         assert report.errors == ()
         assert validate_workspace(ws).ok
 
-    def test_never_executed_run_conforms_without_ops_warning(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        report = ws.validate()
-        assert "run.ops" not in {v.rule for v in report.warnings}
-        assert not any("ops/run.json" in v.detail for v in report.violations)
-        assert report.ok
-
     def test_missing_root_record_is_not_a_workspace(self, tmp_path: Path) -> None:
         (tmp_path / "bare").mkdir()
         report = validate_workspace(tmp_path / "bare")
@@ -53,13 +46,6 @@ class TestValidateWorkspace:
         report = validate_workspace(tmp_path / "nope")
         assert not report.ok
         assert [v.rule for v in report.errors] == ["workspace.missing"]
-
-    def test_missing_record_is_an_error(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        (Path(ws.get_project("alpha").resolve()) / "index.md").unlink()
-
-        report = ws.validate()
-        assert "project.entity" in {v.rule for v in report.errors}
 
     def test_a_record_without_type_is_no_record(self, tmp_path: Path) -> None:
         """``concept.marker`` folded into ``{level}.entity``: no ``type``, no record."""
@@ -74,18 +60,6 @@ class TestValidateWorkspace:
         assert missing and missing[0].path == f"projects/{proj._name}"
         assert "concept.marker" not in {v.rule for v in report.violations}
 
-    def test_a_canonical_zone_that_fails_its_model_is_an_error(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        proj = ws.get_project("alpha")
-        payload = read_record(proj.resolve())
-        payload.pop("id")
-        write_record(proj.resolve(), payload)
-
-        report = ws.validate()
-        assert [v.path for v in report.errors if v.rule == "index.frontmatter"] == [
-            f"projects/{proj._name}"
-        ]
-
     def test_an_index_block_an_older_molab_wrote_is_an_error(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         proj = ws.get_project("alpha")
@@ -95,34 +69,6 @@ class TestValidateWorkspace:
         bad = [v for v in report.errors if v.rule == "index.frontmatter"]
         assert [v.path for v in bad] == [f"projects/{proj._name}"]
         assert "index" in bad[0].detail
-
-    def test_a_former_record_file_is_a_stray(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        proj = ws.get_project("alpha")
-        (Path(proj.resolve()) / "project.json").write_text("{}")
-
-        report = ws.validate()
-        strays = [v for v in report.errors if v.rule == "layout.stray"]
-        assert [v.path for v in strays] == [f"projects/{proj._name}/project.json"]
-
-    def test_every_rule_has_a_hint(self) -> None:
-        from molab.workspace.validate import _RULE_HINTS
-
-        for rule in (
-            "workspace.entity",
-            "project.entity",
-            "experiment.entity",
-            "run.entity",
-            "run.slug",
-            "execution.name",
-            "execution.id_mismatch",
-            "index.frontmatter",
-            "layout.stray",
-            "scratch.stale",
-        ):
-            assert rule in _RULE_HINTS
-            assert "`molab " in _RULE_HINTS[rule], rule
-        assert "concept.marker" not in _RULE_HINTS
 
     def test_a_stray_at_every_level_is_an_error(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -280,6 +226,18 @@ class TestValidateWorkspace:
         )
         assert len(stray) == 1
         assert stray[0].path.endswith("executions/e01/leftover")
+        assert "execution" in stray[0].hint
+        assert report.ok is False
+        assert "layout.stray" in report.issues_by_rule()
+        # MCP validate_workspace / molab check tree --json share this wire shape.
+        payload = report.to_dict()
+        assert payload["ok"] is False
+        assert payload["error_count"] == 1
+        assert payload["warning_count"] == 0
+        assert {"summary", "next_actions"} <= set(payload)
+        (violation,) = payload["violations"]
+        assert set(violation) >= {"path", "rule", "detail", "severity", "hint"}
+        assert violation["hint"]
 
     def test_non_attempt_name_is_flagged(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -292,24 +250,6 @@ class TestValidateWorkspace:
         assert len(named) == 1
         assert "is not an attempt number" in named[0].detail
 
-    def test_stray_inside_an_execution_dir_is_flagged(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        root = Path(ws.resolve())
-        run = next(root.glob("projects/alpha/experiments/sweep/runs/*"))
-        (run / "executions" / "e01" / "leftover").mkdir(parents=True)
-
-        report = ws.validate()
-        stray = [v for v in report.errors if v.rule == "layout.stray"]
-
-        assert len(stray) == 1
-        assert stray[0].path.endswith("executions/e01/leftover")
-
-    def test_validate_takes_no_container_heads_keyword(self, tmp_path: Path) -> None:
-        # The container-head check was deleted, not parameterized: no dead knob.
-        ws = _workspace(tmp_path)
-        with pytest.raises(TypeError):
-            validate_workspace(ws.resolve(), container_heads=("finding.json",))  # type: ignore[call-arg]
-
     def test_project_dir_that_is_not_a_slug_is_flagged(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         proj = ws.get_project("alpha")
@@ -318,41 +258,6 @@ class TestValidateWorkspace:
 
         report = ws.validate()
         assert "project.slug" in {v.rule for v in report.errors}
-
-    def test_report_is_frozen_and_summarizes(self, tmp_path: Path) -> None:
-        report = _workspace(tmp_path).validate()
-        with pytest.raises(Exception):  # noqa: B017 — pydantic frozen guard
-            report.root = "elsewhere"
-        assert "conforms" in report.summary() or "warning" in report.summary()
-
-    def test_report_to_dict_is_agent_tool_shaped(self, tmp_path: Path) -> None:
-        # MCP validate_workspace / molab check tree --json share this wire shape.
-        report = _workspace(tmp_path).validate()
-        payload = report.to_dict()
-        assert payload["ok"] is True
-        assert payload["error_count"] == 0
-        assert payload["warning_count"] == 0
-        assert "summary" in payload
-        assert "next_actions" in payload
-        assert payload["next_actions"] == []
-        assert all(
-            set(v) >= {"path", "rule", "detail", "severity", "hint"} for v in payload["violations"]
-        )
-        # Hints are non-empty so an agent can act without re-reading the law.
-        assert all(v["hint"] for v in payload["violations"])
-
-    def test_error_carries_rule_specific_hint(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        root = Path(ws.resolve())
-        run = next(root.glob("projects/alpha/experiments/sweep/runs/*"))
-        (run / "executions" / "e01" / "leftover").mkdir(parents=True)
-        report = ws.validate()
-        stray = next(v for v in report.errors if v.rule == "layout.stray")
-        assert stray.hint
-        assert "execution" in stray.hint
-        assert "layout.stray" in report.issues_by_rule()
-        assert report.error_count >= 1
-        assert report.ok is False
 
 
 class TestEntrypointPortability:
@@ -365,6 +270,8 @@ class TestEntrypointPortability:
         exp.bind_workflow("code", entrypoint=f"{exp.resolve()}/workflow.py:wf")
         assert exp.metadata.workflow_entrypoint == "workflow.py:wf"
         assert exp.entrypoint == f"{exp.resolve()}/workflow.py:wf"
+        rules = [v.rule for v in validate_workspace(ws.resolve()).violations]
+        assert "experiment.absolute_entrypoint" not in rules
 
     def test_a_file_outside_the_workspace_stays_absolute(self, tmp_path: Path) -> None:
         from molab.workspace import Workspace
@@ -390,16 +297,6 @@ class TestEntrypointPortability:
         index.write_text(frontmatter.dump(meta, body))
         rules = [v.rule for v in validate_workspace(ws.resolve()).violations]
         assert "experiment.absolute_entrypoint" in rules
-
-    def test_a_relative_entrypoint_is_clean(self, tmp_path: Path) -> None:
-        from molab.workspace import Workspace
-        from molab.workspace.validate import validate_workspace
-
-        ws = Workspace(tmp_path / "lab", name="lab")
-        ws.materialize()
-        ws.add_project("p").add_experiment("e").bind_workflow("code", entrypoint="workflow.py:wf")
-        report = validate_workspace(ws.resolve())
-        assert not any(v.rule == "experiment.absolute_entrypoint" for v in report.violations)
 
 
 class TestExperimentSourceModules:

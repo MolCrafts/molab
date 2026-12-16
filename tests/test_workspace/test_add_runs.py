@@ -24,22 +24,16 @@ def _grid() -> GridSpace:
 
 
 class TestAddRuns:
-    def test_materializes_one_run_per_cell_with_cell_params(self, experiment) -> None:
+    def test_one_uuid_run_per_cell_with_cell_params(self, experiment) -> None:
         expected_cells = [dict(cell) for cell in _grid()]
         runs = experiment.add_runs(_grid())
 
         assert len(experiment.list_runs()) == len(expected_cells) == 4
-        materialized = [dict(r.parameters) for r in runs]
-        assert len(materialized) == len(expected_cells)
-        for cell in expected_cells:
-            assert cell in materialized
-
-    def test_assigns_unique_uuid_ids_not_derived_from_params(self, experiment) -> None:
-        runs = experiment.add_runs(_grid())
-        ids = {r.id for r in runs}
-        assert len(ids) == 4
-        for run in runs:
-            assert UUID(run.id).version == 7
+        assert sorted(map(str, (dict(r.parameters) for r in runs))) == sorted(
+            map(str, expected_cells)
+        )
+        assert len({r.id for r in runs}) == 4
+        assert all(UUID(run.id).version == 7 for run in runs)
 
     def test_ids_stable_across_reopened_experiment(self, workspace, tmp_path) -> None:
         project = workspace.add_project("det-project")

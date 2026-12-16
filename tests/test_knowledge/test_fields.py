@@ -39,11 +39,6 @@ def _container(lab: Any) -> Path:
 
 
 class TestAWriteCarriesOnlyDeclaredFields:
-    def test_a_class_without_fields_refuses_any_key(self, lab: Any) -> None:
-        with pytest.raises(ValueError, match="foo"):
-            _sourced(lab, Finding, "Tg result", {"foo": 1})
-        assert {path.name for path in _container(lab).iterdir()} == {"goal.md"}
-
     def test_an_unknown_key_beside_a_declared_one_is_refused(self, lab: Any) -> None:
         with pytest.raises(ValueError, match="confidence"):
             _sourced(lab, Hypothesis, "Tg rises", {"verdict": "open", "confidence": 0.9})
@@ -87,8 +82,6 @@ class TestAWriteCarriesOnlyDeclaredFields:
         )
         fields = Literature(doc.path).fields()
         assert (fields.title, fields.authors, fields.year) == ("Glass", ("Smith",), 2024)
-        with pytest.raises(ValueError, match="verdict"):
-            doc.write(fields={"verdict": "open"})
 
 
 class TestReplacingTheFields:

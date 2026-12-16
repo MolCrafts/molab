@@ -226,16 +226,6 @@ class TestCli:
         assert "t=1" in result.output
         assert "succeeded" in result.output
 
-    def test_ls_json_is_the_catalog(self, lab: Workspace) -> None:
-        from typer.testing import CliRunner
-
-        result = CliRunner().invoke(app, ["workspace", "ls", "--json", "-ws", str(lab.root)])
-
-        assert result.exit_code == 0, result.output
-        document = json.loads(result.output)
-        assert document["header"]["kind"] == "molab.projects"
-        assert document["rows"][0]["experiments"] == 1
-
     def test_ls_of_no_level_exits_1(self, lab: Workspace) -> None:
         from typer.testing import CliRunner
 

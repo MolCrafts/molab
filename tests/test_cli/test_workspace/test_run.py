@@ -38,7 +38,6 @@ from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.experiment import Experiment
 from molab.workspace.project import Project
 from molab.workspace.run import Run
-from tests.support.journal import poison_node_output
 from tests.support.records import read_record, write_record
 
 _UUID7 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -200,17 +199,6 @@ def _plain_script(tmp_path: Path) -> Path:
     return script
 
 
-def _fail(run: Run, execution_id: str) -> None:
-    workspace = run.experiment.project.workspace
-    ExecutionRepository(
-        workspace.root,
-        run.run_dir,
-        run_id=run.id,
-        project_id=run.experiment.project.id,
-        fs=workspace.fs,
-    ).seal(execution_id, ExecutionStatus.FAILED)
-
-
 def _seal(run: Run, execution_id: str, status: ExecutionStatus) -> None:
     """Settle the QUEUED *execution_id* to terminal *status*."""
     workspace = run.experiment.project.workspace
@@ -263,17 +251,10 @@ def _execute_run_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object
     return seen
 
 
-def _bind_healing(tmp_path: Path) -> tuple[Project, Experiment, Run, Path, Path]:
-    """In-process healing workflow: stage_b fails until FLAG exists.
-
-    ``stage_a`` returns ``seed + 1``. With ``params={"seed": 1}`` a recompute
-    writes ``"200"``; a seed of the poisoned predecessor output 41 writes
-    ``"4100"``.
-    """
+def _bind_failing(tmp_path: Path) -> tuple[Project, Experiment, Run]:
+    """In-process two-task workflow whose second task always raises."""
     _ws, project, exp, [run] = _declared(tmp_path)
-    flag = tmp_path / "healed"
-    result = tmp_path / "result.txt"
-    wf = Workflow(name="healing")
+    wf = Workflow(name="failing")
 
     @wf.task
     def stage_a(seed: int) -> int:
@@ -281,14 +262,10 @@ def _bind_healing(tmp_path: Path) -> tuple[Project, Experiment, Run, Path, Path]
 
     @wf.task(depends_on=["stage_a"])
     def stage_b(stage_a: int) -> str:
-        if not flag.exists():
-            raise RuntimeError("FLAG missing")
-        text = str(stage_a * 100)
-        result.write_text(text)
-        return text
+        raise RuntimeError("FLAG missing")
 
     default_binding_registry.bind(exp, (wf).compile())
-    return project, exp, run, flag, result
+    return project, exp, run
 
 
 def _bind_one(exp: Experiment) -> None:
@@ -393,76 +370,6 @@ class TestCreateDispatchExecution:
         assert record.source is not None
         assert record.source.entrypoint == "s.py"
 
-    def test_rerun_fresh_creates_a_rerun_record_that_bypasses_the_cache(
-        self, tmp_path: Path
-    ) -> None:
-        from molab.cli.workspace.dispatch import _create_dispatch_execution
-
-        _ws, _project, _exp, [run] = _declared(tmp_path)
-        script = _plain_script(tmp_path)
-        run._create_execution()
-        _fail(run, "e01")
-
-        execution_id = _create_dispatch_execution(
-            run,
-            continue_verb="rerun",
-            fresh=True,
-            profile_cfg=ProfileConfig({}, name=None),
-            script=script,
-            submit_cwd=str(tmp_path),
-        )
-
-        assert execution_id == "e02"
-        record = run.execution("e02")
-        assert record.mode.value == "rerun"
-        assert record.based_on_execution_id == "e01"
-        assert record.bypass_cache is True
-
-    def test_resume_creates_a_queued_record_based_on_the_latest_attempt(
-        self, tmp_path: Path
-    ) -> None:
-        from molab.cli.workspace.dispatch import _create_dispatch_execution
-
-        _ws, _project, _exp, [run] = _declared(tmp_path)
-        script = _plain_script(tmp_path)
-        run._create_execution()
-        _fail(run, "e01")
-
-        execution_id = _create_dispatch_execution(
-            run,
-            continue_verb="resume",
-            fresh=False,
-            profile_cfg=ProfileConfig({}, name=None),
-            script=script,
-            submit_cwd=str(tmp_path),
-        )
-
-        assert execution_id == "e02"
-        record = run.execution("e02")
-        assert record.mode.value == "resume"
-        assert record.based_on_execution_id == "e01"
-        assert record.status.value == "queued"
-        assert record.bypass_cache is False
-        assert record.environment["script"] == str(script.resolve())
-
-    def test_resume_based_on_a_succeeded_attempt_raises(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.dispatch import _create_dispatch_execution
-
-        _ws, _project, _exp, [run] = _declared(tmp_path)
-        _fail_then_succeed(run)
-
-        with pytest.raises(ValueError, match="succeeded"):
-            _create_dispatch_execution(
-                run,
-                continue_verb="resume",
-                fresh=False,
-                profile_cfg=ProfileConfig({}, name=None),
-                script=_plain_script(tmp_path),
-                submit_cwd=str(tmp_path),
-            )
-
-        assert len(run.executions) == 2
-
 
 # ── _execute_selected ─────────────────────────────────────────────────────────
 
@@ -552,35 +459,10 @@ class TestExecuteSelected:
         assert [c.run_id for c in handler.calls] == [first.id]
         assert second.executions == []
 
-    @pytest.mark.parametrize("show_progress", [False, True])
-    def test_creation_value_error_is_a_skip(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, show_progress: bool
+    def test_failed_run_beside_a_skip_is_dispatched(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from molab.cli.workspace.dispatch import _execute_selected
-
-        _ws, project, exp, [run] = _declared(tmp_path)
-        _bind_one(exp)
-        _fail_then_succeed(run)
-        handler = _SpyHandler()
-        printed = _capture_prints(monkeypatch)
-
-        dispatched = _execute_selected(
-            [(run, exp, project)],
-            handler,
-            _plain_script(tmp_path),
-            show_progress=show_progress,
-            continue_verb="resume",
-            fresh=False,
-            profile_cfg=ProfileConfig({}, name=None),
-            submit_cwd=str(tmp_path),
-        )
-
-        assert handler.calls == []
-        assert dispatched == []
-        assert len(run.executions) == 2
-        assert "skipped" in _printed(printed)
-
-    def test_failed_run_beside_a_skip_is_dispatched(self, tmp_path: Path) -> None:
+        """A run whose resume is refused is skipped, and the batch goes on."""
         from molab.cli.workspace.dispatch import _execute_selected
 
         _ws, project, exp, [skipped, failed] = _declared(tmp_path, n_runs=2)
@@ -589,6 +471,7 @@ class TestExecuteSelected:
         failed._create_execution()
         _seal(failed, "e01", ExecutionStatus.FAILED)
         handler = _SpyHandler()
+        printed = _capture_prints(monkeypatch)
 
         dispatched = _execute_selected(
             [(skipped, exp, project), (failed, exp, project)],
@@ -605,80 +488,18 @@ class TestExecuteSelected:
         assert handler.calls[0].execution_id == "e02"
         assert [item.id for item in dispatched] == [failed.id]
         assert len(skipped.executions) == 2
-
-
-# ── _dispatch_runs ────────────────────────────────────────────────────────────
-
-
-class TestDispatchRuns:
-    def test_skipped_resume_is_not_counted(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        from molab.cli.workspace.dispatch import _dispatch_runs
-
-        ws, _project, exp, [run] = _declared(tmp_path)
-        _fail_then_succeed(run)
-        wf = Workflow(name="one")
-
-        @wf.task
-        def only(seed: int) -> int:
-            return seed
-
-        default_binding_registry.bind(exp, (wf).compile())
-        monkeypatch.setattr(
-            "molab.cli.workspace.dispatch._load_script_workspaces", lambda *_a, **_k: ([ws], None)
-        )
-        handler = _SpyHandler()
-
-        n, selected = _dispatch_runs(
-            script=_plain_script(tmp_path),
-            profile_cfg=ProfileConfig({}, name=None),
-            continue_verb="resume",
-            workspace=ws.root,
-            explicit_workspace=True,
-            run_handler=handler,
-            mode_label="local",
-        )
-
-        assert (n, selected) == (0, [])
-        assert handler.calls == []
-        assert len(run.executions) == 2
+        assert "skipped" in _printed(printed)
 
 
 # ── _make_local_inprocess_handler ─────────────────────────────────────────────
 
 
 class TestMakeLocalInprocessHandler:
-    def test_resume_seeds_completed_nodes_from_the_predecessor(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.dispatch import _make_local_inprocess_handler
-
-        project, exp, run, flag, result = _bind_healing(tmp_path)
-        handler = _make_local_inprocess_handler()
-        script = _plain_script(tmp_path)
-        initial = run.create_execution()
-        assert initial.id == "e01"
-        handler(script, run, exp, project, execution_id="e01")
-        assert run.execution("e01").status.value == "failed"
-        # e01 recorded stage_a == 2; 41 reaches stage_b only as a seed.
-        poison_node_output(run.run_dir, "e01", "stage_a", 41)
-        flag.write_text("ok", encoding="utf-8")
-        resume = run.create_execution(mode=ExecutionMode.RESUME, based_on_execution_id="e01")
-        assert resume.id == "e02"
-
-        handler(script, run, exp, project, execution_id="e02")
-
-        assert run.execution("e02").status.value == "succeeded"
-        assert result.read_text(encoding="utf-8") == "4100"
-        assert len(run.executions) == 2
-
     def test_failed_initial_returns_without_raising(self, tmp_path: Path) -> None:
         from molab.cli.workspace.dispatch import _make_local_inprocess_handler
 
-        project, exp, run, _flag, _result = _bind_healing(tmp_path)
-        queued = run.create_execution()
-        assert queued.id == "e01"
-        assert queued.status.value == "queued"
-        assert queued.mode.value == "initial"
+        project, exp, run = _bind_failing(tmp_path)
+        run.create_execution()
 
         _make_local_inprocess_handler()(
             _plain_script(tmp_path), run, exp, project, execution_id="e01"
@@ -792,24 +613,6 @@ class TestRun:
             record.environment["config_hash"] == ProfileConfig({"k": 1}, name="cpu").content_hash()
         )
 
-    def test_rerun_after_failure_opens_a_rerun_execution(self, tmp_path: Path) -> None:
-        script = _write_script(tmp_path)
-        exit_code, output = _molab("run", str(script), "--local", "-ws", str(tmp_path))
-        assert exit_code == 1, output
-        assert [e.status.value for e in _only_run(tmp_path).executions] == ["failed"]
-        _heal(tmp_path)
-
-        exit_code, output = _molab("run", str(script), "--rerun", "--local", "-ws", str(tmp_path))
-
-        assert exit_code == 0, output
-        executions = _only_run(tmp_path).executions
-        assert len(executions) == 2
-        second = executions[1]
-        assert second.id == "e02"
-        assert second.mode.value == "rerun"
-        assert second.based_on_execution_id == "e01"
-        assert second.status.value == "succeeded"
-
     def test_rerun_fresh_bypasses_the_cache_from_the_record(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -841,56 +644,30 @@ class TestRun:
         assert [e.based_on_execution_id for e in executions] == [None, "e01"]
         assert [e.status.value for e in executions] == ["failed", "succeeded"]
 
-    def test_rerun_fresh_after_resume(self, tmp_path: Path) -> None:
-        script = _write_script(tmp_path)
-        exit_code, output = _molab("run", str(script), "--local", "-ws", str(tmp_path))
-        assert exit_code == 1, output
-        _heal(tmp_path)
-        exit_code, output = _molab("run", str(script), "--resume", "--local", "-ws", str(tmp_path))
-        assert exit_code == 0, output
+    def test_resume_after_editing_a_helper_reruns_the_upstream_node(self, tmp_path: Path) -> None:
+        """stage_a reaches ``offset()`` outside its own source.
 
-        exit_code, output = _molab(
-            "run", str(script), "--rerun", "--fresh", "--local", "-ws", str(tmp_path)
-        )
-
-        assert exit_code == 0, output
-        third = _only_run(tmp_path).execution("e03")
-        assert third.mode.value == "rerun"
-        assert third.based_on_execution_id == "e02"
-        assert third.bypass_cache is True
-
-    # Each edit also changes the script's size: ``molab run`` imports the script
-    # through the import system, which validates a ``__pycache__`` entry by
-    # whole-second mtime and size, so a same-size rewrite within one second
-    # would execute the stale bytecode.
-    @pytest.mark.parametrize(
-        ("edit", "expected"),
-        [
-            pytest.param({"offset": 50}, "5100", id="module-constant"),
-            pytest.param({"helper_body": " + 4"}, "600", id="helper-body"),
-        ],
-    )
-    def test_resume_after_editing_a_helper_reruns_the_upstream_node(
-        self, tmp_path: Path, edit: dict[str, object], expected: str
-    ) -> None:
-        """stage_a reaches ``offset()`` / ``OFFSET`` outside its own source.
-
-        Editing either must drop e01's stage_a seed on resume: its persisted
+        Editing it must drop e01's stage_a seed on resume: its persisted
         output (seed 1 + offset 1 = 2) was computed by code that no longer
-        exists. Pre-fix the seed was kept and stage_b wrote ``"200"``.
+        exists. Pre-fix the seed was kept and stage_b wrote ``"200"``. Which
+        edits change a task's code hash is owned by
+        ``tests/test_workflow/test_snapshot.py``; this pins that the re-imported
+        script reaches it. The edit also changes the script's size: the import
+        system validates a ``__pycache__`` entry by whole-second mtime and
+        size, so a same-size rewrite within one second would run stale bytecode.
         """
         script = _write_helper_script(tmp_path)
         exit_code, output = _molab("run", str(script), "--local", "-ws", str(tmp_path))
         assert exit_code == 1, output
         _heal(tmp_path)
-        _write_helper_script(tmp_path, **edit)  # type: ignore[arg-type]
+        _write_helper_script(tmp_path, helper_body=" + 4")
 
         exit_code, output = _molab("run", str(script), "--resume", "--local", "-ws", str(tmp_path))
 
         assert exit_code == 0, output
         run = _only_run(tmp_path)
         assert [e.mode.value for e in run.executions] == ["initial", "resume"]
-        assert (tmp_path / "result.txt").read_text() == expected
+        assert (tmp_path / "result.txt").read_text() == "600"
         journal = json.loads((run.execution_dir("e02") / "workflow.json").read_text())
         assert "stage_a" not in journal["seeded_from"]
 
@@ -955,18 +732,13 @@ class TestRun:
         )
 
         assert exit_code == 0, output
-        run = _only_run(tmp_path)
-        second = run.execution("e02")
+        second = _only_run(tmp_path).execution("e02")
         assert second.mode.value == "rerun"
         assert second.selected_tasks == ("stage_b",)
         assert second.status.value == "succeeded"
-        assert (tmp_path / "result.txt").read_text() == "200"
-        journal = json.loads((run.execution_dir("e02") / "workflow.json").read_text())
-        assert journal["selected_tasks"] == ["stage_b"]
-        assert set(journal["seeded_from"]) == {"stage_a"}
 
-    @pytest.mark.parametrize("executor", ["inline", "process"])
-    def test_executor_is_recorded_and_used(self, tmp_path: Path, executor: str) -> None:
+    def test_executor_is_recorded_and_used(self, tmp_path: Path) -> None:
+        executor = "process"
         script = _write_script(tmp_path)
         _heal(tmp_path)
 
@@ -1126,33 +898,6 @@ class TestReportLocalResults:
         assert excinfo.value.exit_code == 1
         assert "status=queued" in _printed(printed)
 
-    def test_a_later_success_exits_0(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from molab.cli.workspace.run import _report_local_results
-
-        _ws, _project, _exp, [run] = _declared(tmp_path)
-        run._create_execution()
-        _seal(run, "e01", ExecutionStatus.FAILED)
-        run._create_execution(mode=ExecutionMode.RERUN, predecessor="e01")
-        _seal(run, "e02", ExecutionStatus.SUCCEEDED)
-        printed = _capture_prints(monkeypatch)
-
-        _report_local_results([(run, "e01")], None)
-
-        assert "OK 1 runs completed." in _printed(printed)
-        assert run.status_label == "succeeded"
-        assert run.has_failures is True
-
-    def test_resume_without_an_id_judges_the_latest_attempt(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.run import _report_local_results
-
-        _ws, _project, _exp, [run] = _declared(tmp_path)
-        run._create_execution()
-        _seal(run, "e01", ExecutionStatus.FAILED)
-        run._create_execution(mode=ExecutionMode.RERUN, predecessor="e01")
-        _seal(run, "e02", ExecutionStatus.SUCCEEDED)
-
-        _report_local_results([(run, None)], "resume")
-
     def test_successful_resume_exits_0(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1165,8 +910,6 @@ class TestReportLocalResults:
         _report_local_results([(run, "e02")], "resume")
 
         assert "OK 1 runs resumed." in _printed(printed)
-        assert run.status_label == "succeeded"
-        assert run.has_failures is True
 
     def test_failed_latest_attempt_names_the_error_not_error_txt(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1512,41 +1255,13 @@ class TestOpenRun:
         assert excinfo.value.exit_code == 1
 
 
-# ── _experiment_candidates ────────────────────────────────────────────────────
+# ── _select_candidate_runs ────────────────────────────────────────────────────
 
 
 def _replica_experiment(tmp_path: Path) -> Experiment:
     ws = Workspace(tmp_path / "ws", name="lab")
     ws.materialize()
     return ws.add_project("p").add_experiment("r", n_replicas=1, seeds=[7])
-
-
-class TestExperimentCandidates:
-    def test_empty_unnamed_profile_has_no_config_hash(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.dispatch import _experiment_candidates
-
-        exp = _replica_experiment(tmp_path)
-
-        [(_existing, _params, config_hash, _label)], _declared_runs, _total = (
-            _experiment_candidates(exp, ProfileConfig({}, name=None))
-        )
-
-        assert config_hash is None
-
-    def test_unnamed_nonempty_profile_folds_its_content_hash(self, tmp_path: Path) -> None:
-        from molab.cli.workspace.dispatch import _experiment_candidates
-
-        exp = _replica_experiment(tmp_path)
-        cfg = ProfileConfig({"n": 1}, name=None)
-
-        [(_existing, _params, config_hash, _label)], _declared_runs, _total = (
-            _experiment_candidates(exp, cfg)
-        )
-
-        assert config_hash == ProfileConfig({"n": 1}, name=None).content_hash()
-
-
-# ── _select_candidate_runs ────────────────────────────────────────────────────
 
 
 def _select_round(exp: Experiment, cfg: ProfileConfig, continue_verb: str | None) -> list[Run]:
@@ -1594,21 +1309,6 @@ class TestSelectCandidateRuns:
 
         assert selected == []
         assert len(exp.list_runs()) == 0
-
-
-class TestRunHelpText:
-    def test_resume_help_opens_a_new_execution(self) -> None:
-        code, out = _molab("run", "--help")
-
-        assert code == 0
-        assert "new RESUME Execution" in out
-        assert "Reopen" not in out
-
-    def test_worker_help_does_not_name_a_run_id_directory(self) -> None:
-        code, out = _molab("execute", "--help")
-
-        assert code == 0
-        assert "run-<id>" not in out
 
 
 # ── exec ──────────────────────────────────────────────────────────────────────

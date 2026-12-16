@@ -13,6 +13,9 @@ Delivery rules (engine ``_launch`` + ``run_task_body``):
   (branch route, loop back-edge, or unconditional control edge);
 * engine-injected ``root_inputs`` (workspace run params + workdir) MERGE with
   a delivered dict (delivered keys win), mirroring SubWorkflow forwarding.
+
+The plain loop-back and branch-routed deliveries are owned by
+``test_control_flow_public_api``; this file pins the precedence and merge rules.
 """
 
 from __future__ import annotations
@@ -24,61 +27,6 @@ from molab.workflow.types import Next
 
 
 class TestValuesOnEdges:
-    @pytest.mark.asyncio
-    async def test_loop_back_value_delivered_via_inputs(self) -> None:
-        """``wf.loop``: the until-task returns ``(value, Next("continue"))``
-        and the dep-less loop head observes that value as ``ctx.inputs`` on the
-        next iteration — no ``ctx.state`` read required (positional bind)."""
-        seen_inputs: list[object] = []
-
-        wf = Workflow(name="loop-values", entry="head")
-
-        @wf.task
-        async def head(value: int | None = None) -> int:
-            # Dep-less loop head: the previous iteration's routed output binds
-            # positionally to this sole free parameter (None on the first pass).
-            seen_inputs.append(value)
-            prev = value if isinstance(value, int) else 0
-            return prev + 1
-
-        @wf.task(depends_on=["head"])
-        async def check(value: int) -> tuple[int, Next]:
-            return value, Next("exit" if value >= 3 else "continue")
-
-        wf.loop(body=["head"], until="check", max_iters=10)
-
-        result = await WorkflowRuntime().execute((wf).compile())
-        assert result.status == "succeeded"
-        # Iteration 1 has no incoming value; iterations 2 and 3 receive the
-        # previous iteration's routed output through ctx.inputs.
-        assert seen_inputs == [None, 1, 2]
-        assert result.outputs["head"] == 3
-        assert result.outputs["check"] == 3
-
-    @pytest.mark.asyncio
-    async def test_branch_routed_value_delivered_via_inputs(self) -> None:
-        """A branch's ``(dict, Next(label))`` reaches the dep-less routed target
-        by name (the ``task(**upstream)`` shape) — distinct binding path from the
-        positional loop-back case above."""
-        seen: dict[str, object] = {}
-
-        wf = Workflow(name="branch-values", entry="route")
-
-        @wf.task(routes={"go": "dst", "stop": "_end"})
-        async def route() -> tuple[dict, Next]:
-            return {"payload": 42}, Next("go")
-
-        @wf.task
-        async def dst(**delivered: object) -> object:
-            seen["inputs"] = dict(delivered)
-            return delivered
-
-        result = await WorkflowRuntime().execute((wf).compile())
-        assert result.status == "succeeded"
-        assert seen["inputs"] == {"payload": 42}, (
-            "a branch-routed (value, Next(label)) must arrive at the dep-less target by-name"
-        )
-
     @pytest.mark.asyncio
     async def test_declared_depends_on_wins_over_delivered_value(self) -> None:
         """A routed target WITH ``depends_on`` keeps the declared collection

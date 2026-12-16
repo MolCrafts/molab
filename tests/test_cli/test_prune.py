@@ -136,16 +136,6 @@ class TestPruneFailed:
         assert "would discard e02" in output
         assert [item.id for item in run.executions] == ["e01", "e02"]
 
-    def test_failed_keeps_the_success(self, tmp_path: Path) -> None:
-        run = _single_run(tmp_path)
-        _seal(run, ("succeeded", "failed"))
-
-        exit_code, output = _flags(tmp_path, "--failed")
-
-        assert exit_code == 0, output
-        assert "discarded e02" in output
-        assert [item.id for item in run.executions] == ["e01"]
-
     def test_failed_and_superseded_are_exclusive(self, tmp_path: Path) -> None:
         _single_run(tmp_path)
 
@@ -164,29 +154,6 @@ class TestPruneFailed:
 
 
 class TestPruneScratchAndEnv:
-    def test_env_removes_environment_directories(self, tmp_path: Path) -> None:
-        _single_run(tmp_path)
-        (tmp_path / ".venv" / "bin").mkdir(parents=True)
-        (tmp_path / "projects" / "proj-a" / "experiments" / "exp-x" / "__pycache__").mkdir()
-
-        exit_code, output = _flags(tmp_path, "--env")
-
-        assert exit_code == 0, output
-        assert "Removed 2 environment" in output
-        assert not (tmp_path / ".venv").exists()
-
-    def test_scratch_empties_every_experiment_scratch(self, tmp_path: Path) -> None:
-        _single_run(tmp_path)
-        entry = tmp_path / "projects" / "proj-a" / "experiments" / "exp-x" / "scratch" / "probe"
-        entry.mkdir(parents=True)
-        (entry / "t.py").write_text("x")
-
-        exit_code, output = _flags(tmp_path, "--scratch")
-
-        assert exit_code == 0, output
-        assert "Removed 1 scratch" in output
-        assert not entry.exists()
-
     def test_dry_run_lists_and_keeps_everything(self, tmp_path: Path) -> None:
         _single_run(tmp_path)
         (tmp_path / ".venv").mkdir()
@@ -203,10 +170,19 @@ class TestPruneScratchAndEnv:
     def test_sweeps_combine(self, tmp_path: Path) -> None:
         run = _single_run(tmp_path)
         _seal(run, ("succeeded", "failed"))
-        (tmp_path / ".venv").mkdir()
+        exp = tmp_path / "projects" / "proj-a" / "experiments" / "exp-x"
+        (tmp_path / ".venv" / "bin").mkdir(parents=True)
+        (exp / "__pycache__").mkdir()
+        entry = exp / "scratch" / "probe"
+        entry.mkdir(parents=True)
+        (entry / "t.py").write_text("x")
 
-        exit_code, output = _flags(tmp_path, "--failed", "--env")
+        exit_code, output = _flags(tmp_path, "--failed", "--scratch", "--env")
 
         assert exit_code == 0, output
+        assert "discarded e02" in output
+        assert "Removed 1 scratch" in output
+        assert "Removed 2 environment" in output
         assert [item.id for item in run.executions] == ["e01"]
         assert not (tmp_path / ".venv").exists()
+        assert not entry.exists()

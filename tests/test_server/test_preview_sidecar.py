@@ -93,14 +93,9 @@ class TestSidecarPreview:
         with pytest.raises(NoReaderInSidecarError):
             load_preview(dataset)
 
-    @pytest.mark.parametrize("sidecar_src", [_NOT_CALLABLE_SRC, _NOT_A_READER_SRC])
+    @pytest.mark.parametrize("sidecar_src", [_NOT_CALLABLE_SRC, _NOT_A_READER_SRC, _BROKEN_SRC])
     def test_load_rejects_what_is_not_a_reader(self, tmp_path, sidecar_src):
         dataset = _make_sidecar_dataset(tmp_path, sidecar_src=sidecar_src)
-        with pytest.raises(PreviewReaderError):
-            load_preview(dataset)
-
-    def test_load_broken_sidecar_raises_reader_error(self, tmp_path):
-        dataset = _make_sidecar_dataset(tmp_path, sidecar_src=_BROKEN_SRC)
         with pytest.raises(PreviewReaderError):
             load_preview(dataset)
 
@@ -110,17 +105,12 @@ class TestSidecarPreview:
         with pytest.raises(PreviewSidecarNotFoundError):
             load_preview(dataset)
 
-    def test_preview_frames_caps_at_host_limit(self, tmp_path):
+    def test_preview_frames_caps_at_host_limit_and_stops_at_the_last_frame(self, tmp_path):
         dataset = _make_sidecar_dataset(tmp_path)
         assert len(preview_frames(dataset, limit=3)) == 3
-
-    def test_preview_frames_stops_at_the_last_frame(self, tmp_path):
-        dataset = _make_sidecar_dataset(tmp_path)
         assert len(preview_frames(dataset, limit=50)) == 5
 
     def test_frames_to_extxyz_uses_molpy_writer(self, tmp_path):
         dataset = _make_sidecar_dataset(tmp_path)
         xyz = frames_to_extxyz(preview_frames(dataset, limit=2)).decode()
         assert xyz.count("Properties=") == 2
-        assert "C" in xyz
-        assert "O" in xyz

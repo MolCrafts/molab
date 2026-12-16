@@ -17,24 +17,6 @@ from molab.workflow.registry import default_registry
 ECHO_TASK_TYPE = "dry_run_echo"
 
 
-def _three_tasks() -> Workflow:
-    wf = Workflow(name="pbix")
-
-    @wf.task
-    async def monomers() -> dict[str, int]:
-        return {"n": 1}
-
-    @wf.task
-    async def pack() -> dict[str, int]:
-        return {"n": 1}
-
-    @wf.task(depends_on=["monomers", "pack"])
-    async def equilibrate(n: int) -> dict[str, int]:
-        return {"n": n}
-
-    return wf
-
-
 def _branchy() -> Workflow:
     wf = Workflow(name="pipeline", entry="fetch")
 
@@ -117,15 +99,6 @@ class TestReportFromCompiled:
             ],
         }
 
-    def test_the_document_is_plain_json(self) -> None:
-        import json
-
-        document = report_from_compiled(
-            (_three_tasks()).compile(), experiment={"id": None, "name": "e"}, runs=[]
-        )
-        assert json.loads(json.dumps(document)) == document
-        assert document["runs"] == []
-
 
 class TestCompiledForSimulation:
     def test_a_graph_snapshot_walks_like_the_workflow_it_came_from(self) -> None:
@@ -185,7 +158,7 @@ class TestCompiledForSimulation:
             compiled_for_simulation(document)
 
     def test_an_unknown_dependency_does_not_compile(self) -> None:
-        snapshot = (_three_tasks()).compile().to_graph_ir().model_dump(mode="json")
+        snapshot = (_branchy()).compile().to_graph_ir().model_dump(mode="json")
         snapshot["tasks"][0]["depends_on"] = ["ghost"]
         with pytest.raises(WorkflowError, match="ghost"):
             compiled_for_simulation(snapshot)

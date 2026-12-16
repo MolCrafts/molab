@@ -24,6 +24,9 @@ class TestTaskContext:
             "checkpoint",
             "set_result",
             "get_result",
+            # The engine drives the run through a private channel; a task body
+            # never sees the run context (the engine builds this same class).
+            "run_context",
         ):
             assert not hasattr(ctx, name), (
                 f"TaskContext.{name} must be absent; inputs bind to parameters and "

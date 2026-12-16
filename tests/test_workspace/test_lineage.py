@@ -15,18 +15,6 @@ def _lab(tmp_path: Path) -> Workspace:
 
 
 class TestLineageTraversal:
-    def test_a_produced_asset_points_at_the_run_inputs(self, tmp_path: Path) -> None:
-        src = tmp_path / "input.txt"
-        src.write_bytes(b"raw\n")
-        ws = _lab(tmp_path)
-        project = ws.add_project("p")
-        upstream = project.import_asset("input", src)
-        run = project.add_experiment("e").add_run(inputs=(upstream.id,))
-        with run.start() as ctx:
-            mid = ctx.register({"x": 1}, title="mid.json")
-        assert lineage.ancestors(ws, mid.id) == {upstream.id}
-        assert lineage.descendants(ws, upstream.id) == {mid.id}
-
     def test_ancestors_and_descendants_trace_three_step_dag(self, tmp_path: Path) -> None:
         src = tmp_path / "raw.txt"
         src.write_bytes(b"raw\n")

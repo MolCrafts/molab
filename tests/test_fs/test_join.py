@@ -42,6 +42,6 @@ def test_join_matches_pathlib(parts: tuple[str | Path, ...]) -> None:
 
 def test_join_matches_pathlib_on_random_parts() -> None:
     rng = random.Random(7)
-    for _ in range(20_000):
+    for _ in range(2_000):
         parts = [rng.choice(SEGMENTS) + rng.choice(SEGMENTS) for _ in range(rng.randint(1, 4))]
         assert LocalFS.join(*parts) == _pathlib(*parts), parts

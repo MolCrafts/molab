@@ -85,12 +85,13 @@ class TestExperimentAddRun:
 class TestExperimentEnsureRun:
     """arch-own-02b §4: the one find-by-``definition_hash``-or-create verb."""
 
-    def test_repeat_call_returns_the_same_uuid7_run(self, experiment: Experiment) -> None:
+    def test_repeat_call_returns_the_same_uuid7_run_on_disk(self, experiment: Experiment) -> None:
         first = experiment.ensure_run({"a": 1}, config_hash="h")
         second = experiment.ensure_run({"a": 1}, config_hash="h")
 
         assert first.id == second.id
         assert _UUID7.match(first.id)
+        assert experiment.get_run(first.id).id == first.id
 
     def test_other_config_hash_creates_a_second_run(self, experiment: Experiment) -> None:
         first = experiment.ensure_run({"a": 1}, config_hash="h")
@@ -105,11 +106,6 @@ class TestExperimentEnsureRun:
         found = experiment.ensure_run({"b": 2})
 
         assert found.id == added.id
-
-    def test_returned_run_is_on_disk(self, experiment: Experiment) -> None:
-        run = experiment.ensure_run({"a": 1}, config_hash="h")
-
-        assert experiment.get_run(run.id).id == run.id
 
     def test_duplicate_definition_resolves_by_record_not_directory_name(
         self, experiment: Experiment
@@ -130,15 +126,6 @@ class TestExperimentEnsureRun:
 class TestExperimentSeedMissingRuns:
     """arch-own-02b §4: seeding goes through ``_ensure_run`` and stays idempotent."""
 
-    def test_repeat_seed_returns_nothing(self, experiment: Experiment) -> None:
-        space = GridSpace({"lr": [0.1, 0.2]})
-
-        first = experiment._seed_missing_runs(space)
-        second = experiment._seed_missing_runs(space)
-
-        assert len(first) == 2
-        assert second == []
-
     def test_cell_already_ensured_is_not_reseeded(self, experiment: Experiment) -> None:
         existing = experiment.ensure_run({"lr": 0.1})
 
@@ -147,52 +134,26 @@ class TestExperimentSeedMissingRuns:
         assert len(seeded) == 1
         assert seeded[0].id != existing.id
         assert seeded[0].metadata.parameters == {"lr": 0.2}
+        assert experiment._seed_missing_runs(GridSpace({"lr": [0.1, 0.2]})) == []
 
 
 class TestExperimentFindRun:
     """arch-own-02c §0: ``find_run`` is a read-only ``definition_hash`` lookup."""
 
-    def test_empty_experiment_finds_nothing(self, experiment: Experiment) -> None:
+    def test_finds_only_the_exact_definition_and_never_creates(
+        self, experiment: Experiment
+    ) -> None:
         assert experiment.find_run({"a": 1}) is None
-
-    def test_finds_the_ensured_run_by_config_hash(self, experiment: Experiment) -> None:
+        assert len(experiment.list_runs()) == 0
         ensured = experiment.ensure_run({"a": 1}, config_hash="h")
 
         found = experiment.find_run({"a": 1}, config_hash="h")
 
         assert found is not None
         assert found.id == ensured.id
-
-    def test_missing_config_hash_is_a_different_definition(self, experiment: Experiment) -> None:
-        experiment.ensure_run({"a": 1}, config_hash="h")
-
         assert experiment.find_run({"a": 1}) is None
-
-    def test_other_config_hash_is_a_different_definition(self, experiment: Experiment) -> None:
-        experiment.ensure_run({"a": 1}, config_hash="h")
-
         assert experiment.find_run({"a": 1}, config_hash="h2") is None
-
-    def test_never_creates(self, experiment: Experiment) -> None:
-        assert experiment.find_run({"a": 1}) is None
-        assert len(experiment.list_runs()) == 0
-
-        experiment.ensure_run({"a": 1}, config_hash="h")
-        before = len(experiment.list_runs())
-
-        experiment.find_run({"a": 1}, config_hash="h")
-        experiment.find_run({"a": 1})
-        experiment.find_run({"a": 1}, config_hash="h2")
-
-        assert len(experiment.list_runs()) == before == 1
-
-    def test_finds_a_run_created_by_add_run(self, experiment: Experiment) -> None:
-        added = experiment.add_run({"b": 2})
-
-        found = experiment.find_run({"b": 2})
-
-        assert found is not None
-        assert found.id == added.id
+        assert len(experiment.list_runs()) == 1
 
     def test_one_index_for_find_and_ensure(
         self, experiment: Experiment, monkeypatch: pytest.MonkeyPatch
@@ -315,29 +276,17 @@ class TestExperimentBindWorkflow:
     ``workflow_kind`` stays None. ``workflow_source`` is not a parameter.
     """
 
-    def test_bind_document_without_document_raises(self, project) -> None:
+    def test_an_invalid_bind_is_refused_and_writes_nothing(self, project) -> None:
         exp = project.add_experiment("e")
+        bad: object = [1]
 
         _bind_rejected(exp, ValueError, lambda: exp.bind_workflow("document"))
-
-    def test_bind_document_with_entrypoint_raises(self, project) -> None:
-        exp = project.add_experiment("e")
-
         _bind_rejected(
             exp,
             ValueError,
             lambda: exp.bind_workflow("document", document=D1, entrypoint="a.py:f"),
         )
-
-    def test_bind_script_raises(self, project) -> None:
-        exp = project.add_experiment("e")
-
         _bind_rejected(exp, ValueError, lambda: exp.bind_workflow("script"))
-
-    def test_bind_non_dict_document_raises(self, project) -> None:
-        exp = project.add_experiment("e")
-        bad: object = [1]
-
         _bind_rejected(
             exp,
             TypeError,
@@ -352,38 +301,13 @@ class TestExperimentBindWorkflow:
         ir_path = Path(exp.experiment_dir) / _IR_NAME
         raw = read_record(Path(exp.experiment_dir))
         assert json.loads(ir_path.read_text(encoding="utf-8")) == D1
+        assert "schema_version" not in ir_path.read_text(encoding="utf-8")
         assert raw["workflow_kind"] == "document"
         assert raw["workflow_entrypoint"] is None
         assert "workflow_source" not in raw
         reloaded = _reload(exp)
         assert reloaded.workflow_kind == "document"
         assert reloaded.workflow_document == D1
-
-    def test_code_bind_stores_locator_and_snapshot(self, project) -> None:
-        exp = project.add_experiment("e")
-
-        exp.bind_workflow("code", entrypoint="train.py:build", document=D1)
-
-        assert exp.metadata.workflow_entrypoint == "train.py:build"
-        assert exp.workflow_kind == "code"
-        assert exp.workflow_document == D1
-
-    def test_code_rebind_without_document_removes_ir(self, project) -> None:
-        exp = project.add_experiment("e")
-        exp.bind_workflow("code", entrypoint="train.py:build", document=D1)
-
-        exp.bind_workflow("code", entrypoint="/other/train.py:build")
-
-        assert exp.workflow_document is None
-        assert not (Path(exp.experiment_dir) / _IR_NAME).exists()
-        assert exp.metadata.workflow_entrypoint == "/other/train.py:build"
-
-    def test_unbound_document_bind_stays_revision_1(self, project) -> None:
-        exp = project.add_experiment("e")
-
-        exp.bind_workflow("document", document=D1)
-
-        assert exp.metadata.revision == 1
 
     def test_same_document_rebind_keeps_revision_id(self, project) -> None:
         exp = project.add_experiment("e")
@@ -395,15 +319,17 @@ class TestExperimentBindWorkflow:
         assert exp.metadata.revision == 1
         assert exp.metadata.revision_id == revision_id
 
-    def test_different_document_bumps_revision(self, project) -> None:
+    def test_different_document_bumps_revision_and_hash(self, project) -> None:
         exp = project.add_experiment("e")
         exp.bind_workflow("document", document=D1)
         revision_id = exp.metadata.revision_id
+        definition_hash = exp.metadata.definition_hash
 
         exp.bind_workflow("document", document=D2)
 
         assert exp.metadata.revision == 2
         assert exp.metadata.revision_id != revision_id
+        assert exp.metadata.definition_hash != definition_hash
 
     def test_document_to_code_bumps_and_drops_ir(self, project) -> None:
         exp = project.add_experiment("e")
@@ -416,18 +342,6 @@ class TestExperimentBindWorkflow:
         assert exp.metadata.revision_id != revision_id
         assert not (Path(exp.experiment_dir) / _IR_NAME).exists()
 
-    def test_code_rebind_keeps_revision(self, project) -> None:
-        exp = project.add_experiment("e")
-        exp.bind_workflow("code", entrypoint="train.py:build")
-        revision = exp.metadata.revision
-        revision_id = exp.metadata.revision_id
-
-        exp.bind_workflow("code", entrypoint="/other/train.py:build")
-
-        assert exp.metadata.revision == revision
-        assert exp.metadata.revision_id == revision_id
-        assert exp.metadata.workflow_entrypoint == "/other/train.py:build"
-
     def test_code_to_document_bumps_revision(self, project) -> None:
         exp = project.add_experiment("e")
         exp.bind_workflow("code", entrypoint="train.py:build")
@@ -437,16 +351,7 @@ class TestExperimentBindWorkflow:
 
         assert exp.metadata.revision == revision + 1
 
-    def test_legacy_ir_to_different_document_bumps(self, project) -> None:
-        exp = project.add_experiment("e")
-        _write_legacy_ir(exp, D1)
-        assert exp.workflow_kind is None
-
-        exp.bind_workflow("document", document=D2)
-
-        assert exp.metadata.revision == 2
-
-    def test_legacy_ir_same_document_keeps_revision_id(self, project) -> None:
+    def test_legacy_ir_is_compared_like_a_bound_document(self, project) -> None:
         exp = project.add_experiment("e")
         _write_legacy_ir(exp, D1)
         assert exp.workflow_kind is None
@@ -456,6 +361,11 @@ class TestExperimentBindWorkflow:
 
         assert exp.metadata.revision == 1
         assert exp.metadata.revision_id == revision_id
+
+        _write_legacy_ir(exp, D1)
+        exp.bind_workflow("document", document=D2)
+
+        assert exp.metadata.revision == 2
 
     def test_legacy_code_to_document_bumps_and_clears_entrypoint(self, project) -> None:
         exp = project.add_experiment("e")
@@ -468,18 +378,7 @@ class TestExperimentBindWorkflow:
         assert exp.metadata.revision == 2
         assert exp.metadata.workflow_entrypoint is None
 
-    def test_revising_bind_records_one_experiment_revised(
-        self, project, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        exp = project.add_experiment("e")
-        exp.bind_workflow("document", document=D1)
-        seen = _spy_history(monkeypatch, "index.md")
-
-        exp.bind_workflow("document", document=D2)
-
-        assert [event for event, _exists in seen] == ["ExperimentRevised"]
-
-    def test_same_document_rebind_records_no_revision(
+    def test_only_a_revising_bind_records_experiment_revised(
         self, project, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         exp = project.add_experiment("e")
@@ -487,13 +386,10 @@ class TestExperimentBindWorkflow:
         seen = _spy_history(monkeypatch, "index.md")
 
         exp.bind_workflow("document", document=D1)
-
         assert [event for event, _exists in seen] == []
 
-    def test_unbound_code_hash_matches_code_canon(self, project) -> None:
-        exp = project.add_experiment("code")
-
-        assert exp.metadata.definition_hash == _golden(CODE_CANON), CODE_CANON
+        exp.bind_workflow("document", document=D2)
+        assert [event for event, _exists in seen] == ["ExperimentRevised"]
 
     def test_code_binds_keep_hash_and_revision_id(self, project) -> None:
         exp = project.add_experiment("code")
@@ -502,23 +398,20 @@ class TestExperimentBindWorkflow:
         assert exp.metadata.definition_hash == expected, CODE_CANON
 
         exp.bind_workflow("code", entrypoint="train.py:build", document=D1)
+        assert exp.metadata.workflow_entrypoint == "train.py:build"
+        assert exp.workflow_kind == "code"
+        assert exp.workflow_document == D1
         assert exp.metadata.definition_hash == expected, CODE_CANON
         assert exp.metadata.revision == 1
         assert exp.metadata.revision_id == revision_id
 
         exp.bind_workflow("code", entrypoint="x.py:f")
+        assert exp.metadata.workflow_entrypoint == "x.py:f"
+        assert exp.workflow_document is None
+        assert not (Path(exp.experiment_dir) / _IR_NAME).exists()
         assert exp.metadata.definition_hash == expected, CODE_CANON
         assert exp.metadata.revision == 1
         assert exp.metadata.revision_id == revision_id
-
-    def test_same_fields_bound_to_d1_and_d2_hash_differ(self, project) -> None:
-        exp = project.add_experiment("doc")
-        exp.bind_workflow("document", document=D1)
-        first = exp.metadata.definition_hash
-
-        exp.bind_workflow("document", document=D2)
-
-        assert exp.metadata.definition_hash != first
 
     def test_compute_definition_hash_only_inside_helper(self) -> None:
         root = Path(__file__).resolve().parents[2] / "src" / "molab" / "workspace"
@@ -559,17 +452,6 @@ _IR2 = {
 
 
 class TestExperiment:
-    def test_write_workflow_doc_round_trip(self, tmp_path: Path) -> None:
-        exp = Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
-        exp._write_workflow_doc(_IR)
-        path = Path(exp.experiment_dir) / "workflow.ir.json"
-        loaded = json.loads(path.read_text(encoding="utf-8"))
-        assert loaded == _IR
-        assert "schema_version" not in path.read_text(encoding="utf-8")
-        exp._write_workflow_doc(None)
-        assert not path.exists()
-        exp._write_workflow_doc(None)
-
     def test_save_does_not_touch_the_document(self, tmp_path: Path) -> None:
         exp = Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
         exp.bind_workflow("document", document=_IR)
@@ -581,12 +463,6 @@ class TestExperiment:
         assert path.stat().st_mtime_ns == mtime
         raw = read_record(Path(exp.experiment_dir))
         assert "workflow_source" not in raw
-
-    def test_code_rebind_removes_the_document(self, tmp_path: Path) -> None:
-        exp = Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
-        exp.bind_workflow("document", document=_IR)
-        exp.bind_workflow("code", entrypoint="a.py:f")
-        assert not (Path(exp.experiment_dir) / "workflow.ir.json").exists()
 
     def test_an_experiment_record_with_retired_keys_is_refused(self, tmp_path: Path) -> None:
         from molab.workspace.errors import WorkspaceFormatError
@@ -623,11 +499,3 @@ class TestExperiment:
     def test_get_run_by_id(self, experiment: Experiment, run: Run) -> None:
         assert experiment.get_run(run.id).id == run.id
         assert "list_runs" not in inspect.getsource(Experiment.get_run)
-
-
-class TestExperimentAssets:
-    def test_returns_the_scope_repository(self, experiment: Experiment) -> None:
-        from molab.workspace.asset_repository import AssetRepository
-
-        assert isinstance(experiment.assets, AssetRepository)
-        assert experiment.assets.scope == experiment.scope

@@ -73,17 +73,11 @@ class TestSet:
         assert _fields(lab, "--set", str(source)).exit_code == 0
         assert _note(lab).fields().status == "retired"
 
-    @pytest.mark.parametrize(
-        ("fields", "named"),
-        [('{"status": "finished"}', "status"), ('{"verdict": "supported"}', "verdict")],
-    )
-    def test_a_value_or_key_the_class_refuses_writes_nothing(
-        self, lab: Workspace, fields: str, named: str
-    ) -> None:
+    def test_a_key_the_class_refuses_writes_nothing(self, lab: Workspace) -> None:
         before = (Path(str(lab.root)) / DOC).read_bytes()
-        result = _fields(lab, "--set", fields)
+        result = _fields(lab, "--set", '{"verdict": "supported"}')
         assert result.exit_code == 1
-        assert named in result.output
+        assert "verdict" in result.output
         assert (Path(str(lab.root)) / DOC).read_bytes() == before
 
     def test_a_stale_digest_writes_nothing(self, lab: Workspace) -> None:

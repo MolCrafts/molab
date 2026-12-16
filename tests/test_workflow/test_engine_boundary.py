@@ -79,26 +79,16 @@ def test_no_pydantic_graph_import_anywhere_in_src():
 # ── 2. End is molab-owned and behaviorally equivalent ───────────────────────
 
 
-def test_end_is_molab_owned():
-    import dataclasses
-
-    from molab.workflow import End
-    from molab.workflow.types import End as TypesEnd
-
-    assert End is TypesEnd, "molab.workflow.End must be workflow.types.End."
-    assert End.__module__ == "molab.workflow.types", (
-        "End must be defined by molab, not re-exported from a third-party "
-        f"package (got {End.__module__})."
-    )
-    assert dataclasses.is_dataclass(End), "End stays a dataclass sentinel."
-
-
-def test_end_sentinel_behavior():
+def test_end_is_molab_owned_and_behaves_like_the_retired_sentinel():
+    """The public ``End`` is the frozen dataclass defined in ``workflow.types``."""
     import dataclasses
 
     import pytest
 
     from molab.workflow import End
+    from molab.workflow.types import End as TypesEnd
+
+    assert End is TypesEnd, "molab.workflow.End must be workflow.types.End."
 
     # Bare End() — documented in task-body error messages — is valid.
     assert End().data is None
@@ -106,10 +96,9 @@ def test_end_sentinel_behavior():
     assert End(None).data is None
     assert End(42).data == 42
     assert End(data="x").data == "x"
-    # Value semantics + repr.
+    # Value semantics.
     assert End(1) == End(1)
     assert End(1) != End(2)
-    assert repr(End(42)) == "End(data=42)"
     # Frozen: assignment must fail.
     with pytest.raises(dataclasses.FrozenInstanceError):
         End(1).data = 2  # type: ignore[misc]
@@ -169,7 +158,8 @@ def test_no_new_scheduler_runner_frontier_classes():
 def test_no_basenode_subclasses():
     """AST scan: NO class anywhere under src/molab/workflow/ inherits from
     a ``BaseNode``. Task / Actor remain plain abstractions (see
-    ``test_single_track_compile``); the engine invokes bodies directly."""
+    ``test_compiler``'s single-track compile test); the engine invokes bodies
+    directly."""
     basenode_subclasses: list[str] = []
     for path in _iter_py_files(WORKFLOW_ROOT):
         for cls in _classes_in(path):

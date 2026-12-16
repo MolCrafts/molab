@@ -15,7 +15,6 @@ from molab.workspace.domain import ExecutionMode
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import AgentRef
 from molab.workspace.run_heartbeat import (
-    HEARTBEAT_INTERVAL_SECONDS,
     HEARTBEAT_STALE_SECONDS,
     heartbeat_age,
     is_stale,
@@ -56,18 +55,20 @@ def _age(path: Path, seconds: float) -> None:
 
 
 class TestTouch:
-    def test_touch_refreshes_the_directory_and_writes_no_file(self, run) -> None:
+    def test_touch_refreshes_the_directory_and_writes_nothing_else(self, run) -> None:
         run.materialize()
         execution_id = _queued(run)
         attempt = _attempt(run, execution_id)
+        record = Path(str(run.run_dir)) / "index.md"
         before = sorted(p.name for p in attempt.iterdir())
+        record_before = record.read_bytes()
         _age(attempt, 10.0)
 
         touch_attempt(run, execution_id)
 
         assert heartbeat_age(run, execution_id) < 5.0
         assert sorted(p.name for p in attempt.iterdir()) == before
-        assert not (attempt / "alive").exists()
+        assert record.read_bytes() == record_before
 
     def test_a_gone_directory_has_no_age(self, run) -> None:
         run.materialize()
@@ -102,25 +103,6 @@ class TestIsStale:
 
 
 class TestOwnerHeartbeat:
-    def test_the_owner_touches_its_directory_without_rewriting_the_run_record(self, run) -> None:
-        assert HEARTBEAT_INTERVAL_SECONDS == 30.0
-        with run.start() as ctx:
-            attempt = _attempt(run, ctx.id)
-            record = Path(str(run.run_dir)) / "index.md"
-            assert not (attempt / "alive").exists()
-            _age(attempt, 10.0)
-            before = record.read_bytes()
-
-            touch_attempt(run, ctx.id)  # one beat of the owner's thread
-
-            assert heartbeat_age(run, ctx.id) < 5.0
-            assert record.read_bytes() == before
-
-    def test_a_sealed_attempt_leaves_no_heartbeat_file(self, run) -> None:
-        with run.start() as ctx:
-            pass
-        assert not (_attempt(run, ctx.id) / "alive").exists()
-
     def test_nothing_is_written_before_the_context_is_entered(self, experiment) -> None:
         fresh = experiment.add_run(params={"lr": 9e-9})
         fresh.start()  # constructed but not entered: no attempt

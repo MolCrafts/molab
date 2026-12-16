@@ -11,6 +11,7 @@ from molab.knowledge.concept import (
     Concept,
     Knowledge,
     append_link,
+    backlinks_to,
 )
 from molab.knowledge.concepts import Literature, Note
 from molab.knowledge.errors import KnowledgeNotFoundError
@@ -53,9 +54,7 @@ class TestConceptIdentity:
         b = Concept(str(tmp_path / "x" / ".." / "n"))
         assert a == b
         assert len({a, b}) == 1
-
-    def test_differing_directories_are_not_equal(self, tmp_path: Path) -> None:
-        assert Concept(tmp_path / "a") != Concept(tmp_path / "b")
+        assert Concept(tmp_path / "a") != a
 
     def test_construction_touches_no_disk(self, tmp_path: Path) -> None:
         concept = Concept(tmp_path / "not-yet")
@@ -66,21 +65,7 @@ class TestConceptIdentity:
 class TestConceptRef:
     """``.ref`` — the strict cross-reference verb: knowledge → knowledge only."""
 
-    def test_ref_by_object_appends_the_typed_golden_line(self, tmp_path: Path) -> None:
-        src = Note(tmp_path / "idea")
-        dst = Literature(tmp_path / "smith2024")
-        dst.write("Smith et al. 2024\n")
-
-        src.ref(dst, text="smith2024", role="derived_from")
-
-        assert (
-            (tmp_path / "idea.md")
-            .read_text()
-            .endswith("- [@derived_from smith2024](smith2024.md)\n")
-        )
-        assert src.links() == [(str(dst.path), "derived_from")]
-
-    def test_ref_by_path_and_str_path_match_the_object_form(self, tmp_path: Path) -> None:
+    def test_ref_by_object_path_or_str_appends_the_typed_line(self, tmp_path: Path) -> None:
         dst = Literature(tmp_path / "smith2024")
         dst.write("Smith et al. 2024\n")
 
@@ -133,19 +118,6 @@ class TestConceptRef:
         assert (tmp_path / "idea.md").read_text().endswith("- [planned.md](planned.md)\n")
         assert src.links() == [(str(tmp_path / "planned.md"), "references")]
 
-    def test_a_run_directory_object_is_rejected(self, tmp_path: Path) -> None:
-        coordinate = Concept(_run_dir(tmp_path))
-        assert type(coordinate) is Concept
-
-        src = Note(tmp_path / "idea")
-        src.write("# Idea\n")
-        before = (tmp_path / "idea.md").read_text()
-
-        with pytest.raises(TypeError):
-            src.ref(coordinate)
-
-        assert (tmp_path / "idea.md").read_text() == before
-
     def test_a_run_directory_path_is_rejected_in_the_path_branch(self, tmp_path: Path) -> None:
         run_dir = _run_dir(tmp_path)
         src = Note(tmp_path / "idea")
@@ -170,7 +142,8 @@ class TestConceptRef:
         src.write("# Idea\n")
         before = (tmp_path / "idea.md").read_text()
 
-        for bad in (Coordinate(), 42, "projects/p/experiments/e"):
+        run_dir = Concept(_run_dir(tmp_path))  # a bare Concept, not a document class
+        for bad in (Coordinate(), run_dir, 42, "projects/p/experiments/e"):
             with pytest.raises(TypeError):
                 src.ref(bad)
 
@@ -188,15 +161,6 @@ class TestConceptRef:
         assert (tmp_path / "idea.md").read_text() == before
 
 
-class TestKnowledgeAlias:
-    """``Concept`` is ``Knowledge``."""
-
-    def test_concept_is_knowledge(self) -> None:
-        from molab.knowledge.concept import Knowledge
-
-        assert Concept is Knowledge
-
-
 class TestHostConstruction:
     """``Concept(host, name)`` — the host supplies path and filesystem."""
 
@@ -207,26 +171,22 @@ class TestHostConstruction:
 
         assert note.path == Path(str(experiment.resolve())) / "knowledges" / "tg-cooling.md"
 
-    def test_a_bare_class_is_not_a_document(self, experiment: Experiment) -> None:
+    def test_a_bare_class_is_not_a_document_and_touches_no_disk(
+        self, experiment: Experiment
+    ) -> None:
         with pytest.raises(TypeError, match="not a knowledge document"):
             Concept(experiment, "records")
 
-    def test_construction_touches_no_disk(self, experiment: Experiment) -> None:
-        with pytest.raises(TypeError):
-            Knowledge(experiment, "x")
-
         assert not (Path(str(experiment.resolve())) / "knowledges").exists()
 
-    def test_the_hosts_own_disk_is_adopted(self, experiment: Experiment) -> None:
-        assert Note(experiment, "x").fs is experiment.fs
-
-    def test_a_path_host_yields_the_local_filesystem(self, tmp_path: Path) -> None:
-        assert isinstance(Note(tmp_path / "wiki", "x").fs, LocalFS)
-
-    def test_an_explicit_fs_wins_over_the_hosts_disk(self, tmp_path: Path) -> None:
+    def test_the_filesystem_is_explicit_then_the_hosts_then_local(
+        self, experiment: Experiment, tmp_path: Path
+    ) -> None:
         disk = LocalFS()
 
         assert Note(tmp_path / "wiki", "x", fs=disk).fs is disk
+        assert Note(experiment, "x").fs is experiment.fs
+        assert isinstance(Note(tmp_path / "wiki", "x").fs, LocalFS)
 
     def test_an_unrecognised_host_fast_fails(self, tmp_path: Path) -> None:
         class Coordinate:
@@ -245,28 +205,6 @@ class TestHostConstruction:
         assert not hasattr(note, "_host")
         assert note == twin
         assert hash(note) == hash(twin)
-
-    def test_the_single_argument_path_form_is_unchanged(self) -> None:
-        assert Knowledge("/wiki/cooling").path == Path("/wiki/cooling")
-        assert Concept("/wiki/cooling").path == Path("/wiki/cooling")
-
-    def test_the_first_ref_lands_the_bytes_at_the_host_path(self, experiment: Experiment) -> None:
-        note = Note(experiment, "idea")
-        literature = Literature(experiment, "smith")
-        literature.write("Smith et al. 2024\n")
-
-        note.ref(literature, role="cites")
-
-        assert note.path.is_file()
-        assert "@cites" in note.path.read_text()
-
-    def test_the_first_write_lands_the_bytes_at_the_host_path(self, experiment: Experiment) -> None:
-        note = Note(experiment, "plan")
-        assert not note.path.exists()
-
-        note.write("# Plan\n")
-
-        assert note.path.read_text().endswith("# Plan\n")
 
 
 def _workspace(tmp_path: Path, name: str = "lab") -> Workspace:
@@ -363,15 +301,6 @@ class TestConceptSearch:
 
         assert {hit.entry.path for hit in notes.hits} == {"knowledges/cooling.md"}
         assert {hit.entry.path for hit in papers.hits} == {"knowledges/paper.md"}
-
-    def test_entry_type_and_title_come_from_the_document(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        Note(ws, "cooling").write("# Cooling rate\n\ncool the sample\n")
-
-        hit = Knowledge(ws.root).search("cooling").hits[0]
-
-        assert hit.entry.cls == "Note"
-        assert hit.entry.title == "Cooling rate"
 
     def test_tag_keeps_only_tagged_documents(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
@@ -491,18 +420,6 @@ class TestConceptMoveTo:
         with pytest.raises(ValueError):
             note.move_to(experiment, stem="", relink=False)
 
-    def test_an_existing_stem_destination_is_refused(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        experiment = ws.add_project("p").add_experiment("e")
-        note = Note(ws, "a")
-        note.write("# A\n")
-        dest = Path(experiment.resolve()) / "knowledges" / "Mixed_Case.v2.md"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text("# there\n")
-
-        with pytest.raises(FileExistsError):
-            note.move_to(experiment, stem="Mixed_Case.v2", relink=False)
-
     def test_omitted_within_matches_the_workspace_root(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         cited, reader = _pair(ws)
@@ -565,6 +482,8 @@ class TestConceptBacklinks:
         found = cited.backlinks(within=ws.root)
 
         assert found == [Backlink(source=reader, role="cites")]
+        # The free function keeps the self edge; only the method drops it.
+        assert len(backlinks_to([str(cited.path)], within=ws.root, fs=LocalFS())) == 2
 
 
 class TestConceptExport:
@@ -633,26 +552,6 @@ class TestConceptLinks:
         assert note.links() == [("https://doi.org/10.1/x", "cites")]
 
 
-class TestAppendLink:
-    def test_a_ref_string_is_written_verbatim(self, tmp_path: Path) -> None:
-        src = Note(tmp_path / "src")
-        src.write("# S\n")
-
-        append_link(src, "molab:experiment/E1/run/R1", role="derived_from")
-
-        assert src.read().endswith("- [@derived_from R1](molab:experiment/E1/run/R1)\n")
-
-    def test_a_molab_ref_is_written_verbatim(self, tmp_path: Path) -> None:
-        from molab.workspace.refs import MolabRef
-
-        src = Note(tmp_path / "src")
-        src.write("# S\n")
-
-        append_link(src, MolabRef(experiment_id="E1", run_id="R1"), role="derived_from")
-
-        assert src.read().endswith("- [@derived_from R1](molab:experiment/E1/run/R1)\n")
-
-
 class TestConceptWrite:
     def test_finding_write_renders_the_source_link_once(self, tmp_path: Path) -> None:
         from molab.knowledge.concepts import Finding
@@ -697,52 +596,19 @@ class TestConceptWrite:
 
 
 class TestBacklinksTo:
-    def test_a_ref_link_is_found(self, tmp_path: Path) -> None:
-        from molab.knowledge.concept import backlinks_to
+    def test_a_plain_or_spanned_ref_matches_the_canonical_target(self, tmp_path: Path) -> None:
+        ws = _workspace(tmp_path)
+        plain = Note(ws, "plain")
+        plain.write("- [@derived_from R1](molab:experiment/E1/run/R1)\n")
+        spanned = Note(ws, "spanned")
+        spanned.write("- [@derived_from R1](molab:experiment/E1/run/R1#L3-L9)\n")
 
-        ws = Workspace(tmp_path / "lab", name="Lab")
-        ws.materialize()
-        note = Note(Path(ws.root) / "knowledges" / "a")
-        note.write("- [@derived_from R1](molab:experiment/E1/run/R1)\n")
+        found = backlinks_to(["molab:experiment/E1/run/R1"], within=ws.root, fs=LocalFS())
 
-        found = backlinks_to(
-            ["molab:experiment/E1/run/R1"],
-            within=ws.root,
-            fs=LocalFS(),
-        )
-
-        assert [(link.source.path, link.role) for link in found] == [(note.path, "derived_from")]
-        assert note.backlinks() == []
-
-    def test_concept_backlinks_drop_self_edges(self, tmp_path: Path) -> None:
-        from molab.knowledge.concept import backlinks_to
-
-        ws = Workspace(tmp_path / "lab", name="Lab")
-        ws.materialize()
-        note = Note(Path(ws.root) / "knowledges" / "a")
-        note.write("# A\n")
-        append_link(note, note, role="cites")
-
-        found = backlinks_to([str(note.path)], within=ws.root, fs=LocalFS())
-
-        assert len(found) == 1
-        assert note.backlinks() == []
-
-    def test_a_spanned_ref_matches_the_canonical_target(self, tmp_path: Path) -> None:
-        from molab.knowledge.concept import backlinks_to
-
-        ws = Workspace(tmp_path / "lab", name="Lab")
-        ws.materialize()
-        note = Note(Path(ws.root) / "knowledges" / "a")
-        note.write("- [@derived_from R1](molab:experiment/E1/run/R1#L3-L9)\n")
-
-        found = backlinks_to(
-            ["molab:experiment/E1/run/R1"],
-            within=ws.root,
-            fs=LocalFS(),
-        )
-
-        assert [(link.source.path, link.role) for link in found] == [(note.path, "derived_from")]
+        assert sorted((link.source.path, link.role) for link in found) == [
+            (plain.path, "derived_from"),
+            (spanned.path, "derived_from"),
+        ]
 
 
 class TestRetargetLinks:
@@ -791,13 +657,6 @@ class TestRetargetLinks:
         assert count == 1
         assert "`C[N+](C)(C)C`" in new and "[a](b.md)" in new and "[c](../d.md)" in new
 
-    def test_the_private_wrapper_delegates(self) -> None:
-        import inspect
-
-        from molab.knowledge.concept import _retarget_links
-
-        assert "retarget_links(" in inspect.getsource(_retarget_links)
-
 
 class TestAppendSourceLinks:
     def test_qualified_sources_append_once_each(self) -> None:
@@ -826,49 +685,14 @@ class TestAppendSourceLinks:
         experiment_ref = str(MolabRef(experiment_id="E"))
         body = f"- [@derived_from R]({run_ref})\n"
 
-        new, appended = append_source_links(
-            body,
-            [
-                SourceRef(kind="run", ref=run_ref),
-                SourceRef(kind="experiment", ref=experiment_ref),
-            ],
-            base_dir="/w",
-        )
+        run = SourceRef(kind="run", ref=run_ref)
+        experiment = SourceRef(kind="experiment", ref=experiment_ref)
+
+        new, appended = append_source_links(body, [run, experiment, experiment], base_dir="/w")
 
         assert appended == 1
         assert new.count(run_ref) == 1
-        assert experiment_ref in new
-
-    def test_duplicate_inputs_append_once(self) -> None:
-        from molab.knowledge.concept import append_source_links
-        from molab.knowledge.knowledge_item import SourceRef
-        from molab.workspace.refs import MolabRef
-
-        source = SourceRef(kind="run", ref=str(MolabRef(experiment_id="E", run_id="R")))
-
-        _body, appended = append_source_links("", [source, source], base_dir="/w")
-
-        assert appended == 1
-
-    def test_a_reference_source_uses_cites(self) -> None:
-        from molab.knowledge.concept import append_source_links
-        from molab.knowledge.knowledge_item import SourceRef
-
-        body, appended = append_source_links(
-            "",
-            [SourceRef(kind="reference", ref="https://doi.org/10.1/x")],
-            base_dir="/w",
-        )
-
-        assert appended == 1
-        assert "@cites" in body
-
-    def test_a_bare_run_id_raises(self) -> None:
-        from molab.knowledge.concept import append_source_links
-        from molab.knowledge.knowledge_item import SourceRef
-
-        with pytest.raises(ValueError):
-            append_source_links("", [SourceRef(kind="run", ref="R")], base_dir="/w")
+        assert new.count(f"({experiment_ref})") == 1
 
 
 class TestConceptWriteReplace:
@@ -925,15 +749,6 @@ class TestConceptOpen:
         with pytest.raises(KnowledgeNotFoundError):
             _open_document(directory)
 
-    def test_frontmatter_class_selects_the_subclass(self, tmp_path: Path) -> None:
-        from molab.knowledge.concepts import _open_document
-
-        path = tmp_path / "knowledges" / "f.md"
-        path.parent.mkdir()
-        path.write_text("---\nclass: Finding\n---\n\n# F\n")
-
-        assert type(_open_document(path)).__name__ == "Finding"
-
     def test_an_unknown_class_is_not_opened(self, tmp_path: Path) -> None:
         from molab.knowledge.concepts import _open_document
 
@@ -976,26 +791,37 @@ class TestKnowledgeRootHandle:
 class TestAppendLinkTargets:
     """``append_link`` is the one writer; its target may be any linkable thing."""
 
-    def test_a_live_entity_links_by_its_ref(self, tmp_path: Path) -> None:
-        from molab.knowledge.concept import append_link
-        from molab.workspace import Workspace
-        from molab.workspace.refs import ref_of
+    def test_a_ref_string_a_molab_ref_or_a_live_entity_link_by_ref(self, tmp_path: Path) -> None:
+        from molab.workspace.refs import MolabRef, ref_of
 
-        ws = Workspace(tmp_path / "lab", name="lab")
-        ws.materialize()
+        ws = _workspace(tmp_path)
         experiment = ws.add_project("p").add_experiment("e")
-        note = Note(Path(str(ws.root)) / "knowledges" / "idea")
+        line = "- [@derived_from R1](molab:experiment/E1/run/R1)\n"
+        for index, target in enumerate(
+            ("molab:experiment/E1/run/R1", MolabRef(experiment_id="E1", run_id="R1"))
+        ):
+            src = Note(ws, f"src{index}")
+            src.write("# S\n")
+            append_link(src, target, role="derived_from")
+            assert src.read().endswith(line)
+
+        note = Note(ws, "idea")
         note.write("# Idea\n")
-
         append_link(note, experiment, role="derived_from")
-
         assert [(e.target, e.role) for e in note.links()] == [
             (str(ref_of(experiment)), "derived_from")
         ]
 
-    def test_an_object_that_names_nothing_is_refused(self, tmp_path: Path) -> None:
-        from molab.knowledge.concept import append_link
+    def test_a_bare_directory_keeps_its_path(self, tmp_path: Path) -> None:
+        run_dir = _run_dir(tmp_path)
+        note = Note(tmp_path / "idea")
+        note.write("# Idea\n")
 
+        append_link(note, run_dir, role="references")
+
+        assert note.links() == [(str(run_dir), "references")]
+
+    def test_an_object_that_names_nothing_is_refused(self, tmp_path: Path) -> None:
         note = Note(tmp_path / "idea")
         note.write("# Idea\n")
 

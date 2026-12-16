@@ -3,8 +3,8 @@
 - ``link_target`` — a document is its path, a project / experiment / run /
   asset is its ``molab:`` reference;
 - ``default_role_for`` — the per-kind default from the frozen vocabulary;
-- ``summarize_entity`` — a pure read projection, with all three ``title``
-  branches plus the ``Asset`` branch, each pinned by its own test.
+- ``summarize_entity`` — a pure read projection: a folder, a document and an
+  ``Asset`` (the document title rule itself is pinned in ``test_knowledge.py``).
 
 Missing preconditions (an ``Asset`` with no root, no record dir, a foreign
 target) raise — never a silent fallback.
@@ -92,37 +92,6 @@ class TestSummarizeEntity:
             "My Note",
         )
 
-    def test_a_reference_kind_title_comes_from_the_head(self, tmp_path: Path) -> None:
-        document = Literature(tmp_path / "abstract-1")
-        document.write(fields={"title": "Head Title"})
-
-        summary = summarize_entity(document)
-
-        assert (summary.id, summary.kind, summary.title) == (
-            str(document.path),
-            "Literature",
-            "Head Title",
-        )
-
-    def test_a_literature_falls_back_to_its_bib_title(self, experiment: Any) -> None:
-        lit = Literature(experiment, "Smith 2024")
-        lit.write(fields={"title": "Smith 2024", "year": 2024})
-
-        summary = summarize_entity(lit)
-
-        assert (summary.id, summary.kind, summary.title) == (
-            str(lit.path),
-            "Literature",
-            "Smith 2024",
-        )
-
-    def test_a_document_title_is_its_h1_else_its_name(self, experiment: Any) -> None:
-        titled = Note.mount(experiment, "Titled", body="# A Real Title\n")
-        untitled = Note.mount(experiment, "Untitled")
-
-        assert summarize_entity(titled).title == "A Real Title"
-        assert summarize_entity(untitled).title == "Untitled"
-
     def test_a_folder_title_prefers_its_index_h1(self, run: Any) -> None:
         run.write_index("# Nice Run Title\n\nnotes")
 
@@ -144,12 +113,3 @@ class TestEmbed:
 
         assert [(e.target, e.role) for e in note.links()] == [(str(ref_of(run)), "derived_from")]
         assert f"]({ref_of(run)})" in note.path.read_text()
-
-    def test_a_concept_target_round_trips_through_its_own_path(
-        self, note: Note, experiment: Any
-    ) -> None:
-        other = Note.mount(experiment, "Background")
-
-        append_link(note, other, role="cites")
-
-        assert [(Path(e.target).name, e.role) for e in note.links()] == [("background.md", "cites")]

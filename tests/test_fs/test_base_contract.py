@@ -46,16 +46,10 @@ def tree(tmp_path: Path) -> Path:
 
 
 class TestLs:
-    def test_plain_ls_hides_dotfiles(self, fs: FileSystem, tree: Path) -> None:
+    def test_hidden_and_dot_entries_follow_the_flags(self, fs: FileSystem, tree: Path) -> None:
         (tree / ".hidden").write_text("h")
         assert fs.ls(tree) == ["file.txt", "sub"]
-
-    def test_A_keeps_hidden_names_without_dot_dot(self, fs: FileSystem, tree: Path) -> None:
-        (tree / ".hidden").write_text("h")
         assert fs.ls(tree, A=True) == [".hidden", "file.txt", "sub"]
-
-    def test_a_includes_dot_and_dotdot(self, fs: FileSystem, tree: Path) -> None:
-        (tree / ".hidden").write_text("h")
         assert fs.ls(tree, a=True) == [".", "..", ".hidden", "file.txt", "sub"]
 
     def test_long_listing_reports_types_size_and_mtime(self, fs: FileSystem, tree: Path) -> None:
@@ -78,10 +72,6 @@ class TestLs:
         with pytest.raises(NotADirectoryError):
             fs.ls(tree / "file.txt", A=True, l=True)
 
-    def test_empty_directory_is_empty_list(self, fs: FileSystem, tmp_path: Path) -> None:
-        (tmp_path / "empty").mkdir()
-        assert fs.ls(tmp_path / "empty", A=True, l=True) == []
-
 
 class TestLsSymlinks:
     def test_symlink_to_dir_reports_dir_and_symlink(self, tree: Path) -> None:
@@ -96,23 +86,15 @@ class TestLsSymlinks:
 
 
 class TestReadRange:
-    def test_returns_requested_slice(self, fs: FileSystem, tree: Path) -> None:
+    def test_slice_clamps_at_eof(self, fs: FileSystem, tree: Path) -> None:
         assert fs.read_range(tree / "file.txt", 2, 3) == b"cde"
-
-    def test_short_read_at_eof(self, fs: FileSystem, tree: Path) -> None:
         assert fs.read_range(tree / "file.txt", 8, 100) == b"ij"
-
-    def test_offset_past_eof_is_empty(self, fs: FileSystem, tree: Path) -> None:
         assert fs.read_range(tree / "file.txt", 50, 10) == b""
-
-    def test_zero_length_is_empty(self, fs: FileSystem, tree: Path) -> None:
         assert fs.read_range(tree / "file.txt", 0, 0) == b""
 
-    def test_negative_offset_raises_value_error(self, fs: FileSystem, tree: Path) -> None:
+    def test_negative_offset_or_length_raises_value_error(self, fs: FileSystem, tree: Path) -> None:
         with pytest.raises(ValueError, match="non-negative"):
             fs.read_range(tree / "file.txt", -1, 5)
-
-    def test_negative_length_raises_value_error(self, fs: FileSystem, tree: Path) -> None:
         with pytest.raises(ValueError, match="non-negative"):
             fs.read_range(tree / "file.txt", 0, -5)
 
@@ -122,11 +104,10 @@ class TestReadRange:
 
 
 class TestBulk:
-    def test_no_batched_method_is_a_noop(self) -> None:
-        with bulk(LocalFS()):
-            pass  # Must not raise.
-
     def test_enters_batched_when_available(self) -> None:
+        with bulk(LocalFS()):  # No ``batched`` member: a no-op, not an error.
+            pass
+
         import contextlib
 
         entered: list[str] = []
@@ -144,10 +125,8 @@ class TestBulk:
 
 
 class TestProtocolConformance:
-    def test_local_filesystem_satisfies_protocol(self) -> None:
-        assert isinstance(LocalFS(), FileSystem)
-
     def test_bulk_members_are_declared_on_the_protocol(self) -> None:
+        assert isinstance(LocalFS(), FileSystem)
         # Guards against the members being added to an implementation but not
         # the Protocol, which would let a third-party backend omit them.
         assert hasattr(FileSystem, "ls")

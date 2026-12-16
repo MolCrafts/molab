@@ -62,6 +62,7 @@ class TestStatSyscallBudget:
             "extra round-trips on a network mount"
         )
         assert result.is_file and not result.is_dir
+        assert LocalFS().stat(tmp_path).is_dir
 
     def test_lstat_costs_exactly_one_syscall(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -73,10 +74,6 @@ class TestStatSyscallBudget:
         LocalFS().lstat(target)
 
         assert (counter.lstat, counter.path_type_checks) == (1, 0)
-
-    def test_stat_reports_directories(self, tmp_path: Path) -> None:
-        result = LocalFS().stat(tmp_path)
-        assert result.is_dir and not result.is_file
 
 
 class TestLstatSymlinkSemantics:
@@ -113,20 +110,3 @@ class TestLs:
         assert LocalFS().ls(tmp_path) == ["f0.txt", "f1.txt", "f2.txt", "f3.txt", "f4.txt"]
         assert ".hidden" in LocalFS().ls(tmp_path, A=True)
         assert seen == [], "plain ls and ls -A must not stat each entry"
-
-    def test_long_listing_fills_size_and_mtime(self, tmp_path: Path) -> None:
-        (tmp_path / "a.txt").write_text("12345")
-        entry = LocalFS().ls(tmp_path, l=True)[0]
-        assert entry.name == "a.txt"
-        assert entry.size == 5 and entry.mtime > 0
-
-
-class TestReadRangeMemory:
-    def test_reads_only_the_window_of_a_large_file(self, tmp_path: Path) -> None:
-        big = tmp_path / "big.bin"
-        with big.open("wb") as fh:
-            fh.truncate(200 * 1024 * 1024)  # Sparse: 200 MB that costs no disk.
-
-        chunk = LocalFS().read_range(big, 100 * 1024 * 1024, 64)
-
-        assert len(chunk) == 64, "a range read must not scale with the file"

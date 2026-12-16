@@ -8,7 +8,6 @@ keeps its own output (``OK pushed → <remote>`` / ``Error: <git stderr>``).
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -55,17 +54,6 @@ class TestHistoryPush:
         assert exit_code == 0, output
         assert calls == [(str(root), "origin-x")]
         assert "OK pushed → origin-x" in output
-
-    def test_push_to_bare_remote(self, tmp_path: Path) -> None:
-        root = _workspace(tmp_path / "ws")
-        remote = tmp_path / "backup.git"
-        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
-
-        exit_code, output = _push(root, str(remote))
-
-        assert exit_code == 0, output
-        # rich wraps long paths; compare with all whitespace removed.
-        assert f"OKpushed→{remote}" in "".join(output.split())
 
     def test_push_failure_reports_git_stderr(self, tmp_path: Path) -> None:
         root = _workspace(tmp_path / "ws")

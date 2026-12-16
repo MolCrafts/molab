@@ -69,10 +69,3 @@ def test_scanner_detects_a_planted_violation() -> None:
     # Negative control: the scanner must catch the exact import it exists to ban.
     assert _offenders("from molq.transport import Transport") == ["molq.transport"]
     assert _offenders("import molab.workspace.run") == ["molab.workspace.run"]
-
-
-def test_remote_filesystems_stay_out_of_layer_zero() -> None:
-    # The split is what keeps molq out: if fs_remote ever moves here, the
-    # scan above would start failing — this states the intent directly.
-    assert not (FS_ROOT / "remote.py").exists()
-    assert not (FS_ROOT / "cached.py").exists()

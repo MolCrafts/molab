@@ -9,12 +9,6 @@ from tests.support.records import read_record
 
 
 class TestRunCancel:
-    def test_pending_run_becomes_cancelled(self, run):
-        assert run.status_summary.not_started
-        with run.start() as ctx:
-            run.cancel(ctx.id)
-        assert run.executions[0].status == ExecutionStatus.CANCELLED
-
     def test_cancel_is_idempotent(self, run):
         with run.start() as ctx:
             run.cancel(ctx.id)

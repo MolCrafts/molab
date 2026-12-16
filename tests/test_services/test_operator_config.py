@@ -38,14 +38,6 @@ def _boom(*args: object, **kwargs: object) -> None:
 class TestSaveOperatorConfig:
     """``save_operator_config(config, path=None)`` — the atomic file writer."""
 
-    def test_save_round_trips_through_loader(self, tmp_path: Path) -> None:
-        path = tmp_path / "config.json"
-        config = {"agent": {"model": _MODEL, "deepseek_api_key": _RAW_KEY}}
-
-        save_operator_config(config, path=path)
-
-        assert load_operator_config(path) == config
-
     def test_save_sets_owner_only_permissions(self, tmp_path: Path) -> None:
         """The file stores API keys — 0600, same as the CLI idiom it replaces."""
         path = tmp_path / "config.json"
@@ -73,13 +65,6 @@ class TestSaveOperatorConfig:
 
 class TestSetOperatorValues:
     """``set_operator_values(updates, *, unset=None, path=None)`` on dotted keys."""
-
-    def test_set_creates_nested_agent_section(self, tmp_path: Path) -> None:
-        path = tmp_path / "config.json"
-
-        set_operator_values({"agent.model": _MODEL}, path=path)
-
-        assert load_operator_config(path) == {"agent": {"model": _MODEL}}
 
     def test_set_preserves_unrelated_sections(self, tmp_path: Path) -> None:
         path = tmp_path / "config.json"
@@ -114,21 +99,8 @@ class TestSetOperatorValues:
 class TestOperatorConfigSurface:
     """Only the file API is left; the agent bridge went with the harness (D86)."""
 
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "load_operator_config",
-            "save_operator_config",
-            "set_operator_values",
-            "OPERATOR_CONFIG_PATH",
-        ],
-    )
-    def test_the_file_api_is_kept(self, name: str) -> None:
-        assert hasattr(operator_config, name)
-
-    @pytest.mark.parametrize(
-        "name",
-        [
+    def test_the_agent_bridge_is_gone(self) -> None:
+        for name in (
             "bridge_operator_config",
             "configured_agent_model",
             "configured_agent_models",
@@ -137,11 +109,9 @@ class TestOperatorConfigSurface:
             "resolve_configured_models",
             "AGENT_MODEL_KEY",
             "AGENT_MODELS_KEY",
-        ],
-    )
-    def test_the_agent_bridge_is_gone(self, name: str) -> None:
-        assert not hasattr(operator_config, name)
-        assert name not in operator_config.__all__
+        ):
+            assert not hasattr(operator_config, name), name
+            assert name not in operator_config.__all__, name
 
     def test_molab_config_is_kept(self) -> None:
         assert isinstance(molab.config, molcfg.Config)

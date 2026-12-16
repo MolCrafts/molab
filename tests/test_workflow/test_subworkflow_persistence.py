@@ -28,11 +28,11 @@ from molab.workspace import Workspace
 INNER_TASKS = {"load", "normalize", "scale"}
 
 
-def _new_run(tmp_path: pathlib.Path, params: dict | None = None):
+def _new_run(tmp_path: pathlib.Path):
     ws = Workspace(tmp_path / "lab")
     project = ws.add_project(name="p")
     experiment = project.add_experiment(name="e")
-    return experiment.add_run(params=params or {})
+    return experiment.add_run(params={})
 
 
 def _build_inner() -> Workflow:
@@ -76,30 +76,6 @@ def _task_statuses(doc: dict) -> dict[str, str]:
 
 
 class TestSubWorkflowPersistence:
-    @pytest.mark.asyncio
-    async def test_parent_doc_describes_outer_graph_after_success(
-        self, tmp_path: pathlib.Path
-    ) -> None:
-        outer = (Workflow(name="outer-doc").add(SubWorkflow(_build_inner()), name="sub")).compile()
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute(outer, run_context=ctx)
-
-        assert result.status == "succeeded"
-        doc = _load_doc(run, result.execution_id)
-        # OUTER graph only — never the inner spec's document.
-        assert doc["workflow_name"] == "outer-doc"
-        statuses = _task_statuses(doc)
-        assert set(statuses) == {"sub"}
-        assert not (set(statuses) & INNER_TASKS)
-        assert statuses["sub"] == "completed"
-        assert doc["workflow_hash"] == outer.workflow_hash
-
-        # The recorded outputs are the outer nodes' only.
-        outputs = read_outputs(run, result.execution_id)
-        assert set(outputs) == {"sub"}
-        assert outputs["sub"] == pytest.approx(1.75)
-
     @pytest.mark.asyncio
     async def test_parent_doc_intact_after_inner_failure(self, tmp_path: pathlib.Path) -> None:
         outer = (

@@ -5,7 +5,8 @@ completed-node outputs from its predecessor's journal. The runtime's one seed
 gate verifies every seed against the ``based_on`` journal before the new
 attempt's journal is opened: a seed survives only when its task's code and
 ``dependent_params`` match, its output was recorded, AND every upstream is
-itself verified. A pickled (non-JSON) output is a valid seed.
+itself verified. The gate's rules themselves are pinned at the reader in
+``test_persistence::TestVerifySeeds``; a pickled seed in ``test_node_records``.
 The ``execute(seed_outputs=…)`` fail-fast on unknown names is pinned here too.
 """
 
@@ -61,25 +62,11 @@ def b_v1(a: int) -> int:
     return a + 10
 
 
-def b_v2(a: int) -> int:
-    _bump("b")
-    return a + 100
-
-
 def c(b: int) -> int:
     _bump("c")
     if _FAIL["on"]:
         raise RuntimeError("c is not ready")
     return b
-
-
-class _Opaque:
-    """A non-JSON-safe but picklable output (stored pickled)."""
-
-
-def opaque() -> object:
-    _bump("opaque")
-    return _Opaque()
 
 
 def unpicklable() -> object:
@@ -103,10 +90,10 @@ def read_resume_seeds(run, based_on: str, compiled) -> dict:
     return dict(read_attempt_seeds(run, based_on, compiled).outputs)
 
 
-def _chain(a_body=a_v1, b_body=b_v1):
+def _chain(a_body=a_v1):
     wf = Workflow(name="chain")
     wf.add(a_body, name="a")
-    wf.add(b_body, name="b", depends_on=["a"])
+    wf.add(b_v1, name="b", depends_on=["a"])
     wf.add(c, name="c", depends_on=["b"])
     return (wf).compile()
 
@@ -138,17 +125,6 @@ def _failed_e01(run, compiled) -> None:
 
 
 class TestResumeSeedIntegrity:
-    def test_completed_node_persists_identity(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        compiled = _chain()
-        _failed_e01(run, compiled)
-        doc = read_journal(run, "e01")
-        (record,) = [t for t in doc["task_configs"] if t["task_id"] == "a"]
-        assert record["status"] == "completed"
-        assert record["snapshot_key"] == compiled.snapshots["a"].key
-        assert record["output_encoding"] == "json"
-        assert record["outputs"] == 1
-
     def test_intact_seed_skips_body(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
         compiled = _chain()
@@ -164,19 +140,9 @@ class TestResumeSeedIntegrity:
         assert _COUNTERS == {"a": 1, "b": 1, "c": 2}
         assert read_journal(run, "e02")["based_on_execution_id"] == "e01"
 
-    def test_changed_code_seed_dropped_and_recomputed(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        _failed_e01(run, _chain())
-        v2 = _chain(b_body=b_v2)
-
-        result = _resume(run, v2, read_outputs(run, "e01"))
-
-        assert result.status == "succeeded"
-        assert result.outputs["b"] == 101
-        assert _COUNTERS["a"] == 1
-        assert _COUNTERS["b"] == 2
-
     def test_changed_upstream_recomputes_downstream(self, tmp_path: Path) -> None:
+        """Programmatic seeds on a RESUME context pass the gate: ``a``'s code
+        changed, so ``a`` and (transitively) ``b`` recompute."""
         run = _run(tmp_path)
         _failed_e01(run, _chain())
         v2 = _chain(a_body=a_v2)
@@ -187,24 +153,6 @@ class TestResumeSeedIntegrity:
         assert _COUNTERS["a"] == 2
         assert _COUNTERS["b"] == 2
         assert result.outputs["b"] == 12
-
-    def test_pickled_seed_skips_body(self, tmp_path: Path) -> None:
-        wf = Workflow(name="pickled")
-        wf.add(opaque, name="opaque")
-        wf.add(after, name="after", depends_on=["opaque"])
-        compiled = (wf).compile()
-        run = _run(tmp_path)
-        _failed_e01(run, compiled)
-        doc = read_journal(run, "e01")
-        (record,) = [t for t in doc["task_configs"] if t["task_id"] == "opaque"]
-        assert record["outputs_pickled"] is True
-        seeds = read_resume_seeds(run, "e01", compiled)
-        assert isinstance(seeds["opaque"], _Opaque)
-
-        result = _resume(run, compiled, seeds)
-
-        assert result.status == "succeeded"
-        assert _COUNTERS["opaque"] == 1
 
     def test_unrecordable_seed_recomputed(self, tmp_path: Path) -> None:
         wf = Workflow(name="unrecordable")

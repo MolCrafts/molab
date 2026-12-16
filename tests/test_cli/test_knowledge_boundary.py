@@ -98,7 +98,7 @@ class TestCliKnowledgeBoundary:
                 hits.append((py.relative_to(REPO_ROOT).as_posix(), lineno, detail))
         assert hits == [], f"knowledge-shaped molab.workspace imports in src/molab/cli: {hits}"
 
-    def test_a_forwarder_module_import_is_caught(self) -> None:
+    def test_the_scan_catches_both_forms_and_accepts_the_read_model(self) -> None:
         banned = "Bun" + "dle"
         assert _offenders(f"from molab.workspace.bundle import {banned}") == [
             (1, "forwarder module molab.workspace.bundle"),
@@ -107,13 +107,9 @@ class TestCliKnowledgeBoundary:
         assert _offenders("import molab.workspace.knowledge") == [
             (1, "import molab.workspace.knowledge")
         ]
-
-    def test_a_knowledge_shape_import_is_caught(self) -> None:
         assert _offenders("from molab.workspace import Knowledge") == [
             (1, "Knowledge from molab.workspace")
         ]
-
-    def test_the_read_model_surface_is_accepted(self) -> None:
         allowed = (
             "from molab.workspace import Workspace, Project, Experiment, Run, ContextFocus\n"
             "from molab.workspace.workspace_context import WorkspaceContext\n"

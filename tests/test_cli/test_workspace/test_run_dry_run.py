@@ -45,37 +45,6 @@ ws = me.Workspace(name="lab")
 ws.add_project("p").add_experiment("e").define(wf, params={{"seed": [1, 2]}})
 """
 
-_BRANCHY = """\
-import molab as me
-from molab.workflow import Workflow
-
-wf = Workflow(name="pipeline", entry="fetch")
-
-
-@wf.task
-async def fetch(ctx):
-    return 1
-
-
-@wf.task(depends_on=["fetch"], routes={{"ok": "publish", "fail": "rollback"}})
-async def validate(ctx):
-    return 2
-
-
-@wf.task(depends_on=["validate"])
-async def publish(ctx):
-    return 3
-
-
-@wf.task(depends_on=["validate"])
-async def rollback(ctx):
-    return 4
-
-
-ws = me.Workspace(name="lab")
-ws.add_project("p").add_experiment("e").define(wf)
-"""
-
 _BROKEN = """\
 import molab as me
 from molab.workflow import Workflow
@@ -177,20 +146,6 @@ class TestWorkflowDryRun:
             ],
         }
         assert _snapshot(tmp_path) == before
-
-    def test_branches_are_listed_and_none_is_taken(self, tmp_path: Path) -> None:
-        script = _script(tmp_path / "lab", _BRANCHY)
-
-        exit_code, output = _molab("run", str(script), "--dry-run", "--json")
-
-        assert exit_code == 0, output
-        [report] = _json_lines(output)
-        assert report["waves"] == [["fetch"], ["validate"], ["publish", "rollback"]]
-        assert report["branches"] == [
-            {"source": "validate", "label": "ok", "target": "publish"},
-            {"source": "validate", "label": "fail", "target": "rollback"},
-        ]
-        assert report["runs"] == [{"params": {}}]
 
     def test_an_existing_experiment_keeps_its_id_and_its_files(self, tmp_path: Path) -> None:
         root = tmp_path / "lab"

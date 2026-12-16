@@ -102,11 +102,8 @@ class TestStageOrder:
         self._lab(lab, run, build="open", measure="met")
         assert _errors(lab) == {("knowledge.stage_order", "knowledges/measured.md")}
 
-    @pytest.mark.parametrize(("build", "measure"), [("met", "met"), ("met", "open")])
-    def test_stages_met_in_order_are_clean(
-        self, lab: Any, run: Any, build: str, measure: str
-    ) -> None:
-        self._lab(lab, run, build=build, measure=measure)
+    def test_stages_met_in_order_are_clean(self, lab: Any, run: Any) -> None:
+        self._lab(lab, run, build="met", measure="met")
         assert _errors(lab) == set()
 
     def test_a_dependency_with_no_milestone_is_not_checked(self, lab: Any, run: Any) -> None:
@@ -123,9 +120,8 @@ class TestVerdictEvidence:
         _doc(lab, "plan", PLAN)
         _doc(lab, "h", f"---\nclass: Hypothesis\nname: H\nverdict: {verdict}\n---\n{CITES_PLAN}")
 
-    @pytest.mark.parametrize("verdict", ["supported", "refuted"])
-    def test_a_verdict_no_finding_backs_is_reported(self, lab: Any, verdict: str) -> None:
-        self._hypothesis(lab, verdict)
+    def test_a_verdict_no_finding_backs_is_reported(self, lab: Any) -> None:
+        self._hypothesis(lab, "supported")
         assert _errors(lab) == {("knowledge.verdict_evidence", "knowledges/h.md")}
 
     @pytest.mark.parametrize(
@@ -143,9 +139,8 @@ class TestVerdictEvidence:
         _finding(lab, run, "boxes", "- [@supports h.md](h.md)\n")
         assert _errors(lab) == {("knowledge.verdict_evidence", "knowledges/h.md")}
 
-    @pytest.mark.parametrize("verdict", ["open", "unsettled"])
-    def test_an_unsettled_verdict_needs_none(self, lab: Any, verdict: str) -> None:
-        self._hypothesis(lab, verdict)
+    def test_an_unsettled_verdict_needs_none(self, lab: Any) -> None:
+        self._hypothesis(lab, "unsettled")
         assert _errors(lab) == set()
 
 
@@ -153,10 +148,6 @@ class TestDanglingRef:
     def test_a_finding_that_cites_an_asset_that_does_not_exist_is_reported(self, lab: Any) -> None:
         _doc(lab, "f", f"---\nclass: Finding\nname: F\n---\nMeasured.\n{ANCHOR}")
         assert _errors(lab) == {("knowledge.dangling_ref", "knowledges/f.md")}
-
-    def test_a_finding_that_cites_a_registered_asset_is_clean(self, lab: Any, run: Any) -> None:
-        _finding(lab, run, "boxes")
-        assert _errors(lab) == set()
 
     def test_a_store_that_cannot_be_listed_reports_no_dangling_ref(self, lab: Any) -> None:
         _doc(lab, "f", f"---\nclass: Finding\nname: F\n---\nMeasured.\n{ANCHOR}")

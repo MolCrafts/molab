@@ -3,12 +3,11 @@
 ``molab.atomicio`` holds the atomic write helpers and the advisory
 file lock — promoted out of ``molab.workspace`` (okf-01-01) so the
 ``molab.knowledge`` bottom layer can cite them without importing
-workspace. These tests pin behavior + the layer-independence bar.
+workspace. Its layer-0 import lock is ``tests/test_layer0.py``.
 """
 
 from __future__ import annotations
 
-import ast
 import errno
 import json
 import os
@@ -73,44 +72,6 @@ def test_file_lock_times_out_when_held(tmp_path: Path) -> None:
         t.join(5)
 
 
-def test_file_lock_degrades_to_noop_without_fcntl(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(atomicio, "_HAS_FCNTL", False)
-    lock = tmp_path / "run.json.lock"
-    # No lock taken, but the context manager still yields cleanly.
-    with file_lock(lock):
-        pass
-
-
-def test_source_imports_no_workspace_or_upstream_layer() -> None:
-    """The primitive must not import workspace or any upstream layer.
-
-    Asserted at the AST level on the module's own source — the
-    enforceable layer-independence invariant. (A runtime ``sys.modules``
-    probe is confounded because importing any ``molab.X`` submodule runs
-    the eager ``molab/__init__.py``, which loads workspace.) This mirrors
-    ``tests/test_workspace/test_import_guard.py``.
-    """
-    forbidden = (
-        "molab.workspace",
-        "molab.workflow",
-        "molab.server",
-        "molab.cli",
-        "molab.plugins",
-        "molab.sweep",
-    )
-    source = Path(atomicio.__file__).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    offenders: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            offenders += [a.name for a in node.names if a.name.startswith(forbidden)]
-        elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(forbidden):
-            offenders.append(node.module)
-    assert offenders == [], f"molab.atomicio imports forbidden modules: {offenders}"
-
-
 class TestLockBackends:
     """Backend selection, and the errno distinction that Lustre depends on."""
 
@@ -119,18 +80,15 @@ class TestLockBackends:
             assert (tmp_path / "a.lock.excl").exists()
         assert not (tmp_path / "a.lock.excl").exists()
 
-    def test_none_backend_is_a_noop(self, tmp_path: Path) -> None:
+    def test_none_backend_and_missing_fcntl_are_noops(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         with file_lock(tmp_path / "b.lock", backend="none"):
             pass
-        assert not (tmp_path / "b.lock").exists()
-
-    def test_o_excl_contention_times_out(self, tmp_path: Path) -> None:
-        (tmp_path / "c.lock.excl").touch()
-        with (
-            pytest.raises(FileLockTimeoutError),
-            file_lock(tmp_path / "c.lock", backend="o_excl", timeout=0.1),
-        ):
+        monkeypatch.setattr(atomicio, "_HAS_FCNTL", False)
+        with file_lock(tmp_path / "b.lock"):
             pass
+        assert list(tmp_path.iterdir()) == []
 
     def test_o_excl_breaks_an_abandoned_lock(self, tmp_path: Path) -> None:
         marker = tmp_path / "d.lock.excl"
@@ -140,40 +98,6 @@ class TestLockBackends:
 
         with file_lock(tmp_path / "d.lock", backend="o_excl", timeout=0.1):
             pass  # A crashed holder must not wedge the workspace forever.
-
-    def test_unsupported_flock_falls_back_without_spinning(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Lustre without -o flock raises ENOSYS. Treating that as contention
-        # (the old behaviour) burned the whole timeout and then reported a
-        # conflict that did not exist.
-        import fcntl
-
-        def unsupported(fd, op):
-            raise OSError(errno.ENOSYS, "function not implemented")
-
-        monkeypatch.setattr(fcntl, "flock", unsupported)
-        monkeypatch.setattr(atomicio, "_warned_unsupported", False)
-
-        started = time.monotonic()
-        with file_lock(tmp_path / "e.lock", timeout=5.0):
-            pass
-        elapsed = time.monotonic() - started
-
-        assert elapsed < 1.0, f"fallback must be immediate, took {elapsed:.2f}s"
-
-    def test_contended_flock_still_times_out(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import fcntl
-
-        def contended(fd, op):
-            raise OSError(errno.EAGAIN, "resource temporarily unavailable")
-
-        monkeypatch.setattr(fcntl, "flock", contended)
-
-        with pytest.raises(FileLockTimeoutError), file_lock(tmp_path / "f.lock", timeout=0.1):
-            pass
 
     def test_unexpected_errno_propagates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -188,20 +112,29 @@ class TestLockBackends:
         with pytest.raises(OSError, match="I/O error"), file_lock(tmp_path / "g.lock", timeout=0.1):
             pass
 
-    def test_fallback_still_serializes(
+    def test_unsupported_flock_falls_back_to_o_excl_without_spinning(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # Lustre without -o flock raises ENOSYS. Treating that as contention
+        # (the old behaviour) burned the whole timeout and then reported a
+        # conflict that did not exist. One flock attempt, then O_EXCL — which
+        # still serializes.
         import fcntl
 
+        attempts: list[int] = []
+
         def unsupported(fd, op):
-            raise OSError(errno.ENOSYS, "no")
+            attempts.append(op)
+            raise OSError(errno.ENOSYS, "function not implemented")
 
         monkeypatch.setattr(fcntl, "flock", unsupported)
         monkeypatch.setattr(atomicio, "_warned_unsupported", False)
 
-        with (
-            file_lock(tmp_path / "h.lock", timeout=0.2),
-            pytest.raises(FileLockTimeoutError),
-            file_lock(tmp_path / "h.lock", timeout=0.1),
-        ):
-            pass
+        with file_lock(tmp_path / "h.lock", timeout=5.0):
+            assert len(attempts) == 1
+            assert (tmp_path / "h.lock.excl").exists()
+            with (
+                pytest.raises(FileLockTimeoutError),
+                file_lock(tmp_path / "h.lock", timeout=0.1),
+            ):
+                pass

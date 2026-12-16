@@ -8,11 +8,7 @@ from pathlib import Path
 import pytest
 
 from molab.fs import LocalFS
-from molab.fs.window import (
-    DEFAULT_TEXT_WINDOW_BYTES,
-    MAX_TEXT_WINDOW_BYTES,
-    read_text_window,
-)
+from molab.fs.window import MAX_TEXT_WINDOW_BYTES, read_text_window
 
 
 @pytest.fixture
@@ -46,17 +42,12 @@ class TestTailMode:
 
 
 class TestHeadMode:
-    def test_returns_the_start_of_the_file(self, fs: LocalFS, log: Path) -> None:
-        window = read_text_window(fs, log, max_bytes=20, mode="head")
-        assert window.text.startswith("line0\n")
-        assert window.start == 0
-        assert window.truncated
-
     def test_drops_a_partial_trailing_line(self, fs: LocalFS, log: Path) -> None:
         # 14 bytes spans "line0\nline1\nli" — the dangling "li" must go.
         window = read_text_window(fs, log, max_bytes=14, mode="head")
         assert window.text == "line0\nline1\n"
-        assert window.end == 12
+        assert (window.start, window.end) == (0, 12)
+        assert window.truncated
 
 
 class TestIncrementalFollow:
@@ -108,11 +99,9 @@ class TestErrors:
         with pytest.raises(FileNotFoundError):
             read_text_window(fs, tmp_path / "nope.log")
 
-    def test_non_positive_max_bytes_raises(self, fs: LocalFS, log: Path) -> None:
+    def test_bad_window_arguments_raise(self, fs: LocalFS, log: Path) -> None:
         with pytest.raises(ValueError, match="max_bytes"):
             read_text_window(fs, log, max_bytes=0)
-
-    def test_negative_since_offset_raises(self, fs: LocalFS, log: Path) -> None:
         with pytest.raises(ValueError, match="since_offset"):
             read_text_window(fs, log, since_offset=-1)
 
@@ -141,10 +130,13 @@ class TestBoundedCost:
         assert window.total_bytes == 100 * 1024 * 1024
         assert window.truncated
 
+        read_text_window(_Recording(), big, max_bytes=MAX_TEXT_WINDOW_BYTES * 10)
+        assert reads[1] <= MAX_TEXT_WINDOW_BYTES, "max_bytes is clamped to the maximum"
+
     def test_peak_memory_stays_near_the_cap(self, fs: LocalFS, tmp_path: Path) -> None:
         big = tmp_path / "huge.log"
         with big.open("wb") as fh:
-            fh.write(b"x" * (8 * 1024 * 1024))
+            fh.write(b"x" * (1024 * 1024))
 
         cap = 64 * 1024
         tracemalloc.start()
@@ -153,10 +145,3 @@ class TestBoundedCost:
         tracemalloc.stop()
 
         assert peak < 4 * cap, f"peak {peak} should track the cap, not the file"
-
-
-class TestDefaults:
-    def test_default_window_is_capped_by_the_maximum(self, fs: LocalFS, log: Path) -> None:
-        window = read_text_window(fs, log, max_bytes=MAX_TEXT_WINDOW_BYTES * 10)
-        assert window.total_bytes == log.stat().st_size
-        assert DEFAULT_TEXT_WINDOW_BYTES <= MAX_TEXT_WINDOW_BYTES

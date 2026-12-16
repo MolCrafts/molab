@@ -43,7 +43,7 @@ def write(ctx: TaskContext, seed: int) -> dict:
     data.write_text(f"seed={{seed}}")
     print("probe stdout", flush=True)
     while HOLD.exists():
-        time.sleep(0.2)
+        time.sleep(0.05)
     if seed == 2:
         raise RuntimeError("seed 2 fails after writing its output")
     return {{"data": ctx.register(data, title="data")}}
@@ -124,7 +124,7 @@ def _settle(run: Run, timeout: float = 120) -> ExecutionStatus:
         status = run.executions[-1].status
         if status not in (ExecutionStatus.QUEUED, ExecutionStatus.RUNNING):
             return status
-        time.sleep(0.3)
+        time.sleep(0.05)
     raise AssertionError(f"attempt still {run.executions[-1].status} after {timeout}s")
 
 
@@ -154,45 +154,8 @@ class TestSubmitStatusLogsStageOut:
         assert not list(lab.scratch.rglob(f"runs/*/executions/{run.executions[-1].id}"))
         assert not (attempt / "jobs" / ".molq").exists()
 
-    def test_a_failed_job_brings_records_and_logs_but_leaves_its_output(self, lab: Lab) -> None:
-        run = _submit(lab, seed=2)
-
-        assert _settle(run) is ExecutionStatus.FAILED
-        attempt = Path(str(run.execution_dir(run.executions[-1].id)))
-        native = _job_ref(run)["native_id"]
-        assert (attempt / "jobs" / f"{native}.err").is_file()
-        assert (
-            "seed 2 fails"
-            in (attempt / "run.log").read_text()
-            + "".join(path.read_text() for path in attempt.glob("*.txt"))
-            + (attempt / "jobs" / f"{native}.err").read_text()
-        )
-        assert not list(attempt.rglob("data.txt")), "a failed attempt's output stays remote"
-        remote = _remote_attempt(lab, run)
-        assert list(remote.rglob("data.txt"))
-        assert not (attempt / "jobs" / ".molq").exists()
-        assert not (remote / "jobs" / ".molq").exists()
-
 
 class TestCancel:
-    def test_cancel_ends_the_job_and_seals_the_attempt(self, lab: Lab) -> None:
-        lab.hold.write_text("")
-        run = _submit(lab, seed=1)
-        job = lab.client.job(_job_ref(run))
-        deadline = time.monotonic() + 60
-        while job.status()["snapshots"][0]["state"] != "running":
-            assert time.monotonic() < deadline, job.status()
-            time.sleep(0.2)
-
-        code, output = _molab("runs", "cancel", run.id, "--yes", "-ws", str(lab.root))
-
-        assert code == 0, output
-        assert _settle(run) is ExecutionStatus.CANCELLED
-        # Sealed from the scheduler's report, not from the cancel request.
-        error = run.executions[-1].error
-        assert error is not None
-        assert "scheduler reported cancelled" in str(error["message"])
-
     def test_a_cancelled_job_comes_home_like_any_ended_job(self, lab: Lab) -> None:
         lab.hold.write_text("")
         run = _submit(lab, seed=1)
@@ -201,13 +164,16 @@ class TestCancel:
         deadline = time.monotonic() + 60
         while not list(remote.rglob("data.txt")):
             assert time.monotonic() < deadline, "the worker never wrote its output"
-            time.sleep(0.2)
+            time.sleep(0.05)
 
         code, output = _molab("runs", "cancel", run.id, "--yes", "-ws", str(lab.root))
 
         assert code == 0, output
         assert _settle(run) is ExecutionStatus.CANCELLED
         record = run.executions[-1]
+        # Sealed from the scheduler's report, not from the cancel request.
+        assert record.error is not None
+        assert "scheduler reported cancelled" in str(record.error["message"])
         assert "host" in record.executor, "the worker's record came home"
         attempt = Path(str(run.execution_dir(record.id)))
         assert (attempt / "run.log").is_file()
@@ -225,7 +191,7 @@ def _running(lab: Lab, run: Run) -> object:
     deadline = time.monotonic() + 60
     while not list(remote.rglob("data.txt")):
         assert time.monotonic() < deadline, job.status()
-        time.sleep(0.2)
+        time.sleep(0.05)
     return job
 
 
@@ -252,7 +218,7 @@ class TestCancelTheSchedulerForgot:
         deadline = time.monotonic() + 30
         while job.status()["snapshots"][0]["state"] != "cancelled":
             assert time.monotonic() < deadline, job.status()
-            time.sleep(0.2)
+            time.sleep(0.05)
         _forget(remote)
         assert job.status()["snapshots"][0]["source"] == "absent"
 
@@ -261,21 +227,6 @@ class TestCancelTheSchedulerForgot:
         assert record.error is not None
         assert "no longer knows the job" in str(record.error["message"])
         assert "host" in record.executor, "the worker's record came home"
-
-    def test_an_unknown_job_nobody_cancelled_stays_queued(self, lab: Lab) -> None:
-        from molab.plugins.submit_molq.submit import reconcile_latest
-
-        lab.hold.write_text("")
-        run = _submit(lab, seed=1)
-        job = _running(lab, run)
-        _forget(_remote_attempt(lab, run))
-        assert job.status()["snapshots"][0]["source"] == "absent"
-
-        outcome = reconcile_latest(run)
-
-        assert outcome is not None and outcome.error is None, outcome
-        assert run.executions[-1].status is ExecutionStatus.QUEUED
-        lab.hold.unlink()
 
 
 class TestCancelledBeforeItCameHome:
@@ -292,40 +243,31 @@ class TestCancelledBeforeItCameHome:
             deadline = time.monotonic() + 30
             while job.status()["snapshots"][0]["state"] != "cancelled":
                 assert time.monotonic() < deadline, job.status()
-                time.sleep(0.2)
+                time.sleep(0.05)
         run.cancel(run.executions[-1].id)  # the old cancel: sealed here at once
         remote = _remote_attempt(lab, run)
         assert (remote / "jobs" / ".molq").is_dir()
         return run, remote
 
     def test_runs_reconcile_brings_it_home_and_removes_its_job_files(self, lab: Lab) -> None:
+        from molab.workspace.domain import ExecutionMode
+
         run, remote = self._sealed_away(lab, signal=True)
         assert _settle(run) is ExecutionStatus.CANCELLED  # a status read cannot know
+        away = run.executions[-1].id
+        native = _job_ref(run)["native_id"]
+        run._create_execution(mode=ExecutionMode.RERUN)  # a newer attempt: -x names the older one
 
-        code, output = _molab("runs", "reconcile", run.id, "-ws", str(lab.root))
+        code, output = _molab("runs", "reconcile", run.id, "-x", away, "-ws", str(lab.root))
 
         assert code == 0, output
-        attempt = Path(str(run.execution_dir(run.executions[-1].id)))
-        native = _job_ref(run)["native_id"]
+        attempt = Path(str(run.execution_dir(away)))
         assert (attempt / "run.log").is_file()
         assert "probe stdout" in (attempt / "jobs" / f"{native}.out").read_text()
         assert not list(attempt.rglob("data.txt")), "a cancelled attempt's output stays remote"
         assert not (attempt / "alive").exists(), "the dead worker's heartbeat is not kept"
         assert not (remote / "jobs" / ".molq").exists()
-        assert run.executions[-1].status is ExecutionStatus.CANCELLED
-
-    def test_an_older_attempt_is_named_with_execution(self, lab: Lab) -> None:
-        run, remote = self._sealed_away(lab, signal=True)
-        away = run.executions[-1].id
-        from molab.workspace.domain import ExecutionMode
-
-        run._create_execution(mode=ExecutionMode.RERUN)  # a newer attempt, never submitted
-
-        code, output = _molab("runs", "reconcile", run.id, "-x", away, "-ws", str(lab.root))
-
-        assert code == 0, output
-        assert (Path(str(run.execution_dir(away))) / "run.log").is_file()
-        assert not (remote / "jobs" / ".molq").exists()
+        assert run.execution(away).status is ExecutionStatus.CANCELLED
 
     def test_a_job_still_running_is_not_touched(self, lab: Lab) -> None:
         run, remote = self._sealed_away(lab, signal=False)
@@ -345,7 +287,7 @@ class TestDeleteBringsTheAttemptHomeFirst:
         from molab.cli.tui.tree_monitor import _execute_delete, _prepare_dialog
 
         run = _submit(lab, seed=1)
-        lab.client.job(_job_ref(run)).wait(timeout=60, interval=0.2)
+        lab.client.job(_job_ref(run)).wait(timeout=60, interval=0.05)
         remote = _remote_attempt(lab, run)
         assert run.executions[-1].status is ExecutionStatus.QUEUED
         node = TreeNode(

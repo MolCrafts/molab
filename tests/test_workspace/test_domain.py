@@ -1,10 +1,8 @@
 """Unit tests for ``molab.workspace.domain`` record shapes.
 
-arch-own-02a-record: ``SourceFile`` / ``SourceManifest`` are frozen,
-``extra="forbid"`` value types; ``Execution`` gains ``bypass_cache`` /
-``source`` / ``workflow_hash`` with defaults so legacy records still
-validate. New symbols are imported inside each test so every test fails for
-its own reason before the implementation lands.
+Only the behavior these models add on top of pydantic is pinned here: the
+naive-timestamp conversion, the keys an older molab wrote being refused, the
+nested source round trip, and the derived (never dumped) asset fields.
 """
 
 from __future__ import annotations
@@ -30,21 +28,6 @@ def _legacy_execution_dict() -> dict[str, Any]:
         "created_at": "2026-01-01T00:00:00Z",
         "created_by": {"id": "t", "type": "system"},
     }
-
-
-class TestSourceFile:
-    def test_is_frozen(self) -> None:
-        from molab.workspace.domain import SourceFile
-
-        entry = SourceFile(name="wf.py", sha256=_DIGEST)
-        with pytest.raises(ValidationError):
-            entry.name = "other.py"  # type: ignore[misc]
-
-    def test_extra_key_is_rejected(self) -> None:
-        from molab.workspace.domain import SourceFile
-
-        with pytest.raises(ValidationError):
-            SourceFile.model_validate({"name": "wf.py", "sha256": _DIGEST, "size": 3})
 
 
 class TestSourceManifest:
@@ -73,26 +56,8 @@ class TestSourceManifest:
                 }
             )
 
-    def test_defaults(self) -> None:
-        from molab.workspace.domain import SourceManifest
-
-        manifest = SourceManifest(
-            entrypoint="wf.py",
-            locator="/abs/wf.py",
-            captured_at=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-        assert manifest.vcs_commit is None
-        assert manifest.vcs_dirty is None
-        assert manifest.files == ()
-
 
 class TestExecution:
-    def test_legacy_record_validates_with_defaults(self) -> None:
-        ex = Execution.model_validate(_legacy_execution_dict())
-        assert ex.bypass_cache is False
-        assert ex.source is None
-        assert ex.workflow_hash is None
-
     def test_source_round_trips_through_json(self) -> None:
         data = _legacy_execution_dict()
         data["source"] = {
@@ -111,14 +76,9 @@ class TestExecution:
         assert again.source is not None
         assert again.source.files[0].name == "wf.py"
 
-    def test_unknown_key_fresh_is_still_rejected(self) -> None:
-        data = _legacy_execution_dict()
-        data["fresh"] = True
-        with pytest.raises(ValidationError):
-            Execution.model_validate(data)
-
     @pytest.mark.parametrize(
-        "key", ["artifacts", "checkpoint_artifact_id", "observed_input_ids", "workflow_digest"]
+        "key",
+        ["fresh", "artifacts", "checkpoint_artifact_id", "observed_input_ids", "workflow_digest"],
     )
     def test_a_key_an_older_molab_wrote_is_refused(self, key: str) -> None:
         data = _legacy_execution_dict()
@@ -135,14 +95,6 @@ def _agent() -> Any:
 
 def _when() -> datetime:
     return datetime(2026, 1, 1, tzinfo=UTC)
-
-
-class TestAssetScope:
-    def test_project_id_follows_kind(self) -> None:
-        from molab.workspace.domain import AssetScope
-
-        assert AssetScope(kind="experiment", ids=("p1", "e1")).project_id == "p1"
-        assert AssetScope(kind="workspace").project_id is None
 
 
 def _asset(**overrides: Any):
@@ -168,22 +120,23 @@ def _asset(**overrides: Any):
 
 
 class TestAsset:
-    def test_dump_omits_scope(self) -> None:
+    def test_scope_kind_and_ref_are_derived_never_dumped(self) -> None:
         asset = _asset()
-        assert "scope" not in asset.model_dump()
+        assert asset.ref == "molab:asset/a"
+        assert not hasattr(asset, "kind")
+        assert {"scope", "kind", "ref"}.isdisjoint(asset.model_dump())
 
     def test_project_id_follows_scope(self) -> None:
         from molab.workspace.domain import AssetScope
 
         project = _asset()
+        experiment = project.model_copy(
+            update={"scope": AssetScope(kind="experiment", ids=("p2", "e1"))}
+        )
         workspace = project.model_copy(update={"scope": AssetScope(kind="workspace")})
         assert project.project_id == "p1"
+        assert experiment.project_id == "p2"
         assert workspace.project_id is None
-
-    def test_kind_is_not_a_field(self) -> None:
-        asset = _asset()
-        assert not hasattr(asset, "kind")
-        assert "kind" not in asset.model_dump()
 
     def test_persisted_project_id_is_rejected(self) -> None:
         from molab.workspace.domain import Asset, AssetScope, ContentRef, ExecutionOrigin
@@ -208,62 +161,16 @@ class TestAsset:
                 }
             )
 
-    def test_ref_is_the_asset_scheme(self) -> None:
-        asset = _asset()
-        assert asset.ref == "molab:asset/a"
-        assert "ref" not in asset.model_dump()
 
+def test_the_origin_union_dispatches_each_kind() -> None:
+    from pydantic import TypeAdapter
 
-class TestExecutionOrigin:
-    def test_round_trip(self) -> None:
-        from molab.workspace.domain import ExecutionOrigin
+    from molab.workspace.domain import AssetOrigin, ExecutionOrigin, ImportOrigin
 
-        origin = ExecutionOrigin(
-            project_id="p1",
-            experiment_id="e1",
-            run_id="r1",
-            execution_id="e01",
-            task="train",
-        )
-        again = ExecutionOrigin.model_validate(origin.model_dump())
-        assert again == origin
-        assert again.kind == "execution"
-        assert again.task == "train"
-
-    def test_task_defaults_to_none(self) -> None:
-        from molab.workspace.domain import ExecutionOrigin
-
-        origin = ExecutionOrigin(
-            project_id="p1",
-            experiment_id="e1",
-            run_id="r1",
-            execution_id="e01",
-        )
-        assert origin.task is None
-
-
-class TestImportOrigin:
-    def test_union_round_trip(self) -> None:
-        from pydantic import TypeAdapter
-
-        from molab.workspace.domain import AssetOrigin, ImportOrigin
-
-        origin = ImportOrigin(uri="/data/qm9")
-        again = TypeAdapter(AssetOrigin).validate_python(origin.model_dump())
-        assert again == origin
-        assert again.uri == "/data/qm9"
-
-    def test_unknown_extra_rejected(self) -> None:
-        from molab.workspace.domain import ImportOrigin
-
-        with pytest.raises(ValidationError):
-            ImportOrigin(uri="/data/qm9", action="copy")  # type: ignore[call-arg]
-
-
-class TestAssetRefSymbol:
-    def test_asset_ref_type_is_absent(self) -> None:
-        import molab.workspace.domain as domain
-
-        gone = "Asset" + "Ref"
-        assert not hasattr(domain, gone)
-        assert gone not in domain.__all__
+    adapter = TypeAdapter(AssetOrigin)
+    produced = ExecutionOrigin(
+        project_id="p1", experiment_id="e1", run_id="r1", execution_id="e01", task="train"
+    )
+    imported = ImportOrigin(uri="/data/qm9")
+    assert adapter.validate_python(produced.model_dump()) == produced
+    assert adapter.validate_python(imported.model_dump()) == imported

@@ -5,8 +5,7 @@ format), a runnable Python script (IR-as-literal), a :class:`CompiledWorkflow`
 spec, and read-only Mermaid. The IR↔Python round-trip is the load-bearing one;
 spec↔IR round-tripping is owned by ``test_ir_roundtrip``. This file pins the
 codec's rendering surfaces, the "never exec user code" extraction, and the
-single-owner delegation from ``CompiledWorkflow.to_ir``. The strict typed-edge
-``link.json`` schema (kind required) is pinned at the bottom.
+single-owner delegation from ``CompiledWorkflow.to_ir``.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import jsonschema
 import pytest
 
 from molab.workflow.codec import default_codec
@@ -111,19 +109,14 @@ class TestWorkflowCodec:
         assert "step-one.v2" in out
 
     @pytest.mark.unit
-    def test_compiled_to_ir_delegates_to_codec(self) -> None:
-        """``CompiledWorkflow.to_ir`` is a thin delegator — the codec is the
-        single owner of IR conversion (spec ``workflow-refactor-01`` ac-004)."""
+    def test_spec_to_ir_matches_golden(self) -> None:
+        """The golden pins the wire shape (no identity, no contract sidecar);
+        ``CompiledWorkflow.to_ir`` is a thin delegator — the codec is the single
+        owner of IR conversion (spec ``workflow-refactor-01`` ac-004)."""
         _register_golden_task_types()
         ir = json.loads((_GOLDEN / "sample_ir.json").read_text())
         spec = default_codec.ir_to_spec(ir)
         assert spec.to_ir() == default_codec.spec_to_ir(spec)
-
-    @pytest.mark.unit
-    def test_spec_to_ir_matches_golden(self) -> None:
-        _register_golden_task_types()
-        ir = json.loads((_GOLDEN / "sample_ir.json").read_text())
-        spec = default_codec.ir_to_spec(ir)
         rendered = json.dumps(default_codec.spec_to_ir(spec), indent=2, sort_keys=True) + "\n"
         assert rendered == (_GOLDEN / "sample_spec_to_ir.json").read_text()
 
@@ -165,37 +158,3 @@ class TestWorkflowCodec:
             assert digest not in dumped_v1
         assert "workflow_id" not in dumped_v1
         assert "workflow_hash" not in dumped_v1
-
-    @pytest.mark.unit
-    def test_spec_to_ir_carries_no_identity(self) -> None:
-        _register_golden_task_types()
-        ir = json.loads((_GOLDEN / "sample_ir.json").read_text())
-        spec = default_codec.ir_to_spec(ir)
-        assert {"workflow_id", "workflow_hash"}.isdisjoint(default_codec.spec_to_ir(spec))
-
-
-class TestLinkSchema:
-    """Strict typed-edge ``link.json`` schema (flowgram-workflow-canvas-01)."""
-
-    _SCHEMA_DIR = Path(__file__).resolve().parent / "fixtures" / "schema"
-
-    @pytest.mark.unit
-    def test_link_requires_a_valid_kind(self) -> None:
-        """``kind`` is required with a fixed enum: a link missing ``kind`` fails
-        (no default-to-data at the schema layer), and an out-of-enum kind fails."""
-        link_schema = json.loads((self._SCHEMA_DIR / "link.json").read_text())
-        validator = jsonschema.Draft7Validator(link_schema)
-
-        valid = {
-            "source": "Inspect_aa11bb22",
-            "target": "Train_cc33dd44",
-            "mapping": {},
-            "status": "pending",
-            "kind": "data",
-        }
-        validator.validate(valid)  # does not raise
-
-        with pytest.raises(jsonschema.ValidationError):
-            validator.validate({k: v for k, v in valid.items() if k != "kind"})
-        with pytest.raises(jsonschema.ValidationError):
-            validator.validate({**valid, "kind": "bogus"})

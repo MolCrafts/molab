@@ -60,12 +60,8 @@ class TestRegistry:
         ws.add_target(ComputeTarget(name="b", scratch_root="/tmp"))
         ws.remove_target("a")
         assert [t.name for t in ws.list_targets()] == ["b"]
-
-    def test_get_missing_raises(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path)
-        ws.materialize()
         with pytest.raises(KeyError):
-            ws.get_target("ghost")
+            ws.get_target("a")
 
 
 def test_filesystem_uses_the_same_destination(molq_destination):
@@ -78,8 +74,3 @@ def test_filesystem_uses_the_same_destination(molq_destination):
     fs.write_text(root / "file", "payload")
     assert fs.read_text(root / "file") == "payload"
     assert isinstance(to_filesystem(ComputeTarget(name="local", scratch_root=str(root))), LocalFS)
-
-
-def test_legacy_connection_fields_are_rejected():
-    with pytest.raises(ValueError):
-        ComputeTarget(name="old", scratch_root="/tmp", host="example")

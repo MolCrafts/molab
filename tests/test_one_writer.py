@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 ASSOCIATION_FIELDS = {
     "workflow_kind",
     "workflow_entrypoint",
@@ -94,41 +96,18 @@ def production_association_hits() -> list[str]:
     return hits
 
 
-class TestExperimentBindingWriters:
-    def test_production_outside_workspace_has_no_association_writers(self) -> None:
-        assert production_association_hits() == []
+def test_production_outside_workspace_has_no_association_writers() -> None:
+    assert production_association_hits() == []
 
-    def test_model_copy_workflow_kind_is_flagged(self) -> None:
-        hits = association_writer_hits(
-            ast.parse('m.model_copy(update={"workflow_kind": 1})'),
-            "snippet.py",
-        )
-        assert len(hits) == 1
 
-    def test_add_experiment_workflow_source_is_flagged(self) -> None:
-        hits = association_writer_hits(
-            ast.parse('p.add_experiment("e", workflow_source="x")'),
-            "snippet.py",
-        )
-        assert len(hits) == 1
-
-    def test_model_copy_name_is_not_flagged(self) -> None:
-        hits = association_writer_hits(
-            ast.parse('m.model_copy(update={"name": 1})'),
-            "snippet.py",
-        )
-        assert hits == []
-
-    def test_model_copy_workflow_hash_is_not_flagged(self) -> None:
-        hits = association_writer_hits(
-            ast.parse('m.model_copy(update={"workflow_hash": 1})'),
-            "snippet.py",
-        )
-        assert hits == []
-
-    def test_bind_workflow_is_not_flagged(self) -> None:
-        hits = association_writer_hits(
-            ast.parse('exp.bind_workflow("code")'),
-            "snippet.py",
-        )
-        assert hits == []
+@pytest.mark.parametrize(
+    ("snippet", "flagged"),
+    [
+        ('m.model_copy(update={"workflow_kind": 1})', True),
+        ('p.add_experiment("e", workflow_source="x")', True),
+        ('m.model_copy(update={"workflow_hash": 1})', False),
+        ('exp.bind_workflow("code")', False),
+    ],
+)
+def test_the_scanner_flags_only_association_writes(snippet: str, flagged: bool) -> None:
+    assert bool(association_writer_hits(ast.parse(snippet), "snippet.py")) is flagged

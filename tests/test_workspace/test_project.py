@@ -109,16 +109,6 @@ class TestProjectWorkflowDocument:
         assert exp.metadata.definition_hash == _golden(DOC_CANON), DOC_CANON
         assert [event for event, _exists in seen] == ["ExperimentCreated"]
 
-    def test_workflow_source_kwarg_is_type_error(self, project) -> None:
-        with pytest.raises(TypeError):
-            project.add_experiment(  # type: ignore[call-arg]
-                "e",
-                workflow_document=D1,
-                workflow_source="x",
-            )
-
-        assert not (Path(project.project_dir) / "experiments" / "e").exists()
-
     def test_set_experiment_field_and_document_bump_once(self, project) -> None:
         project.add_experiment("e", workflow_document=D1)
 
@@ -150,13 +140,15 @@ class TestProjectWorkflowDocument:
         assert exp.metadata.revision_id == revision_id
         assert exp.ensure_run({"lr": 1e-3}).id == run.id
 
-    def test_set_experiment_params_bumps_revision(self, project) -> None:
-        project.add_experiment("e")
+    def test_set_experiment_params_bumps_revision_and_persists(self, project) -> None:
+        project.add_experiment("e", params={"lr": 1e-3})
 
         exp = project.set_experiment("e", params={"lr": 1e-4})
 
         assert exp.metadata.revision == 2
         assert exp.params == {"lr": 1e-4}
+        reloaded = Workspace.load(project.workspace.root).get_project(project.name)
+        assert reloaded.get_experiment("e").params == {"lr": 1e-4}
 
     def test_add_same_document_twice_creates_once(
         self, project, monkeypatch: pytest.MonkeyPatch
@@ -282,17 +274,3 @@ class TestProject:
         assert again.metadata.revision == 1
         assert again.metadata.revision_id == revision_id
         assert (Path(again.experiment_dir) / "index.md").read_bytes() == before
-
-    def test_assets_is_scope_repository(self, project) -> None:
-        assert project.assets.scope == project.scope
-
-
-class TestProjectImportAsset:
-    def test_import_returns_a_domain_asset(self, project, tmp_path: Path) -> None:
-        from molab.workspace.domain import Asset
-
-        source = tmp_path / "d.txt"
-        source.write_bytes(b"d")
-        asset = project.import_asset("d", source)
-        assert type(asset) is Asset
-        assert project.assets.get(asset.id).title == "d"

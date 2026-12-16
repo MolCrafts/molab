@@ -12,7 +12,6 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 
-import pytest
 from typer.testing import CliRunner
 
 from molab.cli import app
@@ -20,13 +19,6 @@ from molab.cli.workspace import context as context_cmd
 from molab.knowledge import Note
 from molab.knowledge.write import write_knowledge
 from molab.workspace import Workspace
-from molab.workspace.workspace_context import WorkspaceContext
-
-_COOLING_RATE_ROW = (
-    "projects/p/experiments/e/knowledges/cooling-rate.md",
-    "Note",
-    "Cooling rate",
-)
 
 
 def _with_note(tmp_path: Path, name: str, text: str) -> Workspace:
@@ -35,16 +27,6 @@ def _with_note(tmp_path: Path, name: str, text: str) -> Workspace:
     experiment = ws.add_project("p").add_experiment("e")
     write_knowledge(experiment, name=name, of=Note, created_by="cli", text=text)
     return ws
-
-
-def _record(monkeypatch: pytest.MonkeyPatch) -> list[WorkspaceContext]:
-    seen: list[WorkspaceContext] = []
-    monkeypatch.setattr(context_cmd, "_render", seen.append)
-    return seen
-
-
-def _rows(recorded: WorkspaceContext) -> list[tuple[str, str, str, str | None]]:
-    return [(ref.path, ref.cls, ref.title) for ref in recorded.knowledge]
 
 
 class TestContextConsumesProjection:
@@ -60,20 +42,8 @@ class TestContextConsumesProjection:
 
 
 class TestContextRendersKnowledgeRows:
-    def test_records_the_projected_row(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")
-        seen = _record(monkeypatch)
-
-        result = CliRunner().invoke(app, ["workspace", "context", "--workspace", str(ws.root)])
-
-        assert result.exit_code == 0, result.output
-        assert len(seen) == 1
-        assert _rows(seen[0]) == [
-            ("projects/p/knowledges/goal.md", "Goal", "Project goal"),
-            _COOLING_RATE_ROW,
-        ]
+    """The projected rows themselves are owned by
+    ``tests/test_services/test_knowledge_context.py``."""
 
     def test_prints_the_knowledge_count(self, tmp_path: Path) -> None:
         ws = _with_note(tmp_path, "cooling-rate", "# Cooling rate\n\nQuenched at 100 K/ps.\n")

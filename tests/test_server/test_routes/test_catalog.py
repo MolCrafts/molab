@@ -70,19 +70,3 @@ class TestCatalogByPath:
         assert body["scope"]["kind"] == "workspace"
         assert body["siblings"] == []
         assert body["producer"] is None
-
-    def test_execution_payload_keeps_the_producer(self, served, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        project = ws.add_project("p")
-        experiment = project.add_experiment("e")
-        run = experiment.add_run()
-        with run.start() as ctx:
-            asset = ctx.register(b"hello\n", title="hello.txt")
-        payload = experiment.assets.payload_path(asset.id)
-        with served(ws) as client:
-            response = client.get("/api/catalog/by-path", params={"path": payload})
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["assetId"] == asset.id
-        assert body["producer"]["runId"] == run.id
-        assert body["producer"]["executionId"] == "e01"

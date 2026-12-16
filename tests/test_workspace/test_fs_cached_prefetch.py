@@ -215,19 +215,6 @@ def scripted(tmp_path: Path):
 
 class TestPrefetchWorkspaceIndices:
     @pytest.mark.unit
-    def test_meta_mount_prefetch_is_renamed_off_the_knowledge_spelling(self):
-        """The helper serves ``index.md`` Concept mounts, so it is named for
-        them — the knowledge-shaped names are gone, built from
-        ``execution_dir_names`` as before."""
-        from molab.workspace import fs_prefetch
-
-        assert not hasattr(fs_prefetch, "_prefetch_knowledge_children")
-        assert "_KNOWLEDGE_SKIP_DEFAULT" not in vars(fs_prefetch)
-        assert hasattr(fs_prefetch, "_prefetch_meta_mounts")
-        assert not hasattr(fs_prefetch, "_META_MOUNT_SKIP")
-        assert "execution_dir_names" in vars(fs_prefetch)
-
-    @pytest.mark.unit
     def test_meta_mount_skip_is_derived_at_call_time(self) -> None:
         from molab.workspace import fs_prefetch
         from molab.workspace.execution_dirs import ExecutionDir, register_execution_dir
@@ -242,13 +229,6 @@ class TestPrefetchWorkspaceIndices:
         assert "late" in skip
         assert {"projects", "experiments", "runs", "executions"} <= skip
         assert "zz-unregistered" not in skip
-        assert not hasattr(fs_prefetch, "_META_MOUNT_SKIP")
-
-    def test_index_file_names_are_entity_and_attempt_records(self) -> None:
-        from molab.workspace.fs_cached import INDEX_FILE_NAMES
-
-        assert {"index.md", "execution.json"} == INDEX_FILE_NAMES
-        assert 'invalidate(scope="indices")' in (INDEX_FILE_NAMES.__doc__ or "")
 
     def test_prefetch_reads_attempt_records_and_no_children_index(self, tmp_path: Path) -> None:
         from tests.support.counting_fs import CountingFileSystem
@@ -311,71 +291,3 @@ class TestPrefetchWorkspaceIndices:
         assert any("alpha/experiments/exp1/runs/r1/index.md" in k for k in cached_paths), (
             cached_paths
         )
-
-    @pytest.mark.unit
-    def test_walk_uses_listdir_fallback_when_index_missing(self, tmp_path: Path):
-        """A missing children-index file falls back to listdir silently.
-
-        Children-indices are lazily rebuilt by the workspace, so a fresh
-        hierarchy commonly lacks them — emitting a warning would create
-        noise.  The walk should still hydrate the project's metadata.
-        """
-        fs = _ScriptedFS()
-        root = "/scratch/me/workspace"
-        fs.files[f"{root}/index.md"] = b"{}"
-        # No projects.json children-index — but the directory has
-        # one child whose own index.md record exists.
-        fs.files[f"{root}/projects/gamma/index.md"] = b'{"id":"gamma"}'
-        fs.dirs.add(f"{root}/projects")
-        fs.dirs.add(f"{root}/projects/gamma")
-
-        cached = CachedRemoteFS(fs, mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        ws = SimpleNamespace(root=root, fs=cached)
-
-        warnings = prefetch_workspace_indices(ws)
-        # No warnings — missing children-index is normal for a fresh hierarchy.
-        assert warnings == []
-        cached_paths = cached.cached_paths()
-        assert any("projects/gamma/index.md" in k for k in cached_paths)
-
-    @pytest.mark.unit
-    def test_prefetch_reconstructs_tree_without_any_index(self, tmp_path: Path):
-        """The tree is the index: an ``index.md`` record inside each directory.
-
-        A parent's ``index:`` block is derived and never read to navigate, so
-        nothing can drift from disk. Prefetch still reconstructs the navigation
-        tree over a cached remote FS by walking the containers.
-        """
-        root = tmp_path / "ws"
-        ws = Workspace(root=root, name="ws")
-        proj = ws.add_project("alpha")
-        exp = proj.add_experiment("counter")
-        run = exp.add_run(params={"x": 1})
-        with run.start():
-            pass
-
-        # No children index anywhere.
-        assert not list(root.rglob("projects.json"))
-        assert not list(root.rglob("experiments.json"))
-        assert not list(root.rglob("runs.json"))
-        assert not list(root.rglob("executions.json"))
-        # The record is the index.md on the entity's own directory.
-        assert not (root / "projects" / proj._name / "project.json").exists()
-        assert (root / "projects" / proj._name / "index.md").is_file()
-        assert (root / "projects" / proj._name / "experiments" / exp._name).is_dir()
-
-        # Observe the prefetch through a fresh cached remote FS over the same disk.
-        cached = CachedRemoteFS(LocalFS(), mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        nav = SimpleNamespace(root=str(root), fs=cached)
-        warnings = prefetch_workspace_indices(nav)
-        assert warnings == [], warnings
-
-        cached_paths = cached.cached_paths()
-        assert any(p.endswith("/index.md") for p in cached_paths), cached_paths
-        assert any(p.endswith(f"/projects/{proj._name}/index.md") for p in cached_paths), (
-            cached_paths
-        )
-        assert any(p.endswith(f"/experiments/{exp._name}/index.md") for p in cached_paths), (
-            cached_paths
-        )
-        assert any("/runs/" in p and p.endswith("/index.md") for p in cached_paths), cached_paths

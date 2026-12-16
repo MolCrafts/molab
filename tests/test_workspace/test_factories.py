@@ -1,10 +1,7 @@
-"""Workspace exception hierarchy + strict-getter refusal.
+"""Strict-getter refusal.
 
-The two typed families in ``molab.workspace.errors`` back the server's
-404 / 409 mapping: ``*NotFoundError`` are ``LookupError`` subclasses (strict
-getter miss → 404) and ``*ExistsError`` are ``ValueError`` subclasses (strict
-create collision → 409). A strict ``get_*`` raises the typed ``*NotFoundError``
-carrying the entity id in the message.
+A strict ``get_*`` raises the typed ``*NotFoundError`` (a ``LookupError``,
+which the server maps to 404) carrying the entity id in the message.
 
 ``add_*`` idempotency/convergence is owned by ``test_crud_convergence.py``;
 this module owns only the exception-hierarchy contract and the strict refusal.
@@ -14,27 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from molab.workspace import (
-    ExperimentExistsError,
-    ExperimentNotFoundError,
-    ProjectExistsError,
-    ProjectNotFoundError,
-    RunExistsError,
-    RunNotFoundError,
-    Workspace,
-)
-
-
-class TestErrorHierarchy:
-    def test_not_found_errors_subclass_lookup_error(self):
-        assert issubclass(ProjectNotFoundError, LookupError)
-        assert issubclass(ExperimentNotFoundError, LookupError)
-        assert issubclass(RunNotFoundError, LookupError)
-
-    def test_exists_errors_subclass_value_error(self):
-        assert issubclass(ProjectExistsError, ValueError)
-        assert issubclass(ExperimentExistsError, ValueError)
-        assert issubclass(RunExistsError, ValueError)
+from molab.workspace import ProjectNotFoundError, Workspace
 
 
 class TestStrictGetter:

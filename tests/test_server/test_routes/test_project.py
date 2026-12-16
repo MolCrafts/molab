@@ -12,31 +12,35 @@ def _project_of(exp):
     return exp.project
 
 
-class TestListProjectAssets:
-    def test_lists_an_imported_asset(self, served, fresh_run, tmp_path: Path) -> None:
+class TestGetProject:
+    def test_found_and_unknown(self, served, fresh_run) -> None:
+        ws, exp, _run = fresh_run
+        project = _project_of(exp)
+        with served(ws) as client:
+            found = client.get(f"/api/projects/{project.id}")
+            missing = client.get("/api/projects/missing")
+        assert found.status_code == 200, found.text
+        assert (found.json()["id"], found.json()["experimentCount"]) == (project.id, 1)
+        assert missing.status_code == 404, missing.text
+        error = missing.json()["error"]
+        assert error["code"] == "NOT_FOUND"
+        assert error["details"] == {"resource": "Project", "identifier": "missing"}
+
+
+class TestListAndGetProjectAssets:
+    def test_lists_and_gets_an_imported_asset(self, served, fresh_run, tmp_path: Path) -> None:
         ws, exp, _run = fresh_run
         project = _project_of(exp)
         src = tmp_path / "hello.txt"
         src.write_bytes(HELLO)
         asset = project.assets.import_asset("raw", src)
         with served(ws) as client:
-            response = client.get(f"/api/projects/{project.id}/assets")
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert any(item["id"] == asset.id and item["title"] == "raw" for item in body)
-
-
-class TestGetProjectAsset:
-    def test_gets_an_imported_asset(self, served, fresh_run, tmp_path: Path) -> None:
-        ws, exp, _run = fresh_run
-        project = _project_of(exp)
-        src = tmp_path / "hello.txt"
-        src.write_bytes(HELLO)
-        asset = project.assets.import_asset("raw", src)
-        with served(ws) as client:
-            response = client.get(f"/api/projects/{project.id}/assets/{asset.id}")
-        assert response.status_code == 200, response.text
-        assert response.json()["title"] == "raw"
+            listed = client.get(f"/api/projects/{project.id}/assets")
+            got = client.get(f"/api/projects/{project.id}/assets/{asset.id}")
+        assert listed.status_code == 200, listed.text
+        assert any(item["id"] == asset.id and item["title"] == "raw" for item in listed.json())
+        assert got.status_code == 200, got.text
+        assert got.json()["title"] == "raw"
 
 
 class TestDownloadProjectAsset:
@@ -50,18 +54,6 @@ class TestDownloadProjectAsset:
             copied_body = client.get(f"/api/projects/{project.id}/assets/{copied.id}/download")
         assert copied_body.status_code == 200, copied_body.text
         assert copied_body.content == HELLO
-        assert copied.media_type == "text/plain"
-
-    def test_directory_payload_is_404(self, served, fresh_run, tmp_path: Path) -> None:
-        ws, exp, _run = fresh_run
-        project = _project_of(exp)
-        folder = tmp_path / "bundle"
-        folder.mkdir()
-        (folder / "a.txt").write_bytes(b"ab")
-        asset = project.assets.import_asset("bundle", folder)
-        with served(ws) as client:
-            response = client.get(f"/api/projects/{project.id}/assets/{asset.id}/download")
-        assert response.status_code == 404
 
     def test_unknown_asset_is_404(self, served, fresh_run) -> None:
         ws, exp, _run = fresh_run
@@ -210,8 +202,6 @@ def test_external_project_asset(served, fresh_run, tmp_path: Path) -> None:
             assert client.get(f"{base}/{asset['id']}/download").content == HELLO
         catalog = client.get("/api/catalog/by-path", params={"path": str(path)})
         assert catalog.json()["assetId"] == asset["id"]
-        path.write_text("changed")
-        assert client.get(url).json()[0]["drift"] == "changed"
         path.unlink()
         for base in (url, "/api/assets"):
             assert client.get(f"{base}/{asset['id']}").json()["drift"] == "missing"

@@ -12,6 +12,7 @@ from molab.workspace import Workspace
 from molab.workspace.domain import SourceManifest
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.history import SYSTEM_AGENT
+from molab.workspace.refs import ref_of
 
 IR = {
     "name": "demo",
@@ -44,10 +45,13 @@ def _repo(ws: Workspace, run) -> ExecutionRepository:
     return ExecutionRepository(ws.root, run.run_dir, run_id=run.id, project_id=project.id, fs=ws.fs)
 
 
-class TestProjectResponse:
-    def test_ref(self, tmp_path: Path) -> None:
-        project = _ws(tmp_path).add_project("p")
-        assert ProjectResponse.from_model(project).ref == f"molab:project/{project.id}"
+def test_each_response_carries_its_molab_ref(tmp_path: Path) -> None:
+    project = _ws(tmp_path).add_project("p")
+    exp = project.add_experiment("e")
+    run = exp.add_run(params={"seed": 1})
+    assert ProjectResponse.from_model(project).ref == str(ref_of(project))
+    assert ExperimentResponse.from_model(exp).ref == str(ref_of(exp))
+    assert RunResponse.from_model(run).ref == str(ref_of(run))
 
 
 class TestExperimentResponse:
@@ -58,16 +62,6 @@ class TestExperimentResponse:
         assert body.workflowKind == "document"
         assert body.workflow == IR_JSON
         assert "workflowType" not in ExperimentResponse.model_fields
-
-    def test_unbound_workflow_is_none(self, tmp_path: Path) -> None:
-        exp = _ws(tmp_path).add_project("p").add_experiment("e")
-        body = ExperimentResponse.from_model(exp)
-        assert body.workflowKind is None
-        assert body.workflow is None
-
-    def test_ref(self, tmp_path: Path) -> None:
-        exp = _ws(tmp_path).add_project("p").add_experiment("e")
-        assert ExperimentResponse.from_model(exp).ref == f"molab:experiment/{exp.id}"
 
     def test_workflow_entrypoint(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
@@ -80,15 +74,13 @@ class TestExperimentResponse:
 
         assert ExperimentResponse.from_model(code).workflowEntrypoint == loc
         assert ExperimentResponse.from_model(document).workflowEntrypoint is None
-        assert ExperimentResponse.from_model(unbound).workflowEntrypoint is None
-
-    def test_git_commit_is_none_without_runs(self, tmp_path: Path) -> None:
-        exp = _ws(tmp_path).add_project("p").add_experiment("e")
-        assert ExperimentResponse.from_model(exp).gitCommit is None
+        free = ExperimentResponse.from_model(unbound)
+        assert (free.workflowEntrypoint, free.workflowKind, free.workflow) == (None, None, None)
 
     def test_git_commit_is_the_newer_execution(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
         exp = ws.add_project("p").add_experiment("e")
+        assert ExperimentResponse.from_model(exp).gitCommit is None
         older = exp.add_run(params={"seed": 1})
         _repo(ws, older).create(created_by=SYSTEM_AGENT, source=_source("1111111"))
         time.sleep(0.05)
@@ -134,23 +126,22 @@ class TestRunResponse:
         assert body.workflow is not None
         assert body.workflow.source == "workflow.ir.json"
 
-    def test_ref_is_the_run_reference(self, tmp_path: Path) -> None:
-        from molab.workspace.refs import ref_of
-
-        run = _ws(tmp_path).add_project("p").add_experiment("e").add_run(params={"seed": 1})
-
-        assert RunResponse.from_model(run).ref == str(ref_of(run))
-
-    def test_document_without_execution(self, tmp_path: Path) -> None:
-        exp = _ws(tmp_path).add_project("p").add_experiment("e")
+    def test_document_without_execution_or_source(self, tmp_path: Path) -> None:
+        ws = _ws(tmp_path)
+        exp = ws.add_project("p").add_experiment("e")
         exp.bind_workflow("document", document=IR)
-        body = RunResponse.from_model(exp.add_run(params={"seed": 1}))
+        run = exp.add_run(params={"seed": 1})
+        body = RunResponse.from_model(run)
         assert body.workflow is not None
         assert body.workflow.source == "workflow.ir.json"
         assert body.workflow.gitCommit is None
         assert body.workflow.codeHash is None
         assert body.workflow.configHash is None
         assert body.workflowSource == IR_JSON
+        _repo(ws, run).create(created_by=SYSTEM_AGENT, source=None)
+        sourceless = RunResponse.from_model(run).workflow
+        assert sourceless is not None
+        assert sourceless.gitCommit is None
 
     def test_latest_execution_fields(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
@@ -170,20 +161,6 @@ class TestRunResponse:
     def test_unbound_workflow_is_none(self, tmp_path: Path) -> None:
         run = _ws(tmp_path).add_project("p").add_experiment("e").add_run(params={"seed": 1})
         assert RunResponse.from_model(run).workflow is None
-
-    def test_missing_source_has_no_git_commit(self, tmp_path: Path) -> None:
-        ws = _ws(tmp_path)
-        exp = ws.add_project("p").add_experiment("e")
-        exp.bind_workflow("document", document=IR)
-        run = exp.add_run(params={"seed": 1})
-        _repo(ws, run).create(created_by=SYSTEM_AGENT, source=None)
-        body = RunResponse.from_model(run)
-        assert body.workflow is not None
-        assert body.workflow.gitCommit is None
-
-
-def _agent():
-    return SYSTEM_AGENT
 
 
 class TestManagedAssetResponse:
@@ -206,7 +183,7 @@ class TestManagedAssetResponse:
             ),
             file="payload.txt",
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
-            created_by=_agent(),
+            created_by=SYSTEM_AGENT,
         )
         body = ManagedAssetResponse.from_model(asset, LocalFS())
         assert body.projectId == "owner"
@@ -233,7 +210,7 @@ class TestManagedAssetResponse:
             origin=ImportOrigin(uri="/data/qm9"),
             file="payload",
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
-            created_by=_agent(),
+            created_by=SYSTEM_AGENT,
         )
         body = ManagedAssetResponse.from_model(asset, LocalFS())
         assert body.projectId is None

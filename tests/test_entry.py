@@ -16,13 +16,17 @@ def clean_registry():
     clear_registry()
 
 
-class TestEntry:
-    def test_entry_populates_registry(self, tmp_path):
-        ws = Workspace(tmp_path / "ws", name="ws")
-        entry(ws)
-        assert len(_registry) == 1
-        assert _registry[0] is ws
+def _compiled() -> object:
+    from molab.workflow import Task, TaskContext, Workflow
 
+    class Step(Task):
+        async def execute(self, ctx: TaskContext) -> int:
+            return 1
+
+    return (Workflow(name="wf").add(Step(), name="step")).compile()
+
+
+class TestEntry:
     def test_two_workspace_objects_on_one_root_register_once(self, tmp_path):
         first = Workspace(tmp_path / "ws", name="ws")
         second = Workspace(tmp_path / "ws", name="ws")
@@ -32,21 +36,6 @@ class TestEntry:
 
         assert len(_registry) == 1
         assert _registry[0] is first
-
-
-class TestLoadWorkspaces:
-    def test_load_from_script(self, tmp_path):
-        ws_path = tmp_path / "ws"
-        script = tmp_path / "test_script.py"
-        script.write_text(
-            "from molab.workspace import Workspace\n"
-            "from molab.entry import entry\n"
-            f"ws = Workspace({str(ws_path)!r}, name='from-script')\n"
-            "entry(ws)\n"
-        )
-        workspaces = load_workspaces(script)
-        assert len(workspaces) == 1
-        assert workspaces[0].name == "from-script"
 
 
 @pytest.fixture
@@ -93,14 +82,6 @@ class TestWorkspaceRootInference:
         with pytest.raises(ValueError):
             Workspace(name="x")
 
-    def test_explicit_root_unaffected_by_inference(self, tmp_path, restore_cli_root_override):
-        # ac-005: explicit root resolves to that path when no override is set.
-        explicit = tmp_path / "explicit"
-
-        ws = Workspace(explicit, name="x")
-
-        assert ws.root == explicit.resolve()
-
 
 class TestFluentExperimentChain:
     """``add_project → add_experiment → define(workflow, params=...)``.
@@ -109,27 +90,14 @@ class TestFluentExperimentChain:
     seam, so ``Experiment.define`` works without workspace importing workflow.
     """
 
-    @staticmethod
-    def _workflow() -> object:
-        from molab.workflow import Task, TaskContext, Workflow
-
-        class Step(Task):
-            async def execute(self, ctx: TaskContext) -> int:
-                return 1
-
-        return (Workflow(name="wf").add(Step(), name="step")).compile()
-
     def test_execute_binds_workflow_and_registers_entry(self, tmp_path):
         from molab.workflow import default_binding_registry
 
-        exp = (
-            Workspace(tmp_path / "ws", name="ws")
-            .add_project("p")
-            .add_experiment("e")
-            .define(self._workflow())
-        )
+        compiled = _compiled()
+        exp = Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
+        exp.define(compiled)
         # Workflow bound (the CLI resolves it via the registry)…
-        assert default_binding_registry.for_experiment(exp) is not None
+        assert default_binding_registry.is_bound(exp, compiled) is True
         # …and the workspace registered for CLI discovery.
         assert any(w is exp.project.workspace for w in _registry)
 
@@ -138,7 +106,7 @@ class TestFluentExperimentChain:
         # ``me.entry(ws)`` must not list it a second time (``molab run`` would
         # dispatch every run twice).
         ws = Workspace(tmp_path / "ws", name="ws")
-        ws.add_project("p").add_experiment("e").define(self._workflow())
+        ws.add_project("p").add_experiment("e").define(_compiled())
 
         entry(ws)
 
@@ -155,9 +123,9 @@ class TestFluentExperimentChain:
         frame = project.add_experiment("eq").assets.import_asset("frame", source)
 
         exp = project.add_experiment("prod").define(
-            self._workflow(), params={"seed": [1, 2]}, inputs=(frame.id,)
+            _compiled(), params={"seed": [1, 2]}, inputs=(frame.id,)
         )
-        exp.define(self._workflow(), params={"seed": [1, 2]}, inputs=(frame.id,))
+        exp.define(_compiled(), params={"seed": [1, 2]}, inputs=(frame.id,))
 
         assert sorted((run.parameters["seed"], run.inputs) for run in exp.list_runs()) == [
             (1, (frame.id,)),
@@ -171,7 +139,7 @@ class TestFluentExperimentChain:
         monkeypatch.setattr(exp_mod, "_workflow_executor", None)
         exp = Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
         with pytest.raises(RuntimeError, match="workflow layer"):
-            exp.define(self._workflow())
+            exp.define(_compiled())
 
 
 DOC_A = {
@@ -199,45 +167,18 @@ class TestExecuteExperiment:
         default_binding_registry.clear()
 
     @staticmethod
-    def _compiled() -> object:
-        from molab.workflow import Task, TaskContext, Workflow
-
-        class Step(Task):
-            async def execute(self, ctx: TaskContext) -> int:
-                return 1
-
-        return (Workflow(name="wf").add(Step(), name="step")).compile()
-
-    @staticmethod
     def _exp(tmp_path: Path) -> Experiment:
         return Workspace(tmp_path / "ws", name="ws").add_project("p").add_experiment("e")
 
     def test_define_binds_code_graph_without_entrypoint(self, tmp_path) -> None:
+        # A class-based task in a test body has no module-level name: the
+        # entrypoint resolution fails and is stored as None, not raised.
         import json
 
-        exp = self._exp(tmp_path).define(self._compiled())
+        exp = self._exp(tmp_path).define(_compiled())
         document = json.loads((exp.experiment_dir / "workflow.ir.json").read_text())
         assert exp.workflow_kind == "code"
         assert "tasks" in document and "edges" in document
-        assert exp.metadata.workflow_entrypoint is None
-
-    def test_define_stores_resolved_entrypoint(self, tmp_path, monkeypatch) -> None:
-        monkeypatch.setattr(
-            "molab.workflow.promote.resolve_spec_entrypoint",
-            lambda _spec, **_kw: "wf.py:build",
-        )
-        exp = self._exp(tmp_path).define(self._compiled())
-        assert exp.metadata.workflow_entrypoint == "wf.py:build"
-
-    def test_define_stores_none_when_entrypoint_resolution_fails(
-        self, tmp_path, monkeypatch
-    ) -> None:
-        def _boom(_spec, **_kw):
-            raise ValueError("no")
-
-        monkeypatch.setattr("molab.workflow.promote.resolve_spec_entrypoint", _boom)
-        exp = self._exp(tmp_path).define(self._compiled())
-        assert exp.workflow_kind == "code"
         assert exp.metadata.workflow_entrypoint is None
 
     def test_a_module_level_workflow_is_a_locator_a_worker_can_load(self, tmp_path) -> None:
@@ -268,19 +209,12 @@ class TestExecuteExperiment:
         run = exp.add_run(params={"seed": 1})
         digest = run.metadata.definition_hash
         revision_id = exp.metadata.revision_id
-        compiled = self._compiled()
+        compiled = _compiled()
         exp.define(compiled)
         exp.define(compiled)
         assert exp.metadata.revision == 1
         assert exp.metadata.revision_id == revision_id
         assert exp.get_run(run.id).metadata.definition_hash == digest
-
-    def test_define_registers_the_binding_memo(self, tmp_path) -> None:
-        from molab.workflow import default_binding_registry
-
-        compiled = self._compiled()
-        exp = self._exp(tmp_path).define(compiled)
-        assert default_binding_registry.is_bound(exp, compiled) is True
 
     def test_define_leaves_document_kind_as_code_revision(self, tmp_path) -> None:
         import json
@@ -288,7 +222,7 @@ class TestExecuteExperiment:
         exp = self._exp(tmp_path)
         exp.bind_workflow("document", document=DOC_A)
         before = exp.metadata.revision_id
-        exp.define(self._compiled())
+        exp.define(_compiled())
         document = json.loads((exp.experiment_dir / "workflow.ir.json").read_text())
         assert exp.workflow_kind == "code"
         assert exp.metadata.revision == 2

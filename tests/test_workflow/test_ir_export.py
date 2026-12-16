@@ -52,9 +52,11 @@ class _Noop:
 
 class TestToGraphIR:
     @pytest.mark.unit
-    def test_exports_all_nodes_without_slug_and_marks_actors(self):
+    def test_exports_branchy_graph(self):
         """Decorator tasks carry no slug yet all export (in order, ``task_type``
-        None), and actor nodes are flagged ``is_actor``."""
+        None), actor nodes are flagged ``is_actor``, entries / dependencies /
+        branch routes are captured, and the split collections project into one
+        ``kind``-tagged edge set: depends_on→data, branch routes→branch(+condition)."""
         spec = (_branchy_builder()).compile()
         ir = spec.to_graph_ir()
 
@@ -68,14 +70,17 @@ class TestToGraphIR:
         assert by_name["stream"].is_actor is True
         assert by_name["fetch"].is_actor is False
 
-    @pytest.mark.unit
-    def test_captures_entries_dependencies_and_branch_routes(self):
-        ir = (_branchy_builder()).compile().to_graph_ir()
-        by_name = {t.name: t for t in ir.tasks}
         assert by_name["validate"].depends_on == ("fetch",)
         assert ir.entries == ("fetch",)
         assert ("validate", "ok", "publish") in ir.branch_edges
         assert ("validate", "fail", "rollback") in ir.branch_edges
+
+        data_edges = {(e.source, e.target) for e in ir.edges if e.kind == "data"}
+        branch_edges = {(e.source, e.condition, e.target) for e in ir.edges if e.kind == "branch"}
+        assert ("fetch", "validate") in data_edges
+        assert ("validate", "ok", "publish") in branch_edges
+        assert ("validate", "fail", "rollback") in branch_edges
+        assert {e.kind for e in ir.edges} <= {"data", "control", "branch", "loop", "parallel"}
 
     @pytest.mark.unit
     def test_captures_control_edges(self):
@@ -96,6 +101,9 @@ class TestToGraphIR:
 
     @pytest.mark.unit
     def test_captures_loops_and_parallels(self):
+        """ac-001/002: besides the loop/parallel records, the unified edge set
+        tags both map_over→body and body→join edges kind="parallel"; the
+        data-DAG wire format (to_ir) deliberately omits that fan-out."""
         wf = Workflow(name="lp")
 
         @wf.task
@@ -127,7 +135,8 @@ class TestToGraphIR:
 
         wf.loop(body=["compute"], until="check_done", max_iters=10)
         wf.parallel(map_over="items", body="process", join="gather", max_concurrency=4)
-        ir = (wf).compile().to_graph_ir()
+        compiled = (wf).compile()
+        ir = compiled.to_graph_ir()
 
         assert ir.loops == (
             GraphLoopIR(body=("compute",), until="check_done", max_iters=10, on_exit="_end"),
@@ -136,48 +145,9 @@ class TestToGraphIR:
             GraphParallelIR(map_over="items", body="process", join="gather", max_concurrency=4),
         )
 
-    @pytest.mark.unit
-    def test_projects_unified_kind_tagged_edge_set(self):
-        """``build_workflow_graph_ir`` projects the split collections into one
-        ``kind``-tagged edge set: depends_on→data, branch routes→branch(+condition)."""
-        ir = (_branchy_builder()).compile().to_graph_ir()
-        data_edges = {(e.source, e.target) for e in ir.edges if e.kind == "data"}
-        branch_edges = {(e.source, e.condition, e.target) for e in ir.edges if e.kind == "branch"}
-        assert ("fetch", "validate") in data_edges
-        assert ("validate", "ok", "publish") in branch_edges
-        assert ("validate", "fail", "rollback") in branch_edges
-        assert {e.kind for e in ir.edges} <= {"data", "control", "branch", "loop", "parallel"}
-
-    @pytest.mark.unit
-    def test_parallel_fanout_in_unified_edges_and_omitted_from_wire_ir(self):
-        """ac-001/002: to_graph_ir tags both map_over→body and body→join edges
-        kind="parallel"; to_ir's data-DAG wire format omits them (by-design)."""
-        wf = Workflow(name="par")
-
-        @wf.task
-        async def items(ctx):
-            return [1, 2]
-
-        @wf.task
-        async def process(ctx):
-            return 3
-
-        @wf.task(depends_on=["items"])
-        async def gather(ctx):
-            return 4
-
-        wf.parallel(map_over="items", body="process", join="gather")
-        compiled = (wf).compile()
-
-        parallel_pairs = {
-            (e.source, e.target) for e in compiled.to_graph_ir().edges if e.kind == "parallel"
-        }
+        parallel_pairs = {(e.source, e.target) for e in ir.edges if e.kind == "parallel"}
         assert ("items", "process") in parallel_pairs
         assert ("process", "gather") in parallel_pairs
-
-        # The data-DAG wire format (to_ir) deliberately omits the parallel
-        # fan-out: it never tags an edge "parallel", and the map_over→body edge
-        # is absent.
         links = compiled.to_ir(strict=False).get("links", [])
         assert all(link.get("kind") != "parallel" for link in links if isinstance(link, dict))
         data_pairs = {(link["source"], link["target"]) for link in links if isinstance(link, dict)}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import shlex
 from pathlib import Path
 from typing import Any
@@ -30,14 +31,19 @@ def ws(tmp_path: Path) -> Workspace:
     return workspace
 
 
+@functools.cache
+def _cli() -> Any:
+    from molab.cli import app
+
+    return typer.main.get_command(app)
+
+
 def _leaf(argv: list[str]) -> Any:
     """The command *argv* (after ``molab``) reaches in the CLI, or ``None``.
 
     typer ships its own click, so a group is recognised by its ``commands``.
     """
-    from molab.cli import app
-
-    command: Any = typer.main.get_command(app)
+    command: Any = _cli()
     for token in argv:
         children = getattr(command, "commands", None)
         if children is None:

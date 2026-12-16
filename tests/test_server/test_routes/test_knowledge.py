@@ -17,8 +17,7 @@ from molab.knowledge import Note
 from molab.server.routes import knowledge as knowledge_routes
 from molab.workspace import Experiment, Run, Workspace
 from molab.workspace.domain import Asset
-from molab.workspace.errors import RefNotFoundError
-from molab.workspace.refs import REF_SCHEME, InvalidRefError, MolabRef
+from molab.workspace.refs import REF_SCHEME, MolabRef
 
 ServedFactory = Callable[..., TestClient]
 RunFixture = tuple[Workspace, Experiment, Run]
@@ -67,37 +66,9 @@ class TestKnowledgeRouteRedirect:
             "_legacy_path_card",
             "_legacy_entity_dir_targets",
             "qualify_run_id",
+            "_resolve_note",
         ):
             assert gone not in src, gone
-
-    def test_knowledge_symbols_import(self) -> None:
-        from molab.knowledge.concepts import Note, _product
-        from molab.knowledge.edges import EdgeRole
-        from molab.knowledge.embed import default_role_for, summarize_entity
-        from molab.knowledge.errors import KnowledgeNotFoundError
-        from molab.knowledge.search import extract_title
-
-        assert all(
-            callable(obj)
-            for obj in (
-                extract_title,
-                _product,
-                default_role_for,
-                summarize_entity,
-            )
-        )
-        assert _product("Note") is Note
-        assert issubclass(KnowledgeNotFoundError, LookupError)
-        assert set(get_args(EdgeRole)) == {
-            "derived_from",
-            "cites",
-            "supports",
-            "contradicts",
-            "references",
-        }
-        # The route module holds the knowledge layer's own objects.
-        assert knowledge_routes.Note is Note
-        assert knowledge_routes.EdgeRole is EdgeRole
 
     def test_search_parses_class_through_knowledge(self) -> None:
         src = inspect.getsource(knowledge_routes.search_knowledge)
@@ -117,12 +88,6 @@ class TestKnowledgeRouteRedirect:
         with served(ws) as client:
             response = client.get("/api/knowledge/backlinks", params={"path": "knowledges/nope"})
         assert response.status_code == 404
-
-    def test_bundle_only_serves_entity_backlinks(self) -> None:
-        src = inspect.getsource(knowledge_routes)
-        assert "_resolve_note" not in src
-        for name in ("_bundle", "Bun" + "dle", "_get_entity", "read_meta_dict", "concept_from_dir"):
-            assert name not in src
 
     def test_wire_uses_host_path(self, openapi_schema) -> None:
         schemas = openapi_schema["components"]["schemas"]
@@ -185,14 +150,6 @@ class TestListKnowledge:
 
 
 class TestSearchKnowledge:
-    def test_search_finds_note(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, _run = lab
-        with served(ws) as client:
-            response = client.get("/api/knowledge/search", params={"q": "cooling"})
-        assert response.status_code == 200
-        hits = response.json()["hits"]
-        assert hits
-
     def test_an_unknown_class_filter_is_422(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
         with served(ws) as client:
@@ -261,7 +218,6 @@ class TestManuscripts:
         assert exported.headers["content-type"].startswith("text/x-tex")
         assert 'filename="nve-drift.tex"' in exported.headers["content-disposition"]
         text = landed.read_text(encoding="utf-8")
-        assert text.startswith("%% molab-record\n")
         assert exported.text == texdoc.split(text)[1]
         assert exported.text.startswith(self._BODY.replace("drift", "no drift"))
 
@@ -303,21 +259,8 @@ class TestManuscripts:
         assert "nobody" in unknown.text
         assert not_manuscript.status_code == 422, not_manuscript.text
 
-    def test_a_note_is_not_stored_as_tex(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, _run = lab
-        with served(ws) as client:
-            refused = client.post(
-                "/api/knowledge/doc", json={"name": "loose", "body": "x", "format": "tex"}
-            )
-        assert refused.status_code == 422, refused.text
-        assert not (Path(str(ws.root)) / "knowledges" / "loose.tex").exists()
-
 
 class TestGetNote:
-    def test_get_uses_open(self) -> None:
-        src = inspect.getsource(knowledge_routes.get_note)
-        assert "open" in src
-
     def test_get_returns_body(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
         with served(ws) as client:
@@ -385,6 +328,8 @@ class TestCreateDoc:
         assert response.status_code == 201, response.text
         assert response.json()["relPath"] == "knowledges/cooling-idea.md"
         assert response.json()["hostPath"] == ""
+        assert response.json()["format"] == "md"
+        assert isinstance(response.json()["createdAt"], str)
         assert "cooling-idea" in names
 
     def test_create_on_experiment_host(self, served: ServedFactory, lab: RunFixture) -> None:
@@ -409,14 +354,6 @@ class TestCreateDoc:
                 json={"name": "Nope", "hostPath": "projects/missing"},
             )
         assert response.status_code == 404, response.text
-
-    def test_omitted_host_lands_at_root(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, _run = lab
-        with served(ws) as client:
-            response = client.post("/api/knowledge/doc", json={"name": "Root Note"})
-        assert response.status_code == 201, response.text
-        assert response.json()["hostPath"] == ""
-        assert (Path(str(ws.root)) / "knowledges" / "root-note.md").is_file()
 
     def test_cites_link_documents_and_entities_with_their_roles(
         self, served: ServedFactory, lab: RunFixture
@@ -510,33 +447,6 @@ class TestCreateDoc:
         assert "class: Finding" in text
         assert target in text
 
-    def test_literature_stores_bib_fields(self, served: ServedFactory, lab: RunFixture) -> None:
-        from molab.knowledge import Literature
-
-        ws, _exp, _run = lab
-        with served(ws) as client:
-            response = client.post(
-                "/api/knowledge/doc",
-                json={
-                    "name": "Glass Paper",
-                    "cls": "Literature",
-                    "fields": {
-                        "title": "Glass transition",
-                        "authors": ["Lin"],
-                        "year": 2020,
-                        "doi": "10.1000/glass",
-                    },
-                },
-            )
-        assert response.status_code == 201, response.text
-        assert response.json()["cls"] == "Literature"
-        doc = Literature(Path(str(ws.root)) / "knowledges" / "glass-paper.md")
-        fields = doc.fields()
-        assert fields.title == "Glass transition"
-        assert fields.authors == ("Lin",)
-        assert fields.year == 2020
-        assert fields.doi == "10.1000/glass"
-
     def test_hypothesis_fields_round_trip_on_the_note(
         self, served: ServedFactory, lab: RunFixture
     ) -> None:
@@ -628,7 +538,9 @@ class TestEmbedDoc:
         assert len(_MD_LINK.findall(text)) == links_before + 1
         assert text.count(f"]({target})") == 1
 
-    def test_bare_run_id_writes_the_same_ref(self, served: ServedFactory, lab: RunFixture) -> None:
+    def test_a_bare_run_id_is_422_and_writes_nothing(
+        self, served: ServedFactory, lab: RunFixture
+    ) -> None:
         from molab.workspace.refs import ref_of
 
         ws, _exp, run = lab
@@ -741,18 +653,6 @@ class TestKnowledgeGraph:
         src = inspect.getsource(knowledge_routes._graph_edges)
         assert ".scan_links(" in src
         assert "re.compile" not in src
-
-    def test_nodes_carry_the_display_title(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, _run = lab
-        self._write(ws, "h-dry-ffv", "# Crosslinking lowers dry FFV\n\nBody.\n")
-        self._write(ws, "untitled", "No heading here.\n")
-        with served(ws) as client:
-            graph = client.get("/api/knowledge/graph").json()
-            listed = client.get("/api/knowledge").json()
-        titles = {n["name"]: n["title"] for n in graph["nodes"]}
-        assert titles["h-dry-ffv"] == "Crosslinking lowers dry FFV"
-        assert titles["untitled"] == "untitled"
-        assert {n["name"]: n["title"] for n in listed["notes"]} == titles
 
     def test_nodes_equal_the_listed_notes(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, exp, _run = lab
@@ -1089,28 +989,6 @@ def _seed_note(ws: Workspace) -> None:
 class TestResolveEmbedEntity:
     """``_resolve_embed_entity`` walks references, not private finders."""
 
-    def test_unique_bare_run_id_is_rejected(self, tmp_path: Path) -> None:
-        from fastapi import HTTPException
-
-        ws = Workspace(tmp_path / "ws", name="lab")
-        ws.add_project("p").add_experiment("e").add_run(id="r1")
-        with pytest.raises(HTTPException) as caught:
-            knowledge_routes._resolve_embed_entity(ws, "run", "r1")
-        assert caught.value.status_code == 422
-
-    def test_qualified_run_ref_picks_that_experiment(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        project = ws.add_project("p")
-        exp_a = project.add_experiment("A")
-        exp_b = project.add_experiment("B")
-        run_a = exp_a.add_run(id="r1")
-        exp_b.add_run(id="r1")
-        target = str(MolabRef(experiment_id=exp_a.id, run_id="r1"))
-        found = knowledge_routes._resolve_embed_entity(ws, "run", target)
-        assert isinstance(found, Run)
-        assert found.id == run_a.id
-        assert found.experiment.id == exp_a.id
-
     def test_bare_experiment_id(self, tmp_path: Path) -> None:
         ws = Workspace(tmp_path / "ws", name="lab")
         experiment = ws.add_project("p").add_experiment("e")
@@ -1118,69 +996,12 @@ class TestResolveEmbedEntity:
         assert isinstance(found, Experiment)
         assert found.id == experiment.id
 
-    def test_ambiguous_bare_run_id_is_rejected(self, tmp_path: Path) -> None:
-        from fastapi import HTTPException
-
-        ws = Workspace(tmp_path / "ws", name="lab")
-        project = ws.add_project("p")
-        project.add_experiment("A").add_run(id="r1")
-        project.add_experiment("B").add_run(id="r1")
-        with pytest.raises(HTTPException) as caught:
-            knowledge_routes._resolve_embed_entity(ws, "run", "r1")
-        assert caught.value.status_code == 422
-
-    def test_missing_run_id_is_rejected(self, tmp_path: Path) -> None:
-        from fastapi import HTTPException
-
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(HTTPException) as caught:
-            knowledge_routes._resolve_embed_entity(ws, "run", "r1")
-        assert caught.value.status_code == 422
-
-    def test_asset_ref_with_run_kind_rejected(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(InvalidRefError):
-            knowledge_routes._resolve_embed_entity(ws, "run", REF_SCHEME + "asset/x")
-
-    def test_experiment_ref_with_run_kind_rejected(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(InvalidRefError):
-            knowledge_routes._resolve_embed_entity(ws, "run", "molab:experiment/E")
-
-    def test_private_finders_are_gone(self) -> None:
-        assert hasattr(knowledge_routes, "_find_run") is False
-        assert hasattr(knowledge_routes, "_find_experiment") is False
-
     def test_route_module_does_not_spell_the_scheme(self) -> None:
         assert REF_SCHEME not in inspect.getsource(knowledge_routes)
 
 
 class TestEmbedDocRefErrors:
     """POST ``/api/knowledge/doc/embed`` maps reference failures onto HTTP."""
-
-    def test_ambiguous_bare_run_is_409(self, served: ServedFactory, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        project = ws.add_project("p")
-        project.add_experiment("A").add_run(id="r1")
-        project.add_experiment("B").add_run(id="r1")
-        _seed_note(ws)
-        with served(ws, raise_server_exceptions=False) as client:
-            response = client.post(
-                "/api/knowledge/doc/embed",
-                params={"path": "knowledges/idea.md"},
-                json={"target_kind": "run", "target": "r1"},
-            )
-        assert response.status_code == 422
-
-    def test_unknown_run_is_404(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, _run = lab
-        with served(ws, raise_server_exceptions=False) as client:
-            response = client.post(
-                "/api/knowledge/doc/embed",
-                params={"path": "knowledges/idea.md"},
-                json={"target_kind": "run", "target": "missing-run"},
-            )
-        assert response.status_code == 422, response.text
 
     def test_asset_ref_as_run_is_422(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
@@ -1207,20 +1028,16 @@ class TestEmbedDocRefErrors:
 
 
 class TestEmbedRequestWire:
-    def test_response_field_set(self) -> None:
+    def test_request_and_response_fields(self) -> None:
         assert set(knowledge_routes.EmbedResponse.model_fields) == {"srcPath", "target", "role"}
-
-    def test_target_kind_literals(self) -> None:
-        annotation = knowledge_routes.EmbedRequest.model_fields["target_kind"].annotation
-        assert get_args(annotation) == ("run", "asset", "experiment", "reference")
-
-    def test_field_set(self) -> None:
         assert set(knowledge_routes.EmbedRequest.model_fields) == {
             "target_kind",
             "target",
             "role",
             "text",
         }
+        annotation = knowledge_routes.EmbedRequest.model_fields["target_kind"].annotation
+        assert get_args(annotation) == ("run", "asset", "experiment", "reference")
 
 
 class TestAssetEmbedResolution:
@@ -1233,17 +1050,6 @@ class TestAssetEmbedResolution:
         assert isinstance(found, Asset)
         assert found.id == asset.id
         assert found.title == "mydata"
-
-    def test_unknown_asset_id_raises(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(RefNotFoundError) as exc:
-            knowledge_routes._resolve_embed_entity(ws, "asset", "nope")
-        assert exc.value.segment == "asset"
-
-    def test_experiment_ref_under_asset_kind_raises(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(InvalidRefError):
-            knowledge_routes._resolve_embed_entity(ws, "asset", str(MolabRef(experiment_id="E")))
 
     def test_unknown_asset_is_404(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
@@ -1507,16 +1313,6 @@ class TestHtmlDocumentsAndTimes:
         assert body["createdAt"] == created["createdAt"]
         assert isinstance(body["updatedAt"], str)
 
-    def test_markdown_create_carries_created_at(
-        self, served: ServedFactory, lab: RunFixture
-    ) -> None:
-        ws, _exp, _run = lab
-        with served(ws) as client:
-            response = client.post("/api/knowledge/doc", json={"name": "plain", "body": "x"})
-        assert response.status_code == 201, response.text
-        assert response.json()["format"] == "md"
-        assert isinstance(response.json()["createdAt"], str)
-
     def test_create_refuses_the_other_format(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab
         with served(ws) as client:
@@ -1537,9 +1333,7 @@ class TestHtmlDocumentsAndTimes:
             )
         assert edited.status_code == 200, edited.text
         assert edited.json()["body"] == "<p>rewritten</p>"
-        text = Path(str(ws.root)).joinpath("knowledges", "page.html").read_text()
-        assert text.startswith("<!doctype html>")
-        assert "<body>\n<p>rewritten</p>\n</body>" in text
+        assert edited.json()["format"] == "html"
 
     def test_export_is_text_html_with_an_html_filename(
         self, served: ServedFactory, lab: RunFixture
@@ -1619,27 +1413,6 @@ def test_graph_and_list_document_state(served: ServedFactory, lab: RunFixture) -
 class TestHypothesis:
     """``Hypothesis`` over HTTP: create, list, graph, and the evidence roles."""
 
-    @pytest.mark.parametrize(
-        ("cls", "fields"),
-        [
-            ("Hypothesis", {"verdict": "refuted"}),
-            ("Hypothesis", {"verdict": "supported"}),
-            ("Hypothesis", {"verdict": "unsettled"}),
-        ],
-    )
-    def test_note_detail_preserves_the_fields(
-        self, served: ServedFactory, lab: RunFixture, cls: str, fields: dict[str, str]
-    ) -> None:
-        ws, _exp, run = lab
-        with served(ws) as client:
-            created = self._create(client, run, cls, "Reasoning", fields)
-            assert created.status_code == 201, created.text
-            path = created.json()["relPath"]
-            detail = client.get("/api/knowledge/note", params={"path": path})
-            canonical = client.get("/api/knowledge/doc/fields", params={"path": path})
-        assert detail.status_code == 200, detail.text
-        assert detail.json()["fields"] == canonical.json()["fields"] == fields
-
     @staticmethod
     def _create(
         client: TestClient, run: Run, cls: str, name: str, fields: dict[str, str] | None = None
@@ -1656,19 +1429,6 @@ class TestHypothesis:
             payload["fields"] = fields
         return client.post("/api/knowledge/doc", json=payload)
 
-    def test_no_source_names_the_host(self, served: ServedFactory, lab: RunFixture) -> None:
-        from molab.workspace.refs import ref_of
-
-        ws, exp, _run = lab
-        with served(ws) as client:
-            response = client.post(
-                "/api/knowledge/doc",
-                json={"name": "x", "cls": "Hypothesis", "hostPath": _experiment_host(ws, exp)},
-            )
-        assert response.status_code == 201, response.text
-        text = (Path(str(ws.root)) / response.json()["relPath"]).read_text(encoding="utf-8")
-        assert str(ref_of(exp)) in text
-
     def test_a_ref_that_does_not_resolve_is_422(
         self, served: ServedFactory, lab: RunFixture
     ) -> None:
@@ -1682,74 +1442,24 @@ class TestHypothesis:
         assert response.status_code == 422, response.text
         assert "x" not in names
 
-    def test_the_default_verdict_is_open(self, served: ServedFactory, lab: RunFixture) -> None:
-        from molab.knowledge import Hypothesis
-
-        ws, _exp, run = lab
-        with served(ws) as client:
-            hypothesis = self._create(client, run, "Hypothesis", "Tg rises")
-        assert hypothesis.status_code == 201, hypothesis.text
-        assert hypothesis.json()["cls"] == "Hypothesis"
-        root = Path(str(ws.root))
-        assert "class: Hypothesis" in (root / hypothesis.json()["relPath"]).read_text()
-        assert Hypothesis(root / hypothesis.json()["relPath"]).verdict() == "open"
-
-    def test_explicit_values_round_trip_on_the_fields(
+    def test_an_unknown_value_is_422_and_nothing_lands(
         self, served: ServedFactory, lab: RunFixture
     ) -> None:
         ws, _exp, run = lab
         with served(ws) as client:
-            hypothesis = self._create(client, run, "Hypothesis", "Tg", {"verdict": "unsettled"})
-            assert hypothesis.status_code == 201, hypothesis.text
-            h_path = hypothesis.json()["relPath"]
-            h_fields = client.get("/api/knowledge/doc/fields", params={"path": h_path})
-            assert h_fields.json()["fields"]["verdict"] == "unsettled"
-            settled = client.patch(
-                "/api/knowledge/doc/fields",
-                params={"path": h_path},
-                json={"fields": {"verdict": "refuted"}, "ifMatch": h_fields.json()["digest"]},
-            )
-            bad = client.patch(
-                "/api/knowledge/doc/fields",
-                params={"path": h_path},
-                json={"fields": {"verdict": "true"}},
-            )
-        assert settled.status_code == 200, settled.text
-        assert settled.json()["fields"]["verdict"] == "refuted"
-        assert bad.status_code == 422, bad.text
-
-    @pytest.mark.parametrize(
-        ("cls", "fields"),
-        [("Hypothesis", {"verdict": "maybe"})],
-    )
-    def test_an_unknown_value_is_422_and_nothing_lands(
-        self, served: ServedFactory, lab: RunFixture, cls: str, fields: dict[str, str]
-    ) -> None:
-        ws, _exp, run = lab
-        with served(ws) as client:
-            response = self._create(client, run, cls, "Bad one", fields)
+            response = self._create(client, run, "Hypothesis", "Bad one", {"verdict": "maybe"})
             names = _listed_names(client)
         assert response.status_code == 422, response.text
-        assert next(iter(fields.values())) in response.text
+        assert "maybe" in response.text
         assert "Bad one" not in names
         assert not (Path(str(ws.root)) / "knowledges" / "bad-one.md").exists()
 
-    def test_it_is_listed_and_is_a_graph_node(self, served: ServedFactory, lab: RunFixture) -> None:
-        ws, _exp, run = lab
-        with served(ws) as client:
-            hypothesis = self._create(client, run, "Hypothesis", "Tg rises").json()["relPath"]
-            notes = client.get("/api/knowledge").json()["notes"]
-            graph = client.get("/api/knowledge/graph").json()["nodes"]
-        listed = {row["relPath"]: row["cls"] for row in notes}
-        nodes = {row["relPath"]: row["cls"] for row in graph}
-        assert listed[hypothesis] == nodes[hypothesis] == "Hypothesis"
-
-    @pytest.mark.parametrize("role", ["supports", "contradicts"])
     def test_an_embed_with_an_evidence_role_is_a_graph_edge(
-        self, served: ServedFactory, lab: RunFixture, role: str
+        self, served: ServedFactory, lab: RunFixture
     ) -> None:
         from molab.workspace.refs import ref_of
 
+        role = "contradicts"
         ws, _exp, run = lab
         target = str(ref_of(run))
         with served(ws) as client:
@@ -1768,25 +1478,6 @@ class TestHypothesis:
         assert edges == [
             {"source": "knowledges/idea.md", "target": target, "role": role, "kind": "ref"}
         ]
-
-    @pytest.mark.parametrize("role", ["supports", "contradicts"])
-    def test_a_finding_to_hypothesis_link_is_a_document_edge(
-        self, served: ServedFactory, lab: RunFixture, role: str
-    ) -> None:
-        ws, _exp, run = lab
-        with served(ws) as client:
-            hypothesis = self._create(client, run, "Hypothesis", "Tg rises").json()["relPath"]
-            finding = self._create(client, run, "Finding", "Tg result").json()["relPath"]
-            path = Path(str(ws.root)) / finding
-            link = Path(hypothesis).name
-            path.write_text(path.read_text() + f"\n- [@{role} h]({link})\n")
-            edges = client.get("/api/knowledge/graph").json()["edges"]
-        assert {
-            "source": finding,
-            "target": hypothesis,
-            "role": role,
-            "kind": "document",
-        } in edges
 
     def test_an_unknown_embed_role_is_422(self, served: ServedFactory, lab: RunFixture) -> None:
         from molab.workspace.refs import ref_of

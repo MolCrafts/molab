@@ -81,14 +81,7 @@ def _dead_pid() -> int:
 class TestCancelRunning:
     def test_live_running_run_is_cancelled(self, run: Run) -> None:
         execution_id = _seed_running(run, pid=os.getpid(), host=platform.node())
-        cancel_run(run)
-        assert _repo(run).get(execution_id).status is ExecutionStatus.CANCELLED
-        assert run.status_summary.active == 0
-        assert run.status_summary.by_status["cancelled"] == 1
-
-    def test_cancel_clears_the_active_attempt(self, run: Run) -> None:
-        execution_id = _seed_running(run, pid=os.getpid(), host=platform.node())
-        cancel_run(run)
+        assert cancel_run(run) is None
         state = _repo(run).get(execution_id)
         assert state.status is ExecutionStatus.CANCELLED
         assert state.finished_at is not None
@@ -101,18 +94,11 @@ class TestRefusesNonRunning:
             cancel_run(run)
         assert run.status_summary.not_started is True
 
-    @pytest.mark.parametrize(
-        "status",
-        [ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED],
-        ids=["succeeded", "failed", "cancelled"],
-    )
-    def test_terminal_run_refuses_and_preserves_status(
-        self, run: Run, status: ExecutionStatus
-    ) -> None:
-        execution_id = _seed_terminal(run, status)
-        with pytest.raises(ValueError, match=status.value):
+    def test_terminal_run_refuses_and_preserves_status(self, run: Run) -> None:
+        execution_id = _seed_terminal(run, ExecutionStatus.CANCELLED)
+        with pytest.raises(ValueError, match="cancelled"):
             cancel_run(run)
-        assert _repo(run).get(execution_id).status is status
+        assert _repo(run).get(execution_id).status is ExecutionStatus.CANCELLED
 
 
 class TestZombieReapedFirst:

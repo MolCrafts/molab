@@ -16,7 +16,6 @@ import pytest
 
 from molab.workspace import Workspace
 from molab.workspace.domain import ExecutionMode, ExecutionStatus
-from molab.workspace.file_store import FileStore
 
 T0 = datetime(2026, 9, 26, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 9, 28, 22, 30, tzinfo=UTC)
@@ -124,33 +123,6 @@ def test_a_destination_outside_a_declared_directory_is_refused(run, tmp_path):
             _adopted_destination(bad)
 
 
-class TestMoveIn:
-    def test_a_directory_is_renamed_in_and_keeps_its_inode(self, tmp_path):
-        src = tmp_path / "src" / "scripts"
-        src.mkdir(parents=True)
-        (src / "a.py").write_text("x")
-        inode = (src / "a.py").stat().st_ino
-        store = FileStore(tmp_path / "dst")
-
-        target = store.move_in("code/scripts", src)
-
-        assert (target / "a.py").stat().st_ino == inode
-        assert not src.exists()
-
-    def test_an_existing_destination_is_refused(self, tmp_path):
-        (tmp_path / "dst").mkdir()
-        (tmp_path / "dst" / "a").write_text("keep")
-        (tmp_path / "a").write_text("new")
-        with pytest.raises(FileExistsError):
-            FileStore(tmp_path / "dst").move_in("a", tmp_path / "a")
-        assert (tmp_path / "dst" / "a").read_text() == "keep"
-
-    def test_escape_is_refused(self, tmp_path):
-        (tmp_path / "a").write_text("x")
-        with pytest.raises(ValueError):
-            FileStore(tmp_path / "dst").move_in("../a2", tmp_path / "a")
-
-
 def test_the_fact_is_history_and_the_bytes_are_not(run, arm, tmp_path):
     import shutil
     import subprocess
@@ -183,7 +155,7 @@ def test_the_fact_is_history_and_the_bytes_are_not(run, arm, tmp_path):
     assert subject.startswith("ExecutionAdopted:")
 
 
-def test_products_dir_reads_the_newest_succeeded_attempt(run, arm):
+def test_products_dir_reads_the_newest_succeeded_attempt_that_wrote_them(run, arm):
     with pytest.raises(LookupError):
         run.products_dir("nve")
     run.adopt_execution(started_at=T0, finished_at=T1, products={"nve": arm / "out"})
@@ -191,37 +163,12 @@ def test_products_dir_reads_the_newest_succeeded_attempt(run, arm):
     assert run.products_dir("nve") == run.execution_dir("e01") / "out" / "nve"
     assert (run.products_dir("nve") / "nve.csv").is_file()
     assert run.products_dir("nve", execution_id="e02").parent.parent.name == "e02"
-
-
-def test_a_project_import_copies_the_bytes(tmp_path):
-    from molab.workspace.assets import lineage
-
-    ws = Workspace(tmp_path / "lab", name="lab")
-    project = ws.add_project("p")
-    src = tmp_path / "model.ckpt"
-    src.write_bytes(b"weights")
-
-    asset = project.import_asset("model", src)
-
-    assert asset.origin.kind == "import"
-    assert asset.origin.uri == str(src)
-    assert asset.content.size == len(b"weights")
-    assert Path(project.assets.payload_path(asset.id)).read_bytes() == b"weights"
-    assert src.read_bytes() == b"weights"
-    assert lineage.ancestors(ws, asset.id) == set()
-
-
-def test_a_cache_only_attempt_does_not_shadow_the_products(run, arm):
-    run.adopt_execution(started_at=T0, finished_at=T1, products={"nve": arm / "out"})
-    # a rerun served from the node cache: succeeded, but wrote no out/nve
+    # e03: a rerun served from the node cache — succeeded, but wrote no out/nve.
     run.adopt_execution(mode=ExecutionMode.RERUN, started_at=T0, finished_at=T1)
     assert run.products_dir("nve") == run.execution_dir("e01") / "out" / "nve"
-
-
-def test_an_empty_task_directory_does_not_count_as_products(run, arm):
-    run.adopt_execution(started_at=T0, finished_at=T1, products={"nve": arm / "out"})
+    # e04: succeeded with an empty task directory — that is not products either.
     run.adopt_execution(mode=ExecutionMode.RERUN, started_at=T0, finished_at=T1)
-    (run.execution_dir("e02") / "out" / "nve").mkdir(parents=True)
+    (run.execution_dir("e04") / "out" / "nve").mkdir(parents=True)
     assert run.products_dir("nve") == run.execution_dir("e01") / "out" / "nve"
 
 

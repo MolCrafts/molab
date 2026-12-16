@@ -9,7 +9,6 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from molab import frontmatter
 from molab.cli.init_cmd import init
 from molab.workspace import Workspace
 from tests.support.records import read_record
@@ -30,42 +29,20 @@ def test_init_writes_the_workspace_marker(tmp_path, app):
     marker = read_record(target)
     assert marker["name"] == "lab"
     assert marker["type"] == "workspace.root"
+    again = CliRunner().invoke(app, ["init", str(target)])
+    assert again.exit_code == 0, again.output
+    assert read_record(target)["id"] == marker["id"]
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
-def test_init_starts_the_history(tmp_path, app):
+def test_init_starts_the_history_and_syncs_the_agent_guide_last(tmp_path, app):
     target = tmp_path / "lab"
-    CliRunner().invoke(app, ["init", str(target)])
-    assert (target / ".git").is_dir()
-    assert "**/assets/*/payload*" in (target / ".gitignore").read_text()
-
-
-def test_init_is_idempotent_and_keeps_the_id(tmp_path, app):
-    target = tmp_path / "lab"
-    CliRunner().invoke(app, ["init", str(target)])
-    first = read_record(target)["id"]
-    CliRunner().invoke(app, ["init", str(target)])
-    assert read_record(target)["id"] == first
-
-
-def test_init_adopts_an_existing_directory_and_keeps_its_notes(tmp_path, app):
-    target = tmp_path / "lab"
-    target.mkdir()
-    (target / "index.md").write_text("plain notes\n", encoding="utf-8")
-    (target / "datasets").mkdir()
-    (target / "datasets" / "a.txt").write_text("a", encoding="utf-8")
-
-    result = CliRunner().invoke(app, ["init", str(target), "--name", "lab"])
-
+    result = CliRunner().invoke(app, ["init", str(target)])
     assert result.exit_code == 0, result.output
-    record = read_record(target)
-    assert record["type"] == "workspace.root"
-    assert record["name"] == "lab"
-    assert (
-        frontmatter.split((target / "index.md").read_text(encoding="utf-8"))[1] == "plain notes\n"
-    )
-    assert (target / "datasets" / "a.txt").read_text(encoding="utf-8") == "a"
-    assert Workspace.enclosing_root(target / "datasets" / "a.txt") == target
+    assert (target / ".git").is_dir()
+    assert (target / ".gitignore").is_file()
+    assert "<!-- molab:end -->" in (target / "AGENTS.md").read_text()
+    assert (target / ".molab" / "validate-baseline.json").exists()
 
 
 def test_init_refuses_a_tree_an_older_molab_wrote(tmp_path, app):

@@ -212,11 +212,8 @@ class TestJournalRecordsRefs:
         assert len(_file_of(run, a_out)) == 1
         assert "root" in records["a"]["input_refs"]
         assert "config" in records["a"]["input_refs"]
-
-    def test_journal_holds_refs_not_values(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        execute_run(_chain(), run)
-        for record in _raw_journal(run, "e01")["task_configs"]:
+        # The journal holds refs, never the values.
+        for record in records.values():
             assert "outputs" not in record
             assert "outputs_lossy" not in record
             assert record["output_ref"].startswith("sha256:")
@@ -390,15 +387,6 @@ class TestRerunOneTask:
         with pytest.raises(ValueError, match="rerun"):
             execute_run(_chain(), run, resume=True, only=("b",))
 
-    def test_rerun_of_a_task_with_a_pickled_input(self, tmp_path: Path) -> None:
-        run = _run(tmp_path, {"x": 4})
-        _fail_once(_molecule_chain(), run)
-
-        result = execute_run(_molecule_chain(), run, rerun=True, only=("charge",))
-
-        assert result.outputs["charge"] == 4
-        assert _CALLS == {"build": 1, "charge": 2}
-
 
 def _routed() -> Workflow:
     """``route`` sends ``{"payload": x}`` to the dep-less ``dst`` along a branch."""
@@ -461,11 +449,3 @@ class TestValuesLayout:
         report = validate_workspace(tmp_path / "ws", errors_only=True)
         flagged = {Path(item.path).name for item in report.violations}
         assert {"notes.txt", "a" * 64 + ".json"} <= flagged
-
-
-def test_compiled_workflow_is_accepted_too(tmp_path: Path) -> None:
-    run = _run(tmp_path)
-    compiled = (_chain()).compile()
-    _fail_once(compiled, run)
-    execute_run(compiled, run, rerun=True, only=("b",))
-    assert _CALLS == {"a": 1, "b": 2}

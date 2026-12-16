@@ -5,14 +5,23 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
+
 from molab.workspace import Experiment, Project, Run, Workspace
+from molab.workspace.errors import ProjectNotFoundError
 from molab.workspace.folder import (
     WORKSPACE_EXPERIMENT_KIND,
     WORKSPACE_PROJECT_KIND,
     WORKSPACE_ROOT_KIND,
     WORKSPACE_RUN_KIND,
 )
-from molab.workspace.scope import descendants, entities, open_serve_root, resolve_in_scope
+from molab.workspace.scope import (
+    descendants,
+    entities,
+    open_serve_root,
+    require_entity,
+    resolve_in_scope,
+)
 
 
 def _lab(tmp_path: Path) -> tuple[Workspace, Project, Experiment, Run, Project]:
@@ -58,6 +67,9 @@ class TestOpenServeRoot:
             assert type(exc).__name__ == "ProjectNotFoundError"
         else:
             raise AssertionError("sibling project was visible")
+        assert require_entity(root, Project, alpha.id) is root
+        with pytest.raises(ProjectNotFoundError):
+            require_entity(root, Project, beta.id)
 
     def test_served_experiment_has_no_project_and_ignores_a_parent_id(self, tmp_path: Path) -> None:
         _ws, alpha, experiment, run, _beta = _lab(tmp_path)

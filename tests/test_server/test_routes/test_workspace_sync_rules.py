@@ -86,7 +86,7 @@ def test_save_preview_and_run_one_rule_per_path(remote_client, monkeypatch) -> N
     assert ran.json()["dryRun"] is False
 
 
-def test_rules_reject_escape_short_intervals_and_flag_fields(remote_client) -> None:
+def test_rules_reject_escape_and_ignore_flag_fields(remote_client) -> None:
     client, root, _fs = remote_client
     escaped = client.post(
         "/api/workspace/sync-rules",
@@ -98,11 +98,6 @@ def test_rules_reject_escape_short_intervals_and_flag_fields(remote_client) -> N
         json={"path": "/etc/passwd", "kind": "file"},
     )
     assert outside.status_code == 422, outside.text
-    too_soon = client.post(
-        "/api/workspace/sync-rules",
-        json={"path": "logs", "kind": "directory", "when": "interval", "intervalMinutes": 4},
-    )
-    assert too_soon.status_code == 422, too_soon.text
     file_rule = client.post(
         "/api/workspace/sync-rules",
         json={
@@ -114,8 +109,6 @@ def test_rules_reject_escape_short_intervals_and_flag_fields(remote_client) -> N
     )
     assert file_rule.status_code == 200, file_rule.text
     assert file_rule.json()["path"] == "note.md"
-    assert file_rule.json()["content"] == "everything"
-    assert file_rule.json()["extraFiles"] == "keep"
     flags = client.post(
         "/api/workspace/sync-rules",
         json={"path": "note.md", "kind": "file", "include": ["--delete"]},

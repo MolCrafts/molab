@@ -62,42 +62,12 @@ def _counted_workflow():
 
 class TestBypassCache:
     @pytest.mark.asyncio
-    async def test_recorded_bypass_reruns_body_despite_warm_cache(
-        self, workspace: Workspace, tmp_path: Path
-    ) -> None:
-        """A warm cache would normally serve the body; an Execution recorded
-        with ``bypass_cache=True`` forces it to run again with no runtime kwarg
-        (the control run proves the cache is warm)."""
-        compiled = _counted_workflow()
-        cache = Caching(store_dir=tmp_path / "cache")
-
-        run1 = _new_run(workspace, "warm")
-        with run1.start() as ctx1:
-            await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert _COUNTERS["step"] == 1
-
-        # Control: a plain second run is served from cache (body not re-run).
-        run2 = _new_run(workspace, "cached")
-        with run2.start() as ctx2:
-            await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-        assert _COUNTERS["step"] == 1
-
-        # The bypass is a fact on the pre-allocated record, not a kwarg.
-        run3 = _new_run(workspace, "fresh")
-        e = run3._create_execution(bypass_cache=True)
-        assert e.id == "e01"
-        with run3.start(execution_id=e.id) as ctx3:
-            result = await WorkflowRuntime().execute(compiled, run_context=ctx3, cache=cache)
-        assert result.outputs["step"] == 42
-        assert result.execution_id == "e01"
-        assert _COUNTERS["step"] == 2
-
-    @pytest.mark.asyncio
-    async def test_recorded_default_keeps_cache_reads(
+    async def test_recorded_bypass_reruns_body_and_the_default_keeps_reads(
         self, workspace: Workspace, tmp_path: Path
     ) -> None:
         """A pre-allocated Execution with the default ``bypass_cache=False`` is
-        served from a warm cache — the body does not run again."""
+        served from a warm cache; one recorded with ``bypass_cache=True`` forces
+        the body to run again with no runtime kwarg."""
         compiled = _counted_workflow()
         cache = Caching(store_dir=tmp_path / "cache")
 
@@ -114,33 +84,23 @@ class TestBypassCache:
         assert result.outputs["step"] == 42
         assert _COUNTERS["step"] == 1
 
-    @pytest.mark.asyncio
-    async def test_explicit_kwarg_bypasses_warm_cache(
-        self, workspace: Workspace, tmp_path: Path
-    ) -> None:
-        """The explicit ``bypass_cache=True`` kwarg still forces the body to run
-        even when the attempt's record does not ask for a bypass."""
-        compiled = _counted_workflow()
-        cache = Caching(store_dir=tmp_path / "cache")
-
-        run1 = _new_run(workspace, "warm")
-        with run1.start() as ctx1:
-            await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert _COUNTERS["step"] == 1
-
-        run2 = _new_run(workspace, "kwarg")
-        with run2.start() as ctx2:
-            result = await WorkflowRuntime().execute(
-                compiled, run_context=ctx2, cache=cache, bypass_cache=True
-            )
+        # The bypass is a fact on the pre-allocated record, not a kwarg.
+        run3 = _new_run(workspace, "fresh")
+        e = run3._create_execution(bypass_cache=True)
+        assert e.id == "e01"
+        with run3.start(execution_id=e.id) as ctx3:
+            result = await WorkflowRuntime().execute(compiled, run_context=ctx3, cache=cache)
         assert result.outputs["step"] == 42
+        assert result.execution_id == "e01"
         assert _COUNTERS["step"] == 2
 
     @pytest.mark.asyncio
-    async def test_bypass_cache_still_writes_result_to_cache(
+    async def test_explicit_kwarg_skips_reads_but_still_writes(
         self, workspace: Workspace, tmp_path: Path
     ) -> None:
-        """Bypass skips the READ only — the fresh result still lands in the cache."""
+        """The explicit ``bypass_cache=True`` kwarg skips the READ only: a bypassed
+        run on a cold cache populates it (a later normal run hits), and a bypassed
+        run on that warm cache still runs the body."""
         compiled = _counted_workflow()
         cache = Caching(store_dir=tmp_path / "cache")
 
@@ -151,8 +111,15 @@ class TestBypassCache:
             )
         assert _COUNTERS["step"] == 1
 
-        # The bypassed run populated the cache: a later normal run hits it.
         run2 = _new_run(workspace, "after")
         with run2.start() as ctx2:
             await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
         assert _COUNTERS["step"] == 1
+
+        run3 = _new_run(workspace, "kwarg")
+        with run3.start() as ctx3:
+            result = await WorkflowRuntime().execute(
+                compiled, run_context=ctx3, cache=cache, bypass_cache=True
+            )
+        assert result.outputs["step"] == 42
+        assert _COUNTERS["step"] == 2

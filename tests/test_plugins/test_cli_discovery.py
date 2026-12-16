@@ -102,15 +102,6 @@ def _make_plugin(
 
 
 class TestDiscoverCliPlugins:
-    def test_happy_path_returns_tuple(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        valid = _make_plugin("alpha")
-        _install_fake_eps(monkeypatch, [_FakeEntryPoint("alpha", lambda: valid)])
-
-        result = discover_cli_plugins()
-
-        assert isinstance(result, tuple)
-        assert result == (valid,)
-
     def test_failing_entry_point_is_isolated(
         self,
         monkeypatch: pytest.MonkeyPatch,

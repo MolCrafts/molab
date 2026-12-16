@@ -40,15 +40,12 @@ def _records(run, execution_id: str) -> list[dict]:
 class _SpyCache(Caching):
     """A ``Caching`` that keeps every payload it was asked to put."""
 
-    def __init__(self, store_dir: Path, *, strip_metrics: bool = False) -> None:
+    def __init__(self, store_dir: Path) -> None:
         super().__init__(store_dir=store_dir)
         self.puts: list[dict] = []
-        self._strip = strip_metrics
 
     def put(self, snapshot, inputs, result) -> None:
         self.puts.append(result)
-        if self._strip:
-            result = {k: v for k, v in result.items() if k not in {"metrics", "producer_execution"}}
         super().put(snapshot, inputs, result)
 
 
@@ -119,7 +116,7 @@ class TestFromATask:
         assert seen == {"live": True}
 
     @pytest.mark.asyncio
-    async def test_parallel_tasks_tag_their_own_records(self, tmp_path: Path) -> None:
+    async def test_parallel_tasks_tag_and_cache_their_own_records(self, tmp_path: Path) -> None:
         wf = Workflow(name="parallel")
 
         async def _body(ctx: TaskContext, label: str) -> int:
@@ -142,13 +139,17 @@ class TestFromATask:
                 ctx.metrics.scalar("middle_loss", float(step), step)
             return 30
 
+        cache = _SpyCache(tmp_path / "cache")
         run = _new_run(tmp_path)
         with run.start() as ctx:
-            await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
+            await WorkflowRuntime().execute((wf).compile(), run_context=ctx, cache=cache)
         records = _records(run, run.executions[-1].id)
         assert len(records) == 90
         for record in records:
             assert record["tags"]["task"] == str(record["k"]).removesuffix("_loss")
+        # Each task's cache entry holds only its own records.
+        keys = sorted(sorted({r["k"] for r in payload["metrics"]}) for payload in cache.puts)
+        assert keys == [["left_loss"], ["middle_loss"], ["right_loss"]]
 
     @pytest.mark.asyncio
     async def test_register_metric_is_tagged_with_the_task(self, tmp_path: Path) -> None:
@@ -162,8 +163,11 @@ class TestFromATask:
         with run.start() as ctx:
             result = await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
         assert result.outputs["measure"]["n"] == 42.0
-        (record,) = _records(run, run.executions[-1].id)
+        eid = run.executions[-1].id
+        (record,) = _records(run, eid)
         assert record["tags"] == {"task": "measure", "unit": "count"}
+        # A JSON return value is not auto-published as an asset.
+        assert assets_produced_by(run.experiment.project.workspace, eid, run_id=run.id) == []
 
 
 class TestOffWorkspace:
@@ -234,34 +238,6 @@ class TestNodeCacheReplay:
         assert len(_records(run, "e01")) == 4
         assert _records(run, "e02") == []
 
-    @pytest.mark.asyncio
-    async def test_an_old_payload_replays_nothing(self, tmp_path: Path) -> None:
-        counter = {"train": 0}
-        compiled = (_metric_workflow(counter)).compile()
-        cache = _SpyCache(tmp_path / "cache", strip_metrics=True)
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
-        with run.start(mode=ExecutionMode.RERUN) as ctx:
-            await WorkflowRuntime().execute(compiled, run_context=ctx, cache=cache)
-
-        assert counter["train"] == 1
-        assert _records(run, "e02") == []
-
-    @pytest.mark.asyncio
-    async def test_the_auto_cache_replays_too(self, tmp_path: Path) -> None:
-        counter = {"train": 0}
-        compiled = (_metric_workflow(counter)).compile()
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            await WorkflowRuntime().execute(compiled, run_context=ctx)
-        with run.start(mode=ExecutionMode.RERUN) as ctx:
-            await WorkflowRuntime().execute(compiled, run_context=ctx)
-        assert counter["train"] == 1
-        replayed = _records(run, "e02")
-        assert len(replayed) == 4
-        assert {r["tags"]["replayed_from"] for r in replayed} == {"e01"}
-
 
 #: A child a task body starts: it attaches to the task's attempt through the
 #: environment (``child_env``) and writes one record of its own.
@@ -304,30 +280,6 @@ class TestChildRecords:
         replayed = _records(run, "e02")
         assert [r["k"] for r in replayed] == ["own", "from_child"]
         assert all(r["tags"] == {"task": "simulate", "replayed_from": "e01"} for r in replayed)
-
-    @pytest.mark.asyncio
-    async def test_parallel_tasks_each_cache_only_their_own_child_records(
-        self, tmp_path: Path
-    ) -> None:
-        wf = Workflow(name="two-children")
-
-        @wf.task
-        async def left(ctx: TaskContext) -> str:
-            await asyncio.to_thread(_start_child, "left_child")
-            return "l"
-
-        @wf.task
-        async def right(ctx: TaskContext) -> str:
-            await asyncio.to_thread(_start_child, "right_child")
-            return "r"
-
-        cache = _SpyCache(tmp_path / "cache")
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            await WorkflowRuntime().execute(wf.compile(), run_context=ctx, cache=cache)
-
-        keys = sorted([r["k"] for r in payload["metrics"]] for payload in cache.puts)
-        assert keys == [["left_child"], ["right_child"]]
 
     @pytest.mark.asyncio
     async def test_each_loop_iteration_caches_its_own_records(self, tmp_path: Path) -> None:
@@ -389,7 +341,7 @@ class TestProducerTask:
             out = ctx.workdir / "fast.txt"
             out.write_text("fast")
             ctx.register(out, title="fast.txt")
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0)
             return 1
 
         @wf.task
@@ -397,7 +349,7 @@ class TestProducerTask:
             out = ctx.workdir / "slow.txt"
             out.write_text("slow")
             ctx.register(out, title="slow.txt")
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(0.05)
             return 2
 
         run = _new_run(tmp_path)

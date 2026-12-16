@@ -13,10 +13,8 @@ class TestIsMlpMetricsSurface:
     def test_jsonl_is_metrics_surface(self) -> None:
         assert is_mlp_metrics_surface("metrics.mlp.jsonl") is True
 
-    def test_zarr_is_not_metrics_surface(self) -> None:
+    def test_leftover_zarr_and_index_are_not_metrics_surfaces(self) -> None:
         assert is_mlp_metrics_surface("metrics.mlp.zarr") is False
-
-    def test_index_is_not_metrics_surface(self) -> None:
         assert is_mlp_metrics_surface("metrics.mlp.index.json") is False
 
 

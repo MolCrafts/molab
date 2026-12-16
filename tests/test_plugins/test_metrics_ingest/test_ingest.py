@@ -11,23 +11,10 @@ from pathlib import Path
 
 from molab.plugins.metrics_ingest import detect_log_formats, ingest_run
 
-FAKE_SUFFIX = ".fakelog"
-
-
-def _wal(run_dir: Path) -> Path:
-    return run_dir / "metrics.mlp.jsonl"
-
-
-def _read_wal(run_dir: Path) -> list[dict]:
-    import json
-
-    return [json.loads(x) for x in _wal(run_dir).read_text().splitlines() if x.strip()]
+from .conftest import FAKE_SUFFIX, read_wal
 
 
 class TestDiscovery:
-    def test_reports_a_claimed_file(self, fake_run: Path) -> None:
-        assert [hit.format for hit in detect_log_formats(fake_run)] == ["fake_sim_log"]
-
     def test_skips_hidden_directories(self, tmp_path: Path) -> None:
         hidden = tmp_path / ".cache"
         hidden.mkdir()
@@ -41,17 +28,14 @@ class TestDiscovery:
         assert detect_log_formats(tmp_path, max_depth=2) == []
         assert len(detect_log_formats(tmp_path, max_depth=5)) == 1
 
-    def test_an_unreadable_format_is_simply_not_reported(self, tmp_path: Path) -> None:
-        (tmp_path / "notes.md").write_text("# notes", encoding="utf-8")
-        assert detect_log_formats(tmp_path) == []
-
 
 class TestIngestWritesOnlyTheBuffer:
     def test_writes_jsonl_at_the_attempt_root(self, fake_run: Path) -> None:
         result = ingest_run(fake_run)
         assert result.records == 2
-        assert _wal(fake_run).is_file()
-        assert {row["k"] for row in _read_wal(fake_run)} == {"energy", "temp"}
+        rows = read_wal(fake_run)
+        assert {row["k"] for row in rows} == {"energy", "temp"}
+        assert {row["tags"]["source"] for row in rows} == {"run.fakelog"}
 
     def test_never_writes_molrec_sections(self, fake_run: Path) -> None:
         """A Run is a host, not a MolRec record."""
@@ -64,26 +48,23 @@ class TestIngestWritesOnlyTheBuffer:
     def test_a_second_ingest_appends_rather_than_truncating(self, fake_run: Path) -> None:
         ingest_run(fake_run)
         ingest_run(fake_run)
-        assert len(_read_wal(fake_run)) == 4
-
-    def test_tags_carry_the_source_path(self, fake_run: Path) -> None:
-        ingest_run(fake_run)
-        assert {row["tags"]["source"] for row in _read_wal(fake_run)} == {"run.fakelog"}
+        assert len(read_wal(fake_run)) == 4
 
 
 class TestIngestNeverFailsTheCaller:
-    def test_a_missing_dependency_is_a_skip_not_an_exception(self, tmp_path: Path) -> None:
-        (tmp_path / "sim.broken").write_text("x", encoding="utf-8")
-        result = ingest_run(tmp_path)
-        assert result.records == 0
-        assert len(result.skipped) == 1
-        assert "not installed" in result.skipped[0].reason
-
     def test_one_broken_source_does_not_stop_the_others(self, fake_run: Path) -> None:
         (fake_run / "sim.broken").write_text("x", encoding="utf-8")
         result = ingest_run(fake_run)
         assert result.records == 2
         assert [skip.format for skip in result.skipped] == ["broken_log"]
+        assert "not installed" in result.skipped[0].reason
+
+    def test_a_lone_broken_source_writes_no_buffer(self, tmp_path: Path) -> None:
+        (tmp_path / "sim.broken").write_text("x", encoding="utf-8")
+        result = ingest_run(tmp_path)
+        assert result.records == 0
+        assert [skip.format for skip in result.skipped] == ["broken_log"]
+        assert not (tmp_path / "metrics.mlp.jsonl").exists()
 
     def test_a_run_with_nothing_to_read_is_not_an_error(self, tmp_path: Path) -> None:
         result = ingest_run(tmp_path)

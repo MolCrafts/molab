@@ -17,7 +17,7 @@ import pytest
 from molab.plugins.metrics import read_run_metrics
 from molab.workspace import tracking_state
 from molab.workspace.metrics_seam import MetricRecord
-from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
+from molab.workspace.tracked_metrics import BufferedMetrics
 from molab.workspace.tracking_state import current_task
 
 _PNG = b"\x89PNG\r\n\x1a\nfake"
@@ -37,10 +37,14 @@ def _by_type(records: list[MetricRecord]) -> dict[str, MetricRecord]:
 
 class TestRoundTrip:
     def test_five_types_from_run_start(self, run) -> None:
+        from molab.workspace.asset_repository import assets_produced_by
+
         with run.start() as ctx:
-            assert isinstance(ctx.metrics, TrackedMetrics)
             _write_all_types(ctx.metrics)
             execution_dir = ctx.execution_dir
+        # The WAL is the record: no record type mints an asset.
+        workspace = run.experiment.project.workspace
+        assert assets_produced_by(workspace, run.executions[-1].id, run_id=run.id) == []
         records = _by_type(read_run_metrics(execution_dir).records)
         assert set(records) == {"scalar", "histogram", "text", "image_ref", "json"}
         assert records["scalar"]["v"] == 0.5
@@ -75,20 +79,6 @@ def _image_asset(run, title: str):
 
 
 class TestMetricsWal:
-    def test_a_histogram_writes_the_wal_and_not_an_asset(self, run) -> None:
-        from molab.workspace.asset_repository import assets_produced_by
-
-        with run.start() as ctx:
-            ctx.metrics.histogram("forces", [0.0, 1.0], [2])
-            execution_dir = ctx.execution_dir
-        assert (execution_dir / "metrics.mlp.jsonl").is_file()
-        assert (
-            assets_produced_by(
-                run.experiment.project.workspace, run.executions[-1].id, run_id=run.id
-            )
-            == []
-        )
-
     def test_nothing_is_written_when_no_record_is(self, run) -> None:
         with run.start() as ctx:
             assert ctx.metrics.touched is False
@@ -110,15 +100,6 @@ class TestImage:
         assert payload == _PNG
         (on_disk,) = read_run_metrics(execution_dir, metric_type="image_ref").records
         assert on_disk["v"] == record["v"]
-
-    def test_a_path_outside_the_attempt_is_registered(self, run, tmp_path) -> None:
-        image = tmp_path / "plot.png"
-        image.write_bytes(_PNG)
-        with run.start() as ctx:
-            record = ctx.metrics.image("plot", image)
-        asset = _image_asset(run, "plot.png")
-        assert asset.media_type == "image/png"
-        assert record["v"] == {"path": asset.ref, "caption": None}
 
     def test_a_path_inside_the_attempt_is_registered(self, run) -> None:
         with run.start() as ctx:

@@ -36,11 +36,13 @@ def _build_wf() -> Workflow:
 
 class TestSweep:
     def test_dict_upgrades_to_grid_and_returns_runset(self, experiment) -> None:
-        rs = experiment.sweep((_build_wf()).compile(), {"lr": [0.1, 0.2], "batch": [16, 32]})
+        compiled = (_build_wf()).compile()
+        rs = experiment.sweep(compiled, {"lr": [0.1, 0.2], "batch": [16, 32]})
         assert isinstance(rs, RunSet)
         assert len(rs) == 4
         cells = {(r.parameters["lr"], r.parameters["batch"]) for r in rs}
         assert cells == {(0.1, 16), (0.1, 32), (0.2, 16), (0.2, 32)}
+        assert default_binding_registry.for_experiment(experiment) is compiled
 
     def test_seed_fills_cells_without_a_workflow(self, experiment) -> None:
         created = experiment.seed({"lr": [0.1, 0.2], "batch": [16]})
@@ -74,8 +76,3 @@ class TestSweep:
         added = experiment.expand(compiled, {"lr": [0.1, 0.2], "batch": [16, 32]})
         assert len(added) == 3
         assert len(experiment.list_runs()) == 4
-
-    def test_sweep_binds_workflow_for_cli_discovery(self, experiment) -> None:
-        compiled = (_build_wf()).compile()
-        experiment.sweep(compiled, {"lr": [0.1]})
-        assert default_binding_registry.for_experiment(experiment) is compiled

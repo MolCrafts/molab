@@ -4,22 +4,17 @@ from __future__ import annotations
 
 import pickle
 
-import pytest
-
 from molab import Path
 
 
 class TestPathArithmetic:
     """The ergonomic win over ``str`` — ``/``, ``.parent``, ``.name``, etc."""
 
-    def test_truediv_with_str(self) -> None:
+    def test_arithmetic_keeps_the_subclass(self) -> None:
         p = Path("/scratch") / "user"
         assert isinstance(p, Path)
         assert str(p) == "/scratch/user"
-
-    def test_parent(self) -> None:
-        assert Path("/a/b/c").parent == Path("/a/b")
-        assert isinstance(Path("/a/b/c").parent, Path)
+        assert isinstance(p.parent, Path)
 
 
 class TestPickle:
@@ -44,12 +39,3 @@ class TestLocalIO:
         assert names == ["a", "b"]
         for child in root.iterdir():
             assert isinstance(child, Path)
-
-
-class TestSlots:
-    """``__slots__ = ()`` prevents accidental attribute attachment."""
-
-    def test_cannot_set_arbitrary_attr(self) -> None:
-        p = Path("/a")
-        with pytest.raises(AttributeError):
-            p.arbitrary_attr = "boom"  # type: ignore[attr-defined]
