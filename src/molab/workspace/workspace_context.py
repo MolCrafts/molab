@@ -255,7 +255,7 @@ def assemble_workspace_context(
     recent_runs = sorted(run_refs, key=_run_sort_key, reverse=True)
 
     assets: list[ContextAsset] = []
-    from .asset_repository import payload_path_for, scan_asset_repositories
+    from .asset_repository import scan_asset_repositories
     from .domain import ExecutionOrigin
 
     root_path = Path(root).resolve()
@@ -265,16 +265,14 @@ def assemble_workspace_context(
             run_id = origin.run_id if isinstance(origin, ExecutionOrigin) else None
             execution_id = origin.execution_id if isinstance(origin, ExecutionOrigin) else None
             task_id = origin.task if isinstance(origin, ExecutionOrigin) else None
-            relative = ""
+            # Where the bytes live, not whether they still match: the read-model
+            # never hashes payloads (``molab asset verify`` and every read of the
+            # bytes do).
+            location = repository.payload_location(asset.id)
             try:
-                location = payload_path_for(workspace, asset.id)
-            except (KeyError, ValueError, OSError):
-                location = None
-            if location is not None:
-                try:
-                    relative = Path(location).resolve().relative_to(root_path).as_posix()
-                except ValueError:
-                    relative = location
+                relative = Path(location).resolve().relative_to(root_path).as_posix()
+            except ValueError:
+                relative = location
             assets.append(
                 ContextAsset(
                     asset_id=asset.id,

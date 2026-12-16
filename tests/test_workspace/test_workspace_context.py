@@ -195,6 +195,26 @@ class TestAssetRowsIgnoreAGhostManifest:
         assert "ghost-manifest-asset" not in flagged
         assert imported.id not in flagged
 
+    def test_asset_rows_never_hash_payloads(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        ws = _ws(tmp_path)
+        source = tmp_path / "hello.txt"
+        source.write_bytes(b"hello\n")
+        imported = ws.assets.import_asset("greeting", source)
+
+        def refuse(*_args: object, **_kwargs: object) -> None:
+            raise AssertionError("the read-model hashed an asset payload")
+
+        monkeypatch.setattr("molab.workspace.asset_repository.content_ref", refuse)
+        assembled = assemble_workspace_context(ws)
+
+        (row,) = [row for row in assembled.assets if row.asset_id == imported.id]
+        root = Path(str(ws.root))
+        assert (
+            row.path == Path(ws.assets.payload_location(imported.id)).relative_to(root).as_posix()
+        )
+
     def test_assembler_does_not_name_the_manifest_scanner(self) -> None:
         source = Path(assemble_workspace_context.__code__.co_filename).read_text(encoding="utf-8")
         assert "scan_assets" not in source
