@@ -413,3 +413,23 @@ class TestProducerTask:
             and asset.title in {"fast.txt", "slow.txt"}
         }
         assert produced == {"fast.txt": "fast", "slow.txt": "slow"}
+
+
+@pytest.mark.asyncio
+async def test_task_figure_is_owned_by_the_run(tmp_path: Path) -> None:
+    source = Path(__file__).parents[1] / "data" / "figures" / "layer.json"
+    wf = Workflow(name="figure")
+
+    @wf.task
+    def measure(ctx: TaskContext) -> int:
+        spec = json.loads(source.read_text())
+        ctx.figure("signal", spec)
+        spec.clear()
+        return 1
+
+    run = _new_run(tmp_path)
+    with run.start() as ctx:
+        await WorkflowRuntime().execute(wf.compile(), run_context=ctx)
+    assert json.loads((run.path / "signal.mlp.vl.json").read_text()) == json.loads(
+        source.read_text()
+    )

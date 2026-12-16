@@ -40,16 +40,20 @@ function EvidencePlots({ run, executionId }: { run: WorkspaceRunRow; executionId
     }),
     [run, executionId],
   );
-  const views = useRunViews(base);
+  const views = useRunViews(base, run.path);
   const attempt = useMemo(() => ({ ...base, dir: views.dir }), [base, views.dir]);
   const openFile = useCallback(
     (path: string) => {
       if (views.dir)
-        preview.open({ kind: "file", filePath: `${views.dir}/${path}`, fileKind: "text" });
+        preview.open({
+          kind: "file",
+          filePath: views.rootFiles.has(path) ? path : `${views.dir}/${path}`,
+          fileKind: "text",
+        });
     },
-    [views.dir, preview],
+    [views.dir, preview, views.rootFiles],
   );
-  const host = useRunViewHost(attempt, openFile);
+  const host = useRunViewHost(attempt, openFile, views.rootFiles);
   const plot = views.tabs.find((tab) => tab.contribution.id === "molplot");
   const Component = plot?.contribution.Component;
   return views.error ? (

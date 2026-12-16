@@ -298,6 +298,20 @@ def run_reconcile(
     rprint(f"[green]OK[/green] {found.id} {outcome.record.id}: {outcome.record.status.value}")
 
 
+@run_app.command("figure")
+def run_figure(run: RunArgument, name: str, source: Path, target_spec: TargetOption = ".") -> None:
+    """Keep a Vega-Lite JSON figure on the run. Use - for stdin."""
+    import sys
+
+    found = run_of(open_ws(target_spec), run)
+    try:
+        text = sys.stdin.read() if str(source) == "-" else source.read_text(encoding="utf-8")
+        path = found.figure(name, json.loads(text))
+    except (ValueError, OSError) as exc:
+        fail(str(exc))
+    rprint(f"Kept {path.name}")
+
+
 @run_app.command("ingest-metrics")
 def run_ingest_metrics(run: RunArgument, target_spec: TargetOption = ".") -> None:
     """Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive).

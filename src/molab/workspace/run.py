@@ -1163,6 +1163,32 @@ class Run(Folder):
         """
         return self._bound(self._execution_repository().get(execution_id))
 
+    def figure(self, name: str, spec: dict) -> Path:
+        """Atomically keep a Vega-Lite figure under this run, replacing its name."""
+        import json
+
+        from .history import EntityRef
+        from .metrics_seam import figure_suffix
+
+        if (
+            not name.strip()
+            or name.startswith(".")
+            or "/" in name
+            or "\\" in name
+            or name.endswith(figure_suffix())
+        ):
+            raise ValueError("Expected a figure name without a path or suffix")
+        _validate_figure(spec)
+        payload = json.dumps(spec, ensure_ascii=False, allow_nan=False)
+        path = self.files.put(name + figure_suffix(), payload)
+        self._execution_repository().history.record(
+            "RunFigureWritten",
+            subject=EntityRef(id=self.id, type="run"),
+            summary=name,
+            paths=(path,),
+        )
+        return path
+
     def check_evidence(self, execution_id: str) -> list[EvidenceCheck]:
         """Check one sealed attempt's evidence files against its seal.
 
@@ -1486,3 +1512,49 @@ class Run(Folder):
             self._reload_metadata_from_disk()
             self.metadata = self.metadata.model_copy(update=updates)
             self._write_run_record()
+
+
+def _validate_figure(spec: object) -> None:
+    """Check the Vega-Lite view grammar before committing any bytes."""
+    if isinstance(spec, dict):
+        schema = spec.get("$schema")
+        if schema is not None and (not isinstance(schema, str) or "/vega-lite/" not in schema):
+            raise ValueError("Expected a Vega-Lite schema")
+        forms = [
+            k
+            for k in ("mark", "layer", "concat", "hconcat", "vconcat", "facet", "repeat")
+            if k in spec
+        ]
+        if len(forms) == 1:
+            form = forms[0]
+            value = spec[form]
+            if form == "mark":
+                kind = value.get("type") if isinstance(value, dict) else value
+                if isinstance(kind, str) and kind in {
+                    "arc",
+                    "area",
+                    "bar",
+                    "boxplot",
+                    "circle",
+                    "errorband",
+                    "errorbar",
+                    "geoshape",
+                    "image",
+                    "line",
+                    "point",
+                    "rect",
+                    "rule",
+                    "square",
+                    "text",
+                    "tick",
+                    "trail",
+                }:
+                    return
+            elif form in {"facet", "repeat"} and isinstance(value, (dict, list)):
+                _validate_figure(spec.get("spec"))
+                return
+            elif isinstance(value, list) and value:
+                for child in value:
+                    _validate_figure(child)
+                return
+    raise ValueError("Expected a Vega-Lite object with a mark or composition")

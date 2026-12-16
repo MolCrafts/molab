@@ -36,6 +36,9 @@ import {
 } from "./panel-spec";
 
 const useLayoutStyles = makeStyles({
+  composition: {
+    "& svg.marks": { width: "100%", height: "auto", display: "block" },
+  },
   dialogSurface: {
     display: "flex",
     width: "min(90vw, 64rem)",
@@ -185,15 +188,20 @@ const FigureChart = ({
   authored: Record<string, unknown>;
   color: string;
   height: number;
-}): JSX.Element => (
-  <OverviewChart
-    label={label}
-    spec={(palette) => figureSpec(palette, authored, color, height)}
-    specKey={JSON.stringify([authored, color, height])}
-    data={NO_DATA}
-    height={height}
-  />
-);
+}): JSX.Element => {
+  const styles = useLayoutStyles();
+  const composed = Boolean(authored.hconcat || authored.vconcat || authored.concat);
+  return (
+    <OverviewChart
+      className={composed ? styles.composition : undefined}
+      label={label}
+      spec={(palette) => figureSpec(palette, authored, color, height)}
+      specKey={JSON.stringify([authored, color, height])}
+      data={NO_DATA}
+      height={height}
+    />
+  );
+};
 
 const readFigure = (
   text: string | undefined,

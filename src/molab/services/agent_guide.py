@@ -141,6 +141,7 @@ AGENT_PYTHON: Final[tuple[tuple[str, str], ...]] = (
 #: the code — ``run.start()``'s or a workflow task's — rendered after
 #: :data:`AGENT_PYTHON`. Every call resolves on both contexts (pinned by a test).
 AGENT_CONTEXT: Final[tuple[tuple[str, str], ...]] = (
+    ("Keep a live molplot figure", "ctx.figure(name, spec)"),
     # D93: written live into executions/eNN/metrics.mlp.jsonl.
     ("Record training data", "ctx.metrics.scalar(...)"),
 )
@@ -319,8 +320,10 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         "### Keep the workspace tidy",
         "",
+        "- Build every plot with molplot spec builders and keep it with `ctx.figure(name, spec)`. "
+        "View it live in MolPlot. Never save image files or hand-write chart JSON.",
         "- Register only final products with `ctx.register`: structures, force fields, "
-        "solver inputs, figures. Logs and per-task evidence stay in the attempt's `out/`; "
+        "solver inputs. Logs and per-task evidence stay in the attempt's `out/`; "
         "molab refuses a log.",
         "- A run's product has one slot, `assets/<run>--<title>/`. Re-running replaces it "
         "and keeps its `molab:asset/<id>`, so a citation always names the current bytes.",

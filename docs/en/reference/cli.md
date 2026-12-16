@@ -171,6 +171,7 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab runs create` | yes | Create a run in an experiment, without executing it (`molab run` executes) |
 | `molab runs harvest RUN NARRATIVE` |  | Harvest a terminal run into a sourced knowledge document (Finding by default) |
 | `molab runs info RUN` | yes | Show one run: its definition, every attempt, and why the last one failed |
+| `molab runs figure RUN NAME SOURCE` | | Keep a molplot Vega-Lite figure from JSON or stdin (`-`) |
 | `molab runs ingest-metrics RUN` |  | Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive) |
 | `molab runs list` | yes | List runs: of one experiment (-e), one project (-p), or the whole workspace |
 | `molab runs logs RUN` |  | Print an attempt's log, stdout, stderr or traceback (default: the newest attempt) |

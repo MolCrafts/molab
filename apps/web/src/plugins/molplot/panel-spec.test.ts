@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import { compileChart } from "@/__fixtures__/compileChart";
+import locality from "@/__fixtures__/data/locality.mlp.vl.json";
 import type { OverviewPalette } from "@/app/components/entity/gauges/vega/common";
 import { figureSpec, figureTitle, parseFigure, seriesSpec } from "./panel-spec";
 
@@ -80,4 +81,14 @@ describe("figures", () => {
   it("refuses a file that is not a Vega-Lite object", () => {
     expect(() => parseFigure("[1, 2]")).toThrow("not a Vega-Lite object");
   });
+});
+
+it("keeps the authored panel geometry, title, caption, scales and theme through compilation", async () => {
+  const composed = figureSpec(palette, locality, "red", 140);
+  expect(composed).toEqual(locality);
+  await expect(compileChart(composed)).resolves.toBeDefined();
+  const left = locality.vconcat[0].hconcat?.[0];
+  const layered = figureSpec(palette, { ...left, config: locality.config }, "red", 140);
+  expect(layered).toMatchObject({ layer: left?.layer, config: { axis: locality.config.axis } });
+  await expect(compileChart(layered)).resolves.toBeDefined();
 });

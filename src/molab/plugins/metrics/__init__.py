@@ -44,13 +44,18 @@ from molab.plugins.metrics.wal import (
     read_run_metrics,
     validate_record,
 )
-from molab.workspace.metrics_seam import set_metrics_log, set_metrics_writer_factory
+from molab.workspace.metrics_seam import (
+    set_figure_suffix,
+    set_metrics_log,
+    set_metrics_writer_factory,
+)
 
 
 def _writer_factory(run_dir: Path, append: Callable[[str | Path, str], object]) -> MetricsWriter:
     return MetricsWriter(run_dir, append=append)
 
 
+set_figure_suffix(MLP_VL_SUFFIX)
 set_metrics_writer_factory(_writer_factory)
 set_metrics_log(MetricsLogReader())
 

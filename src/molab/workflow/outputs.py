@@ -64,3 +64,11 @@ class RegisterMetric:
     value: float
     step: int | None = None
     tags: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class Figure:
+    """A figure for the owning execution to write after a task returns."""
+
+    name: str
+    spec: dict

@@ -159,6 +159,22 @@ class MetricsLog(Protocol):
         ...
 
 
+_figure_suffix: str | None = None
+
+
+def set_figure_suffix(suffix: str) -> None:
+    """Declare the run-level figure extension owned by the metrics plugin."""
+    global _figure_suffix
+    _figure_suffix = suffix
+
+
+def figure_suffix() -> str:
+    """Return the registered figure extension."""
+    if _figure_suffix is None:
+        raise RuntimeError("No figure extension registered")
+    return _figure_suffix
+
+
 _log: MetricsLog | None = None
 
 

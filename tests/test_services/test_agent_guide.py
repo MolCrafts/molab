@@ -80,6 +80,11 @@ class TestRender:
         block = render_agent_guide(ws)
         for task, line in AGENT_CONTEXT:
             head, _, args = line.partition("(")
+            if head == "ctx.figure":
+                assert args == "name, spec)"
+                assert callable(ExecutionContext.figure) and callable(TaskContext.figure)
+                assert f"| {task} | `{line}` |" in block
+                continue
             assert args == "...)", line
             root, attribute, method = head.split(".")
             assert (root, attribute) == ("ctx", "metrics"), line

@@ -539,6 +539,12 @@ class ExecutionContext:
         """
         return self._seal_watch is None or self._seal_watch.open(fresh=fresh)
 
+    def figure(self, name: str, spec: dict) -> Path:
+        """Keep a live figure on the run while this execution is open."""
+        if not self._entered or not self.is_open(fresh=True):
+            raise RuntimeError("figure requires an open execution")
+        return self.run.figure(name, spec)
+
     def register(
         self,
         data: object,
