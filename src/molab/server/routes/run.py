@@ -23,7 +23,7 @@ from molab.workspace import (
 from molab.workspace import (
     RunNotFoundError as WorkspaceRunNotFoundError,
 )
-from molab.workspace.domain import ExecutionMode, ExecutionStatus
+from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, ExecutionMode, ExecutionStatus
 from molab.workspace.entity_record import record_lock
 from molab.workspace.execution_dirs import JOBS, product_dirs
 from molab.workspace.execution_fields import RUN_LOG_FILENAME, STDIO_FILES
@@ -699,7 +699,7 @@ def get_run_file_text(
     fs = workspace.fs
     try:
         execution_dir = _execution_repository(workspace, run).execution_dir(execution_id)
-        _execution_repository(workspace, run).get(execution_id)
+        state = _execution_repository(workspace, run).get(execution_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     rel = path.lstrip("/")
@@ -709,6 +709,11 @@ def get_run_file_text(
     execution_norm = execution_dir.rstrip("/")
     if target != execution_norm and not target.startswith(execution_norm + "/"):
         raise HTTPException(status_code=400, detail="path escapes run directory")
+    # A live attempt's files grow (a monitor appends metrics while it runs):
+    # a pin taken on an earlier read must not answer this one. A sealed
+    # attempt's files no longer change, so their pin stays.
+    if state.status in ACTIVE_EXECUTION_STATUSES:
+        _invalidate_run_nav_cache(workspace, target)
     if not fs.exists(target) or not fs.is_file(target):
         raise HTTPException(status_code=404, detail=f"file not found: {path}")
 
