@@ -73,3 +73,16 @@ class TestDestinations:
 
     def test_a_command_with_no_file_is_an_empty_list(self) -> None:
         assert _at("echo hi") == []
+
+
+class TestDirectoryDestinations:
+    def test_only_mkdir_targets_are_directories(self) -> None:
+        from molab.services.command_paths import directory_destinations
+
+        cmd = "mkdir -p scratch/a && touch scratch/b > log.txt; cp x scratch/c; git mv y z"
+        assert directory_destinations(cmd, "/ws") == ["/ws/scratch/a"]
+
+    def test_an_unparsed_command_has_none(self) -> None:
+        from molab.services.command_paths import directory_destinations
+
+        assert directory_destinations("echo 'unterminated", "/ws") is None
