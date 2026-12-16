@@ -1,19 +1,4 @@
-"""``molab check {hook,path,command,session,tree}`` — what an agent hook asks (D91).
-
-A hook in molcrafts-harness is one command, ``molab check hook``: the agent's
-event goes in on stdin and the hook's answer comes out on stdout
-(:mod:`molab.services.agent_hook`). The hook holds no rule, no tool table and
-no state. ``check path`` / ``check command`` / ``check session`` are the
-questions that answer is built from, for a person or another agent to ask
-directly; ``--session`` makes molab remember what a session wrote, and
-``check session`` holds the session to those files only. ``check tree``
-checks a whole workspace, and is the one front door a person or CI uses: it
-exits 1 when the tree is refused (``--strict``: also on a warning). The
-others print a verdict and exit 0 whenever molab itself worked; the
-verdict's ``allowed`` decides. The rules
-live in :mod:`molab.services.workspace_check`, the session's write set in
-:mod:`molab.services.session_check`.
-"""
+"""Check a stop event, proposed path, command or workspace tree."""
 
 from __future__ import annotations
 
@@ -64,14 +49,9 @@ def check_path(
         Path | None,
         typer.Option("--content-file", help="A file holding the full content after the change."),
     ] = None,
-    session: Annotated[
-        str | None,
-        typer.Option("--session", help="Add an allowed write to this session's write set."),
-    ] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Print the verdict as JSON.")] = False,
 ) -> None:
     """Would this write keep the workspace legal? Refusals name the molab command to use."""
-    from molab.services import session_check
     from molab.services.path_check import check_path as _check
 
     if op not in ("write", "edit"):
@@ -84,9 +64,6 @@ def check_path(
         except (OSError, UnicodeDecodeError) as exc:
             err_console.print(f"[red]Error:[/red] cannot read --content-file: {exc}")
             raise typer.Exit(1) from None
-    if session is not None:
-        _emit(session_check.check_path(session, path, op, content), json_out)
-        return
     _emit(_check(path, op, content), json_out)
 
 
@@ -98,35 +75,12 @@ def check_command_cmd(
     cwd: Annotated[
         str, typer.Option("--cwd", help="The directory the command would run in.")
     ] = ".",
-    session: Annotated[
-        str | None,
-        typer.Option(
-            "--session", help="Add the files an allowed command names to this session's write set."
-        ),
-    ] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Print the verdict as JSON.")] = False,
 ) -> None:
     """Would the files this command writes keep the workspace legal?"""
-    from molab.services import session_check
     from molab.services.path_check import check_command as _check
 
-    if session is not None:
-        _emit(session_check.check_command(session, command, cwd), json_out)
-        return
     _emit(_check(command, cwd), json_out)
-
-
-@check_app.command("session")
-def check_session_cmd(
-    session: Annotated[
-        str, typer.Argument(help="The session name given to --session on path and command.")
-    ],
-    json_out: Annotated[bool, typer.Option("--json", help="Print the verdict as JSON.")] = False,
-) -> None:
-    """Are the files this session wrote legal as they are now? Other files are not its debt."""
-    from molab.services.session_check import check_session as _check
-
-    _emit(_check(session), json_out)
 
 
 @check_app.command("hook")
@@ -148,7 +102,11 @@ def check_hook_cmd() -> None:
     if not isinstance(event, dict):
         err_console.print("[red]Error:[/red] the hook event is not a JSON object")
         raise typer.Exit(1)
-    said = answer(event)
+    try:
+        said = answer(event)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        err_console.print(f"[red]Error:[/red] cannot read stop record: {exc}")
+        raise typer.Exit(1) from None
     if said is not None:
         print(json.dumps(said, ensure_ascii=False))
 

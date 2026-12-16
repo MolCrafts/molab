@@ -1,6 +1,6 @@
 # Working with Coding Agents
 
-Coding agents such as Claude Code and Codex edit a workspace the way a person does, by writing files. Left alone they tend to put scripts and plots beside experiment records, hand-write records, and record finished cluster jobs by inventing files. molab handles this in two ways. It gives an agent a legal place for each of those jobs, and it checks every write against the same layout law its own writers obey.
+Coding agents such as Claude Code and Codex edit a workspace the way a person does, by writing files. Left alone they tend to put scripts and plots beside experiment records, hand-write records, and record finished cluster jobs by inventing files. molab handles this in two ways. It gives an agent a legal place for each of those jobs, and at stop it checks session writes against the same layout law its own writers obey.
 
 ## What an agent reads
 
@@ -56,28 +56,29 @@ check their surrounding Molab layout.
 
 ## The check
 
-`molab check` is the one place the rules live. The `molab` command must be on
-`PATH` for the hooks and for agents (`uv tool install molcrafts-molab`, or
-`uv tool install --editable` from a checkout); a hook that cannot find it lets
-the change through unchecked. The hooks in [molcrafts-harness](https://github.com/MolCrafts/molcrafts-harness) hold no rule, no table of tools and no state. Each hook is one command, `molab check hook`: the agent's event goes in on stdin, and what molab prints is the hook's answer.
+Install molab with `uv tool install molcrafts-molab` and keep `molab` on PATH.
+At each stop [molcrafts-harness](https://github.com/MolCrafts/molcrafts-harness)
+runs `molab check hook` once. It reads a JSON event from stdin. Claude Code
+provides a transcript, Codex provides the stopping agent's rollout, and
+DeepSeek Harness provides session events. A clean check prints nothing.
+A violation returns a JSON block with instructions for the agent, including
+on retries. An unreadable event or record exits 1 without a block.
 
-- before a write or a shell command: a write molab refuses is denied, with the reason and the molab command to use;
-- after a shell command: what the command left illegal in the workspace is handed back to the agent at once;
-- at a stop: the stop is blocked while a file the session wrote is illegal, at every stop, until the agent has fixed it.
+The check includes explicit edits and files modified at or after a shell
+command started in any workspace it named or ran in. A concurrent writer's
+changes there can therefore count as shell writes. Deleted files and
+unrelated older errors do not block the stop. Record errors belong to the
+level's `index.md`.
 
-The questions that answer is built from can be asked directly:
+To check a proposed change without running it, use either command.
 
-- `molab check path PATH --op write|edit --content-file F [--session S] --json`
-- `molab check command --command TEXT --cwd DIR [--session S] --json`
-- `molab check session S --json`
+- `molab check path PATH --op write|edit --content-file F --json`
+- `molab check command --command TEXT --cwd DIR --json`
 
-With `--session`, molab adds each write it allows inside a workspace to that session's write set (`~/.molcrafts/.molab/check/<session>.jsonl`, a cache; `MOLAB_SESSION_DIR` moves it).
-
-`check command` names the files a shell command would write and asks `check path` about each one. The command is not executed. A command the grammar cannot read is allowed. A command can also run a program, and what a program writes is not on the command line. So the hook brackets every shell command that can touch a workspace the session knows (one it wrote in, or the one it runs in): when the command has ended, the levels that changed are validated, and an error about a file that changed while the command ran is the command's. That file joins the session's write set.
+`check command` asks `check path` about each destination it can identify.
+It allows commands the grammar cannot read.
 
 `check path` refuses a write that molab owns: a change to a record's frontmatter, a new `index.md` record, a `<kind>.json` or `meta.json` record, an attempt's `execution.json`, logs, `metrics.mlp.jsonl`, `source/`, `jobs/` or `checkpoints/`, anything under `assets/`, or anything under `.molab/` or `.git/`. It also refuses a knowledge document without a known `class:` and a new file or directory at a level where that name is not legal. Every refusal names the molab command to use instead. Some writes are always allowed: `scratch/`, an attempt's `out/` and `work/`, `workflow.py`, `CLAUDE.md`, `.gitignore`, and any `AGENTS.md` outside its molab block. An edit inside that block is refused (`agents.managed`). A solver's own `meta.json` or `run.json` under `out/` or `scratch/` counts as science payload, not as a record. An edit to a stray that already exists is allowed too, because that is old debt, not a new mess.
-
-`check session` holds a session to the files it wrote and to nothing else. It validates the levels those files sit in and reports an error only when it is about one of them: anchored at the file, under a directory the session made, or at a level whose `index.md` record the session wrote when the rule is about that record. A file the session wrote and then removed owes nothing. The rule is "leave what you wrote legal", so an error on a file the session wrote is the session's to fix even if the file had it before; the hook blocks every stop until it is fixed. Errors on any other file are not reported: they change with molab's rules and with other writers, and they belong to `molab check tree`.
 
 `check tree` checks a whole workspace, for a person or a script: `--snapshot NAME` records the current errors, `--since NAME` reports the errors that snapshot did not have, and `--new-only` compares with the workspace baseline (`.molab/validate-baseline.json`). No hook calls it.
 
@@ -89,7 +90,7 @@ molab check tree --update-baseline  # accept today's debt
 molab check tree --new-only         # only what the baseline lacks
 ```
 
-The `check` commands exit 0 whenever molab itself worked. The verdict's `allowed` field decides:
+A refused tree exits 1. The path and command checks exit 0 when they produce a verdict. Read its `allowed` field.
 
 ```json
 {"in_workspace": true, "allowed": false, "rule": "index.frontmatter",

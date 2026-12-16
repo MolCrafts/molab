@@ -1,10 +1,6 @@
-"""Destination paths of a shell command.
+"""Resolve shell destinations for proposed commands and named paths at stop.
 
-A hook forwards the command string. This module names the files that command
-would write, so the layout rules stay in :func:`molab.services.path_check.check_command`.
-A command this grammar cannot read returns ``None`` and is allowed; what it
-writes is then not checked before it runs. ``cd`` changes the base for the following
-segment. A command that writes no file returns an empty list.
+Both queries follow the same shell grammar, including directory changes.
 """
 
 from __future__ import annotations
@@ -13,7 +9,7 @@ import os
 import re
 import shlex
 
-__all__ = ["destinations"]
+__all__ = ["destinations", "named_paths"]
 
 # Options that take the next token. -t / --target-directory is the destination.
 _ARG_FLAGS = {
@@ -396,6 +392,15 @@ def destinations(command: str, cwd: str) -> list[str] | None:
     Only paths that receive a file are returned. ``cd`` changes the base for
     the following segment. A command with no such path returns an empty list.
     """
+    return _paths(command, cwd, include_arguments=False)
+
+
+def named_paths(command: str, cwd: str) -> list[str]:
+    """Include operands such as a script's workspace argument and cd targets."""
+    return _paths(command, cwd, include_arguments=True) or []
+
+
+def _paths(command: str, cwd: str, *, include_arguments: bool) -> list[str] | None:
     segments = _split_segments(command)
     if segments is None:
         return None
@@ -438,6 +443,13 @@ def destinations(command: str, cwd: str) -> list[str] | None:
                 name, eq, value = word.partition("=")
                 if eq and name.isidentifier():
                     variables[name] = _expand(value, variables) or value
+        if include_arguments:
+            for word in argv:
+                key, eq, value = word.partition("=")
+                if not eq or not (key.startswith("-") or key.isidentifier()):
+                    value = word
+                if value and not value.startswith("-") and "\0" not in value:
+                    found.append((value, here))
         argv = _unwrap(argv)
         if not argv:
             for _ in range(closing):
