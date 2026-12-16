@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { workspaceApi } from "@/api";
 import { activeNeedsAuth } from "@/api/errors";
@@ -10,7 +10,7 @@ import { ErrorBoundary } from "@/app/layout/ErrorBoundary";
 import { RouteProfiler } from "@/app/layout/RouteProfiler";
 import { prefetchPrimaryNavigationOnIdle } from "@/app/navigation/prefetch";
 import { navigationVisibleAtScope } from "@/app/navigation/sections";
-import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
+import { prefetchRenderer, RunViewerLazy } from "@/app/renderers/lazyRenderers";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
 import { isSharingPath, SharingApp } from "@/app/sharing/SharingApp";
 import {
@@ -23,6 +23,7 @@ import { getWorkspaceQueryScope, onWorkspaceSwitching } from "@/app/state/worksp
 import type { InspectorTarget, Selection } from "@/app/types";
 import { prefetchMarkdown } from "@/components/ui/markdown";
 import { prefetchOnIdle } from "@/lib/lazy-with-prefetch";
+import { embedded } from "@/lib/mount";
 
 const buildDefaultInspectorTarget = (selection: Selection | null): InspectorTarget => {
   if (!selection) {
@@ -68,6 +69,7 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
   );
 
   useEffect(() => {
+    if (embedded) return;
     const scope = snapshot.serveScope;
     if (!scope || navigationVisibleAtScope(leftPanelView, scope.kind)) return;
     const target =
@@ -82,12 +84,12 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
   }, [leftPanelView, navigate, pathname, snapshot.serveScope]);
 
   useEffect(() => {
-    if (leftPanelView === "dashboard" && !workspaceTab && pathname !== "/projects") {
+    if (!embedded && leftPanelView === "dashboard" && !workspaceTab && pathname !== "/projects") {
       navigate("/projects", { replace: true });
     }
   }, [leftPanelView, navigate, pathname, workspaceTab]);
 
-  const canPrefetch = status === "ready" && !activeNeedsAuth(snapshot.workspaces);
+  const canPrefetch = !embedded && status === "ready" && !activeNeedsAuth(snapshot.workspaces);
   useEffect(() => {
     if (!canPrefetch) return;
     prefetchPrimaryNavigationOnIdle();
@@ -151,6 +153,26 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
 
   // Sync / mutation tips land only in the bottom status strip (heartbeat +
   // activity region). No floating "Syncing…" cards — aligned with MolVis.
+  if (embedded) {
+    if (selection?.objectType !== "run") return <>Unknown object page.</>;
+    if (status === "loading" && !snapshot.runs.some((run) => run.id === selection.objectId))
+      return <div role="status">Loading run…</div>;
+    if (error) return <div role="alert">{error.message}</div>;
+    return (
+      <ErrorBoundary>
+        <Suspense>
+          <RunViewerLazy
+            selection={selection}
+            snapshot={snapshot}
+            inspectorTarget={inspectorTarget}
+            onInspectorTargetChange={setInspectorTarget}
+            onRefresh={refresh}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <AppShell

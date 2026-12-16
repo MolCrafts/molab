@@ -13,8 +13,9 @@ import {
 import { FullScreenMaximizeRegular } from "@fluentui/react-icons";
 import { useAttemptText } from "@molcrafts/molab-plugin";
 import { ErrorBar } from "@molcrafts/ui/react-error";
-import { type JSX, type ReactNode, useMemo, useState } from "react";
+import { type JSX, type ReactNode, useContext, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
+import { CompactRun } from "@/components/run/RunOutputView";
 import { molplotDisplayName } from "./display-name";
 import type { LegendEntry, PanelModel } from "./figure-model";
 import {
@@ -190,13 +191,14 @@ const FigureChart = ({
   height: number;
 }): JSX.Element => {
   const styles = useLayoutStyles();
+  const stacked = useContext(CompactRun);
   const composed = Boolean(authored.hconcat || authored.vconcat || authored.concat);
   return (
     <OverviewChart
       className={composed ? styles.composition : undefined}
       label={label}
-      spec={(palette) => figureSpec(palette, authored, color, height)}
-      specKey={JSON.stringify([authored, color, height])}
+      spec={(palette) => figureSpec(palette, authored, color, height, stacked)}
+      specKey={JSON.stringify([authored, color, height, stacked])}
       data={NO_DATA}
       height={height}
     />

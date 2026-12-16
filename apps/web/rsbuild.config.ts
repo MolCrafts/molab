@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN_HOST_MODULE_IDS } from '@molcrafts/molab-plugin/externals';
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, rspack } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { RsdoctorRspackPlugin } from '@rsdoctor/rspack-plugin';
 import { build } from 'esbuild';
@@ -33,6 +33,7 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [pluginReact()],
     output: {
+      ...(command === 'build' && { assetPrefix: './' }),
       ...(browserTest && { distPath: { root: 'tmp/browser-build' } }),
       copy: [
         {
@@ -59,7 +60,7 @@ export default defineConfig(({ command }) => {
       ],
     },
     // The browser tab names the product (L15); the login page sets its own.
-    html: { title: 'molab' },
+    html: { title: 'molab', tags: [{ tag: 'base', attrs: { href: '/' }, head: true, append: false }] },
     dev: {
       // Compiling dynamic imports on demand rewrites module ids while the
       // first page is still loading Project Overview and the project tree.
@@ -101,11 +102,17 @@ export default defineConfig(({ command }) => {
         // ``Frame.frame_new`` is missing and trajectory rendering crashes.
         experiments: { asyncWebAssembly: true },
         plugins: [
+          // A second HTML mount uses the very same entry and hashed chunks.
+          ...(command === 'build' ? [new rspack.HtmlRspackPlugin({
+            filename: 'mounted.html',
+            templateContent: '<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="/molab/"><meta name="viewport" content="width=device-width, initial-scale=1"><title>molab</title></head><body><div id="root"></div></body></html>',
+          })] : []),
           ...(useRsdoctor
             ? [
                 new RsdoctorRspackPlugin({
                   disableClientServer: true,
                   output: {
+      ...(command === 'build' && { assetPrefix: './' }),
                     mode: 'brief',
                     options: { type: ['json'] },
                   },

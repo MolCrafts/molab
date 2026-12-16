@@ -14,6 +14,19 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { GaugeSection, OverviewCanvas } from "../gauges";
 
 const useLayoutStyles = makeStyles({
+  columnCompact: { display: "contents" },
+  compact: {
+    gap: tokens.spacingVerticalS,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground2,
+    "& section > div": { paddingTop: 0, marginBlockEnd: 0 },
+    "& section > header": {
+      borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+      marginBottom: tokens.spacingVerticalXS,
+      paddingBlock: tokens.spacingVerticalXS,
+    },
+    "& h2": { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
+  },
   column: {
     display: "grid",
     minWidth: "0",
@@ -250,6 +263,8 @@ export interface OverviewDefinitionRow {
 }
 
 export interface OverviewTemplateProps {
+  /** A narrow editor presents the list first, then its supporting sections. */
+  compact?: boolean;
   /** Names the region: "Project overview". */
   label: string;
   /** The level's verdict line, first. */
@@ -373,6 +388,7 @@ const Definition = ({
 };
 
 export const OverviewTemplate = ({
+  compact = false,
   label,
   lead,
   tiles = [],
@@ -392,10 +408,13 @@ export const OverviewTemplate = ({
     timeline ? { title: "Timeline", ...timeline } : null,
   ].filter((panel): panel is OverviewPanel => panel !== null);
   return (
-    <OverviewCanvas>
-      <section aria-label={label} className={layoutStyles.column}>
-        {lead}
-        {tiles.length > 0 ? (
+    <OverviewCanvas compact={compact}>
+      <section
+        aria-label={label}
+        className={mergeClasses(layoutStyles.column, compact && layoutStyles.compact)}
+      >
+        {!compact && lead}
+        {!compact && tiles.length > 0 ? (
           <ul aria-label="Headline" className={layoutStyles.tiles}>
             {tiles.map((tile) => (
               <li key={tile.key} className={layoutStyles.tileItem}>
@@ -404,21 +423,22 @@ export const OverviewTemplate = ({
             ))}
           </ul>
         ) : null}
-        {empty ?? (
+        {(!compact && empty) || (
           <>
-            {dashboard}
-            {readings.length > 0 ? (
+            {!compact && dashboard}
+            {!compact && readings.length > 0 ? (
               <div className={layoutStyles.readings}>
                 {readings.map((panel) => (
                   <Panel key={panel.title} {...panel} />
                 ))}
               </div>
             ) : null}
-            <div className={layoutStyles.details}>
+            <div className={compact ? layoutStyles.columnCompact : layoutStyles.details}>
               <Panel {...list} />
-              <div className={layoutStyles.aside}>
-                <Attention items={attention} />
-                <Definition readout={definition.readout} rows={definition.rows} />
+              {compact && dashboard}
+              <div className={compact ? layoutStyles.columnCompact : layoutStyles.aside}>
+                {(!compact || attention.length > 0) && <Attention items={attention} />}
+                {!compact && <Definition readout={definition.readout} rows={definition.rows} />}
               </div>
             </div>
           </>

@@ -7,6 +7,7 @@ import { ChevronRightRegular } from "@fluentui/react-icons";
 import { Fragment, type JSX } from "react";
 import { Link } from "react-router-dom";
 import type { BreadcrumbItem } from "@/app/types";
+import { embedded, workbenchUrl } from "@/lib/mount";
 
 const useLayoutStyles = makeStyles({
   breadcrumb: {
@@ -84,9 +85,20 @@ export const Breadcrumb = ({ items }: BreadcrumbProps): JSX.Element | null => {
           <Fragment key={`${item.kind}:${item.label}`}>
             {index > 0 && <ChevronRightRegular className={layoutStyles.icon} aria-hidden />}
             {item.to && !isLast ? (
-              <Link to={item.to} title={item.label} className={layoutStyles.link}>
-                {body}
-              </Link>
+              embedded ? (
+                <a
+                  href={workbenchUrl(item.to)}
+                  target="_blank"
+                  rel="noopener"
+                  className={layoutStyles.link}
+                >
+                  {body}
+                </a>
+              ) : (
+                <Link to={item.to} title={item.label} className={layoutStyles.link}>
+                  {body}
+                </Link>
+              )
             ) : (
               <span
                 title={item.label}

@@ -2,12 +2,14 @@ import { FluentProvider } from "@fluentui/react-components";
 import { QueryClientProvider } from "@tanstack/react-query";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { OpenAPI } from "@/api/generated/core/OpenAPI";
 import { RouteErrorBoundary } from "@/app/layout/RouteErrorBoundary";
 import { installRemoteAuthFetch } from "@/app/layout/remoteAuthPrompt";
 import { isSharingPath } from "@/app/sharing/SharingApp";
 import { onWorkspaceSwitching } from "@/app/state/workspaceSwitchEvents";
 import { ToastProvider } from "@/components/ui/toast";
 import { useDocumentTheme } from "@/lib/document-theme";
+import { embedded, mountPath } from "@/lib/mount";
 import { createAppQueryClient } from "@/lib/query-client";
 import { applyUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
 import { bootPlugins } from "@/plugins/runtime";
@@ -15,6 +17,7 @@ import App from "./App";
 import "./styles/document.css";
 
 // Before the first API call: a 503 needs_auth opens the verification-code dialog.
+OpenAPI.BASE = mountPath;
 installRemoteAuthFetch();
 
 const queryClient = createAppQueryClient();
@@ -36,9 +39,10 @@ applyUiTheme();
 // `errorElement` replaces React Router's bare "Unexpected Application Error!"
 // overlay with a styled screen covering 404s and unreachable-backend
 // (`Failed to fetch`) failures that escape the in-app ErrorBoundary.
-const router = createBrowserRouter([
-  { path: "*", element: <App />, errorElement: <RouteErrorBoundary /> },
-]);
+const router = createBrowserRouter(
+  [{ path: "*", element: <App />, errorElement: <RouteErrorBoundary /> }],
+  { basename: embedded ? `${mountPath}/embed` : mountPath },
+);
 
 const rootElement = document.getElementById("root");
 

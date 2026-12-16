@@ -21,8 +21,8 @@ import { BookStarRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { isValidElement, type JSX, useState } from "react";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-
 import { toast } from "@/components/ui/toast";
+import { mountPath } from "@/lib/mount";
 
 const useLayoutStyles = makeStyles({
   icon: {
@@ -82,7 +82,7 @@ export function HarvestDialog({
     setError(null);
     try {
       const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(runId)}/harvest`,
+        `${mountPath}/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(runId)}/harvest`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

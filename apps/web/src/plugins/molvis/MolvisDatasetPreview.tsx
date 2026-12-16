@@ -1,6 +1,7 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useEffect, useRef, useState } from "react";
+import { mountPath } from "@/lib/mount";
 import type { FilePreviewContentProps } from "@/plugins/types";
 import { loadMolvisCore } from "./loadMolvisCore";
 import { SCENE_CONFIG } from "./sceneControls";
@@ -112,7 +113,9 @@ export const MolvisDatasetPreview = ({ assetId }: FilePreviewContentProps): JSX.
         }
         if (cancelled) return;
 
-        const res = await fetch(`/api/assets/${encodeURIComponent(assetId)}/preview?format=frames`);
+        const res = await fetch(
+          `${mountPath}/api/assets/${encodeURIComponent(assetId)}/preview?format=frames`,
+        );
         if (!res.ok) throw new Error(`preview failed: ${res.status}`);
         const content = await res.text();
         if (cancelled) return;

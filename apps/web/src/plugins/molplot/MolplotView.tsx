@@ -1,5 +1,5 @@
 import { Field, makeStyles, Select, tokens } from "@fluentui/react-components";
-import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
+import { CompactRun, RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
 
 /**
  * MolPlot's run view (L14 v6): files | one figure | style.
@@ -8,13 +8,14 @@ import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
  * legend colour. Figure (centre) — every series of every checked file and the
  * run's own Vega-Lite figures, as panels; Group by at its top right, the
  * legend beside it. Style (right, closable) — lines, axes, numbers, data.
- * There are no tabs, toolbars or summary lines.
+ * There are no tabs, toolbars or summary lines. In a compact run page only
+ * the figure and its legend remain, and side-by-side panels stack.
  */
 
 import { DataLineRegular, DocumentTextRegular } from "@fluentui/react-icons";
 import type { RunViewProps } from "@molcrafts/molab-plugin";
 
-import { type JSX, useCallback, useMemo, useState } from "react";
+import { type JSX, useCallback, useContext, useMemo, useState } from "react";
 import { formatBytes } from "@/lib/format-bytes";
 import { GROUP_BY_OPTIONS, type GroupBy } from "./figure-model";
 import { FigurePanel, Legend, SeriesPanel } from "./MolplotPanels";
@@ -84,6 +85,8 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
   const [groupBy, setGroupBy] = useState<GroupBy>("quantity");
   const [unchecked, toggleFile] = useToggleSet();
   const figure = useMolplotFigure(attempt, matched, style, groupBy, unchecked);
+  // A narrow column keeps only the figures and their legend.
+  const compact = useContext(CompactRun);
   const patchStyle = useCallback(
     (patch: Partial<MolplotStyle>) => setStyle((current) => ({ ...current, ...patch })),
     [],
@@ -123,9 +126,9 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
 
   return (
     <RunOutputView
-      files={files}
+      files={compact ? null : files}
       header={figure.state ? null : <Legend entries={figure.legend} />}
-      actions={groupMenu}
+      actions={compact ? null : groupMenu}
       style={stylePanel}
       state={figure.state}
     >

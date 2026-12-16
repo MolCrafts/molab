@@ -16,6 +16,7 @@ import type {
   RendererSnapshot,
   Selection,
 } from "@/app/types";
+import { embedded, openWorkbench } from "@/lib/mount";
 
 type NavigationSnapshot = Pick<RendererSnapshot, "experiments" | "runs" | "workflows">;
 
@@ -395,9 +396,17 @@ export const useNavigationState = (snapshot: NavigationSnapshot): NavigationStat
 
   const setSelection = useCallback(
     (nextSelection: Selection | null): void => {
-      navigate(getSelectionPath(nextSelection, snapshot));
+      const path = getSelectionPath(nextSelection, snapshot);
+      if (
+        embedded &&
+        (nextSelection?.objectType !== "run" || nextSelection.objectId !== selection?.objectId)
+      ) {
+        openWorkbench(path);
+        return;
+      }
+      navigate(path);
     },
-    [navigate, snapshot],
+    [navigate, snapshot, selection?.objectId],
   );
 
   const setLeftPanelView = useCallback(

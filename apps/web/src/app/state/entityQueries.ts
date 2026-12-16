@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { assetsApi, projectsApi, runsApi, workspaceApi } from "@/api";
 import { isActiveStatus } from "@/app/status/vocabulary";
+import { mountPath } from "@/lib/mount";
 import { getWorkspaceQueryScope } from "./workspaceSwitchEvents";
 
 export const projectKeys = {
@@ -358,7 +359,7 @@ export const artifactBytesQueryOptions = (
     ],
     queryFn: async (): Promise<Uint8Array> => {
       const url =
-        `/api/projects/${encodeURIComponent(projectId)}` +
+        `${mountPath}/api/projects/${encodeURIComponent(projectId)}` +
         `/experiments/${encodeURIComponent(experimentId)}` +
         `/runs/${encodeURIComponent(runId)}` +
         `/executions/${encodeURIComponent(executionId)}` +

@@ -4,6 +4,7 @@ import type { RunFilesResponse } from "@/api/generated/models/RunFilesResponse";
 import type { RunPruneRequest } from "@/api/generated/models/RunPruneRequest";
 import type { RunPruneResponse } from "@/api/generated/models/RunPruneResponse";
 import { RunsService } from "@/api/generated/services/RunsService";
+import { mountPath } from "@/lib/mount";
 
 export type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
 export type { RunFilesResponse } from "@/api/generated/models/RunFilesResponse";
@@ -121,5 +122,5 @@ export const runsApi = {
     data: RunPruneRequest,
   ): Promise<RunPruneResponse> => RunsService.pruneRunRoute(projectId, experimentId, runId, data),
   exportUrl: (projectId: string, experimentId: string, runId: string): string =>
-    `/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(runId)}/export`,
+    `${mountPath}/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(runId)}/export`,
 };

@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui/toast";
+import { embedded, openWorkbench } from "@/lib/mount";
 /**
  * Preview verbs. The side bar's single click (`reveal`) opens an italic tab;
  * a double click (`open`) pins it. `preview` peeks in the right overlay only
@@ -114,12 +115,14 @@ export const PreviewProvider = ({
 };
 
 /** Outside the shell nothing is previewed; a preview request opens the page. */
+const openDetached = (path: string) =>
+  embedded ? openWorkbench(path) : window.location.assign(path);
 const DETACHED: PreviewControls = {
   target: null,
-  preview: (target) => window.location.assign(previewPath(target)),
-  reveal: (target) => window.location.assign(previewPath(target)),
+  preview: (target) => openDetached(previewPath(target)),
+  reveal: (target) => openDetached(previewPath(target)),
   close: () => {},
-  open: (target, options) => window.location.assign(options?.path ?? previewPath(target)),
+  open: (target, options) => openDetached(options?.path ?? previewPath(target)),
   isPreviewed: () => false,
 };
 

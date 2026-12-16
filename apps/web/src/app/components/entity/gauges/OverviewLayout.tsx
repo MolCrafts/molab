@@ -15,6 +15,7 @@ import { DashboardCanvas, OverviewSurface } from "../Dashboard";
 import { StatusTally, Tally } from "./Glyph";
 
 const useLayoutStyles = makeStyles({
+  compact: { paddingInline: tokens.spacingHorizontalL, paddingBlock: tokens.spacingVerticalS },
   dashboardCanvas: {
     boxSizing: "border-box",
     marginInline: 0,
@@ -112,11 +113,19 @@ const useLayoutStyles = makeStyles({
 });
 
 /** An Overview tab body: the scrolling surface, its margin, and the centred column. */
-export const OverviewCanvas = ({ children }: { children: ReactNode }): JSX.Element => {
+export const OverviewCanvas = ({
+  children,
+  compact,
+}: {
+  children: ReactNode;
+  compact?: boolean;
+}): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
     <OverviewSurface>
-      <DashboardCanvas className={layoutStyles.dashboardCanvas}>
+      <DashboardCanvas
+        className={mergeClasses(layoutStyles.dashboardCanvas, compact && layoutStyles.compact)}
+      >
         <OverviewColumn>{children}</OverviewColumn>
       </DashboardCanvas>
     </OverviewSurface>

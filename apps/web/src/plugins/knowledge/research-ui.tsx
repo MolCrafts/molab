@@ -90,7 +90,7 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
   );
 };
 
-const roleLabels: Record<string, string> = {
+export const roleLabels: Record<string, string> = {
   derived_from: "Derived from",
   supports: "Supports",
   contradicts: "Contradicts",

@@ -1,10 +1,14 @@
-import { Button } from "@fluentui/react-components";
+import { Button, Link, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import {
+  ArrowExpandRegular,
   BoxRegular,
+  Circle12Filled,
   DataLineRegular,
+  DismissRegular,
   FolderRegular,
   GaugeRegular,
   HistoryRegular,
+  OpenRegular,
   OptionsRegular,
   PlayCircleRegular,
   PulseRegular,
@@ -14,10 +18,13 @@ import type { RunAttempt } from "@molcrafts/molab-plugin";
 import { RunViewHostProvider } from "@molcrafts/molab-plugin";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
-import { type JSX, useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { type JSX, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { EmptyState, EntityPage } from "@/app/components/entity";
+import { Breadcrumb } from "@/app/entities/Breadcrumb";
+import { buildTrail } from "@/app/entities/breadcrumbTrail";
+import { experimentPath } from "@/app/entities/paths";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { RunAttemptsPanel } from "@/app/renderers/RunAttemptsPanel";
@@ -36,11 +43,194 @@ import { RunEditorActions } from "@/app/runs/RunEditorActions";
 import { runLabel } from "@/app/runs/runTitle";
 import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { experimentWorkflowLabel } from "@/app/state/api";
+import { statusSpec, toneColor } from "@/app/status/vocabulary";
+import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { CompactRun } from "@/components/run/RunOutputView";
 import { matchesMatcher } from "@/lib/file-type-discovery";
+import { embedded, workbenchUrl } from "@/lib/mount";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
+import { isFigureFile } from "@/plugins/molplot/molplot-files";
+import { useRunFacts } from "./run/RunOverview";
+import { clockOf } from "./run/runStory";
+import { overviewTiles, taskCounts } from "./run/runTasks";
+
+const useStyles = makeStyles({
+  page: {
+    display: "flex",
+    flexDirection: "column",
+    height: "100%",
+    minWidth: 0,
+    minHeight: 0,
+    flex: "1",
+  },
+  embedded: { height: "100dvh" },
+  header: { paddingInline: tokens.spacingHorizontalL, paddingTop: tokens.spacingVerticalS },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    minWidth: 0,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  name: {
+    minWidth: 0,
+    maxWidth: "40%",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    fontSize: tokens.fontSizeBase400,
+    color: tokens.colorNeutralForeground1,
+  },
+  grow: {
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    whiteSpace: "nowrap",
+    textOverflow: "ellipsis",
+  },
+  stats: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3,minmax(0,1fr))",
+    marginBlock: tokens.spacingVerticalS,
+  },
+  stat: {
+    display: "flex",
+    flexDirection: "column",
+    borderLeft: `1px solid ${tokens.colorNeutralStroke2}`,
+    paddingLeft: tokens.spacingHorizontalM,
+    fontSize: tokens.fontSizeBase100,
+    color: tokens.colorNeutralForeground2,
+  },
+  value: {
+    fontSize: tokens.fontSizeBase300,
+    color: tokens.colorNeutralForeground1,
+    overflowWrap: "anywhere",
+  },
+});
+function RunHeader({
+  run,
+  attempt,
+  experiment,
+  menu,
+}: {
+  run: RunSummary;
+  attempt: ExecutionRecordSummary | null;
+  experiment?: string;
+  menu: ReactNode;
+}) {
+  const styles = useStyles();
+  const { tasks, definition, now } = useRunFacts(run, attempt);
+  const tiles = overviewTiles(attempt, tasks, now);
+  const counts = taskCounts(tasks);
+  const wall = tiles.find((t) => t.key === "wall")?.value;
+  const status = statusSpec(attempt?.status ?? run.status);
+  const finished = clockOf(attempt?.finishedAt);
+  const location = useLocation();
+  const send = (type: string) =>
+    window.parent.postMessage({ type, search: location.search }, window.location.origin);
+  const side = embedded && window.parent !== window && window.name === "molab-side";
+  return (
+    <header className={styles.header}>
+      <div className={styles.row}>
+        <Circle12Filled aria-hidden color={toneColor(status.tone)} />
+        <strong className={styles.name} title={runLabel(run)}>
+          {runLabel(run)}
+        </strong>
+        <div className={styles.grow}>
+          {experiment && (
+            <Link
+              href={workbenchUrl(experimentPath(run.projectId, run.experimentId))}
+              target="_blank"
+              rel="noopener"
+            >
+              {experiment}
+            </Link>
+          )}
+        </div>
+        {side && (
+          <Tooltip content="Expand" relationship="label">
+            <Button
+              appearance="subtle"
+              size="small"
+              icon={<ArrowExpandRegular />}
+              onClick={() => send("molab.expand")}
+            />
+          </Tooltip>
+        )}
+        {embedded && (
+          <Tooltip content="Open in molab" relationship="label">
+            <Button
+              as="a"
+              appearance="subtle"
+              size="small"
+              icon={<OpenRegular />}
+              href={workbenchUrl(location.pathname + location.search)}
+              target="_blank"
+              rel="noopener"
+            />
+          </Tooltip>
+        )}
+        {side && (
+          <Tooltip content="Close" relationship="label">
+            <Button
+              appearance="subtle"
+              size="small"
+              icon={<DismissRegular />}
+              onClick={() => send("molab.close")}
+            />
+          </Tooltip>
+        )}
+      </div>
+      <div className={styles.row}>
+        <span className={styles.grow}>
+          {[tiles[0]?.value, wall, finished && `finished ${finished}`].filter(Boolean).join(" · ")}
+        </span>
+        {menu}
+      </div>
+      <div className={styles.stats}>
+        {[
+          ["Tasks", `${counts.succeeded} / ${counts.total}`],
+          ["Wall", wall],
+          [
+            "Varies",
+            definition.varies.map(({ key, value }) => `${key} = ${value}`).join(", ") || "—",
+          ],
+        ].map(([label, value]) => (
+          <div key={String(label)} className={styles.stat}>
+            {label}
+            <strong className={styles.value}>{value}</strong>
+          </div>
+        ))}
+      </div>
+    </header>
+  );
+}
 
 export const RunViewer = (props: RunRendererProps): JSX.Element => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState<boolean>();
+  const styles = useStyles();
+  useEffect(() => {
+    const page = ref.current;
+    if (!page) return;
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 640));
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={embedded ? styles.embedded : styles.page}>
+      {compact !== undefined && (
+        <CompactRun.Provider value={compact}>
+          <RunPage {...props} compact={compact} />
+        </CompactRun.Provider>
+      )}
+    </div>
+  );
+};
+function RunPage(props: RunRendererProps & { compact: boolean }) {
+  const { compact } = props;
   const {
     run,
     project,
@@ -58,6 +248,13 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     inspectTask,
     setSelection,
   } = useRunViewer(props);
+  useEffect(() => {
+    if (embedded && run && experiment)
+      window.parent.postMessage(
+        { type: "molab.title", title: `${runLabel(run)} · ${experiment.name}` },
+        window.location.origin,
+      );
+  }, [run, experiment]);
   const preview = usePreview();
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -114,7 +311,15 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       dir: null,
     };
   }, [run, selectedExecutionId]);
-  const { tabs: runViewTabs, dir: attemptDir, rootFiles } = useRunViews(baseAttempt, run?.path);
+  const {
+    tabs: runViewTabs,
+    dir: attemptDir,
+    rootFiles,
+  } = useRunViews(
+    baseAttempt,
+    run?.path,
+    compact || activeTab === METRICS_PLOT_VIEW ? METRICS_PLOT_VIEW : undefined,
+  );
   const runAttempt = useMemo(
     () => (baseAttempt ? { ...baseAttempt, dir: attemptDir } : null),
     [baseAttempt, attemptDir],
@@ -153,7 +358,10 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       objectType: "run",
       objectId: run.id,
       objectView: value === "overview" ? undefined : value,
-      ...(selectedExecutionId && selectedExecutionId !== history.at(-1)?.executionId
+      ...(selectedExecutionId &&
+      ((props.selection.objectType === "run" &&
+        props.selection.attemptId === selectedExecutionId) ||
+        selectedExecutionId !== history.at(-1)?.executionId)
         ? { attemptId: selectedExecutionId }
         : {}),
       ...(focus.line ? { logLine: focus.line } : {}),
@@ -191,7 +399,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       }
     />
   );
-  const shownTab = runTabOf(activeTab);
+  const shownTab = compact ? activeTab : runTabOf(activeTab);
 
   const attemptMenu = (
     <RunAttemptChip
@@ -207,6 +415,8 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       icon: PulseRegular,
       content: (
         <RunOverview
+          compact={compact}
+          figures={plotTab?.files.filter(isFigureFile) ?? []}
           attemptMenu={attemptMenu}
           onStart={startRun}
           run={run}
@@ -360,39 +570,69 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
     }),
   ];
 
+  const primary = ["overview", METRICS_PLOT_VIEW, LOG_VIEW, "assets"];
+  const compactTabs = () => {
+    const items = tabs.flatMap((tab) =>
+      tab.value === "artifacts" ? [tab, { ...tab, value: LOG_VIEW, label: "Logs" }] : [tab],
+    );
+    return [
+      ...primary.flatMap((value) => items.filter((tab) => tab.value === value)),
+      ...items.filter((tab) => !primary.includes(tab.value)),
+    ].map((tab) => ({
+      ...tab,
+      menuOnly: !primary.includes(tab.value),
+      label: tab.value === METRICS_PLOT_VIEW ? "Figures" : tab.label,
+      count: undefined,
+      dividerBefore: false,
+    }));
+  };
   return (
     <>
       <EntityPage
+        afterTitle={
+          compact ? (
+            <RunHeader
+              run={run}
+              attempt={attempt}
+              experiment={experiment?.name}
+              menu={attemptMenu}
+            />
+          ) : embedded ? (
+            <Breadcrumb items={buildTrail(props.selection, "projects", props.snapshot)} />
+          ) : null
+        }
         icon={PlayCircleRegular}
         title={runLabel(run)}
         actions={
-          <RunEditorActions
-            run={run}
-            pageExecutionId={selectedExecutionId}
-            compareEntry={compareEntry}
-            onStop={stop}
-            onCreated={(executionId) => {
-              props.onRefresh();
-              // The new attempt is the latest: the page follows it on Overview.
-              void executionId;
-              setActiveTab("overview");
-              setSelection({ objectType: "run", objectId: run.id });
-            }}
-            onOpenLogs={() => openView(LOG_VIEW)}
-            onHarvested={(path) => {
-              void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
-              if (path) setSelection({ objectType: "knowledge", objectId: path });
-            }}
-            request={createRequest}
-            onRequestHandled={clearCreateRequest}
-          />
+          !embedded && (
+            <RunEditorActions
+              run={run}
+              pageExecutionId={selectedExecutionId}
+              compareEntry={compareEntry}
+              onStop={stop}
+              onCreated={(executionId) => {
+                props.onRefresh();
+                // The new attempt is the latest: the page follows it on Overview.
+                void executionId;
+                setActiveTab("overview");
+                setSelection({ objectType: "run", objectId: run.id });
+              }}
+              onOpenLogs={() => openView(LOG_VIEW)}
+              onHarvested={(path) => {
+                void queryClient.invalidateQueries({ queryKey: knowledgeKeys.lists() });
+                if (path) setSelection({ objectType: "knowledge", objectId: path });
+              }}
+              request={createRequest}
+              onRequestHandled={clearCreateRequest}
+            />
+          )
         }
         activeTab={shownTab}
         onActiveTabChange={(value) => openView(value)}
-        tabs={tabs}
-        tabsTrailing={shownTab === "overview" ? undefined : attemptMenu}
+        tabs={compact ? compactTabs() : tabs}
+        tabsTrailing={compact || shownTab === "overview" ? undefined : attemptMenu}
       />
       {confirmDialog}
     </>
   );
-};
+}
