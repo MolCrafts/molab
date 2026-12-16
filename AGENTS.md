@@ -807,8 +807,7 @@ domain layers.
   `knowledge_context`, and the compositions workspace and knowledge cannot do
   themselves: `workspace_check` (`molab check`, D91), `agent_hook` (`molab
   check hook`: an agent's hook event in, the hook's answer out),
-  `session_check` (a session's write set and the checks held to it;
-  `MOLAB_SESSION_DIR` moves it) and `agent_guide` (`molab workspace agents
+  `session_check` (checks scoped to a session's writes) and `agent_guide` (`molab workspace agents
   sync`). This is where "Python operation = UI operation" is enforced: CLI
   commands and server routes both call services, never each other.
 - Uses: workflow, workspace. MUST NOT: import `server` / `cli` / `plugins` —
@@ -966,23 +965,18 @@ level, before the creation commit, through the `molab.workspace.scaffold` seam
 sync` (run last by `molab init`) rewrites every level's block, `check tree`
 reports `agents.missing` / `agents.stale`, and `check path` refuses an edit
 inside the block (`agents.managed`). Everything outside the markers is the
-user's. The hooks live in `MolCrafts/molcrafts-harness` and are **one command,
-`molab check hook`**: the agent's event on stdin, the hook's answer on stdout.
-They hold no rule, no tool table and no state; `services/agent_hook.py` owns
-the event and answer shapes (deny before a write, hand back what a shell
-command left illegal, block a stop). **`molab check` is the rule's one home**:
+user's. Every host forwards only the stop event to
+`molab check hook` on PATH. At each stop molab reads the session's own record
+and checks only the files it wrote. For shell commands it includes files in
+the workspaces named or used by the command whose modification time is at
+or after its start. Violations block the stop with instructions to the agent
+until fixed. The harness holds no rules or session state.
 `services/workspace_check.py` composes the workspace validator
 (`layout_names.classify_entry` — a closed set of legal names per level,
 `knowledges/` declared through `extra`) and `knowledge/validate.py`;
 `services/path_check.py` (`check_path` / `check_command`) refuses a write molab
 owns (a record's frontmatter, an attempt's record and evidence, machine state)
-or a new stray, and names the molab command to use instead. **A session is held
-to the files it wrote, never to the tree** (`services/session_check.py`):
-`--session` adds each allowed write inside a workspace to the session's write
-set (`~/.molcrafts/.molab/check/<session>.jsonl`, a cache), a shell command is
-bracketed (`mark` / `audit`) so a file a program wrote illegally joins it, and
-`check session` reports only errors about those files, so a rule change or
-another writer is never charged to it. `check tree` (`--snapshot` / `--since` /
+or a new stray, and names the molab command to use instead. `check tree` (`--snapshot` / `--since` /
 `--new-only` / `--update-baseline` against `.molab/validate-baseline.json`,
 `--strict`) is a person's and CI's tool — it exits 1 when the tree is refused —
 and no hook calls it; there is no separate `validate` command. The legal paths:
