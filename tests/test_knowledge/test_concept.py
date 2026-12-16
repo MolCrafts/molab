@@ -612,7 +612,7 @@ class TestConceptLinks:
             "- [@derived_from R1](molab:experiment/E1/run/R1)\n"
             "- [gone](../gone.md)\n"
             "- [m](mailto:a@b)\n"
-            "[p](https://example.org/x)\n"
+            "- [p](https://example.org/x)\n"
         )
 
         scan = note.scan_links(note.read())

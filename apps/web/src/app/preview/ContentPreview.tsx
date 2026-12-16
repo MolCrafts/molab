@@ -215,7 +215,7 @@ const DocumentPreview = ({
     );
   }
   const firstParagraph =
-    note.data.body
+    note.data.narrative
       .split(/\n\s*\n/)
       .map((part) => part.trim())
       .find((part) => part && !part.startsWith("#")) ?? "";

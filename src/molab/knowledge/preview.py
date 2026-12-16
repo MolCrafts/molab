@@ -47,7 +47,7 @@ __all__ = ["RenderedPage", "export_page", "render_page", "serve"]
 
 _ADMONITION = re.compile(r'^(!!!|\?\?\?\+?)\s+([A-Za-z]+)(?:\s+"([^"]*)")?\s*$')
 _COMPONENT = re.compile(r"^::(molab-[a-z][a-z0-9-]*)(?:\{(.*)\})?\s*$")
-_SOURCE_LINE = re.compile(r"^- \[@[a-z_]+ ")
+
 _MARKDOWN_BLOCK = re.compile(r"<molab-markdown>(.*?)</molab-markdown>", re.S)
 _ELEMENT = re.compile(r"<(molab-[a-z][a-z0-9-]*)\b([^>]*)>\s*</\1>", re.S)
 
@@ -82,15 +82,6 @@ def _markdown() -> MarkdownIt:
     from markdown_it import MarkdownIt
 
     return MarkdownIt("commonmark", {"html": False}).enable("table")
-
-
-def _split_sources(body: str) -> tuple[str, list[str]]:
-    """The body without its trailing ``- [@role …](…)`` lines, and those lines."""
-    lines = body.rstrip("\n").splitlines()
-    sources: list[str] = []
-    while lines and _SOURCE_LINE.match(lines[-1]):
-        sources.insert(0, lines.pop())
-    return "\n".join(lines) + "\n", sources
 
 
 def _segments(markdown: str) -> list[tuple[str, str, str]]:
@@ -238,7 +229,6 @@ def _sources_html(lines: list[str], linker: _Linker) -> str:
     if not lines:
         return ""
     items = _render_markdown("\n".join(lines), linker)
-    items = re.sub(r"\[?@([a-z_]+) ", lambda m: f'<span class="role">{m.group(1)}</span> ', items)
     return f'<section class="sources"><h2>Sources</h2>{items}</section>'
 
 
@@ -263,10 +253,13 @@ def render_page(
 
     concept = _open_document(doc)
     meta = concept.frontmatter() if callable(getattr(concept, "frontmatter", None)) else {}
-    body = concept.read()
+    from .edges import link_line
+
+    scan = concept.scan_links(concept.read())
+    body = scan.narrative
+    sources = [link_line(link.label or link.raw_target, link.raw_target) for link in scan.relations]
     if doc.suffix == ".html":
         body = _html_body_markdown(body)
-    body, sources = _split_sources(body)
     linker = _Linker(doc, workspace_root, asset_url, doc_url)
     content = _body_html(body, linker)
     footer = _sources_html(sources, linker)
@@ -503,7 +496,6 @@ a { color: var(--accent); }
 .sources { margin-top:48px; font-size:13px; color:var(--muted); }
 .sources h2 { font-size:14px; border:none; margin-bottom:4px; }
 .sources ul { padding-left:18px; }
-.role { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#8a8f98; }
 @media print {
   main { padding:0; max-width:none; }
   img, table, .adm, .component { break-inside: avoid; }

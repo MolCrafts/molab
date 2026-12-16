@@ -69,6 +69,15 @@ def append_markdown(body: str, lines: str, *, path: object = None) -> str:
     each as a whole-line ``%`` comment, where the link scanner reads it and
     TeX does not.
     """
+    from .concept import split_relations
+
+    parts = split_relations(body, path=path)
+    if parts.block:
+        end = parts.block[-1].end()
+        addition = lines.rstrip("\n")
+        if path is not None and is_tex_document(path):
+            addition = "\n".join(f"% {line}" for line in addition.split("\n"))
+        return body[:end] + "\n" + addition + (body[end:] or "\n")
     prefix = body if not body or body.endswith("\n") else body + "\n"
     if path is not None and is_tex_document(path):
         return prefix + "".join(f"% {line}\n" for line in lines.rstrip("\n").split("\n"))

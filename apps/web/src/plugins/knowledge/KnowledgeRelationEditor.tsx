@@ -83,7 +83,7 @@ export function KnowledgeRelationEditor({
       {expanded && (
         <>
           <p className={mapStyles.hint}>
-            Relations are links in this document. Inline text stays when a link is removed.
+            Relations are listed at the end of the document. Prose links stay in the text.
           </p>
           {readOnly && <p className={mapStyles.hint}>This workspace is read-only.</p>}
           {relations.isLoading && <p className={mapStyles.muted}>Loading relations…</p>}

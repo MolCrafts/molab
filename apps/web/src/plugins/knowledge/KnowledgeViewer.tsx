@@ -140,7 +140,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   const history = versionsQuery.data?.available ? versionsQuery.data : null;
   const bibliographyQuery = useKnowledgeBibliographyQuery(
     relPath,
-    isManuscript && note !== null && bibliographyName(note.body) !== null,
+    isManuscript && note !== null && bibliographyName(note.narrative) !== null,
   );
   const noteError = shouldShowFailure(noteQuery.error, {
     fetching: noteQuery.isFetching,
@@ -216,8 +216,8 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
                 <TexDocumentView
                   content={
                     bibliographyQuery.data === undefined
-                      ? note.body
-                      : withBibliography(note.body, bibliographyQuery.data)
+                      ? note.narrative
+                      : withBibliography(note.narrative, bibliographyQuery.data)
                   }
                   name={fileName}
                   path={relPath}

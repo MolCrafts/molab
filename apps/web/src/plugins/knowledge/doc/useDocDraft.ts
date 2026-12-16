@@ -20,13 +20,32 @@ export interface DocDraft {
   clearError: () => void;
 }
 
+/** Keep the server's original relation bytes, including any enclosing HTML. */
+export function editedBody(note: Pick<NoteDetailResponse, "body" | "narrative">, text: string) {
+  let boundary = note.narrative.length;
+  if (!note.body.startsWith(note.narrative)) {
+    // A final HTML block can contain both prose and relations. Its closing
+    // tag belongs to the displayed narrative and already closes the raw tail.
+    boundary = 0;
+    while (boundary < note.narrative.length && note.narrative[boundary] === note.body[boundary]) {
+      boundary++;
+    }
+    const closing = note.narrative.slice(boundary);
+    if (!text.endsWith(closing)) throw new Error("Keep the document's closing tag when editing.");
+    text = text.slice(0, -closing.length);
+  }
+  const suffix = note.body.slice(boundary);
+  const separator = suffix && text && !text.endsWith("\n") ? "\n" : "";
+  return text + separator + suffix;
+}
+
 export const useDocDraft = (note: NoteDetailResponse): DocDraft => {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const savedRef = useRef(note.body);
-  savedRef.current = note.body;
+  const savedRef = useRef(note.narrative);
+  savedRef.current = note.narrative;
   const pendingSave = useRef<string | null>(null);
 
   const persist = useCallback(
@@ -34,7 +53,7 @@ export const useDocDraft = (note: NoteDetailResponse): DocDraft => {
       setSaving(true);
       setError(null);
       try {
-        const updated = await knowledgeApi.editDoc(note.relPath, body);
+        const updated = await knowledgeApi.editDoc(note.relPath, editedBody(note, body));
         queryClient.setQueryData<NoteDetailResponse>(knowledgeKeys.note(note.relPath), updated);
         void queryClient.invalidateQueries({ queryKey: knowledgeKeys.all });
         setDraft((current) => (current === body ? null : current));
@@ -46,7 +65,7 @@ export const useDocDraft = (note: NoteDetailResponse): DocDraft => {
         setSaving(false);
       }
     },
-    [note.relPath, note.name, queryClient],
+    [note, queryClient],
   );
 
   const update = useCallback(
@@ -68,8 +87,8 @@ export const useDocDraft = (note: NoteDetailResponse): DocDraft => {
     void persist(body);
   });
 
-  const body = draft ?? note.body;
-  const dirty = draft !== null && draft !== note.body;
+  const body = draft ?? note.narrative;
+  const dirty = draft !== null && draft !== note.narrative;
   const save = useCallback(() => {
     if (dirty && !saving) void persist(body);
   }, [dirty, saving, persist, body]);
