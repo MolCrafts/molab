@@ -14,7 +14,8 @@ import type {
 } from "@molcrafts/molab-plugin";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { runFilesQueryOptions, runFileTextQueryOptions } from "@/app/state/entityQueries";
+import { workspaceApi } from "@/api";
+import { fileKeys, runFilesQueryOptions, runFileTextQueryOptions } from "@/app/state/entityQueries";
 import { listRunViewContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { flattenFileNodes, matchesMatcher } from "@/lib/file-type-discovery";
 import { usePluginPreferencesGeneration } from "@/lib/plugin-preferences";
@@ -39,7 +40,9 @@ export const applicableRunViews = (
 
 export const useRunViews = (
   attempt: RunAttempt | null,
+  runPath: string | undefined,
 ): {
+  rootFiles: ReadonlySet<string>;
   tabs: RunViewTab[];
   dir: string | null;
   loading: boolean;
@@ -57,12 +60,24 @@ export const useRunViews = (
     ),
     enabled: Boolean(attempt),
   });
+  const root = useQuery({
+    queryKey: fileKeys.children(runPath ?? ""),
+    queryFn: () => workspaceApi.getWorkspaceTree({ path: runPath, maxDepth: 1 }),
+    enabled: Boolean(attempt && runPath),
+  });
+  const rootFiles = useMemo(
+    () => new Set(root.data?.children?.filter((f) => f.type === "file").map((f) => f.path)),
+    [root.data],
+  );
   const applicable = useMemo(() => {
     void prefs;
     void generation;
     const files = listing.data ? flattenFileNodes(listing.data.nodes) : [];
-    return applicableRunViews(listRunViewContributions(), files);
-  }, [listing.data, prefs, generation]);
+    const shared = (root.data?.children ?? [])
+      .filter((f) => rootFiles.has(f.path))
+      .map((f) => ({ name: f.name, size: f.size, relPath: f.path, type: "file" as const }));
+    return applicableRunViews(listRunViewContributions(), [...files, ...shared]);
+  }, [listing.data, root.data, rootFiles, prefs, generation]);
   const counts = useQueries({
     queries: applicable.map(({ contribution, files }) => ({
       queryKey: [
@@ -84,14 +99,18 @@ export const useRunViews = (
   }));
   return {
     tabs,
+    rootFiles,
     dir: listing.data?.runDir ?? null,
-    loading: listing.isPending && listing.isFetching,
+    loading: (listing.isFetching && listing.isPending) || (root.isFetching && root.isPending),
     error: listing.error
       ? listing.error instanceof Error
         ? listing.error.message
         : String(listing.error)
-      : null,
-    refetch: () => void listing.refetch(),
+      : (root.error?.message ?? null),
+    refetch: () => {
+      void listing.refetch();
+      void root.refetch();
+    },
   };
 };
 
@@ -116,16 +135,25 @@ const read = <T,>(query: {
 export const useRunViewHost = (
   attempt: RunAttempt | null,
   openFile: RunViewHost["openFile"],
+  rootFiles: ReadonlySet<string>,
 ): RunViewHost | null =>
   useMemo(() => {
     if (!attempt) return null;
     const { projectId, experimentId, runId, executionId } = attempt;
-    const useAttemptText = (path: string | null): AttemptRead<string> =>
-      read(
+    const useAttemptText = (path: string | null): AttemptRead<string> => {
+      return read(
         useQuery({
-          ...runFileTextQueryOptions(projectId, experimentId, runId, executionId, path ?? ""),
+          ...runFileTextQueryOptions(
+            projectId,
+            experimentId,
+            runId,
+            executionId,
+            path ?? "",
+            Boolean(path && rootFiles.has(path)),
+          ),
           enabled: Boolean(path),
         }),
       );
+    };
     return { useAttemptText, openFile };
-  }, [attempt, openFile]);
+  }, [attempt, openFile, rootFiles]);

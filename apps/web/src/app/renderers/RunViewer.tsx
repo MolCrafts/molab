@@ -114,7 +114,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
       dir: null,
     };
   }, [run, selectedExecutionId]);
-  const { tabs: runViewTabs, dir: attemptDir } = useRunViews(baseAttempt);
+  const { tabs: runViewTabs, dir: attemptDir, rootFiles } = useRunViews(baseAttempt, run?.path);
   const runAttempt = useMemo(
     () => (baseAttempt ? { ...baseAttempt, dir: attemptDir } : null),
     [baseAttempt, attemptDir],
@@ -122,7 +122,7 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   const openAttemptPath = useCallback(
     (path: string) => {
       if (!attemptDir) return;
-      const filePath = `${attemptDir.replace(/\/+$/, "")}/${path}`;
+      const filePath = rootFiles.has(path) ? path : `${attemptDir.replace(/\/+$/, "")}/${path}`;
       setSelection({
         objectType: "workspace-file",
         objectId: filePath,
@@ -130,9 +130,9 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
         fileKind: "text",
       });
     },
-    [attemptDir, setSelection],
+    [attemptDir, setSelection, rootFiles],
   );
-  const runViewHost = useRunViewHost(runAttempt, openAttemptPath);
+  const runViewHost = useRunViewHost(runAttempt, openAttemptPath, rootFiles);
 
   if (!run) {
     return (

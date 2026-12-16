@@ -33,7 +33,7 @@ from pathlib import Path
 from molab.workspace import tracking_state
 from molab.workspace.tracked_metrics import BufferedMetrics, TrackedMetrics
 
-from .outputs import RegisterAsset, RegisterMetric
+from .outputs import Figure, RegisterAsset, RegisterMetric
 from .protocols import JSONMapping
 
 
@@ -62,7 +62,7 @@ class TaskContext[StateT, InputT]:
     _inputs: InputT
     _config: JSONMapping
     _workdir: Path | None
-    _pending: list[RegisterAsset | RegisterMetric]
+    _pending: list[RegisterAsset | RegisterMetric | Figure]
     _buffered: BufferedMetrics | None
     __slots__ = ("_buffered", "_config", "_inputs", "_pending", "_workdir")
 
@@ -110,6 +110,12 @@ class TaskContext[StateT, InputT]:
             buffered = BufferedMetrics()
             object.__setattr__(self, "_buffered", buffered)
         return buffered
+
+    def figure(self, name: str, spec: dict) -> None:
+        """Keep a Vega-Lite figure on the run when this task completes."""
+        from copy import deepcopy
+
+        self._pending.append(Figure(name, deepcopy(spec)))
 
     def register(
         self,

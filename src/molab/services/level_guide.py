@@ -66,6 +66,10 @@ LEVEL_COMMANDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("Empty old scratch entries", "molab experiment scratch clean --older-than 7d"),
     ),
     "run": (
+        (
+            "Keep a live molplot spec from stdin, without image files",
+            "molab runs figure RUN NAME -",
+        ),
         ("List the attempts", "molab workspace ls ."),
         ("The run and every attempt, as JSON", "molab runs info RUN --json"),
         ("Why the last attempt failed", "molab runs logs RUN --stream traceback"),

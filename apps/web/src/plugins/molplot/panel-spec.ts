@@ -126,6 +126,8 @@ export const figureSpec = (
   color: string,
   height: number,
 ): VegaLiteSpec => {
+  // Concat owns each child size. A fit autosize or a root width is invalid here.
+  if (authored.concat || authored.hconcat || authored.vconcat) return asSpec(authored);
   const { title: _title, width: _width, height: _height, config: own, ...rest } = authored;
   return asSpec({
     ...rest,
@@ -147,6 +149,7 @@ export const figureSpec = (
         labelOverlap: true,
         labelSeparation: 6,
         labelFlush: true,
+        ...(own as { axis?: object } | undefined)?.axis,
       },
     },
   });

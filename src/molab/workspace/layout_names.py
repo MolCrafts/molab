@@ -135,9 +135,11 @@ def _declared(level: str) -> tuple[frozenset[str], frozenset[str]]:
             ),
         )
     if level == "run":
+        from .metrics_seam import figure_suffix
+
         return (
             frozenset({EXECUTION_CONTAINER, VALUE_CONTAINER, MOLAB_DIR}),
-            frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME}),
+            frozenset({INDEX_FILENAME, AGENT_GUIDE_FILENAME, "*" + figure_suffix()}),
         )
     if level == "execution":
         return execution_dir_names(), ATTEMPT_FILES
@@ -258,6 +260,11 @@ def classify_entry(
     if level == "experiment" and name in shipped:
         return None
     if is_dir and name in directories:
+        return None
+    if not is_dir and any(
+        pattern.startswith("*") and name.endswith(pattern[1:]) and len(name) >= len(pattern)
+        for pattern in files
+    ):
         return None
     if not is_dir and name in files:
         return None

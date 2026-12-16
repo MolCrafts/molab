@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, cast
 from molab.workspace import tracking_state
 
 from ..context import TaskContext
-from ..outputs import RegisterAsset, RegisterMetric
+from ..outputs import Figure, RegisterAsset, RegisterMetric
 from ..protocols import (
     Runnable,
     Streamable,
@@ -353,7 +353,9 @@ def _promote_outputs(
     value becomes ``molab:asset/<id>``) or appends the scalar. Without a
     workspace ``run_context`` a file marker degrades to its path string.
     """
-    pending: list[RegisterAsset | RegisterMetric] = list(getattr(task_ctx, "_pending", None) or [])
+    pending: list[RegisterAsset | RegisterMetric | Figure] = list(
+        getattr(task_ctx, "_pending", None) or []
+    )
 
     def _ids_in_output(value: object) -> set[int]:
         if isinstance(value, (RegisterAsset, RegisterMetric)):
@@ -389,7 +391,12 @@ def _promote_outputs(
         return marker.value
 
     for marker in pending:
-        if id(marker) not in in_output:
+        if isinstance(marker, Figure):
+            figure = getattr(run_context, "figure", None)
+            if figure is None:
+                raise RuntimeError("ctx.figure requires a tracked run")
+            figure(marker.name, marker.spec)
+        elif id(marker) not in in_output:
             _promote_one(marker)
 
     if isinstance(output, (RegisterAsset, RegisterMetric)):

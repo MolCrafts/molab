@@ -251,10 +251,14 @@ export const runFileTextQueryOptions = (
   runId: string,
   executionId: string,
   path: string,
+  atRunRoot = false,
 ) =>
   queryOptions({
-    queryKey: runKeys.fileText(projectId, experimentId, runId, executionId, path),
+    queryKey: atRunRoot
+      ? fileKeys.text(path)
+      : runKeys.fileText(projectId, experimentId, runId, executionId, path),
     queryFn: async () => {
+      if (atRunRoot) return workspaceApi.getWorkspaceFileText(path);
       const response = await runsApi.getRunFileText(
         projectId,
         experimentId,
@@ -372,6 +376,8 @@ export const artifactBytesQueryOptions = (
 /** A workspace file's text (the Workflow view's Source of a code workflow, L06). */
 export const fileKeys = {
   all: ["workspace-file"] as const,
+  children: (path: string) =>
+    [...fileKeys.all, getWorkspaceQueryScope(), path, "children"] as const,
   text: (path: string) => [...fileKeys.all, getWorkspaceQueryScope(), path, "text"] as const,
 };
 
