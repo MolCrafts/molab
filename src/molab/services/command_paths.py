@@ -9,7 +9,7 @@ import os
 import re
 import shlex
 
-__all__ = ["destinations", "named_paths"]
+__all__ = ["destinations", "directory_destinations", "named_paths"]
 
 # Options that take the next token. -t / --target-directory is the destination.
 _ARG_FLAGS = {
@@ -395,12 +395,23 @@ def destinations(command: str, cwd: str) -> list[str] | None:
     return _paths(command, cwd, include_arguments=False)
 
 
+def directory_destinations(command: str, cwd: str) -> list[str] | None:
+    """The destinations of *command* that are directories it makes (``mkdir``).
+
+    They do not exist when the command is checked, so only the command can say
+    they are directories. A subset of :func:`destinations`.
+    """
+    return _paths(command, cwd, include_arguments=False, only_mkdir=True)
+
+
 def named_paths(command: str, cwd: str) -> list[str]:
     """Include operands such as a script's workspace argument and cd targets."""
     return _paths(command, cwd, include_arguments=True) or []
 
 
-def _paths(command: str, cwd: str, *, include_arguments: bool) -> list[str] | None:
+def _paths(
+    command: str, cwd: str, *, include_arguments: bool, only_mkdir: bool = False
+) -> list[str] | None:
     segments = _split_segments(command)
     if segments is None:
         return None
@@ -417,8 +428,9 @@ def _paths(command: str, cwd: str, *, include_arguments: bool) -> list[str] | No
             argv = shlex.split(cleaned, posix=True)
         except ValueError:
             return None
-        for target in targets:
-            found.append((target, here))
+        if not only_mkdir:  # a redirect writes a file, never makes a directory
+            for target in targets:
+                found.append((target, here))
         while argv and argv[0].startswith(("(", "{")):
             if argv[0].startswith("("):
                 outer.append(here)
@@ -471,12 +483,13 @@ def _paths(command: str, cwd: str, *, include_arguments: bool) -> list[str] | No
                     index += 2
                     continue
                 index += 1
-            if index < len(args) and args[index] == "mv":
+            if index < len(args) and args[index] == "mv" and not only_mkdir:
                 for target in _command_dests(["mv", *args[index + 1 :]]):
                     found.append((target, base))
             continue
-        for target in _command_dests(argv):
-            found.append((target, here))
+        if not only_mkdir or os.path.basename(argv[0]) == "mkdir":
+            for target in _command_dests(argv):
+                found.append((target, here))
         for _ in range(closing):
             here = outer.pop() if outer else here
     seen = set()

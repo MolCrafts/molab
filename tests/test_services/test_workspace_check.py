@@ -488,6 +488,22 @@ class TestCheckCommand:
         assert verdict.in_workspace
         assert verdict.root == os.path.realpath(lab["root"])
 
+    def test_making_the_experiment_scratch_directory_is_allowed(self, lab: dict[str, Any]) -> None:
+        # Regression (2026-12-16): the directory does not exist yet, so it was judged as a
+        # file named ``scratch`` beside the experiment and refused as a stray.
+        target = lab["exp"] / "scratch"
+        assert not target.exists()
+        verdict = check_command(f"mkdir -p {target} && echo x > {target}/a.txt", lab["root"])
+        assert verdict.allowed, verdict.reason
+
+    def test_a_file_named_scratch_is_still_a_stray(self, lab: dict[str, Any]) -> None:
+        target = lab["exp"] / "scratch"
+        _deny(check_command(f"touch {target}", lab["root"]), "layout.stray")
+        _deny(check_command(f"echo x > {target}", lab["root"]), "layout.stray")
+
+    def test_making_a_stray_directory_is_still_refused(self, lab: dict[str, Any]) -> None:
+        _deny(check_command(f"mkdir {lab['exp'] / 'plots'}", lab["root"]), "layout.stray")
+
     def test_an_unparsed_command_is_allowed_and_names_the_workspace(
         self, lab: dict[str, Any]
     ) -> None:

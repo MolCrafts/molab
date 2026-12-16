@@ -53,9 +53,16 @@ class _PathCheck:
     """One walk down a workspace-relative path, level by level."""
 
     def __init__(
-        self, fs: FileSystem, root: str, parts: list[str], exists: bool, content: str | None
+        self,
+        fs: FileSystem,
+        root: str,
+        parts: list[str],
+        exists: bool,
+        content: str | None,
+        directory: bool = False,
     ) -> None:
         self.fs = fs
+        self.directory = directory
         self.root = root
         self.parts = parts
         self.exists = exists
@@ -275,7 +282,9 @@ class _PathCheck:
         for index, name in enumerate(self.parts):
             last = index == len(self.parts) - 1
             here = self.fs.join(self.root, *self.parts[:index]) if index else self.root
-            is_dir = not last or self.fs.is_dir(self.fs.join(here, name))
+            # A directory about to be made (``mkdir``) does not exist yet, so the
+            # filesystem cannot say it is one; the caller does.
+            is_dir = not last or self.directory or self.fs.is_dir(self.fs.join(here, name))
             if name == MOLAB_DIR or (level == "workspace" and name == ".git"):
                 command = "molab history sync" if name == ".git" else "molab check tree"
                 return self.deny(
@@ -366,7 +375,11 @@ class _PathCheck:
 
 
 def check_path(
-    path: str | os.PathLike[str], op: str = "write", content: str | None = None
+    path: str | os.PathLike[str],
+    op: str = "write",
+    content: str | None = None,
+    *,
+    directory: bool = False,
 ) -> Verdict:
     """Would writing *content* to *path* keep the workspace legal? Reads only.
 
@@ -376,6 +389,8 @@ def check_path(
             for the record.
         content: The file's full content after the change, or ``None`` when
             the caller cannot know it.
+        directory: *path* is a directory about to be made (``mkdir``), so it is
+            judged as a directory even before it exists.
 
     Returns:
         The verdict; outside a workspace, ``in_workspace=False`` and allowed.
@@ -407,7 +422,7 @@ def check_path(
             path=".",
             root=_root_id(root),
         )
-    walk = _PathCheck(fs, str(root), rel.split("/"), fs.exists(target), content)
+    walk = _PathCheck(fs, str(root), rel.split("/"), fs.exists(target), content, directory)
     return walk.run()
 
 
@@ -433,7 +448,7 @@ def check_command(command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
         The first refused destination, or an allow. A command the grammar
         cannot read is allowed, with the workspace of *cwd* when it has one.
     """
-    from molab.services.command_paths import destinations
+    from molab.services.command_paths import destinations, directory_destinations
 
     directory = os.fspath(cwd)
     in_workspace, root = _cwd_workspace(directory)
@@ -446,9 +461,10 @@ def check_command(command: str, cwd: str | os.PathLike[str] = ".") -> Verdict:
             path=directory,
             root=root,
         )
+    made_dirs = set(directory_destinations(command, directory) or ())
     refused: Verdict | None = None
     for path in found:
-        verdict = check_path(path, "write")
+        verdict = check_path(path, "write", directory=path in made_dirs)
         if verdict.in_workspace:
             in_workspace = True
             root = root or verdict.root
