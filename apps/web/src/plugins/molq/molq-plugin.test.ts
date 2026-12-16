@@ -15,7 +15,6 @@ import {
 } from "@/app/registry";
 import { applicableRunViews } from "@/app/renderers/run/useRunViews";
 import { listRunViewContributions } from "@/lib/contribution-runtime";
-import { matchesMatcher } from "@/lib/file-type-discovery";
 import { createPluginAPI } from "@/plugins/api/create_api";
 import { resetContributionRuntimeForTests } from "@/plugins/contribution-runtime";
 import {
@@ -62,31 +61,31 @@ const record = (overrides: Partial<ExecutionResponse> = {}): ExecutionResponse =
 });
 
 describe("molq run view registration", () => {
-  it("registers one run view matched by scheduler files, and no entity tab", async () => {
+  it("registers its run view matched by scheduler files", async () => {
     const { api } = createPluginAPI("molq");
     await molqPlugin.activate(api);
     const view = listRunViewContributions().find((item) => item.id === "molq");
-    expect(view?.label).toBe("Molq");
-    expect(view?.order).toBe(30);
     expect(view?.files).toBe(SCHEDULER_FILES);
   });
 
-  it("applies to an attempt with jobs/ scheduler files, not to one without", () => {
+  it("applies to an attempt with flat jobs/ scheduler files, not to one without", () => {
     const view = { id: "molq", label: "Molq", files: SCHEDULER_FILES, Component: () => null };
     const molq = applicableRunViews(
       [view],
-      [file("jobs/train.sh"), file("jobs/train.out"), file("run.log"), file("out/a.out")],
+      [
+        file("jobs/train.sh"),
+        file("jobs/train.out"),
+        file("jobs/train.err"),
+        file("jobs/sub/train.err"),
+        file("jobs/train.log"),
+        file("run.log"),
+        file("out/a.out"),
+      ],
     );
     expect(molq.map((v) => v.files.map((f) => f.relPath))).toEqual([
-      ["jobs/train.sh", "jobs/train.out"],
+      ["jobs/train.sh", "jobs/train.out", "jobs/train.err"],
     ]);
     expect(applicableRunViews([view], [file("run.log"), file("out/train.sh")])).toEqual([]);
-  });
-
-  it("matches only flat scheduler files", () => {
-    expect(matchesMatcher(SCHEDULER_FILES, file("jobs/train.err"))).toBe(true);
-    expect(matchesMatcher(SCHEDULER_FILES, file("jobs/sub/train.err"))).toBe(false);
-    expect(matchesMatcher(SCHEDULER_FILES, file("jobs/train.log"))).toBe(false);
   });
 
   it("orders a job's script, stdout and stderr together", () => {

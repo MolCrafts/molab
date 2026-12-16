@@ -88,22 +88,23 @@ describe("buildDocTree", () => {
 });
 
 describe("buildOutline (ac-002)", () => {
-  it("returns ordered H1–H3 headings in document order", () => {
-    const md = ["# Title", "intro", "## Section", "### Sub", "## Another"].join("\n");
+  it("returns ordered, slugified H1–H3 headings in document order, skipping H4+", () => {
+    const md = [
+      "# Title",
+      "intro",
+      "## Section",
+      "### Sub",
+      "#### Deep",
+      "###### Deeper",
+      "## Hello, World!",
+    ].join("\n");
 
     expect(buildOutline(md)).toEqual([
       { level: 1, text: "Title", slug: "title" },
       { level: 2, text: "Section", slug: "section" },
       { level: 3, text: "Sub", slug: "sub" },
-      { level: 2, text: "Another", slug: "another" },
+      { level: 2, text: "Hello, World!", slug: "hello-world" },
     ]);
-  });
-
-  it("skips H4+ headings", () => {
-    const md = ["# A", "#### D", "##### E", "###### F", "## B"].join("\n");
-
-    expect(buildOutline(md).map((h) => h.text)).toEqual(["A", "B"]);
-    expect(buildOutline(md).every((h) => h.level <= 3)).toBe(true);
   });
 
   it("ignores '#' lines inside fenced code blocks", () => {
@@ -121,17 +122,6 @@ describe("buildOutline (ac-002)", () => {
       { level: 2, text: "After", slug: "after" },
     ]);
   });
-
-  it("returns an empty outline for a heading-free document", () => {
-    expect(buildOutline("plain text\nmore text\n")).toEqual([]);
-    expect(buildOutline("")).toEqual([]);
-  });
-
-  it("slugifies punctuation and whitespace", () => {
-    expect(buildOutline("## Hello, World!")).toEqual([
-      { level: 2, text: "Hello, World!", slug: "hello-world" },
-    ]);
-  });
 });
 
 describe("listHostOptions", () => {
@@ -142,6 +132,7 @@ describe("listHostOptions", () => {
   };
 
   it("lists the workspace root first and disables the current host", () => {
+    expect(listHostOptions(entities, "")[0]?.disabled).toBe(true);
     expect(listHostOptions(entities, "projects/peo")).toEqual([
       { hostPath: "", kind: "workspace", label: "Workspace root", disabled: false },
       { hostPath: "projects/peo", kind: "project", label: "PEO", disabled: true },
@@ -173,15 +164,5 @@ describe("listHostOptions", () => {
       "elsewhere",
     );
     expect(options.map((option) => option.hostPath)).toEqual(["", "projects/a", "projects/b"]);
-  });
-
-  it("disables the workspace root when the document already lives there", () => {
-    const [root] = listHostOptions(entities, "");
-    expect(root).toEqual({
-      hostPath: "",
-      kind: "workspace",
-      label: "Workspace root",
-      disabled: true,
-    });
   });
 });

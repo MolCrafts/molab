@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "@rstest/core";
 import { applicableRunViews } from "@/app/renderers/run/useRunViews";
 import { listRunViewContributions } from "@/lib/contribution-runtime";
+import { filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { createPluginAPI } from "@/plugins/api/create_api";
 import { resetContributionRuntimeForTests } from "@/plugins/contribution-runtime";
 import molvisPlugin from "@/plugins/molvis";
@@ -15,30 +16,36 @@ const ctx = (relPath: string, overrides: Partial<FileMatchContext> = {}): FileMa
 });
 
 beforeEach(() => {
+  // Clears both the FileTypeContribution and FilePreviewPlugin runtimes.
   resetContributionRuntimeForTests();
   void molvisPlugin.activate(createPluginAPI("molvis").api);
 });
 
-const molvisView = (file: FileMatchContext) =>
-  applicableRunViews(listRunViewContributions(), [file]).find(
-    (view) => view.contribution.id === "molvis",
-  );
-
-describe("sidecar-backed dataset discovery", () => {
-  it("does not put sidecar datasets on the MolVis run view", () => {
-    const file = ctx("data/qm9.tar.bz2", { hasPreviewSidecar: true });
-    expect(molvisView(file)).toBeUndefined();
+describe("molvis dataset FilePreviewPlugin", () => {
+  it("resolves a sidecar-flagged file to the dataset-preview plugin", () => {
+    const plugin = filePreviewPluginRegistry.getPluginForFile("qm9.tar.bz2", "data/qm9.tar.bz2", {
+      hasPreviewSidecar: true,
+    });
+    expect(plugin?.id).toBe("molvis:dataset-preview");
   });
 
-  it("does not discover an unflagged, non-matching file", () => {
-    const file = ctx("data/qm9.tar.bz2", { hasPreviewSidecar: false });
-    expect(molvisView(file)).toBeUndefined();
+  it("does not resolve when the file is not flagged and matches no extension", () => {
+    const plugin = filePreviewPluginRegistry.getPluginForFile("qm9.tar.bz2", "data/qm9.tar.bz2", {
+      hasPreviewSidecar: false,
+    });
+    expect(plugin).toBeNull();
   });
+});
 
-  it("still discovers extension-matched trajectories without the flag", () => {
-    const file = ctx("run/traj.lammpstrj");
-    const molvis = molvisView(file);
-    expect(molvis).toBeDefined();
+describe("MolVis run view discovery", () => {
+  const molvisView = (file: FileMatchContext) =>
+    applicableRunViews(listRunViewContributions(), [file]).find(
+      (view) => view.contribution.id === "molvis",
+    );
+
+  it("keeps sidecar datasets off the run view but discovers extension-matched trajectories", () => {
+    expect(molvisView(ctx("data/qm9.tar.bz2", { hasPreviewSidecar: true }))).toBeUndefined();
+    const molvis = molvisView(ctx("run/traj.lammpstrj"));
     expect(molvis?.files.map((f) => f.relPath)).toContain("run/traj.lammpstrj");
   });
 });

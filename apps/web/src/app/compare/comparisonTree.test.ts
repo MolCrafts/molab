@@ -134,14 +134,11 @@ describe("hydrateComparisonTree", () => {
 });
 
 describe("comparisonSpansWorkspaces", () => {
-  it("is false for one workspace and true for two", () => {
+  it("is false for none or one workspace and true for two", () => {
     const one = [entry(ref("lab", "p", "e", "r1")), entry(ref("lab", "q", "e", "r2"))];
+    expect(comparisonSpansWorkspaces([])).toBe(false);
     expect(comparisonSpansWorkspaces(one)).toBe(false);
     expect(comparisonSpansWorkspaces([...one, entry(ref("hpc", "p", "e", "r3"))])).toBe(true);
-  });
-
-  it("is false for an empty comparison", () => {
-    expect(comparisonSpansWorkspaces([])).toBe(false);
   });
 });
 

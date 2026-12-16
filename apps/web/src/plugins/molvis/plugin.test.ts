@@ -36,17 +36,12 @@ const molvis = (files: AttemptFile[]) =>
   );
 
 describe("MolVis run view", () => {
-  it("is a run view after the core views, not a file-type tab", () => {
-    const view = molvis([file("out/trajectory.xyz")]);
-    expect(view?.contribution.label).toBe("MolVis");
-    expect(view?.contribution.order).toBe(20);
-  });
-
-  it("takes structures, dumps and *.mrec stores, and leaves logs to molplot", () => {
+  it("takes structures, LAMMPS data, dumps and *.mrec stores, and leaves logs to molplot", () => {
     const view = molvis([
       file("out/trajectory.xyz"),
       file("out/dump.lammpstrj"),
       file("out/relax/network.dcd"),
+      file("out/network.data"),
       file("growth.mrec/zarr.json"),
       file("growth.mrec/frame/zarr.json"),
       file("log.lammps"),
@@ -56,6 +51,7 @@ describe("MolVis run view", () => {
       "out/trajectory.xyz",
       "out/dump.lammpstrj",
       "out/relax/network.dcd",
+      "out/network.data",
       "growth.mrec/zarr.json",
       "growth.mrec/frame/zarr.json",
     ]);

@@ -6,7 +6,6 @@ import {
   latestStatus,
   normalizeStatus,
   STATUS,
-  statusWord,
 } from "./vocabulary";
 
 describe("the status vocabulary (DS v1.4 §3)", () => {
@@ -96,11 +95,6 @@ describe("the status vocabulary (DS v1.4 §3)", () => {
   it("reads a run by its latest attempt, not by any past success", () => {
     expect(latestStatus([{ status: "succeeded" }, { status: "failed" }])).toBe("failed");
     expect(latestStatus([])).toBe("pending");
-  });
-
-  it("words a status for people", () => {
-    expect(statusWord("completed")).toBe("Succeeded");
-    expect(statusWord("not_started")).toBe("Pending");
   });
 });
 

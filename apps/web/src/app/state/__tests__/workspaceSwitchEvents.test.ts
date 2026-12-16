@@ -40,21 +40,9 @@ describe("workspaceSwitchEvents", () => {
     onWorkspaceSwitching((detail) => received.push(detail));
 
     emitWorkspaceSwitching({ activeDescriptor: "hpc-2" });
-
-    expect(received).toEqual([{ activeDescriptor: "hpc-2" }]);
-  });
-
-  it("supports multiple subscribers independently", () => {
-    const a: string[] = [];
-    const b: string[] = [];
-    onWorkspaceSwitching((d) => a.push(d.activeDescriptor ?? "<null>"));
-    onWorkspaceSwitching((d) => b.push(d.activeDescriptor ?? "<null>"));
-
-    emitWorkspaceSwitching({ activeDescriptor: "lab" });
     emitWorkspaceSwitching({ activeDescriptor: null });
 
-    expect(a).toEqual(["lab", "<null>"]);
-    expect(b).toEqual(["lab", "<null>"]);
+    expect(received).toEqual([{ activeDescriptor: "hpc-2" }, { activeDescriptor: null }]);
   });
 
   it("unsubscribe removes the listener", () => {
@@ -71,23 +59,14 @@ describe("workspaceSwitchEvents", () => {
     expect(received).toEqual(["first"]);
   });
 
-  it("emit is a no-op when window is undefined (SSR-safe)", () => {
+  it("emits and subscribes as no-ops when window is undefined (SSR-safe)", () => {
     // Tear down the stub to simulate an SSR / non-browser host.
-    delete (globalThis as { window?: unknown }).window;
-
-    // No throw, no observable side-effect. We can't assert "no listeners
-    // fired" because subscribers also short-circuit; the contract is
-    // simply "doesn't crash without a window".
-    expect(() => emitWorkspaceSwitching({ activeDescriptor: "x" })).not.toThrow();
-  });
-
-  it("onWorkspaceSwitching returns a no-op unsubscriber when window is undefined", () => {
     delete (globalThis as { window?: unknown }).window;
 
     const unsubscribe = onWorkspaceSwitching(() => {
       throw new Error("listener must not fire without window");
     });
-
+    expect(() => emitWorkspaceSwitching({ activeDescriptor: "x" })).not.toThrow();
     expect(() => unsubscribe()).not.toThrow();
   });
 });

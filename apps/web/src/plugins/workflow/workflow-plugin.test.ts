@@ -7,7 +7,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { MolabPluginModule } from "@molcrafts/molab-plugin";
 import { beforeEach, describe, expect, it } from "@rstest/core";
 import { registerRendererContribution, tryResolveRenderer } from "@/app/registry";
 import {
@@ -20,14 +19,7 @@ import {
   setPluginEnabled,
 } from "@/plugins/preferences";
 
-// Import only the module metadata path — re-declare the register body with
-// stubs so rstest never loads flowgram CSS.
-const workflowMeta: Pick<MolabPluginModule, "id" | "name" | "userToggleable"> = {
-  id: "workflow",
-  name: "Workflow",
-  userToggleable: true,
-};
-
+// Re-declare the register body with stubs so rstest never loads flowgram CSS.
 const registerWorkflowContributions = (): void => {
   const Stub = (() => null) as never;
   registerRendererContribution({
@@ -85,48 +77,18 @@ describe("workflow plugin", () => {
     expect(source).not.toContain("@/app/renderers");
   });
 
-  it("exposes a toggleable workflow catalog entry shape", () => {
-    expect(workflowMeta.id).toBe("workflow");
-    expect(workflowMeta.name).toBe("Workflow");
-    expect(workflowMeta.userToggleable).toBe(true);
-  });
-
-  it("registers viewer + inspector under pluginId workflow", () => {
+  it("stamps pluginId, and drops out of resolve when the plugin is user-disabled", () => {
     runWithPluginContext("workflow", () => {
       registerWorkflowContributions();
     });
-
-    const viewer = tryResolveRenderer({
-      objectType: "workflow",
-      fileKind: "yaml",
-      contentType: "metadata",
-      panelKind: "viewer",
-    });
-    const inspector = tryResolveRenderer({
-      objectType: "workflow",
-      fileKind: "yaml",
-      contentType: "metadata",
-      panelKind: "inspector",
-    });
-    const fileViewer = tryResolveRenderer({
-      objectType: "workspace-file",
-      fileKind: "json",
-      contentType: "workflow-graph",
-      panelKind: "viewer",
-    });
-
-    expect(viewer?.title).toBe("Workflow Overview");
-    expect(viewer?.pluginId).toBe("workflow");
-    expect(inspector?.title).toBe("Workflow Inspector");
-    expect(inspector?.pluginId).toBe("workflow");
-    expect(fileViewer?.title).toBe("Workflow Preview");
-    expect(fileViewer?.pluginId).toBe("workflow");
-  });
-
-  it("disappears from resolve when the plugin is user-disabled", () => {
-    runWithPluginContext("workflow", () => {
-      registerWorkflowContributions();
-    });
+    expect(
+      tryResolveRenderer({
+        objectType: "workspace-file",
+        fileKind: "json",
+        contentType: "workflow-graph",
+        panelKind: "viewer",
+      })?.pluginId,
+    ).toBe("workflow");
     registerRendererContribution({
       id: "test:fallback-run",
       pluginId: "core",

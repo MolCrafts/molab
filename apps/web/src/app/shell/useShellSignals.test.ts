@@ -22,23 +22,18 @@ const row = (id: string, statuses: readonly string[]): WorkspaceRunRow =>
   }) as unknown as WorkspaceRunRow;
 
 describe("attentionCount", () => {
-  it("counts runs, not attempts: three failed attempts are one run", () => {
-    expect(attentionCount([row("a", ["failed", "failed", "failed"])])).toBe(1);
-  });
-
-  it("counts failed and interrupted runs and nothing else", () => {
+  it("counts failed and interrupted runs, not attempts, and nothing else", () => {
     const runs = [
-      row("a", ["failed"]),
+      // Three failed attempts are one run.
+      row("a", ["failed", "failed", "failed"]),
       row("b", ["interrupted"]),
       row("c", ["succeeded", "succeeded"]),
       row("d", ["running"]),
       row("e", ["cancelled"]),
+      // Failed, then resumed to success: nothing to report.
+      row("f", ["failed", "succeeded"]),
     ];
     expect(attentionCount(runs)).toBe(2);
-  });
-
-  it("does not count a run that failed and was resumed to success", () => {
-    expect(attentionCount([row("a", ["failed", "succeeded"])])).toBe(0);
   });
 
   it("is zero for a workspace with nothing to report", () => {

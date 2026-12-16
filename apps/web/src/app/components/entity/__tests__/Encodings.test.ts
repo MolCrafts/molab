@@ -11,8 +11,8 @@ describe("histogramBuckets", () => {
     expect(histogramBuckets([1, 2], 12)).toHaveLength(2);
   });
 
-  it("puts the sample maximum in the last bucket rather than past the end", () => {
-    const buckets = histogramBuckets([0, 5, 10], 3);
+  it("puts the sample maximum in the last bucket rather than past the end, in any input order", () => {
+    const buckets = histogramBuckets([10, 0, 5], 3);
     expect(buckets.map((bucket) => bucket.count)).toEqual([1, 1, 1]);
     expect(buckets[2]?.to).toBe(10);
   });
@@ -28,11 +28,5 @@ describe("histogramBuckets", () => {
     expect(buckets[0]?.count).toBe(3);
     expect(buckets[buckets.length - 1]?.count).toBe(2);
     expect(buckets.slice(1, -1).every((bucket) => bucket.count === 0)).toBe(true);
-  });
-
-  it("is insensitive to input order", () => {
-    const ordered = histogramBuckets([1, 2, 3, 4], 4);
-    const shuffled = histogramBuckets([4, 1, 3, 2], 4);
-    expect(shuffled).toEqual(ordered);
   });
 });

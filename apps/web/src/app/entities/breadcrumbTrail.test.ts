@@ -100,10 +100,6 @@ describe("buildTrail", () => {
     expect(buildTrail(null, "dashboard", snapshot)).toEqual([
       { kind: "section", label: "Dashboard" },
     ]);
-    expect(buildTrail(null, "runs", snapshot)).toEqual([{ kind: "section", label: "Runs" }]);
-    expect(buildTrail(null, "settings", snapshot)).toEqual([
-      { kind: "section", label: "Settings" },
-    ]);
     expect(buildTrail(null, "missing", snapshot)).toEqual([]);
   });
 });

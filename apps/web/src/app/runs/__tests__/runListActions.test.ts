@@ -39,17 +39,13 @@ describe("primaryRunVerb", () => {
 });
 
 describe("buildRunListActions", () => {
-  it("is copy-only regardless of status", () => {
+  it("is copy-only regardless of status, each action calling its handler", () => {
     for (const status of ["pending", "running", "failed", "succeeded", "cancelled"]) {
       const ids = buildRunListActions(baseRun(status), noopHandlers).map((a) => a.id);
       expect(ids).toEqual(["copy-id", "copy-path"]);
     }
-  });
-
-  it("invokes copy handlers", () => {
     const seen: string[] = [];
-    const run = baseRun("succeeded");
-    const actions = buildRunListActions(run, {
+    const actions = buildRunListActions(baseRun("succeeded"), {
       copyId: (r) => {
         seen.push(`id:${r.id}`);
       },

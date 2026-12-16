@@ -45,14 +45,11 @@ describe("writeFilterParams", () => {
 });
 
 describe("toggleArrayFilter", () => {
-  it("adds a value not present", () => {
-    const next = toggleArrayFilter({}, "status", "running");
-    expect(next.status).toEqual(["running"]);
-  });
-
-  it("removes a value already present", () => {
-    const next = toggleArrayFilter({ status: ["running", "failed"] }, "status", "running");
-    expect(next.status).toEqual(["failed"]);
+  it("adds a value not present and removes one already present", () => {
+    expect(toggleArrayFilter({}, "status", "running").status).toEqual(["running"]);
+    expect(
+      toggleArrayFilter({ status: ["running", "failed"] }, "status", "running").status,
+    ).toEqual(["failed"]);
   });
 
   it("clears experimentId when projectId changes", () => {
@@ -84,10 +81,8 @@ describe("absorbFacetTokens", () => {
 });
 
 describe("hasActiveFilters", () => {
-  it("is false for empty filters", () => {
-    expect(hasActiveFilters({})).toBe(false);
-  });
   it("is true once any filter is set", () => {
+    expect(hasActiveFilters({})).toBe(false);
     expect(hasActiveFilters({ status: ["running"] })).toBe(true);
     expect(hasActiveFilters({ started: ["7d"] })).toBe(true);
     expect(hasActiveFilters({ q: "nve" })).toBe(true);

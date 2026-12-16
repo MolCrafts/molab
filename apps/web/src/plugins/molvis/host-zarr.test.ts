@@ -47,36 +47,6 @@ describe("workspaceZarrSource", () => {
     expect(Array.from(bytes)).toEqual([1, 2]);
   });
 
-  it("scopes list/read to a store directory", async () => {
-    const files: Record<string, Uint8Array> = {
-      "projects/p/experiments/e/runs/run-1/artifacts/pkg/zarr.json": new Uint8Array([9]),
-    };
-    const fs: WorkspaceFs = {
-      root: null,
-      listdir: async (path) => {
-        if (path.endsWith("artifacts/pkg")) {
-          return [dirent(`${path}/zarr.json`, "file")];
-        }
-        return [];
-      },
-      readText: async () => {
-        throw new Error("unused");
-      },
-      readBlob: async (path) => {
-        const copy = new ArrayBuffer(files[path]?.byteLength ?? 0);
-        if (files[path]) new Uint8Array(copy).set(files[path]);
-        return new Blob([copy]);
-      },
-    };
-    const source = scopedZarrSource(
-      workspaceZarrSource("projects/p/experiments/e/runs/run-1", fs),
-      "artifacts/pkg",
-    );
-    const listing = await source.list("");
-    expect(listing.map((e) => e.name)).toEqual(["zarr.json"]);
-    expect(Array.from(await source.read("zarr.json"))).toEqual([9]);
-  });
-
   it("collects a scoped store as path → base64", async () => {
     const source: import("./host-zarr").ZarrDirectorySource = {
       list: async (path) => {

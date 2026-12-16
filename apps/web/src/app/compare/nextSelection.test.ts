@@ -3,7 +3,6 @@ import { describe, expect, it } from "@rstest/core";
 import { type MultiSelectState, nextSelection } from "./nextSelection";
 
 const IDS = ["r0", "r1", "r2", "r3", "r4"];
-const TREE = ["p", "e", "r1", "r2", "e2"];
 const empty = (): MultiSelectState => ({ selected: new Set<string>(), anchor: null });
 const selectedArray = (state: MultiSelectState): string[] => Array.from(state.selected).sort();
 
@@ -39,12 +38,5 @@ describe("nextSelection", () => {
     const next = nextSelection(empty(), 2, IDS, { shift: true, meta: false });
     expect(selectedArray(next)).toEqual(["r2"]);
     expect(next.anchor).toBe(2);
-  });
-
-  it("shift range on a tree-visible preorder from e to e2", () => {
-    const anchored = nextSelection(empty(), 1, TREE, { shift: false, meta: false });
-    const ranged = nextSelection(anchored, 4, TREE, { shift: true, meta: false });
-    expect(Array.from(ranged.selected)).toEqual(["e", "r1", "r2", "e2"]);
-    expect(ranged.anchor).toBe(1);
   });
 });

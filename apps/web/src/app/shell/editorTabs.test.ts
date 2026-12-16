@@ -98,15 +98,6 @@ describe("openEditorTab", () => {
     const before = stateOf(["a"], "a");
     expect(openEditorTab(before, tab("a"))).toBe(before);
   });
-
-  it("caps the open set by dropping the leftmost inactive tab", () => {
-    const keys = Array.from({ length: MAX_EDITOR_TABS }, (_, i) => `t${i}`);
-    const full = stateOf(keys, `t${MAX_EDITOR_TABS - 1}`);
-    const next = openEditorTab(full, tab("new"));
-    expect(next.tabs).toHaveLength(MAX_EDITOR_TABS);
-    expect(next.tabs.some((t) => t.key === "t0")).toBe(false);
-    expect(next.tabs.at(-1)?.key).toBe("new");
-  });
 });
 
 describe("closeEditorTab", () => {

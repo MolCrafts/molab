@@ -18,7 +18,6 @@ describe("busytex preview plugin", () => {
 
     const resolved = filePreviewPluginRegistry.getPluginForFile("notes.tex", "a/notes.tex");
     expect(resolved?.id).toBe("busytex:preview");
-    expect(resolved?.name).toBe("BusyTeX");
     expect(filePreviewPluginRegistry.getPluginForFile("letter.ltx", "a/letter.ltx")?.id).toBe(
       "busytex:preview",
     );
@@ -27,7 +26,7 @@ describe("busytex preview plugin", () => {
 });
 
 describe("compileRequest", () => {
-  it("compiles the buffer as main.tex and fetches missing packages on demand", () => {
+  it("compiles the buffer as main.tex, fetches missing packages on demand, and runs BibTeX only for a live \\bibliography", () => {
     expect(compileRequest("\\documentclass{article}")).toEqual({
       input: "\\documentclass{article}",
       mainTexPath: MAIN_TEX_PATH,
@@ -40,11 +39,6 @@ describe("compileRequest", () => {
       remoteEndpoint: TEXLIVE_REMOTE_ENDPOINT,
       additionalFiles: [],
     });
-  });
-});
-
-describe("compileRequest bibtex", () => {
-  it("runs BibTeX only for a source with a live \\bibliography", () => {
     expect(compileRequest("\\bibliography{references}").bibtex).toBe(true);
     expect(compileRequest("% \\bibliography{references}\n").bibtex).toBe(false);
   });

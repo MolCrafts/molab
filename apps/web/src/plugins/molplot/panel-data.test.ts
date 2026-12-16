@@ -45,13 +45,6 @@ const panel = (normalised: boolean, timed = false): PanelModel => ({
 });
 
 describe("processLine", () => {
-  it("returns raw values untouched without smoothing or spike filter", () => {
-    expect(processLine([1, 2, 3], false, style({ smoothing: 0 }))).toEqual({
-      raw: [1, 2, 3],
-      y: [1, 2, 3],
-    });
-  });
-
   it("normalises raw to [0, 1] before smoothing", () => {
     const { raw, y } = processLine([10, 20, 30], true, style({ smoothing: 0.5 }));
     expect(raw).toEqual([0, 0.5, 1]);

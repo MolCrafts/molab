@@ -16,24 +16,16 @@ describe("plugin preferences", () => {
     resetPluginPreferencesForTests();
   });
 
-  it("defaults every plugin to enabled", () => {
+  it("enables every plugin until it is toggled off, and back on", () => {
     expect(isPluginEnabled("workflow")).toBe(true);
-    expect(isPluginEnabled("molplot")).toBe(true);
     expect(getPluginEnabledMap()).toEqual({});
-  });
-
-  it("setPluginEnabled(false) disables a plugin", () => {
     setPluginEnabled("workflow", false);
     expect(isPluginEnabled("workflow")).toBe(false);
     expect(isPluginEnabled("molplot")).toBe(true);
     expect(getPluginEnabledMap()).toEqual({ workflow: false });
-  });
-
-  it("setPluginEnabled(true) re-enables a disabled plugin", () => {
-    setPluginEnabled("molvis", false);
-    setPluginEnabled("molvis", true);
-    expect(isPluginEnabled("molvis")).toBe(true);
-    expect(getPluginEnabledMap().molvis).toBe(true);
+    setPluginEnabled("workflow", true);
+    expect(isPluginEnabled("workflow")).toBe(true);
+    expect(getPluginEnabledMap().workflow).toBe(true);
   });
 
   it("replacePluginEnabledMap overwrites the whole map", () => {

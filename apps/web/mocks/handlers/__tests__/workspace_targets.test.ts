@@ -33,32 +33,4 @@ describe("workspace_targets handlers — coverage matrix", () => {
       { method: "POST", path: "/api/workspace/targets/:name/test" },
     ]);
   });
-
-  it("contains a GET list endpoint", () => {
-    expect(handlerSummary()).toContainEqual({
-      method: "GET",
-      path: "/api/workspace/targets",
-    });
-  });
-
-  it("contains a POST create endpoint", () => {
-    expect(handlerSummary()).toContainEqual({
-      method: "POST",
-      path: "/api/workspace/targets",
-    });
-  });
-
-  it("contains a DELETE endpoint with a :name parameter", () => {
-    expect(handlerSummary()).toContainEqual({
-      method: "DELETE",
-      path: "/api/workspace/targets/:name",
-    });
-  });
-
-  it("contains a POST test endpoint with a :name parameter", () => {
-    expect(handlerSummary()).toContainEqual({
-      method: "POST",
-      path: "/api/workspace/targets/:name/test",
-    });
-  });
 });

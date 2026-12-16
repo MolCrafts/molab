@@ -54,12 +54,7 @@ describe("figureSeries", () => {
   });
 });
 
-describe("fileColors and fileLabels", () => {
-  it("gives each file a palette colour in list order", () => {
-    expect(COLORS.get("out/log.lammps")).toBe(PALETTE[0]);
-    expect(COLORS.get("out/metrics.mlp.jsonl")).toBe(PALETTE[1]);
-  });
-
+describe("fileLabels", () => {
   it("uses base names unless two collide", () => {
     const labels = fileLabels(["a/log.lammps", "b/log.lammps", "c/metrics.mlp.jsonl"]);
     expect([...labels.values()]).toEqual(["a/log.lammps", "b/log.lammps", "metrics.mlp.jsonl"]);

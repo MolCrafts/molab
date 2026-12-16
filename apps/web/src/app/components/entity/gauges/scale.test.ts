@@ -16,15 +16,21 @@ describe("formatSpan", () => {
 });
 
 describe("spanScale", () => {
-  it("centres a single value instead of pinning it to an edge", () => {
+  it("centres a single value and pads a linear axis around the sample", () => {
     const scale = spanScale([2880]);
     expect(scale.log).toBe(false);
     expect(scale.at(2880)).toBeCloseTo(0.5, 5);
+    const padded = spanScale([600, 1200]);
+    expect(padded.log).toBe(false);
+    expect(padded.domain[0]).toBeLessThan(600);
+    expect(padded.domain[1]).toBeGreaterThan(1200);
   });
 
-  it("goes logarithmic when the spread passes 20x, with ticks inside the domain", () => {
+  it("goes logarithmic when the spread passes 20x, padded by decades, with ticks inside the domain", () => {
     const scale = spanScale([4, 6 * 3600]);
     expect(scale.log).toBe(true);
+    expect(scale.domain[0]).toBeLessThan(4);
+    expect(scale.domain[1]).toBeGreaterThan(6 * 3600);
     expect(scale.at(4)).toBeLessThan(scale.at(60));
     expect(scale.ticks.length).toBeGreaterThanOrEqual(2);
     expect(scale.ticks.length).toBeLessThanOrEqual(5);

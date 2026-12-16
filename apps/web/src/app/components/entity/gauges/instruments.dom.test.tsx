@@ -3,7 +3,6 @@ import { cleanup } from "@testing-library/react";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 
 import { DurationRange } from "./DurationRange";
-import { spanScale } from "./scale";
 import { UnitMeter } from "./UnitMeter";
 
 describe("UnitMeter", () => {
@@ -40,19 +39,6 @@ describe("DurationRange", () => {
 
   it("draws nothing for an empty sample", () => {
     expect(renderWorkbench(<DurationRange seconds={[]} />).queryByRole("figure")).toBeNull();
-  });
-});
-
-describe("spanScale domain", () => {
-  it("pads a linear axis around the sample and a log axis by decades", () => {
-    const linear = spanScale([600, 1200]);
-    expect(linear.log).toBe(false);
-    expect(linear.domain[0]).toBeLessThan(600);
-    expect(linear.domain[1]).toBeGreaterThan(1200);
-    const log = spanScale([4, 21600]);
-    expect(log.log).toBe(true);
-    expect(log.domain[0]).toBeLessThan(4);
-    expect(log.domain[1]).toBeGreaterThan(21600);
   });
 });
 

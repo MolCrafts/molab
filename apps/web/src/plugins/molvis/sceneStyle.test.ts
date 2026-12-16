@@ -11,13 +11,11 @@ import {
 } from "./sceneStyle";
 
 describe("playback", () => {
-  it("scales the stage's frame interval by the speed", () => {
+  it("scales the stage's frame interval by a positive speed", () => {
     expect(frameIntervalMs(1)).toBe(BASE_FRAME_MS);
     expect(frameIntervalMs(2)).toBe(BASE_FRAME_MS / 2);
     expect(frameIntervalMs(0.25)).toBe(BASE_FRAME_MS * 4);
-  });
-
-  it("never divides by a non-positive speed", () => {
+    // Never divides by a non-positive speed.
     expect(frameIntervalMs(0)).toBe(BASE_FRAME_MS);
     expect(frameIntervalMs(-1)).toBe(BASE_FRAME_MS);
   });
@@ -36,13 +34,10 @@ describe("playback", () => {
 });
 
 describe("colourByOptions", () => {
-  it("offers the element palette for every structure", () => {
+  it("offers the element palette for every structure, and type only when it has the column", () => {
     expect(colourByOptions(["element", "x", "y", "z"])).toEqual([
       { value: "element", label: "Element" },
     ]);
-  });
-
-  it("offers the type column only when the structure has one", () => {
     expect(colourByOptions(["type", "x"]).map((option) => option.value)).toEqual([
       "element",
       "type",

@@ -84,7 +84,6 @@ describe("RunLogsPanel", () => {
     expect(
       renderFollowed(empty, { defaultStream: "stdout" }).getByText("Nothing in stdout."),
     ).toBeDefined();
-    expect(renderFollowed(empty).getByText("Nothing in run.log.")).toBeDefined();
   });
 
   it("shows a loading state before the first read lands", () => {

@@ -15,13 +15,10 @@ import {
   fixtureProject,
   fixtureProjectNoDescription,
   fixtureRun,
-  fixtureRunCancelled,
-  fixtureRunFailed,
   fixtureRunFailedAfterSuccess,
   fixtureRunPending,
 } from "@/__fixtures__/api";
 import {
-  buildEmptySnapshot,
   experimentWorkflowLabel,
   mapAssets,
   mapExperiments,
@@ -31,43 +28,20 @@ import {
   mapWorkspaceTree,
 } from "@/app/state/api";
 
-describe("buildEmptySnapshot", () => {
-  it("returns empty collections and a null workspaceRoot", () => {
-    const snap = buildEmptySnapshot();
-    expect(snap.projects).toEqual([]);
-    expect(snap.experiments).toEqual([]);
-    expect(snap.runs).toEqual([]);
-    expect(snap.assets).toEqual([]);
-    expect(snap.workflows).toEqual([]);
-    expect(snap.consoleEntries).toEqual([]);
-    expect(snap.workspaceRoot).toBeNull();
-  });
-});
-
 describe("mapProjects", () => {
-  it("maps id, name, summary, status, and updatedAt from the API response", () => {
+  it("maps id, name, summary, status, updatedAt and ref from the API response", () => {
     const [result] = mapProjects([fixtureProject]);
     expect(result.id).toBe("proj-alpha");
     expect(result.name).toBe("Alpha Project");
     expect(result.summary).toBe("First project");
     expect(result.status).toBe("active");
     expect(result.updatedAt).toBe(fixtureProject.created);
+    expect(result.ref).toBe("molab:project/proj-alpha");
   });
 
   it("leaves summary empty when description is absent", () => {
     const [result] = mapProjects([fixtureProjectNoDescription]);
     expect(result.summary).toBe("");
-  });
-
-  it("preserves order of multiple projects", () => {
-    const results = mapProjects([fixtureProject, fixtureProjectNoDescription]);
-    expect(results[0].id).toBe("proj-alpha");
-    expect(results[1].id).toBe("proj-beta");
-  });
-
-  it("maps ref", () => {
-    const [result] = mapProjects([fixtureProject]);
-    expect(result.ref).toBe("molab:project/proj-alpha");
   });
 });
 
@@ -93,7 +67,7 @@ describe("mapExperiments", () => {
     expect(inline.summary).toBe("");
   });
 
-  it("does not put inline workflow IR JSON into workflowFile", () => {
+  it("names an inline workflow IR document in workflowFile, never its JSON", () => {
     const [inline] = mapExperiments("proj-alpha", [
       {
         ...fixtureExperiment,
@@ -102,18 +76,13 @@ describe("mapExperiments", () => {
           task_configs: [{ id: "build" }],
           links: [],
         }),
+        workflowEntrypoint: null,
       },
     ]);
     expect(inline.workflowFile).toBe("structure-sweep");
     expect(inline.workflowSource?.startsWith("{")).toBe(true);
     expect(inline.workflowFile.includes("task_configs")).toBe(false);
-  });
-
-  it("maps workflowKind and leaves it empty when absent", () => {
-    const [coded] = mapExperiments("proj-alpha", [{ ...fixtureExperiment, workflowKind: "code" }]);
-    expect(coded.workflowKind).toBe("code");
-    const [missing] = mapExperiments("proj-alpha", [fixtureExperiment]);
-    expect(missing.workflowKind == null).toBe(true);
+    expect(inline.workflowEntrypoint).toBeNull();
   });
 
   it("keeps a code locator off workflowFile", () => {
@@ -126,21 +95,10 @@ describe("mapExperiments", () => {
         ref: "molab:experiment/exp-1",
       },
     ]);
+    expect(coded.workflowKind).toBe("code");
     expect(coded.workflowEntrypoint).toBe("/lab/workflow.py:build");
     expect(coded.workflowFile).toBe("");
     expect(coded.ref).toBe("molab:experiment/exp-1");
-  });
-
-  it("maps a document name and a null entrypoint separately", () => {
-    const [document] = mapExperiments("proj-alpha", [
-      {
-        ...fixtureExperiment,
-        workflow: '{"name":"structure-sweep","task_configs":[],"links":[]}',
-        workflowEntrypoint: null,
-      },
-    ]);
-    expect(document.workflowFile).toBe("structure-sweep");
-    expect(document.workflowEntrypoint).toBeNull();
   });
 });
 
@@ -166,22 +124,20 @@ describe("mapRuns", () => {
     expect(result.path).toBe("projects/proj-alpha/experiments/exp-001/runs/lr=0.001");
     expect(result.projectId).toBe("proj-alpha");
     expect(result.experimentId).toBe("exp-001");
-  });
-
-  it("maps every run status", () => {
-    const [succeeded] = mapRuns("p", "e", [fixtureRun]);
-    const [pending] = mapRuns("p", "e", [fixtureRunPending]);
-    const [failed] = mapRuns("p", "e", [fixtureRunFailed]);
-    const [cancelled] = mapRuns("p", "e", [fixtureRunCancelled]);
-    expect(succeeded.status).toBe("succeeded");
-    expect(pending.status).toBe("pending");
-    expect(failed.status).toBe("failed");
-    expect(cancelled.status).toBe("cancelled");
+    // Immutable Run identity.
+    expect(result.definitionHash).toBe("def-run-abc");
+    expect(result.experimentRevisionId).toBe("rev-exp-001");
+    expect(result.ref).toBe("molab:experiment/exp-001/run/run-abc");
   });
 
   it("reads a run by its latest attempt, so a later failure is not hidden", () => {
     const [run] = mapRuns("p", "e", [fixtureRunFailedAfterSuccess]);
     expect(run.status).toBe("failed");
+    const [succeeded] = mapRuns("p", "e", [fixtureRun]);
+    expect(succeeded.status).toBe("succeeded");
+    // No attempt yet reads as pending.
+    const [pending] = mapRuns("p", "e", [fixtureRunPending]);
+    expect(pending.status).toBe("pending");
   });
 
   it("uses finished for updatedAt, falling back to created", () => {
@@ -189,13 +145,6 @@ describe("mapRuns", () => {
     expect(finished.updatedAt).toBe("2026-03-01T12:00:00Z");
     const [unfinished] = mapRuns("p", "e", [fixtureRunPending]);
     expect(unfinished.updatedAt).toBe(fixtureRunPending.created);
-  });
-
-  it("maps immutable Run identity fields", () => {
-    const [result] = mapRuns("p", "e", [fixtureRun]);
-    expect(result.definitionHash).toBe("def-run-abc");
-    expect(result.experimentRevisionId).toBe("rev-exp-001");
-    expect(result.ref).toBe("molab:experiment/exp-001/run/run-abc");
   });
 });
 

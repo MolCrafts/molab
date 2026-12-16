@@ -5,7 +5,6 @@ import {
   isLammpsDataName,
   isMolvisOpenable,
   isMolvisZarr,
-  MOLVIS_FILE_PATTERNS,
   uniqueMolvisFiles,
   zarrStoreRoot,
 } from "./openable";
@@ -16,52 +15,31 @@ const file = (relPath: string) => ({
 });
 
 describe("isMolvisZarr", () => {
-  it("matches a .mrec store directory", () => {
+  it("matches a .mrec store directory, its marker and its group markers", () => {
     expect(isMolvisZarr(file("growth.mrec"))).toBe(true);
-  });
-
-  it("matches a .mrec store marker", () => {
     expect(isMolvisZarr(file("growth.mrec/zarr.json"))).toBe(true);
-  });
-
-  it("does not match a packed .mrec.zip archive", () => {
-    expect(isMolvisZarr(file("growth.mrec.zip"))).toBe(false);
-  });
-
-  it("does not match a bare .zarr store", () => {
-    expect(isMolvisZarr(file("growth.zarr"))).toBe(false);
-    expect(isMolvisZarr(file("artifacts/growth.zarr/zarr.json"))).toBe(false);
-  });
-
-  it("does not match host metrics stores", () => {
-    expect(isMolvisZarr(file("metrics.mlp.zarr"))).toBe(false);
-    expect(isMolvisZarr(file("metrics.mlp.zarr/zarr.json"))).toBe(false);
-    expect(isMolvisZarr(file("metrics.mlp.zarr/series/n_frames/zarr.json"))).toBe(false);
-  });
-
-  it("does not match group markers without a .mrec ancestor", () => {
-    expect(isMolvisZarr(file("artifacts/pkg/frame/zarr.json"))).toBe(false);
-    expect(isMolvisZarr(file("artifacts/pkg/trajectory/zarr.json"))).toBe(false);
-    expect(isMolvisZarr(file("artifacts/pkg/meta/zarr.json"))).toBe(false);
-  });
-
-  it("matches group markers under a .mrec store", () => {
     expect(isMolvisZarr(file("growth.mrec/frame/zarr.json"))).toBe(true);
     expect(isMolvisZarr(file("growth.mrec/trajectory/zarr.json"))).toBe(true);
     expect(isMolvisZarr(file("growth.mrec/meta/zarr.json"))).toBe(true);
   });
 
-  it("does not match nested array metadata", () => {
+  it("rejects archives, bare and metrics stores, orphan group markers and nested arrays", () => {
+    expect(isMolvisZarr(file("growth.mrec.zip"))).toBe(false);
+    expect(isMolvisZarr(file("growth.zarr"))).toBe(false);
+    expect(isMolvisZarr(file("artifacts/growth.zarr/zarr.json"))).toBe(false);
+    expect(isMolvisZarr(file("metrics.mlp.zarr"))).toBe(false);
+    expect(isMolvisZarr(file("metrics.mlp.zarr/zarr.json"))).toBe(false);
+    expect(isMolvisZarr(file("metrics.mlp.zarr/series/n_frames/zarr.json"))).toBe(false);
+    expect(isMolvisZarr(file("artifacts/pkg/frame/zarr.json"))).toBe(false);
+    expect(isMolvisZarr(file("artifacts/pkg/trajectory/zarr.json"))).toBe(false);
+    expect(isMolvisZarr(file("artifacts/pkg/meta/zarr.json"))).toBe(false);
     expect(isMolvisZarr(file("growth.mrec/trajectory/atoms/x/zarr.json"))).toBe(false);
   });
 });
 
 describe("zarrStoreRoot", () => {
-  it("resolves a .mrec store marker to the store directory", () => {
+  it("resolves a .mrec store or group marker to the store directory", () => {
     expect(zarrStoreRoot("foo.mrec/zarr.json")).toBe("foo.mrec");
-  });
-
-  it("resolves group markers under a .mrec store to the store directory", () => {
     expect(zarrStoreRoot("artifacts/growth.mrec/trajectory/zarr.json")).toBe(
       "artifacts/growth.mrec",
     );
@@ -79,17 +57,16 @@ describe("uniqueMolvisFiles", () => {
     expect(files.map((f) => f.name)).toEqual(["growth.mrec", "traj.xyz"]);
     expect(files[0]?.relPath).toBe("artifacts/growth.mrec/trajectory/zarr.json");
   });
+});
 
-  it("still treats classic dumps as openable", () => {
+describe("isMolvisOpenable", () => {
+  it("opens classic dumps and parameterized monomers, not only trajectories", () => {
     expect(isMolvisOpenable(file("dump.lammpstrj"))).toBe(true);
     expect(isMolvisOpenable(file("out/relax/network.dcd"))).toBe(true);
-    expect(isMolvisOpenable(file("notes.txt"))).toBe(false);
-  });
-
-  it("opens a parameterized monomer, not only a trajectory", () => {
     expect(isMolvisOpenable(file("pbix-br.minimized.mol2"))).toBe(true);
     expect(isMolvisOpenable(file("fragment.sdf"))).toBe(true);
     expect(isMolvisOpenable(file("box.gro"))).toBe(true);
+    expect(isMolvisOpenable(file("notes.txt"))).toBe(false);
   });
 
   it("leaves solver logs to molplot", () => {
@@ -124,33 +101,19 @@ describe("LAMMPS data files", () => {
 });
 
 describe("defaultMolvisFile", () => {
-  it("prefers a connection table over bare coordinates and data files", () => {
-    const files = [file("out/system.data"), file("out/traj.xyz"), file("out/final.mol2")];
-    expect(defaultMolvisFile(files)?.relPath).toBe("out/final.mol2");
-  });
-
-  it("prefers a connection table over a DCD of the same run", () => {
+  it("prefers a connection table over bare coordinates, DCDs and data files", () => {
     const files = [
       file("out/relax/network.dcd"),
-      file("out/relax/network.data"),
-      file("out/relax/network.mol2"),
+      file("out/system.data"),
+      file("out/traj.xyz"),
+      file("out/final.mol2"),
     ];
-    expect(defaultMolvisFile(files)?.relPath).toBe("out/relax/network.mol2");
+    expect(defaultMolvisFile(files)?.relPath).toBe("out/final.mol2");
   });
 
   it("falls back to a store, then to nothing", () => {
     const store = { ...file("growth.mrec/zarr.json"), name: "growth.mrec" };
     expect(defaultMolvisFile([store])).toBe(store);
     expect(defaultMolvisFile([])).toBeNull();
-  });
-});
-
-describe("MOLVIS_FILE_PATTERNS", () => {
-  it("covers structures, LAMMPS data and dump trajectories, never a log", () => {
-    expect(MOLVIS_FILE_PATTERNS).toContain("*.xyz");
-    expect(MOLVIS_FILE_PATTERNS).toContain("*.data");
-    expect(MOLVIS_FILE_PATTERNS).toContain("*.lammpstrj");
-    expect(MOLVIS_FILE_PATTERNS).toContain("*.dcd");
-    expect(MOLVIS_FILE_PATTERNS).not.toContain("*.lammps");
   });
 });

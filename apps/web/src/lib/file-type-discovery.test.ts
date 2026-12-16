@@ -37,27 +37,16 @@ describe("matchesFile", () => {
     expect(matchesFile(contribution, ctx("logs/other.txt"))).toBe(false);
   });
 
-  it("matches a recursive glob against deep paths", () => {
+  it("lets ** cross directories while * stays inside one segment (matched via the name)", () => {
     const contribution: FileTypeContribution = {
       id: "test:2",
       objectType: "run",
       value: "test",
       label: "Test",
-      matcher: { patterns: ["**/log.lammps"] },
+      matcher: { patterns: ["**/log.lammps", "*.lammpstrj"] },
       Component: noopComponent,
     };
     expect(matchesFile(contribution, ctx("logs/sim/log.lammps"))).toBe(true);
-  });
-
-  it("matches a single-star glob against extension only", () => {
-    const contribution: FileTypeContribution = {
-      id: "test:3",
-      objectType: "run",
-      value: "test",
-      label: "Test",
-      matcher: { patterns: ["*.lammpstrj"] },
-      Component: noopComponent,
-    };
     expect(matchesFile(contribution, ctx("trajectory.lammpstrj"))).toBe(true);
     expect(matchesFile(contribution, ctx("nested/trajectory.lammpstrj"))).toBe(true);
   });
@@ -75,18 +64,6 @@ describe("matchesFile", () => {
     };
     expect(matchesFile(contribution, ctx("weird-name"))).toBe(true);
     expect(matchesFile(contribution, ctx("normal.txt"))).toBe(false);
-  });
-
-  it("returns false when neither matcher applies", () => {
-    const contribution: FileTypeContribution = {
-      id: "test:5",
-      objectType: "run",
-      value: "test",
-      label: "Test",
-      matcher: { patterns: ["*.dat"] },
-      Component: noopComponent,
-    };
-    expect(matchesFile(contribution, ctx("readme.md"))).toBe(false);
   });
 });
 
@@ -142,7 +119,7 @@ describe("discoverPluginsForObject", () => {
     expect(found[0].files[0].matchedBy).toBe("metrics:run-tab");
   });
 
-  it("excludes contributions with zero matched files", () => {
+  it("excludes contributions with zero matched files or another objectType", () => {
     registerFileTypeContribution({
       id: "molvis:run-tab",
       objectType: "run",
@@ -151,12 +128,6 @@ describe("discoverPluginsForObject", () => {
       matcher: { patterns: ["log.lammps"] },
       Component: noopComponent,
     });
-
-    const found = discoverPluginsForObject("run", [ctx("metrics.mlp.jsonl")]);
-    expect(found).toHaveLength(0);
-  });
-
-  it("filters contributions by objectType", () => {
     registerFileTypeContribution({
       id: "exp:tab",
       objectType: "experiment",
@@ -166,7 +137,6 @@ describe("discoverPluginsForObject", () => {
       Component: noopComponent,
     });
 
-    const found = discoverPluginsForObject("run", [ctx("anything.dat")]);
-    expect(found).toHaveLength(0);
+    expect(discoverPluginsForObject("run", [ctx("metrics.mlp.jsonl")])).toHaveLength(0);
   });
 });

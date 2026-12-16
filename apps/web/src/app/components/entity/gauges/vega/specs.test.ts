@@ -59,6 +59,8 @@ describe("overview chart specs", () => {
         small: true,
       }),
     ],
+    ["vertical count bars", barsSpec(palette, "vertical", 4, "format(datum.value, 'd')")],
+    ["horizontal count bars", barsSpec(palette, "horizontal", 3, "format(datum.value, 'd')")],
   ])("%s compiles to Vega", async (_name, spec) => {
     await expect(compileChart(spec)).resolves.toBeTruthy();
   });
@@ -109,14 +111,5 @@ describe("selection values", () => {
     expect(brushedWindow({ start: [new Date(5), new Date(9)] }, "start")).toEqual([5, 9]);
     expect(brushedWindow({ start: [7, 7] }, "start")).toBeNull();
     expect(brushedWindow({}, "start")).toBeNull();
-  });
-});
-
-describe("count bars", () => {
-  it.each([
-    ["vertical", barsSpec(palette, "vertical", 4, "format(datum.value, 'd')")],
-    ["horizontal", barsSpec(palette, "horizontal", 3, "format(datum.value, 'd')")],
-  ])("%s bars compile", async (_name, spec) => {
-    await expect(compileChart(spec)).resolves.toBeTruthy();
   });
 });

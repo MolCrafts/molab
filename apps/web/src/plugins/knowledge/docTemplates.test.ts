@@ -9,11 +9,7 @@ import {
 } from "./docTemplates";
 
 describe("DOC_SKELETON", () => {
-  it("starts each class from its v3 template and leaves Note empty", () => {
-    expect(DOC_SKELETON.Note).toBe("");
-    expect(DOC_SKELETON.Finding).toContain('!!! success "Claim"');
-    expect(DOC_SKELETON.Plan).toContain("## Constraints");
-    expect(DOC_SKELETON.Hypothesis).toContain('!!! question "Claim"');
+  it("never puts an H1 in a template, and names a source run only where the class has one", () => {
     expect(Object.values(DOC_SKELETON).some((body) => /^# /m.test(body))).toBe(false);
     expect(namesSourceRun("Finding")).toBe(true);
     expect(namesSourceRun("Note")).toBe(false);
@@ -43,11 +39,8 @@ describe("runsForHost", () => {
     { id: "r3", name: "bare", path: "projects/p/experiments/e/runs/bare" },
   ];
 
-  it("keeps runs under the host and drops a run with no ref", () => {
+  it("keeps referenced runs under the host, or every referenced run at the workspace root", () => {
     expect(runsForHost(runs, "projects/p/experiments/e").map((run) => run.id)).toEqual(["r1"]);
-  });
-
-  it("returns every referenced run when the host is the workspace root", () => {
     expect(runsForHost(runs, "").map((run) => run.id)).toEqual(["r1", "r2"]);
   });
 });

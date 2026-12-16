@@ -80,7 +80,8 @@ describe("MolPlot's view on a real attempt", () => {
     unregisterMetricReaderContribution(LAMMPS_LOG_READER.id);
   });
 
-  it("appears, on the solver log, the WAL and the run's own figure", () => {
+  it("appears on the solver log, the WAL and the run's own figure — nothing else", () => {
+    // Exact list: tg.json, system.data and execution.json have no reader.
     expect(matched()).toEqual([
       "jobs/lammps-0.out",
       "out/lammps.log",
@@ -92,13 +93,6 @@ describe("MolPlot's view on a real attempt", () => {
   it("still appears when only the WAL is there — no WASM, no chart lost", () => {
     unregisterMetricReaderContribution(LAMMPS_LOG_READER.id);
     expect(matched()).toEqual(["out/tg.mlp.vl.json", "work/metrics.mlp.jsonl"]);
-  });
-
-  it("does not claim files no reader owns", () => {
-    const claimed = matched();
-    expect(claimed).not.toContain("out/tg.json");
-    expect(claimed).not.toContain("work/md/system.data");
-    expect(claimed).not.toContain("execution.json");
   });
 });
 

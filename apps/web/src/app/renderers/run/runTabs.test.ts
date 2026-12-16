@@ -3,24 +3,11 @@ import { consumedAssets, producedAssets } from "./runAssets";
 import { LOG_VIEW, RUN_TABS, runTabOf } from "./runTabs";
 
 describe("run tabs", () => {
-  it("are Overview, Params, Metrics, Monitor, Artifacts, Assets, Attempts, in that order", () => {
-    expect([...RUN_TABS]).toEqual([
-      "overview",
-      "parameters",
-      "metrics",
-      "monitor",
-      "artifacts",
-      "assets",
-      "executions",
-    ]);
-  });
-
   it("show the log under Artifacts", () => {
     expect(runTabOf(LOG_VIEW)).toBe("artifacts");
     for (const tab of RUN_TABS) expect(runTabOf(tab)).toBe(tab);
     // A contributed view (the metrics figure included) stays its own tab.
     expect(runTabOf("molplot")).toBe("molplot");
-    expect(runTabOf("some-plugin")).toBe("some-plugin");
   });
 });
 

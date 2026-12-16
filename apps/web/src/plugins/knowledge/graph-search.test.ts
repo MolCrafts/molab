@@ -43,11 +43,6 @@ describe("research graph navigation search", () => {
     expect(results[0]).toBe(nodes[0]);
   });
 
-  it("finds the reasoning state and the class as search terms", () => {
-    expect(searchResearchNodes(nodes, "Hypothesis open")).toEqual([nodes[1]]);
-    expect(searchResearchNodes(nodes, "charge report")).toEqual([nodes[3]]);
-  });
-
   it("supports non-Latin titles, Unicode width variants and experiment/path lookup", () => {
     expect(searchResearchNodes(nodes, "水合")).toEqual([nodes[2]]);
     expect(searchResearchNodes(nodes, "ＰＢＩＸ supported")).toEqual([nodes[0]]);

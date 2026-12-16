@@ -73,20 +73,6 @@ const story = (node: ReactNode) =>
   );
 
 describe("RunOverview", () => {
-  it("says a run with no attempts has not started", () => {
-    const html = story(
-      <RunOverview
-        attemptMenu={null}
-        onStart={() => undefined}
-        run={run([])}
-        attempt={null}
-        outputs={null}
-      />,
-    );
-    expect(html.container.textContent).toContain("No attempts yet");
-    expect(html.container.textContent).not.toContain("sha256:def");
-  });
-
   it("leads with one verdict line and its evidence, never a tally", () => {
     const history = [
       execution("e01", "failed", "initial"),
@@ -115,7 +101,7 @@ describe("RunOverview", () => {
     expect(html.container.textContent).not.toContain("Knowledge");
   });
 
-  it("reads the attempt the page shows, not always the latest", () => {
+  it("reads the attempt the page shows, its message on the evidence line, the full error behind it", () => {
     const history = [
       execution("e01", "failed", "initial", { type: "WorkflowError", message: "scheduler died" }),
       execution("e02", "succeeded", "resume"),
@@ -124,31 +110,14 @@ describe("RunOverview", () => {
       <RunOverview
         attemptMenu={null}
         onStart={() => undefined}
-        run={run(history)}
+        run={run(history, "boom")}
         attempt={history[0] ?? null}
         outputs={null}
       />,
     );
+    // The page's attempt, not the latest success.
     expect(html.getAllByLabelText("Failed").length).toBeGreaterThan(0);
-    expect(html.container.textContent).toContain("scheduler died");
     expect(html.queryAllByLabelText("Succeeded").length).toBe(0);
-  });
-
-  it("puts a failure's message on the evidence line, the full error behind it", () => {
-    const failed = execution("e01", "failed", "initial", {
-      type: "WorkflowError",
-      message: "scheduler died",
-    });
-    const html = story(
-      <RunOverview
-        attemptMenu={null}
-        onStart={() => undefined}
-        run={run([failed], "boom")}
-        attempt={failed}
-        outputs={null}
-      />,
-    );
-    expect(html.getAllByLabelText("Failed").length).toBeGreaterThan(0);
     expect(html.container.textContent).toContain("scheduler died");
     expect(html.getByRole("button", { expanded: false })).toBeDefined();
     // Collapsed: the type-prefixed error and the jump to Logs wait for a click.

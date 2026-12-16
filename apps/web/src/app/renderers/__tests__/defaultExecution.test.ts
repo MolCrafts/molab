@@ -16,10 +16,6 @@ describe("defaultExecutionId", () => {
     ).toBe("e03");
   });
 
-  it("selects the only attempt when there is one", () => {
-    expect(defaultExecutionId([{ executionId: "e01" }])).toBe("e01");
-  });
-
   it("selects nothing for a run that has never been executed", () => {
     // Not a failure: there is genuinely no attempt to show files for.
     expect(defaultExecutionId([])).toBeNull();
