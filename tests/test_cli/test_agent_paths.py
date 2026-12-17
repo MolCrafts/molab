@@ -402,3 +402,19 @@ def test_missing_rollout_is_an_error_without_a_block() -> None:
     result = runner.invoke(app, ["check", "hook"], input=json.dumps(event))
     assert result.exit_code == 1
     assert not result.stdout
+
+
+def test_a_failing_check_is_one_line_not_a_traceback(monkeypatch: pytest.MonkeyPatch) -> None:
+    from molab.services import agent_hook
+
+    def fail(event: object) -> None:
+        raise RuntimeError("the checker broke\nsecond line of detail")
+
+    monkeypatch.setattr(agent_hook, "answer", fail)
+    event = {"hook_event_name": "Stop", "session_id": "s", "cwd": "/", "transcript_path": "/x"}
+    result = runner.invoke(app, ["check", "hook"], input=json.dumps(event))
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {
+        "systemMessage": "molab could not check this session's files: the checker broke"
+    }
+    assert "Traceback" not in result.output
