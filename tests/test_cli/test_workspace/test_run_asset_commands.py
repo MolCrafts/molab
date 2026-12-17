@@ -377,3 +377,47 @@ class TestAssetDelete:
         result = self._delete(ws, "missing")
         assert result.exit_code == 1
         assert "not found" in result.output
+
+
+def _two_experiments(tmp_path: Path) -> tuple[Workspace, Run, Run]:
+    """``seed=1`` in experiment ``e`` and in experiment ``f``: one name, two runs."""
+    ws = Workspace(tmp_path / "lab", name="Lab")
+    ws.materialize()
+    project = ws.add_project("p")
+    first = project.add_experiment("e").add_run(params={"seed": 1})
+    second = project.add_experiment("f").add_run(params={"seed": 1})
+    return ws, first, second
+
+
+class TestRunAddress:
+    """A run is its id, ref, directory path, or directory name (``_address.run_of``)."""
+
+    def test_a_unique_directory_name_is_a_run_and_a_shared_one_asks_for_e(
+        self, tmp_path: Path
+    ) -> None:
+        ws, first, second = _two_experiments(tmp_path)
+        second.experiment.remove_run(second.id)
+
+        unique = CliRunner().invoke(app, ["runs", "info", "seed=1", "--json", "-ws", str(ws.root)])
+        assert unique.exit_code == 0, unique.output
+        assert json.loads(unique.stdout)["id"] == first.id
+
+        ws.project("p").experiment("f").add_run(params={"seed": 1})
+        shared = CliRunner().invoke(app, ["runs", "info", "seed=1", "-ws", str(ws.root)])
+        assert shared.exit_code == 1
+        assert "-e" in shared.stderr
+
+    def test_cancel_resolves_a_directory_path_and_a_name_in_e(self, tmp_path: Path) -> None:
+        """Regression: ``runs cancel <run directory>`` printed "No runs matched"."""
+        ws, first, second = _two_experiments(tmp_path)
+        path = Path(str(first.resolve())).relative_to(Path(str(ws.root))).as_posix()
+
+        by_path = CliRunner().invoke(app, ["runs", "cancel", path, "--yes", "-ws", str(ws.root)])
+        by_name = CliRunner().invoke(
+            app, ["runs", "cancel", "seed=1", "-e", "f", "--yes", "-ws", str(ws.root)]
+        )
+
+        assert by_path.exit_code == 0, by_path.output
+        assert f"Cancelled {first.id}" in by_path.output
+        assert by_name.exit_code == 0, by_name.output
+        assert f"Cancelled {second.id}" in by_name.output
