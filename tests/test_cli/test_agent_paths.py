@@ -1,0 +1,404 @@
+"""The CLI paths an agent is given (D90 / D91).
+
+``runs adopt`` records a job that ran outside molab; ``index show|write``
+reads a record and writes its body; ``scratch clean`` empties old scratch;
+``agents sync`` writes the guide; ``check path|command|tree`` answer the hooks with
+the JSON the harness reads.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, ClassVar
+
+import pytest
+from typer.testing import CliRunner
+
+from molab import frontmatter
+from molab.cli import app
+from molab.workspace import Workspace
+
+runner = CliRunner()
+
+
+def _invoke(*args: str, stdin: str | None = None) -> Any:
+    result = runner.invoke(app, list(args), input=stdin)
+    assert result.exit_code == 0, result.output
+    return result
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Path:
+    ws = Workspace(tmp_path / "lab")
+    ws.materialize()
+    ws.add_project("alpha").add_experiment("sweep").add_run(params={"t": 1})
+    return Path(str(ws.resolve()))
+
+
+@pytest.fixture
+def job(tmp_path: Path) -> Path:
+    """Files a hand-launched job left behind."""
+    out = tmp_path / "job"
+    (out / "nve").mkdir(parents=True)
+    (out / "nve" / "traj.dat").write_text("frames")
+    (out / "slurm-42.out").write_text("done")
+    (out / "md.log").write_text("step 1")
+    (out / "md.py").write_text("print('md')\n")
+    return out
+
+
+class TestRunsAdopt:
+    def test_round_trip_seals_e01_with_source_and_validates_clean(
+        self, lab: Path, job: Path
+    ) -> None:
+        result = _invoke(
+            "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
+            "--product", f"nve={job / 'nve'}",
+            "--job", str(job / "slurm-42.out"),
+            "--log", str(job / "md.log"),
+            "--source", str(job / "md.py"),
+            "--job-id", "42",
+            "--created-by", "software:claude",
+            "--json",
+            "-ws", str(lab),
+        )  # fmt: skip
+
+        payload = json.loads(result.stdout)
+        assert payload["execution_id"] == "e01"
+        assert payload["status"] == "succeeded"
+        assert payload["run_created"] is False
+        assert payload["observed"] is False
+        attempt = lab / payload["path"]
+        assert (attempt / "out" / "nve" / "traj.dat").read_text() == "frames"
+        assert (attempt / "jobs" / "slurm-42.out").exists()
+        assert (attempt / "run.log").read_text() == "step 1"
+        assert (attempt / "source" / "md.py").exists()
+        record = json.loads((attempt / "execution.json").read_text())
+        assert record["executor"]["job_ids"] == ["42"]
+        assert record["created_by"] == {"id": "claude", "type": "software", "name": "claude"}
+
+        checked = runner.invoke(app, ["check", "tree", str(lab)])
+        assert checked.exit_code == 0, checked.output
+        # No error; the one warning says the result came from a job molab did not see run.
+        assert "0 error(s), 1 warning(s)" in " ".join(checked.output.split())
+        assert "experiment.adopted_results" in checked.output
+        strict = runner.invoke(app, ["check", "tree", str(lab), "--strict"])
+        assert strict.exit_code == 1
+
+    def test_params_create_the_run_first(self, lab: Path, job: Path) -> None:
+        result = _invoke(
+            "runs", "adopt", "t=9", "-p", "alpha", "-e", "sweep",
+            "--params", '{"t": 9}',
+            "--log", str(job / "md.log"),
+            "--started", "2026-10-01T10:00:00+00:00",
+            "--finished", "2026-10-01T12:00:00+00:00",
+            "--status", "failed",
+            "--json",
+            "-ws", str(lab),
+        )  # fmt: skip
+
+        payload = json.loads(result.stdout)
+        assert payload["run_created"] is True
+        assert payload["run"] == "projects/alpha/experiments/sweep/runs/t=9"
+        assert payload["status"] == "failed"
+        assert payload["started_at"].startswith("2026-10-01T10:00:00")
+
+    def test_an_unknown_run_without_params_is_refused(self, lab: Path, job: Path) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "runs",
+                "adopt",
+                "nope",
+                "-p",
+                "alpha",
+                "-e",
+                "sweep",
+                "--log",
+                str(job / "md.log"),
+                "--source",
+                str(job / "md.py"),
+                "-ws",
+                str(lab),
+            ],
+        )
+        assert result.exit_code == 1
+        assert "--params" in result.output
+        assert (job / "md.log").exists()
+
+    def test_a_succeeded_job_without_its_script_is_refused(self, lab: Path, job: Path) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "runs",
+                "adopt",
+                "t=1",
+                "-p",
+                "alpha",
+                "-e",
+                "sweep",
+                "--log",
+                str(job / "md.log"),
+                "-ws",
+                str(lab),
+            ],
+        )
+        assert result.exit_code == 2
+        assert "--source" in result.output
+        assert (job / "md.log").exists()
+        assert not (lab / "projects/alpha/experiments/sweep/runs/t=1/executions/e01").exists()
+
+    def test_a_later_attempt_needs_a_mode(self, lab: Path, tmp_path: Path) -> None:
+        first = tmp_path / "first.log"
+        first.write_text("one\n")
+        second = tmp_path / "second.log"
+        second.write_text("two\n")
+        for name in ("first.py", "second.py", "third.py"):
+            (tmp_path / name).write_text("print('md')\n")
+        adopted = _invoke(
+            "runs",
+            "adopt",
+            "t=1",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--log",
+            str(first),
+            "--source",
+            str(tmp_path / "first.py"),
+            "--json",
+            "-ws",
+            str(lab),
+        )
+        assert json.loads(adopted.stdout)["execution_id"] == "e01"
+
+        refused = runner.invoke(
+            app,
+            [
+                "runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep",
+                "--log", str(second),
+                "--source", str(tmp_path / "second.py"),
+                "-ws", str(lab),
+            ],
+        )  # fmt: skip
+        assert refused.exit_code == 1
+        assert second.exists()
+
+        again = _invoke(
+            "runs",
+            "adopt",
+            "t=1",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--log",
+            str(second),
+            "--source",
+            str(tmp_path / "third.py"),
+            "--mode",
+            "rerun",
+            "--json",
+            "-ws",
+            str(lab),
+        )
+        payload = json.loads(again.stdout)
+        assert (payload["execution_id"], payload["mode"]) == ("e02", "rerun")
+
+
+class TestRecordShowWrite:
+    def test_write_replaces_the_body_and_keeps_the_frontmatter(self, lab: Path) -> None:
+        index = lab / "projects" / "alpha" / "experiments" / "sweep" / "index.md"
+        meta_before, _ = frontmatter.split(index.read_text())
+
+        _invoke(
+            "workspace", "record", "write", "-p", "alpha", "-e", "sweep", "--from", "-", "-ws", str(lab),
+            stdin="# Sweep\n\nWhy we ran it.\n",
+        )  # fmt: skip
+
+        meta_after, body = frontmatter.split(index.read_text())
+        assert meta_after == meta_before
+        assert body == "# Sweep\n\nWhy we ran it.\n"
+        shown = _invoke(
+            "workspace", "record", "show", "-p", "alpha", "-e", "sweep", "--body", "-ws", str(lab)
+        )
+        assert shown.stdout == "# Sweep\n\nWhy we ran it.\n"
+        head = _invoke(
+            "workspace",
+            "record",
+            "show",
+            "-p",
+            "alpha",
+            "-e",
+            "sweep",
+            "--frontmatter",
+            "-ws",
+            str(lab),
+        )
+        assert frontmatter.split(head.stdout)[0] == meta_before
+        assert "Why we ran it" not in head.stdout
+
+    def test_write_refuses_text_whose_frontmatter_differs(self, lab: Path, tmp_path: Path) -> None:
+        index = lab / "index.md"
+        meta, _ = frontmatter.split(index.read_text())
+        meta["name"] = "renamed"
+        source = tmp_path / "new.md"
+        source.write_text(frontmatter.dump(meta, "body\n"))
+        before = index.read_text()
+
+        result = runner.invoke(
+            app, ["workspace", "record", "write", "--from", str(source), "-ws", str(lab)]
+        )
+
+        assert result.exit_code == 1
+        assert index.read_text() == before
+
+    def test_show_with_no_flags_is_the_root(self, lab: Path) -> None:
+        shown = _invoke("workspace", "record", "show", "-ws", str(lab))
+        assert shown.stdout == (lab / "index.md").read_text()
+
+
+class TestScratchClean:
+    def test_dry_run_writes_nothing(self, lab: Path) -> None:
+        scratch = lab / "projects" / "alpha" / "experiments" / "sweep" / "scratch"
+        scratch.mkdir()
+        old = scratch / "probe.py"
+        old.write_text("x")
+        stamp = time.time() - 10 * 86400
+        os.utime(old, (stamp, stamp))
+        before = sorted(str(p) for p in lab.rglob("*"))
+
+        result = _invoke(
+            "experiment", "scratch", "clean", "--older-than", "7d", "--dry-run", "-ws", str(lab)
+        )
+
+        assert "probe.py" in result.output
+        assert sorted(str(p) for p in lab.rglob("*")) == before
+
+        _invoke(
+            "experiment", "scratch", "clean", "--older-than", "7d", "-p", "alpha", "-ws", str(lab)
+        )
+        assert not old.exists()
+
+    def test_a_bad_duration_is_a_usage_error(self, lab: Path) -> None:
+        result = runner.invoke(
+            app, ["experiment", "scratch", "clean", "--older-than", "soon", "-ws", str(lab)]
+        )
+        assert result.exit_code == 2
+
+
+class TestAgentsSync:
+    def test_a_second_sync_says_up_to_date(self, lab: Path) -> None:
+        _invoke("workspace", "agents", "sync", "-ws", str(lab))
+        second = _invoke("workspace", "agents", "sync", "-ws", str(lab))
+        assert "<!-- molab:begin -->" in (lab / "AGENTS.md").read_text()
+        assert "up to date" in " ".join(second.output.split())
+
+
+class TestCheckJson:
+    """The verdict JSON of ``molab check``, which ``molab check hook`` answers from."""
+
+    KEYS: ClassVar[set[str]] = {
+        "in_workspace",
+        "allowed",
+        "rule",
+        "reason",
+        "command",
+        "path",
+        "root",
+        "issues",
+    }
+
+    def test_check_path_refusal_matches_the_hook_fixture(self, lab: Path, tmp_path: Path) -> None:
+        content = tmp_path / "content"
+        content.write_text("{}")
+        target = lab / "projects" / "alpha" / "experiments" / "sweep" / "runs" / "t=1" / "run.json"
+
+        result = _invoke(
+            "check", "path", str(target), "--op", "write",
+            "--content-file", str(content), "--json",
+        )  # fmt: skip
+
+        verdict = json.loads(result.stdout)
+        assert set(verdict) == self.KEYS
+        assert (verdict["allowed"], verdict["rule"]) == (False, "layout.stray")
+
+    def test_check_path_allows_with_exit_zero(self, lab: Path) -> None:
+        target = lab / "projects" / "alpha" / "experiments" / "sweep" / "scratch" / "t.py"
+        verdict = json.loads(_invoke("check", "path", str(target), "--json").stdout)
+        assert verdict["allowed"] is True
+
+    def test_check_command_refusal(self, lab: Path) -> None:
+        target = lab / "projects" / "alpha" / "experiments" / "sweep" / "plot.py"
+        refused = json.loads(
+            _invoke(
+                "check",
+                "command",
+                "--command",
+                f"mv /tmp/a.py {target}",
+                "--cwd",
+                str(lab),
+                "--json",
+            ).stdout
+        )
+        assert set(refused) == self.KEYS
+        assert refused["allowed"] is False
+        assert refused["rule"] == "layout.stray"
+        assert refused["root"] == os.path.realpath(lab)
+
+    @pytest.mark.parametrize(
+        "raw",
+        ["not json", "[]"],
+    )
+    def test_unreadable_event_does_not_block(self, raw: str) -> None:
+        result = runner.invoke(app, ["check", "hook"], input=raw)
+        assert result.exit_code == 1
+        assert not result.stdout
+
+    def test_check_tree_snapshot_then_since(self, lab: Path) -> None:
+        taken = json.loads(_invoke("check", "tree", str(lab), "--snapshot", "s1", "--json").stdout)
+        assert taken["allowed"] is True
+
+        (lab / "projects" / "alpha" / "x.py").write_text("x")
+        refused = runner.invoke(app, ["check", "tree", str(lab), "--since", "s1", "--json"])
+        since = json.loads(refused.stdout)
+
+        assert refused.exit_code == 1
+        assert since["allowed"] is False
+        assert [(i["rule"], i["path"]) for i in since["issues"]] == [
+            ("layout.stray", "projects/alpha/x.py")
+        ]
+
+    def test_check_tree_takes_one_mode(self, lab: Path) -> None:
+        result = runner.invoke(
+            app, ["check", "tree", str(lab), "--snapshot", "a", "--since", "b", "--json"]
+        )
+        assert result.exit_code == 2
+
+
+class TestCheckTreeBaseline:
+    def test_new_only_reports_what_the_baseline_lacks(self, lab: Path) -> None:
+        (lab / "projects" / "alpha" / "old.txt").write_text("debt")
+        before = runner.invoke(app, ["check", "tree", str(lab), "--json"])
+        assert before.exit_code == 1
+        _invoke("check", "tree", str(lab), "--update-baseline", "--json")
+
+        (lab / "projects" / "alpha" / "new.txt").write_text("fresh")
+        result = runner.invoke(app, ["check", "tree", str(lab), "--new-only", "--json"])
+
+        verdict = json.loads(result.stdout)
+        assert result.exit_code == 1
+        assert [issue["path"] for issue in verdict["issues"]] == ["projects/alpha/new.txt"]
+
+
+def test_missing_rollout_is_an_error_without_a_block() -> None:
+    data = Path(__file__).parents[1] / "data/hooks"
+    event = json.loads((data / "codex.json").read_text())
+    event["transcript_path"] = None
+    result = runner.invoke(app, ["check", "hook"], input=json.dumps(event))
+    assert result.exit_code == 1
+    assert not result.stdout

@@ -1,9 +1,9 @@
-"""Invariant lock: workflow persistence routes through ``workspace.atomic_write_json``.
+"""Invariant lock: node-journal writes route through ``FileStore.put``.
 
-The CLAUDE.md atomic-persistence law requires workflow-layer JSON writes to go
-through workspace's public ``atomic_write_json`` (temp-file + ``os.rename``),
-never raw ``tmp.write_text`` + ``tmp.replace``. This source scan pins that wiring
-in ``_engine.persistence.write_initial_workflow_json``.
+The byte exit is :class:`~molab.workspace.file_store.FileStore` (atomic via
+:mod:`molab.atomicio`). This source scan pins that wiring: every journal
+writer in ``_engine.journal_writer`` goes through ``_put_journal``, and
+``_put_journal`` is a ``FileStore(journal_dir).put`` of ``JOURNAL_NAME``.
 """
 
 from __future__ import annotations
@@ -14,28 +14,32 @@ from pathlib import Path
 PERSISTENCE_FILE = (
     Path(__file__).resolve().parents[2]
     / "src"
-    / "molexp"
+    / "molab"
     / "workflow"
     / "_engine"
-    / "persistence.py"
+    / "journal_writer.py"
 )
 
 
-def test_persistence_uses_atomic_write_json_for_workflow_json() -> None:
-    """The body of ``write_initial_workflow_json`` calls ``atomic_write_json``."""
+def _function_source(name: str) -> str:
     text = PERSISTENCE_FILE.read_text()
     tree = ast.parse(text)
-    target_func = next(
-        (
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef) and node.name == "write_initial_workflow_json"
-        ),
+    node = next(
+        (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name),
         None,
     )
-    assert target_func is not None, "expected write_initial_workflow_json function"
+    assert node is not None, f"expected function {name}"
+    return ast.get_source_segment(text, node) or ""
 
-    func_src = ast.get_source_segment(text, target_func) or ""
-    assert "atomic_write_json" in func_src, (
-        "write_initial_workflow_json must call atomic_write_json, not raw tmp.write_text"
-    )
+
+def test_put_journal_is_a_filestore_put() -> None:
+    src = _function_source("_put_journal")
+    assert "FileStore(journal_dir).put(JOURNAL_NAME" in src
+    assert "write_text" not in src
+
+
+def test_every_journal_writer_routes_through_put_journal() -> None:
+    for name in ("open_execution_document", "_flush_locked"):
+        src = _function_source(name)
+        assert "_put_journal" in src, f"{name} must write via FileStore"
+        assert "write_text" not in src, name

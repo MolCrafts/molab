@@ -1,0 +1,13 @@
+@import "./document-reset.css";
+
+body {
+  margin: 0;
+  font: var(--fontWeightRegular) var(--fontSizeBase300) / var(--lineHeightBase300) var(--fontFamilyBase);
+  color: var(--colorNeutralForeground1);
+  background-color: var(--colorNeutralBackground1);
+}
+
+html, body, #root { min-height: 100%; }
+#root { min-height: 100dvh; }
+html { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: inherit; }
