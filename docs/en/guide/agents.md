@@ -48,6 +48,7 @@ check their surrounding Molab layout.
 | list a level's children | `molab workspace ls .` |
 | inspect a run and every attempt | `molab runs info RUN --json` |
 | read why an attempt failed | `molab runs logs RUN --stream traceback` |
+| delete a run (cancel an active attempt first) | `molab runs delete RUN [-e E] [--with-assets] --yes` |
 | rank runs by a metric | `molab runs compare -e E --where 'metrics.loss < 0.1' --sort metrics.loss --json` |
 | print into the run's record | `from molab import print` ([Tracking a Computation](tracking.md)) |
 | record training data | `ctx.metrics.scalar(...)` ([Tracking a Computation](tracking.md#metrics)) |

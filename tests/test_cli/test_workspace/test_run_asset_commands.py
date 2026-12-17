@@ -421,3 +421,41 @@ class TestRunAddress:
         assert f"Cancelled {first.id}" in by_path.output
         assert by_name.exit_code == 0, by_name.output
         assert f"Cancelled {second.id}" in by_name.output
+
+
+class TestRunDelete:
+    def test_a_non_interactive_delete_needs_yes(self, tmp_path: Path) -> None:
+        ws, first, _second = _two_experiments(tmp_path)
+
+        refused = CliRunner().invoke(app, ["runs", "delete", first.id, "-ws", str(ws.root)])
+        assert refused.exit_code == 1
+        assert "--yes" in refused.stderr
+        assert Path(str(first.resolve())).is_dir()
+
+        done = CliRunner().invoke(
+            app, ["runs", "delete", "seed=1", "-e", "e", "--yes", "-ws", str(ws.root)]
+        )
+        assert done.exit_code == 0, done.output
+        assert "deleted projects/p/experiments/e/runs/seed=1" in done.output
+        assert not Path(str(first.resolve())).exists()
+
+    def test_a_refusal_deletes_none_of_the_named_runs(self, tmp_path: Path) -> None:
+        ws, first, second = _two_experiments(tmp_path)
+        with second.start() as ctx:
+            ctx.register(b"structure", title="final.pdb")
+
+        result = CliRunner().invoke(
+            app, ["runs", "delete", first.id, second.id, "--yes", "-ws", str(ws.root)]
+        )
+
+        assert result.exit_code == 1
+        assert "--with-assets" in result.stderr
+        assert "Nothing was deleted" in result.stderr
+        assert Path(str(first.resolve())).is_dir() and Path(str(second.resolve())).is_dir()
+
+    def test_runs_and_a_selection_together_are_a_usage_error(self, tmp_path: Path) -> None:
+        ws, first, _second = _two_experiments(tmp_path)
+        result = CliRunner().invoke(
+            app, ["runs", "delete", first.id, "-e", "e", "--all", "--yes", "-ws", str(ws.root)]
+        )
+        assert result.exit_code == 2

@@ -43,6 +43,7 @@ from molab.cli.prune import register as _register_prune  # noqa: E402
 from molab.cli.target_cmd import target_app  # noqa: E402
 from molab.cli.workspace import runs_adopt as _runs_adopt  # noqa: E402 — `runs adopt`
 from molab.cli.workspace import runs_cancel as _runs_cancel  # noqa: E402 — `runs cancel`
+from molab.cli.workspace import runs_delete as _runs_delete  # noqa: E402 — `runs delete`
 from molab.cli.workspace.asset_cmd import asset_app  # noqa: E402
 from molab.cli.workspace.experiment_cmd import experiment_app  # noqa: E402
 from molab.cli.workspace.project_cmd import project_app  # noqa: E402

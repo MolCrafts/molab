@@ -2,7 +2,7 @@
 
 Each op enforces the frozen verb law itself — a caller adds gating, never
 semantics. ``molab runs cancel`` and ``POST …/executions/{id}/cancel`` both
-call :func:`cancel_run`.
+call :func:`cancel_run`; ``molab runs delete`` calls :func:`delete_run`.
 
 Schema v2: a :class:`Run` is immutable intent, so ``cancel`` intervenes on the
 active physical :class:`~molab.workspace.domain.Execution` objects —
@@ -11,15 +11,29 @@ never on a scalar run status.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from mollog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from .domain import Execution
+    from .domain import Asset, Execution
+    from .experiment import Experiment
+    from .history import AgentRef
     from .run import Run
 
-__all__ = ["CANCEL_REQUESTED", "cancel_run", "refuse_attempts_away"]
+__all__ = [
+    "CANCEL_REQUESTED",
+    "DeletedRun",
+    "cancel_run",
+    "check_run_delete",
+    "delete_run",
+    "refuse_attempts_away",
+]
+
+_logger = get_logger(__name__)
 
 #: ``executor`` key on an attempt left open by a cancel the scheduler accepted.
 #: Its reconcile reads it: a job the scheduler then no longer knows (not
@@ -157,3 +171,137 @@ def refuse_attempts_away(runs: Iterable[Run]) -> None:
                     f"compute target {target!r} yet ({state.status.value}). It comes home "
                     "once its job has ended (any status read brings it); delete it then."
                 )
+
+
+@dataclass(frozen=True)
+class DeletedRun:
+    """What :func:`delete_run` removed."""
+
+    run_id: str
+    name: str
+    """The run's directory name."""
+    path: str
+    """The removed run directory."""
+    assets: tuple[str, ...] = ()
+    """The removed asset slot directories (``assets/<run>--<title>/``)."""
+
+
+def check_run_delete(run: Run, *, with_assets: bool = False) -> tuple[tuple[str, Asset], ...]:
+    """Refuse a delete of *run* that would lose something; return the products that go with it.
+
+    Each product is ``(slot directory, asset)``.
+
+    Reaps first, like every verb. An active attempt (queued, running,
+    finalizing) is refused: cancel it first. So is an attempt still away
+    on a compute target. A run that registered products is refused unless
+    *with_assets*: those products are what a citation names.
+
+    Raises:
+        RunDeleteRefusedError: An attempt is active, or the run has products
+            and *with_assets* is false.
+        AttemptNotHomeError: An attempt is still away on a compute target.
+    """
+    from .domain import ACTIVE_EXECUTION_STATUSES
+    from .errors import RunDeleteRefusedError
+    from .run_reaper import reap_zombie_run
+
+    reap_zombie_run(run)
+    states = run.executions
+    active = tuple(state.id for state in states if state.status in ACTIVE_EXECUTION_STATUSES)
+    if active:
+        raise RunDeleteRefusedError(
+            f"run {run._name} has an active attempt ({', '.join(active)}); "
+            f"cancel it first: molab runs cancel {run.id}",
+            active=active,
+        )
+    refuse_attempts_away([run])
+    products = tuple(run.experiment.assets.run_products(run.id))
+    if products and not with_assets:
+        raise RunDeleteRefusedError(
+            f"run {run._name} registered {len(products)} asset(s); "
+            "delete them with it (--with-assets) or keep the run",
+            assets=tuple(slot for slot, _asset in products),
+        )
+    return products
+
+
+def delete_run(
+    run: Run,
+    *,
+    with_assets: bool = False,
+    agent: AgentRef | None = None,
+    reason: str = "",
+) -> DeletedRun:
+    """Remove *run*: its directory, its products (with *with_assets*) and its catalog row.
+
+    The run directory carries everything molab keeps of the run (its
+    record, every attempt, its values and its node cache under
+    ``.molab/``), so removing it removes them. The run's products, its
+    asset slots in the experiment, go only with *with_assets*. The catalog
+    rows that listed the run are refreshed, and the removal is one
+    ``RunDeleted`` history commit.
+
+    Args:
+        run: The run to delete.
+        with_assets: Also delete the assets the run registered.
+        agent: Who deletes it; the system by default.
+        reason: The commit summary's note (``adopt failed``).
+
+    Returns:
+        What was removed.
+
+    Raises:
+        RunDeleteRefusedError: See :func:`check_run_delete`; nothing is removed.
+        AttemptNotHomeError: See :func:`check_run_delete`; nothing is removed.
+    """
+    from .history import SYSTEM_AGENT
+    from .scientific_repository import ScientificRepository
+
+    products = check_run_delete(run, with_assets=with_assets)
+    experiment = run.experiment
+    name = run._name
+    run_dir = str(run.resolve())
+    slots = tuple(
+        removed
+        for _slot, asset in products
+        if (removed := experiment.assets.remove(asset.id)) is not None
+    )
+    experiment.remove_folder(name, cls=type(run))
+    _refresh_catalogs(experiment)
+    summary = name if not reason else f"{name} ({reason})"
+    ScientificRepository(
+        experiment.asset_host().resolve(), fs=experiment._disk()
+    ).record_run_deleted(
+        run.id,
+        experiment_id=experiment.id,
+        name=name,
+        paths=(run_dir, *slots),
+        agent=agent or SYSTEM_AGENT,
+        summary=summary,
+    )
+    return DeletedRun(run_id=run.id, name=name, path=run_dir, assets=slots)
+
+
+def _refresh_catalogs(experiment: Experiment) -> None:
+    """Drop a removed run from the catalogs that list it, where they exist.
+
+    The experiment's ``runs.jsonl`` has the run's row and its project's
+    ``experiments.jsonl`` its counts; refreshing the project refreshes the
+    experiment. A catalog is a cache, so a failure is logged, never raised.
+    """
+    from .catalog import catalog_path, refresh_catalog
+    from .errors import WorkspaceFormatError
+
+    fs = experiment._disk()
+    project = experiment.project
+    for directory, level in (
+        (str(project.resolve()), "workspace.project"),
+        (str(experiment.resolve()), "workspace.experiment"),
+    ):
+        if not fs.exists(catalog_path(directory, level)):
+            continue
+        try:
+            refresh_catalog(fs, directory)
+        except (OSError, ValueError, WorkspaceFormatError) as exc:
+            _logger.warning(f"catalog {directory} not refreshed: {exc}")
+        return

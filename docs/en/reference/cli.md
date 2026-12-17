@@ -169,6 +169,7 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab runs cancel [RUN_IDS...]` |  | Cancel runs' active attempts: the runs named, or -e with --all / --status |
 | `molab runs compare [RUNS...]` | yes | Compare runs by their parameters and metrics; filter and sort like MLflow |
 | `molab runs create` | yes | Create a run in an experiment, without executing it (`molab run` executes) |
+| `molab runs delete [RUN_IDS...]` |  | Delete runs (directory, every attempt, catalog rows; one history commit each); refused while active, cited, or with assets unless --with-assets |
 | `molab runs harvest RUN NARRATIVE` |  | Harvest a terminal run into a sourced knowledge document (Finding by default) |
 | `molab runs info RUN` | yes | Show one run: its definition, every attempt, and why the last one failed |
 | `molab runs figure RUN NAME SOURCE` | | Keep a molplot Vega-Lite figure from JSON or stdin (`-`) |

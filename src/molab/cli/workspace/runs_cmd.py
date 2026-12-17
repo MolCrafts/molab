@@ -1,8 +1,9 @@
 """``molab runs {list,create,info,logs,reconcile,ingest-metrics,harvest}``.
 
 A run is named by one positional ``RUN`` (id, ``molab:`` ref or directory);
-the experiment a new run goes in by ``-p`` / ``-e``. ``cancel``, ``adopt``,
-``compare`` and ``prune`` register on the same group from their own modules.
+the experiment a new run goes in by ``-p`` / ``-e``. ``cancel``, ``delete``,
+``adopt``, ``compare`` and ``prune`` register on the same group from their own
+modules.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from molab.workspace import Run, Workspace
 
 run_app = typer.Typer(
-    help="Runs: list, create, inspect, read logs, compare, cancel, adopt, prune.",
+    help="Runs: list, create, inspect, read logs, compare, cancel, delete, adopt, prune.",
     no_args_is_help=True,
 )
 

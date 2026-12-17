@@ -155,7 +155,12 @@ Architecture`.
   - Cancel and prune each have one core. `cancel_execution` calls
     `molab.workspace.lifecycle_ops.cancel_run` (the CLI's `molab runs cancel`
     calls it too). `POST …/runs/{id}/prune` calls `plan_execution_prune` /
-    `apply_execution_prune`, the same pair `molab runs prune` calls.
+    `apply_execution_prune`, the same pair `molab runs prune` calls. `molab
+    runs delete` calls `molab.services.run_delete.delete_run` (the citation
+    check), which calls `lifecycle_ops.delete_run`: refused while an attempt
+    is active or the run has products and no `--with-assets`; it removes the
+    run directory and its products, refreshes the catalogs that list it, and
+    is one `RunDeleted` commit.
 - **Workflow public API**: decorator and OOP styles on `Workflow`.
   `wf.compile()` freezes a `CompiledWorkflow` (`compile_registrations` is the
   only lowering). `wf.run()` / `await wf.arun()` run that graph in memory and

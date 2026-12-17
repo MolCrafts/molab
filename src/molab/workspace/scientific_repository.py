@@ -13,7 +13,7 @@ from molab._typing import JSONValue
 
 from .fs import FileSystem, PathArg
 from .fs_local import LocalFS
-from .history import SYSTEM_AGENT, EntityRef, GitHistory, Relation
+from .history import SYSTEM_AGENT, AgentRef, EntityRef, GitHistory, Relation
 
 __all__ = ["SYSTEM_AGENT", "ScientificRepository"]
 
@@ -145,4 +145,26 @@ class ScientificRepository:
             summary=name,
             paths=((path,) if path else ()) + also,
             occurred_at=_when(record, "created_at"),
+        )
+
+    def record_run_deleted(
+        self,
+        run_id: str,
+        *,
+        experiment_id: str,
+        name: str,
+        paths: tuple[PathArg, ...],
+        agent: AgentRef = SYSTEM_AGENT,
+        summary: str = "",
+    ) -> None:
+        """Commit a run's removal: its directory and the asset slots that went with it."""
+        self.history.record(
+            "RunDeleted",
+            subject=EntityRef(id=run_id, type="run"),
+            agent=agent,
+            relations=(
+                Relation(predicate="partOf", object=EntityRef(id=experiment_id, type="experiment")),
+            ),
+            summary=summary or name,
+            paths=paths,
         )

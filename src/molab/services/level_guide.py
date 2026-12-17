@@ -75,6 +75,7 @@ LEVEL_COMMANDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("Why the last attempt failed", "molab runs logs RUN --stream traceback"),
         ("Record a job that ran outside molab", _RUN_ADOPT),
         ("Cancel the active attempt", "molab runs cancel RUN"),
+        ("Delete the run (cancel an active attempt first)", "molab runs delete RUN --yes"),
     ),
 }
 
