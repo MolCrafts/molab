@@ -73,17 +73,23 @@ def run_adopt(
     ] = None,
     product: Annotated[
         list[str] | None,
-        typer.Option("--product", help="TASK=PATH: what a task wrote (lands in out/TASK/)."),
+        typer.Option("--product", help="TASK=PATH: what a task wrote; moved into out/TASK/."),
     ] = None,
     job: Annotated[
-        list[Path] | None, typer.Option("--job", help="Scheduler script / stdout / stderr.")
+        list[Path] | None,
+        typer.Option("--job", help="Scheduler script / stdout / stderr; moved into jobs/."),
     ] = None,
-    log: Annotated[Path | None, typer.Option("--log", help="The job's own log (run.log).")] = None,
+    log: Annotated[
+        Path | None, typer.Option("--log", help="The job's own log; moved in as run.log.")
+    ] = None,
     job_id: Annotated[
         list[str] | None, typer.Option("--job-id", help="Scheduler job id (repeatable).")
     ] = None,
     source: Annotated[
-        list[Path] | None, typer.Option("--source", help="A script the job ran (lands in source/).")
+        list[Path] | None,
+        typer.Option(
+            "--source", help="A script the job ran; copied into source/, the original stays."
+        ),
     ] = None,
     tracked: Annotated[
         Path | None,
@@ -121,9 +127,10 @@ def run_adopt(
     what it saw run, so no Milestone check is measured from it. A succeeded
     job is adopted with the script that ran it (``--source``, or ``--from``).
 
-    The files are moved (renamed, same filesystem) into the run's next
-    ``executions/eNN/``: products into ``out/<task>/``, scheduler files into
-    ``jobs/``, the log as ``run.log``, scripts into ``source/``. ``--from DIR``
+    Products move into the run's next ``executions/eNN/out/<task>/``,
+    scheduler files into ``jobs/`` and the log becomes ``run.log``: renamed on
+    one filesystem, copied and then removed from another (``/tmp``, scratch).
+    Scripts are copied into ``source/`` and stay where they are. ``--from DIR``
     folds a ``molab.track()`` directory: ``stdout.log`` / ``stderr.log`` and
     ``metrics.mlp.jsonl`` at the attempt root, and registers staged files
     as assets. ``--mode`` is ``initial`` for the run's first attempt. A later

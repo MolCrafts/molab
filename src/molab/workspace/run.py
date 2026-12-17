@@ -885,8 +885,11 @@ class Run(Folder):
         """Record a finished attempt that ran outside molab, moving its bytes in.
 
         For a job that already ran — a scheduler chain, a hand-launched
-        script — before its run was part of a workspace. The bytes are
-        renamed (same filesystem; nothing is copied) into the next ``eNN``:
+        script — before its run was part of a workspace. Its products, job
+        files and log are moved into the next ``eNN`` (renamed on one
+        filesystem; copied and then removed from another one, such as
+        ``/tmp``). Its source files are copied, so a working script stays
+        where it is:
 
         - ``products={"nve": "old/out"}`` — a directory becomes
           ``out/nve/``; a file, or each item of a sequence, lands inside
@@ -894,8 +897,9 @@ class Run(Folder):
         - ``jobs`` — scheduler stdout/stderr and submit scripts, flat in
           ``jobs/``.
         - ``log`` — the attempt's own log, as ``run.log``.
-        - ``source`` — the script(s) the job ran, flat in ``source/``, so an
-          adopted attempt still points at its code.
+        - ``source`` — the script(s) the job ran, copied flat into
+          ``source/``, so an adopted attempt still points at its code and
+          the originals stay in place.
         - ``tracked`` — a ``molab.track()`` offline directory (D94): its
           ``stdout.log`` / ``stderr.log`` land at the attempt root, each
           ``*.mlp.jsonl`` lands beside them as evidence, and each staged
@@ -915,7 +919,7 @@ class Run(Folder):
             products: Task name -> what that task wrote.
             jobs: Scheduler evidence files.
             log: The attempt's log file.
-            source: Source files the job ran (moved into ``source/``).
+            source: Source files the job ran (copied into ``source/``).
             mode: How this attempt relates to earlier ones (``create``'s rules).
             based_on_execution_id: The predecessor, when *mode* needs one.
             executor: Executor facts, e.g. ``{"scheduler": "slurm", "job_ids": [...]}``.
@@ -946,7 +950,7 @@ class Run(Folder):
         moves.extend((item, f"{JOBS.name}/{Path(item).name}") for item in jobs)
         if log is not None:
             moves.append((log, "run.log"))
-        moves.extend((item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source)
+        copies = [(item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source]
         from .domain import ExecutionOrigin
         from .execution_fields import STDIO_FILES
         from .tracking_staging import read_tracked
@@ -967,6 +971,7 @@ class Run(Folder):
             started_at=started_at,
             finished_at=finished_at,
             moves=moves,
+            copies=copies,
             mode=mode,
             based_on_execution_id=based_on_execution_id,
             executor=_submission_executor(executor),

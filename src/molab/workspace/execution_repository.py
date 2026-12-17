@@ -278,6 +278,14 @@ def _read_execution(fs: FileSystem, path: str) -> Execution:
     return _execution_from(document, path)
 
 
+def _copy_in(src: Path, target: Path) -> None:
+    """Copy *src* (a file or a directory) to *target*, keeping times; *src* stays."""
+    if src.is_dir():
+        shutil.copytree(src, target)
+    else:
+        shutil.copy2(src, target)
+
+
 class ExecutionRepository:
     """Own each Execution independently; never mutates Run history."""
 
@@ -424,6 +432,7 @@ class ExecutionRepository:
         started_at: datetime,
         finished_at: datetime,
         moves: Sequence[tuple[PathArg, str]] = (),
+        copies: Sequence[tuple[PathArg, str]] = (),
         mode: ExecutionMode = ExecutionMode.INITIAL,
         based_on_execution_id: str | None = None,
         executor: dict[str, JSONValue] | None = None,
@@ -434,20 +443,22 @@ class ExecutionRepository:
         """Record an attempt that already ran outside molab, sealed in one write.
 
         The attempt ran under a scheduler or by hand, before this run existed
-        in a workspace. Its bytes are *moved* (renamed; same filesystem only)
-        into the next ``eNN``, and the record is written once, already sealed,
-        with the times the attempt really started and finished. Nothing is
-        ever QUEUED or RUNNING, so no reaper or dashboard sees a live attempt
-        that is not one.
+        in a workspace. Its bytes are *moved* into the next ``eNN`` (a rename
+        on one filesystem; from another filesystem, a copy and then the
+        source's removal), except *copies*, which are copied and stay where
+        they are. The record is written once, already sealed, with the times
+        the attempt really started and finished. Nothing is ever QUEUED or
+        RUNNING, so no reaper or dashboard sees a live attempt that is not
+        one.
 
-        Each move is ``(source, attempt-relative destination)``. The
+        Each move or copy is ``(source, attempt-relative destination)``. The
         destination's first component must be a declared attempt directory
         (``out/nve``, ``jobs/slurm-1.out``) or an evidence file
-        (``run.log``). With *digest*, every moved path is hashed in place and
+        (``run.log``). With *digest*, every adopted path is hashed in place and
         recorded as ``EvidenceRef(kind="adopted")``, so the record proves which
-        bytes it adopted. If any move or hash fails, every completed move is
-        renamed back and the attempt directory removed: a refused adoption
-        leaves the source as it was and writes no record.
+        bytes it adopted. If any move, copy or hash fails, every completed move
+        is moved back and the attempt directory removed: a refused adoption
+        leaves the sources as they were and writes no record.
 
         A file worth citing is registered afterwards as an asset. This method
         only moves bytes into the attempt.
@@ -459,7 +470,9 @@ class ExecutionRepository:
             created_by: Who adopts the attempt.
             started_at: When the attempt started.
             finished_at: When the attempt ended.
-            moves: ``(source, destination)`` pairs.
+            moves: ``(source, destination)`` pairs whose source is moved in.
+            copies: ``(source, destination)`` pairs whose source is copied in
+                and left in place (a source snapshot).
             mode: How this attempt relates to earlier ones.
             based_on_execution_id: The predecessor, when *mode* needs one.
             executor: Executor facts (scheduler, job ids, host).
@@ -481,8 +494,11 @@ class ExecutionRepository:
             raise ValueError(f"cannot adopt an attempt in non-terminal status {status.value!r}")
         if not isinstance(self.fs, LocalFS):
             raise NotImplementedError("adopting an attempt moves local bytes; the disk is remote")
-        planned = [(Path(str(src)), _adopted_destination(dest)) for src, dest in moves]
-        for src, _dest in planned:
+        planned = [
+            *((Path(str(src)), _adopted_destination(dest), False) for src, dest in moves),
+            *((Path(str(src)), _adopted_destination(dest), True) for src, dest in copies),
+        ]
+        for src, _dest, _copy in planned:
             if not src.exists():
                 raise FileNotFoundError(f"cannot adopt {src}: it does not exist")
         self.fs.mkdir(self.executions_dir, parents=True, exist_ok=True)
@@ -502,13 +518,18 @@ class ExecutionRepository:
             done: list[tuple[Path, Path]] = []
             try:
                 adopted: list[EvidenceRef] = []
-                for src, dest in planned:
+                for src, dest, copy in planned:
                     target = attempt / dest
                     if target.exists():
                         raise FileExistsError(f"{dest} is adopted twice")
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    src.rename(target)
-                    done.append((src, target))
+                    if copy:
+                        _copy_in(src, target)
+                    else:
+                        # A rename on one filesystem; across filesystems (a job
+                        # in /tmp or on scratch) a copy, then the source removed.
+                        shutil.move(src, target)
+                        done.append((src, target))
                     if digest and dest not in _EVIDENCE_FILES.values():
                         content = content_ref(self.fs, target)
                         adopted.append(
@@ -543,7 +564,7 @@ class ExecutionRepository:
             except BaseException:
                 for src, target in reversed(done):
                     src.parent.mkdir(parents=True, exist_ok=True)
-                    target.rename(src)
+                    shutil.move(target, src)
                 shutil.rmtree(attempt, ignore_errors=True)
                 raise
         self._record("ExecutionAdopted", state, when=now)

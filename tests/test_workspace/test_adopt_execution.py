@@ -1,7 +1,8 @@
 """Adopting an attempt that ran outside molab (``Run.adopt_execution``).
 
 A finished scheduler job is recorded as a sealed attempt with its real
-times, and its bytes are renamed — never copied — into the attempt.
+times. Its products, job files and log are moved into the attempt (renamed
+on one filesystem); its source files are copied and stay where they are.
 """
 
 from __future__ import annotations
@@ -86,6 +87,31 @@ def test_a_refused_adoption_moves_everything_back_and_writes_nothing(run, arm):
     assert (arm / "out" / "nve.csv").is_file()
     assert run.executions == []
     assert not run.execution_dir("e01").exists()
+
+
+def test_files_on_another_filesystem_are_moved_in(run, arm, monkeypatch):
+    """Regression: adopting from /tmp failed with ``OSError: [Errno 18] Invalid
+    cross-device link`` because the move was a bare ``Path.rename``."""
+    import errno
+    import os
+
+    rename = os.rename
+
+    def cross_device(src, dst) -> None:
+        if str(src).startswith(str(arm)) or str(dst).startswith(str(arm)):
+            raise OSError(errno.EXDEV, "Invalid cross-device link", str(src))
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", cross_device)
+
+    run.adopt_execution(
+        started_at=T0, finished_at=T1, products={"nve": arm / "out"}, log=arm / "run.log"
+    )
+
+    attempt = run.execution_dir("e01")
+    assert (attempt / "out" / "nve" / "nve.csv").read_text() == "t,E\n0,1\n"
+    assert (attempt / "run.log").read_text() == "TARGET REACHED\n"
+    assert not (arm / "out").exists() and not (arm / "run.log").exists()
 
 
 def test_a_missing_source_is_refused_before_anything_moves(run, arm):
