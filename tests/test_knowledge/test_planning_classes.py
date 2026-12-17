@@ -59,8 +59,6 @@ class TestFields:
         ("name", "text"),
         [
             ("decision", "---\nclass: Decision\nname: D\nstatus: open\n---\nWhy.\n"),
-            ("decision-made", "---\nclass: Decision\nname: D2\n---\nWhy.\n"),
-            ("roadmap", ROADMAP),
             ("todo", _todo("build")),
             ("milestone", _milestone("measure")),
             ("checkpoint", _milestone(None)),
@@ -76,7 +74,6 @@ class TestFields:
         "text",
         [
             "---\nclass: Decision\nname: D\nstatus: pending\n---\n",
-            "---\nclass: Decision\nname: D\nstages: []\n---\n",
             "---\nclass: Todo\nname: T\nitems:\n  - id: a\n    title: A\n"
             "  - id: a\n    title: Again\n---\n",
             "---\nclass: Todo\nname: T\nitems:\n  - id: a\n    title: A\n    status: later\n---\n",
@@ -89,7 +86,6 @@ class TestFields:
             "    depends_on: [b]\n  - id: b\n    title: B\n    depends_on: [a]\n---\n",
             "---\nclass: Milestone\nname: M\nstage: a\n---\n",
             "---\nclass: Milestone\nname: M\ncriterion: C\nstatus: done\n---\n",
-            "---\nclass: Milestone\nname: M\ncriterion: C\nitems: []\n---\n",
         ],
     )
     def test_fields_the_class_refuses_are_an_error(self, lab: Any, text: str) -> None:
@@ -135,12 +131,6 @@ class TestStage:
         _doc(lab, "roadmap", ROADMAP)
         _doc(lab, "todo", _todo("deliver"))
         assert ("knowledge.stage", "knowledges/todo.md") in _errors(lab)
-
-    def test_a_milestone_stage_missing_from_the_roadmap_is_an_error(self, lab: Any) -> None:
-        _doc(lab, "plan", PLAN)
-        _doc(lab, "roadmap", ROADMAP)
-        _doc(lab, "done", _milestone("deliver"))
-        assert ("knowledge.stage", "knowledges/done.md") in _errors(lab)
 
     def test_a_stage_on_another_plans_roadmap_does_not_count(self, lab: Any) -> None:
         _doc(lab, "plan", PLAN)

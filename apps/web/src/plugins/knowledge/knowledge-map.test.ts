@@ -7,7 +7,6 @@ import {
   projectResearchMap,
   toResearchGraph,
 } from "./knowledge-map";
-import { foldedReferences, layoutKnowledgeMap } from "./map-layout";
 
 const root = "projects/a";
 const plan = `${root}/knowledges/plan.md`;
@@ -127,53 +126,12 @@ describe("project knowledge relations", () => {
     expect(projectKnowledgeMap(source, root).edges).toEqual(projectKnowledgeMap(graph, root).edges);
     expect(source.edges).toHaveLength(9);
   });
-
-  it("keeps structural direction, role folding and non-overlap", () => {
-    const map = projectKnowledgeMap(graph, root);
-    const placed = layoutKnowledgeMap(map);
-    const x = (id: string) => placed.find((node) => node.id === id)?.x ?? -1;
-    expect(x(plan)).toBeLessThan(x(finding));
-    expect(x(finding)).toBeLessThan(x(report));
-    expect(foldedReferences(map)).toEqual([false, false, true, false]);
-    for (const a of placed)
-      for (const b of placed) {
-        if (a.id === b.id) continue;
-        expect(
-          a.x + a.width <= b.x ||
-            b.x + b.width <= a.x ||
-            a.y + a.height <= b.y ||
-            b.y + b.height <= a.y,
-        ).toBe(true);
-      }
-  });
-
-  it("places cycles, isolated documents and empty projects without losing nodes", () => {
-    const map = projectKnowledgeMap(
-      { nodes: graph.nodes, edges: [link(plan, finding), link(finding, plan)] },
-      root,
-    );
-    expect(
-      layoutKnowledgeMap(map)
-        .map((node) => node.id)
-        .sort(),
-    ).toEqual([plan, finding, report].sort());
-    expect(foldedReferences(map)).toEqual([false, false]);
-    expect(layoutKnowledgeMap(projectKnowledgeMap(graph, "projects/empty"))).toEqual([]);
-  });
 });
 
 describe("research map integration", () => {
-  it("retains recorded verdicts, document classes and the full preview references", () => {
-    const hypothesis = `${root}/knowledges/hypothesis.md`;
-    const input = {
-      nodes: [...graph.nodes, doc(hypothesis, "Hypothesis")],
-      edges: [...graph.edges, link(hypothesis, finding, Edge.role.CONTRADICTS)],
-    };
-    const map = projectResearchMap(input, root, {
-      [hypothesis]: { verdict: "refuted" },
-    });
-    expect(map.nodes.find((node) => node.id === finding)?.note).toBe("Filed under e");
-    expect(map.nodes.find((node) => node.id === hypothesis)?.state).toBe("refuted");
+  it("keeps the full preview references and every arrow on the canvas", () => {
+    // The scoped map drops external references; the preview still lists them.
+    const map = projectResearchMap(graph, root, {});
     expect(map.nodes.find((node) => node.id === plan)?.refs).toContainEqual({
       target: "https://example.org",
       role: "cites",

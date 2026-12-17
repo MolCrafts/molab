@@ -29,36 +29,24 @@ describe("executionModeOptions", () => {
     expect(options.some((option) => option.value === ("retry" as never))).toBe(false);
   });
 
-  it("03a step 2 allows rerun and resume after a failure", () => {
-    expect(enabledOf(1, "failed")).toEqual([false, true, true, false]);
-  });
-
   it("03a step 3 refuses resume after success", () => {
     const options = executionModeOptions({ attempts: 2, basedOnStatus: "succeeded" });
     expect(options.map((option) => option.enabled)).toEqual([false, true, false, true]);
     expect(options[2]?.reason ?? "").toContain("succeeded");
   });
 
-  it("03a step 7 refuses rerun while queued", () => {
-    const options = executionModeOptions({ attempts: 5, basedOnStatus: "queued" });
-    expect(options.map((option) => option.enabled)).toEqual([false, false, false, false]);
-    expect(options[1]?.reason ?? "").toContain("cancel");
-  });
-
-  it("allows rerun and resume after cancelled, interrupted, or FAILED", () => {
-    for (const status of ["cancelled", "interrupted", "FAILED"]) {
+  it("03a step 2 allows rerun and resume after failed, cancelled, interrupted, or FAILED", () => {
+    for (const status of ["failed", "cancelled", "interrupted", "FAILED"]) {
       expect(enabledOf(2, status)).toEqual([false, true, true, false]);
     }
   });
 
-  it("refuses every mode while the predecessor is running", () => {
-    expect(enabledOf(1, "running")).toEqual([false, false, false, false]);
-  });
-
-  it("treats finalizing as still active", () => {
-    const options = executionModeOptions({ attempts: 1, basedOnStatus: "finalizing" });
-    expect(options.map((option) => option.enabled)).toEqual([false, false, false, false]);
-    expect(options[1]?.reason ?? "").toContain("cancel");
+  it("03a step 7 refuses every mode while the predecessor is queued, running or finalizing", () => {
+    for (const status of ["queued", "running", "finalizing"]) {
+      const options = executionModeOptions({ attempts: 5, basedOnStatus: status });
+      expect(options.map((option) => option.enabled)).toEqual([false, false, false, false]);
+      expect(options[1]?.reason ?? "").toContain("cancel");
+    }
   });
 
   it("refuses a new attempt while another attempt is still active", () => {

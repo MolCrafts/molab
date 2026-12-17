@@ -17,14 +17,9 @@ describe("visiblePreorder", () => {
     ]),
   ];
 
-  it("skips collapsed subtrees and nodes without selectionKey", () => {
-    const expanded = new Set<string>(["p"]);
-    expect(visiblePreorder(tree, expanded)).toEqual(["ws/p", "ws/p/e", "ws/p/e2"]);
-  });
-
-  it("includes expanded children in display order", () => {
-    const expanded = new Set<string>(["p", "e"]);
-    expect(visiblePreorder(tree, expanded)).toEqual([
+  it("skips collapsed subtrees and includes expanded children in display order", () => {
+    expect(visiblePreorder(tree, new Set<string>(["p"]))).toEqual(["ws/p", "ws/p/e", "ws/p/e2"]);
+    expect(visiblePreorder(tree, new Set<string>(["p", "e"]))).toEqual([
       "ws/p",
       "ws/p/e",
       "ws/p/e/r1",

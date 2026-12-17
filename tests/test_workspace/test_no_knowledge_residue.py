@@ -1,175 +1,90 @@
-"""Residue scan: workspace source carries no knowledge vocabulary.
+"""``molab.workspace`` carries no knowledge vocabulary and owns no knowledge verb.
 
-Identifiers, literals, docstrings and comments under ``src/molab/workspace/``
-are all in scope. The allowlist is empty.
+Workspace never imports knowledge and carries no knowledge vocabulary
+(AGENTS.md hard invariants). The knowledge verbs moved to ``molab.knowledge``
+(crossref-03..08); this pins the workspace end of that cut. Every byte of
+every source file — identifiers, literals, docstrings and comments — and every
+file name under ``src/molab/workspace/`` is in scope; the allowlist is empty.
 """
 
 from __future__ import annotations
 
-import ast
-import re
+import importlib
+import importlib.util
 from pathlib import Path
 
-import pytest
-
 import molab
+import molab.workspace
 
 WORKSPACE = Path(molab.__file__).resolve().parent / "workspace"
 
-#: Nothing under workspace may carry the word.
-ALLOWED_NAMES = frozenset()
+#: Modules the workspace shed. ``find_spec`` is the source of truth: a module
+#: absent from disk but still importable (a stale ``.pyc``, a re-export) would
+#: be a failed severance, not a green one.
+SEVERED_MODULES = (
+    "molab.workspace.knowledge",
+    "molab.workspace.knowledge_write",
+    "molab.workspace.knowledge_mount",
+    "molab.workspace.harvest",
+    "molab.workspace.doc_embed",
+    "molab.workspace.bundle",
+    "molab.workspace.copilot",
+)
 
-#: A run of identifier characters — the unit a name, a literal or a stem is read in.
-_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
+#: Public names the cut removed (``summarize_entity`` was a re-export outside
+#: ``__all__``).
+SEVERED_NAMES = (
+    "PLAN_BOOK_NAME",
+    "EntitySummary",
+    "Finding",
+    "Knowledge",
+    "Observation",
+    "Plan",
+    "Report",
+    "SourceKind",
+    "SourceRef",
+    "KnowledgeRef",
+    "summarize_entity",
+)
 
-
-def _sources() -> list[Path]:
-    return [p for p in sorted(WORKSPACE.rglob("*.py")) if "__pycache__" not in p.parts]
-
-
-def _carries_knowledge(text: str) -> bool:
-    return "knowledge" in text.lower()
-
-
-def _tokens(text: str) -> list[str]:
-    """Every identifier-shaped run in *text* that carries the word ``knowledge``."""
-    return [word for word in _WORD.findall(text) if _carries_knowledge(word)]
-
-
-def _docstring_constants(tree: ast.Module) -> set[int]:
-    """The ``id()`` of every docstring constant node — prose, never a criterion."""
-    found: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        if not node.body:
-            continue
-        first = node.body[0]
-        if (
-            isinstance(first, ast.Expr)
-            and isinstance(first.value, ast.Constant)
-            and isinstance(first.value.value, str)
-        ):
-            found.add(id(first.value))
-    return found
-
-
-def _knowledge_imports(source: str) -> list[tuple[int, str]]:
-    """``(lineno, module)`` for every ``molab.knowledge`` import."""
-    out: list[tuple[int, str]] = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if module == "molab.knowledge" or module.startswith("molab.knowledge."):
-                out.append((node.lineno, module))
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "molab.knowledge" or alias.name.startswith("molab.knowledge."):
-                    out.append((node.lineno, alias.name))
-    return out
+#: Knowledge attributes no workspace entity may answer.
+SEVERED_VERBS = (
+    "add_knowledge",
+    "knowledge",
+    "set_knowledge",
+    "del_knowledge",
+    "has_knowledge",
+    "knowledges",
+    "harvest",
+)
 
 
-def _knowledge_tokens(source: str) -> list[tuple[int, str]]:
-    """``(lineno, token)`` for every knowledge-bearing name, literal or import.
-
-    Docstrings are skipped — prose is review-only (D12) — while a runtime string
-    literal is *not*: a name the code passes around is a name.
-    """
-    tree = ast.parse(source)
-    docstrings = _docstring_constants(tree)
-    found: set[tuple[int, str]] = set()
-
-    def add(lineno: int, text: str) -> None:
-        found.update((lineno, token) for token in _tokens(text))
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                add(node.lineno, alias.name)
-                if alias.asname is not None:
-                    add(node.lineno, alias.asname)
-        elif isinstance(node, ast.ImportFrom):
-            add(node.lineno, node.module or "")
-            for alias in node.names:
-                add(node.lineno, alias.name)
-                if alias.asname is not None:
-                    add(node.lineno, alias.asname)
-        elif isinstance(node, ast.Attribute):
-            add(node.lineno, node.attr)
-        elif isinstance(node, ast.Name):
-            add(node.lineno, node.id)
-        elif isinstance(node, ast.arg | ast.keyword):
-            add(node.lineno, node.arg or "")
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            add(node.lineno, node.name)
-        elif (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and id(node) not in docstrings
-        ):
-            add(node.lineno, node.value)
-    return sorted(found)
+def test_workspace_source_names_no_knowledge() -> None:
+    offenders = [
+        str(py.relative_to(WORKSPACE))
+        for py in sorted(WORKSPACE.rglob("*.py"))
+        if "__pycache__" not in py.parts
+        and ("knowledge" in py.stem.lower() or "knowledge" in py.read_text("utf-8").lower())
+    ]
+    assert not offenders, "workspace still names knowledge:\n  " + "\n  ".join(offenders)
 
 
-def _knowledge_stems() -> list[str]:
-    """Source files whose *stem* carries the word — a knowledge-named module."""
-    return [str(py.relative_to(WORKSPACE)) for py in _sources() if _carries_knowledge(py.stem)]
+def test_the_knowledge_surface_is_severed() -> None:
+    assert [m for m in SEVERED_MODULES if importlib.util.find_spec(m) is not None] == []
+    assert [n for n in SEVERED_NAMES if hasattr(molab.workspace, n)] == []
+    assert set(SEVERED_NAMES).isdisjoint(molab.workspace.__all__)
+    answered = [
+        f"{cls.__name__}.{verb}"
+        for cls in (molab.workspace.Project, molab.workspace.Experiment, molab.workspace.Run)
+        for verb in SEVERED_VERBS
+        if hasattr(cls, verb)
+    ]
+    assert answered == []
 
 
-class TestNoKnowledgeResidue:
-    @pytest.mark.unit
-    def test_no_knowledge_import_under_workspace(self) -> None:
-        offenders = [
-            f"{py.relative_to(WORKSPACE)}:{lineno}: {module}"
-            for py in _sources()
-            for lineno, module in _knowledge_imports(py.read_text(encoding="utf-8"))
-        ]
-        assert not offenders, "still importing molab.knowledge:\n  " + "\n  ".join(offenders)
+def test_every_public_name_resolves() -> None:
+    workspace = importlib.import_module("molab.workspace")
 
-    @pytest.mark.unit
-    def test_workspace_source_has_no_knowledge_token(self) -> None:
-        scanned = {py: _knowledge_tokens(py.read_text(encoding="utf-8")) for py in _sources()}
-        offenders = [
-            f"{py.relative_to(WORKSPACE)}:{lineno}: {token}"
-            for py, tokens in scanned.items()
-            for lineno, token in tokens
-            if token not in ALLOWED_NAMES
-        ]
-        offenders += [f"{stem}: knowledge-named module" for stem in _knowledge_stems()]
-        assert not offenders, "knowledge-named name remains:\n  " + "\n  ".join(offenders)
-
-    @pytest.mark.unit
-    def test_workspace_prose_names_no_knowledge(self) -> None:
-        offenders = [
-            str(py.relative_to(WORKSPACE))
-            for py in _sources()
-            if "knowledge" in py.read_text(encoding="utf-8").lower()
-        ]
-        assert not offenders, "prose still names knowledge:\n  " + "\n  ".join(offenders)
-
-    @pytest.mark.unit
-    def test_detector_sees_a_planted_name(self) -> None:
-        found = _knowledge_tokens("KnowledgeRef = 1\nx = 'knowledges'\n")
-
-        assert (1, "KnowledgeRef") in found
-        assert (2, "knowledges") in found
-
-    @pytest.mark.unit
-    @pytest.mark.parametrize(
-        "symbol",
-        [
-            "_prefetch_knowledge_children",
-            "_KNOWLEDGE_SKIP_DEFAULT",
-            "_check_knowledge_container",
-            "NON_CONCEPT_SUBDIRS",
-            "_check_strays",
-            "KnowledgeRef",
-        ],
-    )
-    def test_deleted_symbol_leaves_no_identifier(self, symbol: str) -> None:
-        offenders = [
-            str(py.relative_to(WORKSPACE))
-            for py in _sources()
-            if symbol in py.read_text(encoding="utf-8")
-        ]
-        assert not offenders, f"{symbol!r} still present in: {offenders}"
+    assert workspace.__all__
+    for name in workspace.__all__:
+        assert getattr(workspace, name, None) is not None, name

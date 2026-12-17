@@ -22,6 +22,7 @@ _TRICKY: dict[str, object] = {
     "params": {
         "switch": "on",
         "answer": "no",
+        "agree": "yes",
         "yes_bool": True,
         "code": "0123",
         "nested": {"flag": "off", "list": ["y", "n", "~", "null", ""]},
@@ -53,30 +54,14 @@ class TestRoundTrip:
         meta, body = frontmatter.split(text)
 
         assert meta == _TRICKY
+        assert list(meta) == list(_TRICKY)  # keys keep their order
+        assert all(isinstance(meta[key], float) for key in ("small", "huge", "tenth"))
         assert body == "# body\n"
-
-    @pytest.mark.parametrize("value", ["on", "no", "yes", "off", "0123", "2026-10-04T12:00:00"])
-    def test_a_string_yaml_11_would_retype_is_quoted(self, value: str) -> None:
-        text = frontmatter.dump({"v": value}, "")
-
-        assert f"v: '{value}'" in text
-        assert frontmatter.split(text)[0] == {"v": value}
-
-    def test_floats_keep_their_value(self) -> None:
-        meta, _ = frontmatter.split(frontmatter.dump({"a": 1e-3, "b": 1e20, "c": 0.1}, ""))
-
-        assert meta == {"a": 1e-3, "b": 1e20, "c": 0.1}
-        assert all(isinstance(value, float) for value in meta.values())
 
     def test_an_unquoted_timestamp_reads_as_a_string(self) -> None:
         meta, _ = frontmatter.split("---\ncreated_at: 2026-10-04T12:00:00\n---\n")
 
         assert meta == {"created_at": "2026-10-04T12:00:00"}
-
-    def test_keys_keep_their_order(self) -> None:
-        text = frontmatter.dump({"index": {"children": []}, "type": "t", "id": "x"}, "")
-
-        assert list(frontmatter.split(text)[0]) == ["index", "type", "id"]
 
     def test_the_top_level_is_block_style(self) -> None:
         text = frontmatter.dump({"type": "t", "id": "x"}, "")
@@ -109,7 +94,6 @@ class TestTolerance:
         "text",
         [
             "---\nkey: [unterminated\n---\nbody\n",
-            "---\n: : :\n  - bad\n---\nbody\n",
             "---\n- a list\n- not a map\n---\nbody\n",
             "---\nkey: value\nno closing fence\n",
         ],
@@ -140,28 +124,13 @@ class TestReadHead:
 
         assert head is not None and head["tags"] == tags
 
-    def test_every_key_of_the_head_is_read(self, tmp_path: Path) -> None:
-        """No key is special: an ``index:`` an older molab wrote is read like any other."""
-        path = tmp_path / "index.md"
-        path.write_text("---\ntype: t\nindex:\n  children:\n  - name: a\nid: x\n---\n")
-
-        assert frontmatter.read_head(LocalFS(), path) == {
-            "type": "t",
-            "index": {"children": [{"name": "a"}]},
-            "id": "x",
-        }
-
-    def test_missing_unfenced_and_unterminated_files_have_no_head(self, tmp_path: Path) -> None:
+    def test_headless_files_have_no_head_and_broken_yaml_an_empty_one(self, tmp_path: Path) -> None:
         fs = LocalFS()
         (tmp_path / "plain.md").write_text("# no head\n")
         (tmp_path / "open.md").write_text("---\ntype: t\n")
+        (tmp_path / "broken.md").write_text("---\nkey: [unterminated\n---\nbody\n")
 
         assert frontmatter.read_head(fs, tmp_path / "missing.md") is None
         assert frontmatter.read_head(fs, tmp_path / "plain.md") is None
         assert frontmatter.read_head(fs, tmp_path / "open.md") is None
-
-    def test_broken_yaml_is_an_empty_head(self, tmp_path: Path) -> None:
-        path = tmp_path / "index.md"
-        path.write_text("---\nkey: [unterminated\n---\nbody\n")
-
-        assert frontmatter.read_head(LocalFS(), path) == {}
+        assert frontmatter.read_head(fs, tmp_path / "broken.md") == {}

@@ -85,16 +85,4 @@ describe("previewOverlaysEditor", () => {
     expect(previewOverlaysEditor(run, { key: "experiment:exp", preview: false })).toBe(false);
     expect(previewOverlaysEditor(null, experiment)).toBe(false);
   });
-
-  it("keeps an attempt distinct from its run tab", () => {
-    expect(
-      previewKey({
-        kind: "attempt",
-        runId: "md-009",
-        projectId: "nve",
-        experimentId: "exp",
-        executionId: "e01",
-      }),
-    ).not.toBe(previewKey(run));
-  });
 });

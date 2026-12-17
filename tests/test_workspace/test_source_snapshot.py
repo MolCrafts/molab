@@ -71,7 +71,12 @@ class TestSourceManifest:
         m = source_manifest(src / "entry.py", now=_NOW)
 
         assert m.entrypoint == "entry.py"
+        assert m.locator == str((src / "entry.py").resolve())
         assert [f.name for f in m.files] == ["entry.py", "helper.py"]
+        assert [f.sha256 for f in m.files] == [
+            compute_content_hash(src / "entry.py"),
+            compute_content_hash(src / "helper.py"),
+        ]
 
     def test_same_basename_in_two_packages_stays_two_files(self, tmp_path: Path) -> None:
         from molab.workspace.source_snapshot import copy_sources, source_manifest
@@ -151,35 +156,6 @@ class TestSourceManifest:
         os.utime(helper, ns=(original.st_atime_ns, original.st_mtime_ns))
 
         assert local_import_digest(src / "entry.py") != before
-
-    def test_locator_is_the_resolved_entrypoint(self, tmp_path: Path) -> None:
-        from molab.workspace.source_snapshot import source_manifest
-
-        src = _closure_fixture(tmp_path)
-
-        m = source_manifest(src / "entry.py", now=_NOW)
-
-        assert m.locator == str((src / "entry.py").resolve())
-
-    def test_digests_are_of_the_originals(self, tmp_path: Path) -> None:
-        from molab.workspace.source_snapshot import source_manifest
-
-        src = _closure_fixture(tmp_path)
-
-        m = source_manifest(src / "entry.py", now=_NOW)
-
-        for f in m.files:
-            assert f.sha256.startswith("sha256:")
-            assert f.sha256 == compute_content_hash(src / f.name)
-
-    def test_captured_at_is_the_injected_now(self, tmp_path: Path) -> None:
-        from molab.workspace.source_snapshot import source_manifest
-
-        src = _closure_fixture(tmp_path)
-
-        m = source_manifest(src / "entry.py", now=_NOW)
-
-        assert m.captured_at == _NOW
 
     def test_outside_a_repository_vcs_state_is_unknown(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -338,7 +314,9 @@ class TestCopySources:
         m = source_manifest(src / "entry.py", now=_NOW)
 
         copy_sources(m, execution_dir)
+        copy_sources(m, execution_dir)  # a second call overwrites with the same bytes
 
+        assert {p.name for p in (execution_dir / "source").iterdir()} == {"entry.py", "helper.py"}
         for name in ("entry.py", "helper.py"):
             assert (execution_dir / "source" / name).read_bytes() == (src / name).read_bytes()
 
@@ -369,18 +347,3 @@ class TestCopySources:
 
         with pytest.raises(SourceCaptureError):
             copy_sources(m, tmp_path / "e01")
-
-    def test_second_call_overwrites_with_the_same_bytes(self, tmp_path: Path) -> None:
-        from molab.workspace.source_snapshot import copy_sources, source_manifest
-
-        src = _closure_fixture(tmp_path)
-        execution_dir = tmp_path / "e01"
-        m = source_manifest(src / "entry.py", now=_NOW)
-
-        copy_sources(m, execution_dir)
-        first = {p.name: p.read_bytes() for p in (execution_dir / "source").iterdir()}
-        copy_sources(m, execution_dir)
-        second = {p.name: p.read_bytes() for p in (execution_dir / "source").iterdir()}
-
-        assert second == first
-        assert set(first) == {"entry.py", "helper.py"}

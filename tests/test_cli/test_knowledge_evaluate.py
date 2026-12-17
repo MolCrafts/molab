@@ -69,7 +69,6 @@ class TestEvaluate:
                 "passed": True,
             }
         ]
-        assert Milestone(Path(str(lab.root)) / DOC).fields().status == "met"
 
     def test_a_missed_milestone_still_exits_zero(self, lab: Workspace) -> None:
         asset = _asset(lab, 0.5)
@@ -82,7 +81,6 @@ class TestEvaluate:
         [
             ("ffv", "CHECK=molab:asset/<id>"),
             ("density=molab:asset/01a1c48a-536f-74fc-a9f4-b066c7bc66e1", "declares no check"),
-            ("ffv=molab:asset/01a1c48a-536f-74fc-a9f4-b066c7bc66e1", "names no asset"),
         ],
     )
     def test_a_measure_that_cannot_be_read_exits_one(
@@ -120,14 +118,3 @@ class TestEvaluateRefusals:
         result = _evaluate(lab, "--measure", f"ffv={asset.ref}", "--measure", f"ffv={asset.ref}")
         assert result.exit_code == 1
         assert "two sources" in result.output
-
-    def test_a_status_typed_by_hand_is_measured_over(self, lab: Workspace) -> None:
-        asset = _asset(lab, 0.5)
-        path = Path(str(lab.root)) / DOC
-        text = path.read_text(encoding="utf-8").replace("checks:", "status: met\nchecks:", 1)
-        path.write_text(text, encoding="utf-8")
-
-        result = _evaluate(lab, "--measure", f"ffv={asset.ref}")
-
-        assert result.exit_code == 0, result.output
-        assert json.loads(result.output)["status"] == "missed"

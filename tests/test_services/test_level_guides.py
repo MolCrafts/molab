@@ -8,6 +8,7 @@ validator does, points down to the next guide and up to the one above.
 
 from __future__ import annotations
 
+import functools
 import shlex
 import subprocess
 from pathlib import Path
@@ -50,10 +51,15 @@ def _guide(directory: Path) -> str:
     return (directory / "AGENTS.md").read_text(encoding="utf-8")
 
 
-def _leaf(argv: list[str]) -> Any:
+@functools.cache
+def _cli() -> Any:
     from molab.cli import app
 
-    command: Any = typer.main.get_command(app)
+    return typer.main.get_command(app)
+
+
+def _leaf(argv: list[str]) -> Any:
+    command: Any = _cli()
     for token in argv:
         children = getattr(command, "commands", None)
         if children is None:

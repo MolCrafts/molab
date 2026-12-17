@@ -60,34 +60,15 @@ def _render_text(run: Run) -> str:
 
 
 class TestDetailRun:
-    def test_does_not_raise(self, tmp_path: Path) -> None:
-        run = _run_with_record(tmp_path)
-
-        body = _detail_run(_node(run))
-
-        assert body
-
-    def test_status_is_latest_attempt_status(self, tmp_path: Path) -> None:
+    def test_the_panel_shows_the_latest_attempt(self, tmp_path: Path) -> None:
         text = _render_text(_run_with_record(tmp_path))
 
         assert "QUEUED" in text
-
-    def test_profile_hash_and_script_from_execution(self, tmp_path: Path) -> None:
-        text = _render_text(_run_with_record(tmp_path))
-
         assert "cpu" in text
         assert EXPECTED_HASH[:16] in text
         assert "/lab/s.py" in text
-
-    def test_executor_from_execution(self, tmp_path: Path) -> None:
-        text = _render_text(_run_with_record(tmp_path))
-
         assert "slurm" in text
         assert "4242" in text
-
-    def test_config_from_execution(self, tmp_path: Path) -> None:
-        text = _render_text(_run_with_record(tmp_path))
-
         assert '"nodes"' in text
 
 

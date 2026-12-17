@@ -45,15 +45,6 @@ def test_execution_id_is_its_directory_name(run) -> None:
     assert repo.execution_dir(state.id).endswith(f"/executions/{state.id}")
 
 
-def test_two_execution_repository_creates_get_distinct_ids(run) -> None:
-    run.materialize()
-    repo = _repo(run)
-    first = repo.create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT).id
-    repo.seal("e01", ExecutionStatus.CANCELLED)
-    second = repo.create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT).id
-    assert first != second
-
-
 class TestTimestampsStayComparable:
     """A record read back must be orderable against every other record.
 

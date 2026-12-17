@@ -1,14 +1,15 @@
 """Unit tests for the cross-layer ``molab.ids`` primitive module.
 
 ``molab.ids`` holds the pure id / slug / content-hash helpers promoted
-out of ``molab.workspace.utils`` (okf-01-01) so the ``molab.knowledge``
-bottom layer can cite them without importing workspace.
+out of ``molab.workspace.utils`` (okf-01-01); its layer-0 import lock is
+``tests/test_layer0.py``.
 """
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
+
+import pytest
 
 import molab.ids as ids
 from molab.ids import (
@@ -21,44 +22,6 @@ def test_slugify_lowercases_hyphenates_collapses() -> None:
     assert slugify("Hello   World") == "hello-world"
     assert slugify("My_Cool  Project!!") == "my-cool-project"
     assert slugify("a---b") == "a-b"
-
-
-def test_compute_content_hash_file_prefix_and_stability(tmp_path: Path) -> None:
-    f1 = tmp_path / "a.bin"
-    f2 = tmp_path / "b.bin"
-    f1.write_bytes(b"identical bytes")
-    f2.write_bytes(b"identical bytes")
-    h1 = compute_content_hash(f1)
-    h2 = compute_content_hash(f2)
-    assert h1.startswith("sha256:")
-    assert h1 == h2  # stable for identical bytes
-
-
-def test_source_imports_no_workspace_or_upstream_layer() -> None:
-    """The primitive must not import workspace or any upstream layer.
-
-    Asserted at the AST level on the module's own source — the
-    enforceable layer-independence invariant (a runtime ``sys.modules``
-    probe is confounded by the eager ``molab/__init__.py``). Mirrors
-    ``tests/test_workspace/test_import_guard.py``.
-    """
-    forbidden = (
-        "molab.workspace",
-        "molab.workflow",
-        "molab.server",
-        "molab.cli",
-        "molab.plugins",
-        "molab.sweep",
-    )
-    source = Path(ids.__file__).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    offenders: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            offenders += [a.name for a in node.names if a.name.startswith(forbidden)]
-        elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(forbidden):
-            offenders.append(node.module)
-    assert offenders == [], f"molab.ids imports forbidden modules: {offenders}"
 
 
 class TestHashChunking:
@@ -82,45 +45,31 @@ class TestHashBytes:
 
         assert ids.hash_bytes(payload) == compute_content_hash(target)
 
-    def test_carries_the_algorithm_prefix(self) -> None:
-        assert ids.hash_bytes(b"x").startswith("sha256:")
-
 
 class TestHashCopyFusion:
-    def test_digest_equals_a_separate_hash_of_the_copy(self, tmp_path: Path) -> None:
+    def test_copies_into_missing_parents_and_returns_the_copy_digest(self, tmp_path: Path) -> None:
         src = tmp_path / "src.bin"
         src.write_bytes(b"payload" * 5000)
-        dst = tmp_path / "dst.bin"
+        dst = tmp_path / "a" / "b" / "dst.bin"
 
         digest = ids.hash_copy(src, dst)
 
         ids.clear_hash_memo()
+        assert dst.read_bytes() == src.read_bytes()
         assert digest == compute_content_hash(dst) == compute_content_hash(src)
-
-    def test_creates_missing_parent_directories(self, tmp_path: Path) -> None:
-        src = tmp_path / "src.bin"
-        src.write_bytes(b"data")
-        dst = tmp_path / "a" / "b" / "c.bin"
-
-        ids.hash_copy(src, dst)
-
-        assert dst.read_bytes() == b"data"
 
 
 class TestHashMemoBounds:
-    def test_memo_does_not_grow_without_limit(self, tmp_path: Path) -> None:
+    def test_memo_does_not_grow_without_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(ids, "_HASH_MEMO_MAX", 8)
         ids.clear_hash_memo()
-        for i in range(ids._HASH_MEMO_MAX + 50):
+        for i in range(ids._HASH_MEMO_MAX + 5):
             target = tmp_path / f"f{i}.bin"
             target.write_bytes(str(i).encode())
             compute_content_hash(target)
 
-        assert len(ids._hash_memo) <= ids._HASH_MEMO_MAX
-        ids.clear_hash_memo()
-
-    def test_clear_empties_the_memo(self, tmp_path: Path) -> None:
-        target = tmp_path / "f.bin"
-        target.write_bytes(b"x")
-        compute_content_hash(target)
+        assert len(ids._hash_memo) == ids._HASH_MEMO_MAX
         ids.clear_hash_memo()
         assert len(ids._hash_memo) == 0

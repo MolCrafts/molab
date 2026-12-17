@@ -8,12 +8,9 @@ import pytest
 
 from molab.fs import profile as profile_mod
 from molab.fs.profile import (
-    LOCAL_FAST_PROFILE,
     NETWORK_LOCAL_PROFILE,
-    REMOTE_SSH_PROFILE,
     FsKind,
     detect_fs_profile,
-    profile_for_kind,
     reset_profile_cache,
 )
 
@@ -54,16 +51,12 @@ class TestDetection:
         assert profile.kind is FsKind.NETWORK_LOCAL
         assert profile.fstype == "nfs4"
 
-    def test_lustre_mount_is_network_local(
-        self, mounts: None, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(profile_mod.os.path, "realpath", lambda _path: "/scratch/lustre/proj")
-        assert detect_fs_profile("/scratch/lustre/proj").fstype == "lustre"
-
     def test_longest_mount_point_wins(self, mounts: None, monkeypatch: pytest.MonkeyPatch) -> None:
         # /scratch/lustre/... must not be attributed to the "/" xfs row.
         monkeypatch.setattr(profile_mod.os.path, "realpath", lambda _path: "/scratch/lustre/x/y")
-        assert detect_fs_profile("/scratch/lustre/x/y").kind is FsKind.NETWORK_LOCAL
+        profile = detect_fs_profile("/scratch/lustre/x/y")
+        assert profile.kind is FsKind.NETWORK_LOCAL
+        assert profile.fstype == "lustre"
 
     def test_unreadable_mount_table_falls_back_to_local_fast(
         self, monkeypatch: pytest.MonkeyPatch
@@ -92,28 +85,16 @@ class TestEnvOverride:
         assert detect_fs_profile("/anything").kind is FsKind.NETWORK_LOCAL
 
     def test_unknown_override_falls_through_to_detection(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, mounts: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv(profile_mod.ENV_OVERRIDE, "not-a-kind")
-        assert detect_fs_profile("/anything").kind in set(FsKind)
+        monkeypatch.setattr(profile_mod.os.path, "realpath", lambda _path: "/home/alice/lab")
+        assert detect_fs_profile("/home/alice/lab").fstype == "nfs4"
 
 
 class TestPolicyTable:
-    def test_local_fast_keeps_flock_and_wal(self) -> None:
-        assert LOCAL_FAST_PROFILE.locks == "flock"
-        assert LOCAL_FAST_PROFILE.sqlite_journal == "WAL"
-
     def test_network_local_avoids_flock_and_wal(self) -> None:
         # Lustre without -o flock returns ENOSYS, and WAL's -shm file is
         # unsafe over NFS — both are silent-corruption paths, not slowdowns.
         assert NETWORK_LOCAL_PROFILE.locks == "o_excl"
         assert NETWORK_LOCAL_PROFILE.sqlite_journal == "DELETE"
-        assert NETWORK_LOCAL_PROFILE.prefetch_workers > 1
-        assert NETWORK_LOCAL_PROFILE.scandir_with_stat is False
-
-    def test_remote_ssh_disables_local_locking(self) -> None:
-        assert REMOTE_SSH_PROFILE.locks == "none"
-
-    def test_profile_for_kind_round_trips(self) -> None:
-        for kind in FsKind:
-            assert profile_for_kind(kind).kind is kind

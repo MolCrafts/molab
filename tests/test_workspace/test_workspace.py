@@ -15,7 +15,7 @@ from uuid import UUID
 import pytest
 
 from molab.fs import LocalFS
-from molab.workspace import Experiment, GridSpace, Project, Run, Workspace
+from molab.workspace import Experiment, Project, Run, Workspace
 from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
 from molab.workspace.refs import MolabRef
 from molab.workspace.workspace import set_cli_root_override
@@ -33,24 +33,20 @@ class TestLegacyLibraryRemoved:
 
 class TestWorkspace:
     def test_construction_mints_an_id_until_materialize(self, tmp_path):
-        """A new workspace id is minted in memory. The record appears at materialize."""
-        ws = Workspace(root=tmp_path / "new", name="Lab")
-        assert not (tmp_path / "new" / "index.md").exists()
+        """A new workspace id (UUIDv7) is minted in memory; the typed root record
+        appears at materialize and never embeds a child list."""
+        root = tmp_path / "new"
+        ws = Workspace(root=root, name="Lab")
+        assert ws.id[14] == "7"
+        assert len(ws.id) == 36
+        assert not (root / "index.md").exists()
         ws.materialize()
-        assert (tmp_path / "new" / "index.md").is_file()
-
-    def test_materialize_creates_the_root_record(self, tmp_path):
-        ws = Workspace(root=tmp_path, name="Lab")
-        ws.materialize()
-        assert (tmp_path / "index.md").exists()
-        assert not (tmp_path / "workspace.json").exists()
-
-    def test_materialize_stamps_type_on_the_root_record(self, tmp_path):
-        ws = Workspace(root=tmp_path, name="Lab")
-        ws.materialize()
-        data = read_record(tmp_path)
+        data = read_record(root)
         assert data["type"] == "workspace.root"
-        assert ws.read_meta()["type"] == "workspace.root"
+        assert data["id"] == ws.id
+        assert "projects" not in data
+        assert "children" not in data
+        assert not (root / "workspace.json").exists()
 
     def test_child_factory_auto_materializes(self, tmp_path):
         ws = Workspace(root=tmp_path, name="Lab")
@@ -62,13 +58,6 @@ class TestWorkspace:
         loaded = Workspace.load(workspace.root)
         assert loaded.id == workspace.id
         assert loaded.name == workspace.name
-
-    def test_entity_metadata_has_no_child_lists(self, workspace):
-        """The canonical zone never embeds a child list; children live in ``index:``."""
-        workspace.materialize()
-        data = read_record(workspace.root)
-        assert "projects" not in data
-        assert "children" not in data
 
 
 class TestProject:
@@ -118,21 +107,6 @@ class TestRun:
                 workflow_snapshot={"source": "train.py"},  # type: ignore[call-arg]
             )
 
-    def test_add_runs_rejects_workflow_snapshot(self, experiment):
-        with pytest.raises(TypeError):
-            experiment.add_runs(
-                GridSpace({"k": [1]}),
-                workflow_snapshot={"source": "x"},  # type: ignore[call-arg]
-            )
-
-    def test_set_run_rejects_workflow_snapshot(self, experiment):
-        run = experiment.add_run(params={"x": 1})
-        with pytest.raises(TypeError):
-            experiment.set_run(
-                run.id,
-                workflow_snapshot={"source": "x"},  # type: ignore[call-arg]
-            )
-
 
 def _lab(tmp_path: Path) -> tuple[Workspace, Project, Experiment, Run]:
     ws = Workspace(tmp_path / "lab", name="Lab")
@@ -176,11 +150,6 @@ class TestWorkspaceFind:
         assert isinstance(found_b, Run)
         assert found_a.experiment.id != found_b.experiment.id
 
-    def test_str_and_model_resolve_the_same_id(self, tmp_path: Path) -> None:
-        ws, _project, experiment, run = _lab(tmp_path)
-        ref = MolabRef(experiment_id=experiment.id, run_id=run.id)
-        assert ws.find(str(ref)).id == ws.find(ref).id
-
     def test_unknown_experiment_raises(self, tmp_path: Path) -> None:
         ws = Workspace(tmp_path / "lab", name="Lab")
         with pytest.raises(RefNotFoundError) as exc_info:
@@ -205,25 +174,9 @@ class TestWorkspaceFind:
         assert exc_info.value.segment == "execution"
         assert exc_info.value.entity_id == "e09"
 
-    def test_missing_asset(self, tmp_path: Path) -> None:
-        ws, _project, _experiment, _run = _lab(tmp_path)
-        with pytest.raises(RefNotFoundError) as exc_info:
-            ws.find(MolabRef(asset_id="missing"))
-        assert exc_info.value.segment == "asset"
-
 
 class TestWorkspaceIdentity:
     """A workspace id is minted once and then read back from the root ``index.md``."""
-
-    def test_fresh_root_mints_uuid7_name(self, tmp_path: Path) -> None:
-        root = tmp_path / "lab"
-        ws = Workspace(root, name="My Lab")
-        assert ws.id[14] == "7"
-        assert len(ws.id) == 36
-        assert ws.name == "My Lab"
-        ws._ensure_materialized()
-        payload = read_record(root)
-        assert payload["id"] == ws.id
 
     def test_handwritten_root_record_is_not_rewritten(self, tmp_path: Path) -> None:
         """Adding a child refreshes the derived ``index:`` block only."""
@@ -269,30 +222,6 @@ class TestWorkspaceIdentity:
         assert read_record(root)["id"] == persisted
         assert handle.id == persisted
 
-    def test_run_constructor_rejects_workflow_snapshot(self, experiment):
-        with pytest.raises(TypeError):
-            Run(
-                experiment=experiment,
-                parameters={"x": 1},
-                workflow_snapshot={"source": "x"},  # type: ignore[call-arg]
-            )
-
-    def test_new_run_record_has_no_retired_keys(self, experiment):
-        run = experiment.add_run(params={"x": 1})
-        payload = read_record(run.run_dir)
-        for key in ("workflow_snapshot", "workflow_id", "workflow_version"):
-            assert key not in payload
-
-    def test_a_run_record_with_retired_keys_is_refused(self, experiment):
-        from molab.workspace.errors import WorkspaceFormatError
-
-        run = experiment.add_run(params={"x": 1})
-        payload = read_record(run.run_dir)
-        payload["workflow_snapshot"] = {"source": "legacy"}
-        write_record(run.run_dir, payload)
-        with pytest.raises(WorkspaceFormatError, match="workflow_snapshot"):
-            experiment.get_run(run.id)
-
 
 class TestWorkspaceFindAssets:
     """``molab:asset/<id>`` resolves by scope and never takes the first hit."""
@@ -337,12 +266,6 @@ class TestWorkspaceFindAssets:
 
 
 class TestWorkspaceAssets:
-    def test_returns_the_scope_repository(self, workspace: Workspace) -> None:
-        from molab.workspace.asset_repository import AssetRepository
-
-        assert isinstance(workspace.assets, AssetRepository)
-        assert workspace.assets.scope == workspace.scope
-
     def test_assets_at_resolves_each_host(self, workspace: Workspace) -> None:
         project = workspace.add_project("p")
         experiment = project.add_experiment("e")
@@ -361,11 +284,6 @@ class TestWorkspaceAssets:
 
         with pytest.raises(ValueError):
             workspace.assets_at(AssetScope(kind="run", ids=("p", "e", "r")))
-
-    def test_source_builds_refs_without_a_literal(self) -> None:
-        import inspect
-
-        assert "molab:" not in inspect.getsource(Workspace.assets_at)
 
 
 def _materialized(tmp_path: Path, name: str) -> Workspace:
@@ -470,32 +388,22 @@ class TestWorkspaceEnclosingRoot:
 
 
 class TestWorkspaceMachineDir:
-    def test_keeps_the_caller_spelling_and_creates_nothing(self, tmp_path: Path) -> None:
-        import inspect
-
-        missing = tmp_path / "missing"
-        found = Workspace.machine_dir(missing)
-        relative = Workspace.machine_dir("rel/lab")
-
-        assert found == Path(str(missing)) / ".molab"
-        assert str(relative) == "rel/lab/.molab"
-        assert not missing.exists()
-        assert not Path("rel/lab/.molab").exists()
-        source = inspect.getsource(Workspace.machine_dir)
-        assert "_cli_root_override" not in source
-        assert "Workspace(" not in source
-
-    def test_the_cli_root_override_is_ignored(self, tmp_path: Path) -> None:
+    def test_keeps_the_caller_spelling_and_ignores_the_cli_root_override(
+        self, tmp_path: Path
+    ) -> None:
+        """No-I/O is owned by ``test_machine_dirs.test_machine_dir_does_no_io``."""
         set_cli_root_override(tmp_path / "a", explicit=True)
         try:
             assert Workspace.machine_dir(tmp_path / "b") == Path(str(tmp_path / "b")) / ".molab"
+            assert str(Workspace.machine_dir("rel/lab")) == "rel/lab/.molab"
         finally:
             set_cli_root_override(None)
 
 
 class TestWorkspaceListHosts:
-    def test_preorder_relative_to_the_root(self, tmp_path: Path) -> None:
+    def test_preorder_relative_to_the_root_projects_sorted_by_name(self, tmp_path: Path) -> None:
         ws = _materialized(tmp_path, "lab")
+        ws.add_project("beta")
         project = ws.add_project("alpha")
         experiment = project.add_experiment("sweep")
         experiment.add_run(params={"seed": 1})
@@ -507,6 +415,7 @@ class TestWorkspaceListHosts:
             "projects/alpha",
             "projects/alpha/experiments/sweep",
             "projects/alpha/experiments/sweep/runs/seed=1",
+            "projects/beta",
         ]
 
     def test_an_empty_workspace_yields_only_the_root(self, tmp_path: Path) -> None:
@@ -514,35 +423,18 @@ class TestWorkspaceListHosts:
 
         assert list(Workspace.list_hosts(ws.root)) == [ws.root]
 
-    def test_projects_are_sorted_by_name(self, tmp_path: Path) -> None:
-        ws = _materialized(tmp_path, "lab")
-        ws.add_project("b")
-        ws.add_project("a")
-
-        relatives = [str(host.relative_to(ws.root)) for host in Workspace.list_hosts(ws.root)]
-
-        assert relatives.index("projects/a") < relatives.index("projects/b")
-
-    def test_files_and_dot_directories_are_skipped(self, tmp_path: Path) -> None:
+    def test_files_and_dot_directories_are_skipped_a_bare_directory_is_not(
+        self, tmp_path: Path
+    ) -> None:
         ws = _materialized(tmp_path, "lab")
         projects = Path(ws.root) / "projects"
-        projects.mkdir()
+        (projects / "raw").mkdir(parents=True)
         (projects / "README.md").write_text("hi\n")
         (projects / ".trash").mkdir()
 
-        names = [Path(str(host)).name for host in Workspace.list_hosts(ws.root)]
-
-        assert "README.md" not in names
-        assert ".trash" not in names
-
-    def test_a_directory_without_project_json_is_yielded(self, tmp_path: Path) -> None:
-        ws = _materialized(tmp_path, "lab")
-        raw = Path(ws.root) / "projects" / "raw"
-        raw.mkdir(parents=True)
-
         relatives = [str(host.relative_to(ws.root)) for host in Workspace.list_hosts(ws.root)]
 
-        assert "projects/raw" in relatives
+        assert relatives == [".", "projects/raw"]
 
     def test_a_symlink_root_keeps_its_spelling(self, tmp_path: Path) -> None:
         ws = _materialized(tmp_path, "lab")

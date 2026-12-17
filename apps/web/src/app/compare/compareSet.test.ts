@@ -93,11 +93,6 @@ const asEntry = (item: CompareItem): CompareEntry => ({
 });
 
 describe("refKey", () => {
-  it("is stable across calls for the same ref", () => {
-    const r = runRef("lab-v3", "peo-polar-length", "n-series", "n=8");
-    expect(refKey(r)).toBe(refKey({ ...r }));
-  });
-
   it("keeps four segments even when ids contain a slash", () => {
     expect(refKey(runRef("lab-v3", "a/b", "c/d", "e/f")).split("/")).toHaveLength(4);
   });
@@ -272,7 +267,6 @@ describe("mergeIntoBag", () => {
         siblingRuns: () => [n12],
       }),
     ).toThrow(SubtreeNotLoadedError);
-    expect(mergeIntoBag.length).toBeGreaterThan(0);
     expect(current).toHaveLength(1);
   });
 
@@ -302,9 +296,12 @@ describe("reorderItems and setItemCategory", () => {
     expect(reorderItems(current, 0, 9)).toBe(current);
   });
 
-  it("writes an empty category as ungrouped null", () => {
-    const next = setItemCategory([a], itemKey(a.ref), null);
-    expect(next[0].category).toBeNull();
+  it("sets a category on one item and keeps identity when nothing changes", () => {
+    const current = [a, b];
+    const next = setItemCategory(current, itemKey(a.ref), "seed");
+    expect(next[0].category).toBe("seed");
+    expect(next[1]).toBe(b);
+    expect(setItemCategory(current, itemKey(a.ref), null)).toBe(current);
   });
 });
 

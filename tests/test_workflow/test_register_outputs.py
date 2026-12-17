@@ -4,11 +4,12 @@ A body writes under ``ctx.workdir`` and returns ``ctx.register`` /
 ``RegisterAsset``. The engine registers the file and records
 ``molab:asset/<id>``. A later task receives the payload path. The working
 file stays under ``out/<task>/``. A cache hit returns that ref and does not
-register again.
+register again. A metric return is not an asset (``test_task_metrics``).
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,6 @@ from molab.workflow import (
     Workflow,
     WorkflowRuntime,
 )
-from molab.workflow.cache import Caching
 from molab.workspace import Workspace
 from molab.workspace.asset_repository import AssetRepository, assets_produced_by
 from molab.workspace.domain import ExecutionMode, ExecutionOrigin
@@ -75,53 +75,16 @@ class TestPromoteRegisterAsset:
         assert OUT.name in scratch.parts
         assert scratch.read_text(encoding="utf-8") == "atoms"
         assert Path(run.asset_path(asset.id)).read_text(encoding="utf-8") == "atoms"
+        assert [item.id for item in run.experiment.assets.list()] == [asset.id]
         assert result.outputs["consume"] == "atoms"
 
     @pytest.mark.asyncio
-    async def test_scalar_marker_return_is_the_ref(self, tmp_path: Path) -> None:
-        wf = Workflow(name="scalar")
-
-        @wf.task
-        async def export(ctx: TaskContext) -> RegisterAsset:
-            out = ctx.workdir / "a.txt"
-            out.write_text("x")
-            return RegisterAsset(out, title="a")
-
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
-
-        (asset,) = _produced(run, run.executions[-1].id)
-        assert result.outputs["export"] == asset.ref
-        assert Path(run.asset_path(asset.id)).read_text(encoding="utf-8") == "x"
-
-    @pytest.mark.asyncio
-    async def test_ctx_register_in_return_dict(self, tmp_path: Path) -> None:
-        wf = Workflow(name="verb")
-
-        @wf.task
-        async def export(ctx: TaskContext) -> dict:
-            out = ctx.workdir / "report.txt"
-            out.write_text("ok")
-            return {"report": ctx.register(out, title="report", mime="text/plain")}
-
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
-
-        (asset,) = _produced(run, run.executions[-1].id)
-        assert result.outputs["export"]["report"] == asset.ref
-        assert asset.media_type == "text/plain"
-
-    @pytest.mark.asyncio
-    async def test_pending_only_still_registers(self, tmp_path: Path) -> None:
+    async def test_unreturned_in_memory_bytes_still_register(self, tmp_path: Path) -> None:
         wf = Workflow(name="pending")
 
         @wf.task
         async def export(ctx: TaskContext) -> int:
-            out = ctx.workdir / "side.txt"
-            out.write_text("side")
-            ctx.register(out, title="side")
+            ctx.register(b"side", title="side.txt")
             return 1
 
         run = _new_run(tmp_path)
@@ -130,97 +93,31 @@ class TestPromoteRegisterAsset:
 
         assert result.outputs["export"] == 1
         eid = run.executions[-1].id
-        (asset,) = [item for item in _produced(run, eid) if item.title == "side"]
+        (asset,) = [item for item in _produced(run, eid) if item.title == "side.txt"]
         assert Path(run.asset_path(asset.id)).read_text(encoding="utf-8") == "side"
         assert (
             Path(run.run_dir) / "executions" / eid / OUT.name / "export" / "side.txt"
         ).read_text() == "side"
 
     @pytest.mark.asyncio
-    async def test_register_metric_appends_wal(self, tmp_path: Path) -> None:
-        wf = Workflow(name="metric")
-
-        @wf.task
-        async def measure(ctx: TaskContext) -> dict:
-            return {"n": ctx.register_metric("n_atoms", 42.0)}
-
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
-
-        assert result.outputs["measure"]["n"] == 42.0
-        eid = run.executions[-1].id
-        wal = Path(run.run_dir) / "executions" / eid / "metrics.mlp.jsonl"
-        assert wal.is_file()
-        assert "n_atoms" in wal.read_text(encoding="utf-8")
-        assert _produced(run, eid) == []
-
-    @pytest.mark.asyncio
-    async def test_cache_hit_returns_the_ref_without_a_new_asset(self, tmp_path: Path) -> None:
-        counters = {"export": 0}
-        wf = Workflow(name="cached-reg")
-
-        @wf.task
-        async def export(ctx: TaskContext) -> str:
-            counters["export"] += 1
-            out = ctx.workdir / "cached.txt"
-            out.write_text("cached")
-            return ctx.register(out, title="cached")
-
-        compiled = (wf).compile()
-        cache = Caching(store_dir=tmp_path / "shared-cache")
-        proj = Workspace(tmp_path / "lab").add_project(name="p")
-        run1 = proj.add_experiment(name="e1").add_run()
-        with run1.start() as ctx1:
-            r1 = await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        run2 = proj.add_experiment(name="e2").add_run()
-        with run2.start() as ctx2:
-            r2 = await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-
-        assert counters["export"] == 1
-        (asset,) = _produced(run1, run1.executions[-1].id)
-        assert r1.outputs["export"] == r2.outputs["export"] == asset.ref
-        assert _produced(run2, run2.executions[-1].id) == []
-        export_dir = run2.execution_dir(run2.executions[-1].id) / OUT.name / "export"
-        assert not (export_dir / "cached.txt").exists()
-
-    @pytest.mark.asyncio
-    async def test_title_lands_on_the_experiment(self, tmp_path: Path) -> None:
-        wf = Workflow(name="asset")
-
-        @wf.task
-        async def export(ctx: TaskContext) -> dict:
-            out = ctx.workdir / "portrait.png"
-            out.write_bytes(b"png")
-            return {"file": ctx.register(out, title="portrait", mime="image/png")}
-
-        run = _new_run(tmp_path)
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute((wf).compile(), run_context=ctx)
-
-        assert result.status == "succeeded"
-        (asset,) = run.experiment.assets.list()
-        assert asset.title == "portrait"
-        assert isinstance(asset.origin, ExecutionOrigin)
-        assert asset.origin.task == "export"
-        assert result.outputs["export"]["file"] == asset.ref
-
-    @pytest.mark.asyncio
     async def test_cache_hit_and_fresh_rerun_keep_one_asset(self, tmp_path: Path) -> None:
+        """A hit returns the stored ref (the node cache holds the ref string, not
+        bytes) and restores no file; a fresh rerun registers the same bytes
+        again and gets the same ref. A scalar marker return is the ref."""
         counters = {"export": 0}
         wf = Workflow(name="asset-cache")
 
         @wf.task
-        async def export(ctx: TaskContext) -> dict:
+        async def export(ctx: TaskContext) -> RegisterAsset:
             counters["export"] += 1
             out = ctx.workdir / "portrait.png"
             out.write_bytes(b"png")
-            return {"file": ctx.register(out, title="portrait", mime="image/png")}
+            return ctx.register(out, title="portrait", mime="image/png")
 
         compiled = (wf).compile()
         run = _new_run(tmp_path)
         with run.start() as ctx:
-            await WorkflowRuntime().execute(compiled, run_context=ctx)
+            first = await WorkflowRuntime().execute(compiled, run_context=ctx)
         with run.start(mode=ExecutionMode.RERUN) as ctx:
             hit = await WorkflowRuntime().execute(compiled, run_context=ctx)
         with run.start(mode=ExecutionMode.RERUN, bypass_cache=True) as ctx:
@@ -230,8 +127,18 @@ class TestPromoteRegisterAsset:
         assert counters["export"] == 2
         assets = run.experiment.assets.list()
         assert [asset.title for asset in assets] == ["portrait"]
-        assert hit.outputs["export"]["file"] == fresh.outputs["export"]["file"] == assets[0].ref
+        ref = assets[0].ref
+        assert ref.startswith("molab:asset/")
+        assert first.outputs["export"] == hit.outputs["export"] == fresh.outputs["export"] == ref
+        assert Path(run.asset_path(assets[0].id)).read_bytes() == b"png"
         assert _produced(run, "e02") == []
+        stored = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (run.machine_dir() / "cache").glob("*.json")
+        ]
+        assert stored
+        assert all(entry["result"]["result"] == ref for entry in stored)
+        assert not (run.execution_dir("e02") / OUT.name / "export" / "portrait.png").exists()
 
     @pytest.mark.asyncio
     async def test_register_failure_fails_the_task(self, tmp_path: Path, monkeypatch) -> None:

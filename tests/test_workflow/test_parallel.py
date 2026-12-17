@@ -31,39 +31,15 @@ from molab.workflow.types import Next
 
 
 class TestParallel:
-    def test_no_per_element_node_growth(self) -> None:
-        """The compiled task set is exactly the declared tasks, independent of
-        how many elements the parallel section fans out over.
-
-        The fan-out width is decided at run time from ``state.results[map_over]``
-        and never grows the compile-time task set.
-        """
-        wf = Workflow(name="no-per-elem-growth", entry="enumerate")
-
-        @wf.task
-        async def enumerate(ctx) -> list[int]:
-            return [10, 20, 30, 40]  # 4 elements
-
-        @wf.task
-        async def square(value: int) -> int:
-            return value * value
-
-        @wf.task
-        async def sum_results(values: list[int]) -> int:
-            return sum(values)
-
-        wf.parallel(map_over="enumerate", body="square", join="sum_results", max_concurrency=2)
-
-        compiled = (wf).compile()
-
-        assert {t.name for t in compiled._tasks} == {"enumerate", "square", "sum_results"}, (
-            f"Expected exactly 3 task entries, got {sorted(t.name for t in compiled._tasks)}"
-        )
-
     @pytest.mark.asyncio
-    async def test_happy_path_maps_then_reduces(self) -> None:
-        """Squarer + summer pipeline; ordered per-element list and reduced sum."""
-        wf = Workflow(name="parallel-happy", entry="enumerate")
+    async def test_maps_in_iteration_order_then_reduces_without_node_growth(self) -> None:
+        """Squarer + summer pipeline: the compiled task set is exactly the
+        declared tasks (the fan-out width is decided at run time and never grows
+        it), and the recorded per-element list is in iteration order even though
+        the bodies complete in reverse order."""
+        completion_order: list[int] = []
+
+        wf = Workflow(name="parallel-order", entry="enumerate")
 
         @wf.task
         async def enumerate(ctx) -> list[int]:
@@ -71,6 +47,10 @@ class TestParallel:
 
         @wf.task
         async def body(value: int) -> int:
+            # Element 1 yields the most → completes last; element 3 completes first.
+            for _ in range(4 - value):
+                await asyncio.sleep(0)
+            completion_order.append(value)
             return value * value
 
         @wf.task
@@ -78,50 +58,22 @@ class TestParallel:
             return sum(values)
 
         wf.parallel(map_over="enumerate", body="body", join="join", max_concurrency=3)
+        compiled = (wf).compile()
+        assert {t.name for t in compiled._tasks} == {"enumerate", "body", "join"}
 
-        result = await WorkflowRuntime().execute((wf).compile())
+        result = await WorkflowRuntime().execute(compiled)
         assert result.status == "succeeded"
+        assert completion_order == [3, 2, 1]
         assert result.outputs["body"] == [1, 4, 9]
         assert result.outputs["join"] == 14
 
     @pytest.mark.asyncio
-    async def test_records_iteration_order_not_completion_order(self) -> None:
-        """Body completion order does not affect the recorded list order.
-
-        Element 0 sleeps the longest; the recorded list MUST still be in
-        iteration order, not completion order.
-        """
-        wf = Workflow(name="parallel-order", entry="enumerate")
-
-        @wf.task
-        async def enumerate(ctx) -> list[float]:
-            # Sleeps in *reverse* — element 0 is slowest, element 4 fastest.
-            return [0.05, 0.04, 0.03, 0.02, 0.01]
-
-        @wf.task
-        async def body(delay: float) -> float:
-            await asyncio.sleep(delay)
-            return delay
-
-        @wf.task
-        async def join(values: list[float]) -> list[float]:
-            return list(values)
-
-        wf.parallel(map_over="enumerate", body="body", join="join", max_concurrency=5)
-
-        result = await WorkflowRuntime().execute((wf).compile())
-        assert result.status == "succeeded"
-        assert result.outputs["body"] == [0.05, 0.04, 0.03, 0.02, 0.01]
-        assert result.outputs["join"] == [0.05, 0.04, 0.03, 0.02, 0.01]
-
-    @pytest.mark.asyncio
     async def test_max_concurrency_caps_in_flight_bodies(self) -> None:
-        """Five sleeping body invocations run with ``max_concurrency=2``; the
-        instrumented in-flight counter never exceeds 2.
+        """Five body invocations run with ``max_concurrency=2``; the
+        instrumented in-flight counter reaches but never exceeds 2.
         """
         inflight = 0
         observed_max = 0
-        lock = asyncio.Lock()
 
         wf = Workflow(name="parallel-throttle", entry="enumerate")
 
@@ -132,15 +84,14 @@ class TestParallel:
         @wf.task
         async def body(value: int) -> int:
             nonlocal inflight, observed_max
-            async with lock:
-                inflight += 1
-                observed_max = max(observed_max, inflight)
+            inflight += 1
+            observed_max = max(observed_max, inflight)
             try:
-                await asyncio.sleep(0.05)
+                for _ in range(3):
+                    await asyncio.sleep(0)
                 return value
             finally:
-                async with lock:
-                    inflight -= 1
+                inflight -= 1
 
         @wf.task
         async def join(values: list[int]) -> int:
@@ -151,7 +102,7 @@ class TestParallel:
         result = await WorkflowRuntime().execute((wf).compile())
         assert result.status == "succeeded"
         assert result.outputs["join"] == 5
-        assert observed_max <= 2, f"Expected in-flight cap of 2, observed {observed_max}"
+        assert observed_max == 2, f"Expected in-flight cap of 2, observed {observed_max}"
 
     @pytest.mark.asyncio
     async def test_per_element_failure_captured_siblings_complete(self) -> None:

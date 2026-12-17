@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
-import { fileEditorMark, isEditorDirty, setEditorDirty } from "./dirtyEditors";
+import { fileEditorMark, isEditorDirty } from "./dirtyEditors";
 
 describe("dirty editors", () => {
   it("marks every view of a page under its base path, and nothing beside it", () => {
@@ -20,11 +20,5 @@ describe("dirty editors", () => {
     expect(isEditorDirty(new Set([fileEditorMark("a b.md")]), "/workspace?file=a%20b.md")).toBe(
       true,
     );
-  });
-
-  it("adds and removes a mark", () => {
-    setEditorDirty("/a", true);
-    setEditorDirty("/a", false);
-    expect(isEditorDirty(new Set(), "/a")).toBe(false);
   });
 });

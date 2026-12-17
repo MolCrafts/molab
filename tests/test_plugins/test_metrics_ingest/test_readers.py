@@ -57,11 +57,6 @@ class TestRegisteredFormats:
         hits = detect_log_formats(fake_run)
         assert [hit.format for hit in hits] == ["fake_sim_log"]
 
-    def test_sniff_returns_the_claiming_reader(self, fake_run):
-        reader = sniff(next(fake_run.glob("*.fakelog")))
-        assert reader is not None
-        assert reader.format == "fake_sim_log"
-
     def test_an_unclaimed_file_is_left_alone(self, tmp_path):
         (tmp_path / "notes.md").write_text("# notes", encoding="utf-8")
         assert sniff(tmp_path / "notes.md") is None

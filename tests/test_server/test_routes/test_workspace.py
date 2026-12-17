@@ -5,24 +5,17 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 from molab.knowledge import Note
-from molab.server.app import create_app
-from molab.server.dependencies import set_workspace_path_override
 from molab.server.routes import workspace as workspace_routes
 from molab.workspace import Workspace
 
 _IDEA_GOLDEN = {"path": "knowledges/idea.md", "cls": "Note", "title": "Idea"}
 
 
-def _client(tmp_path: Path, *, with_note: bool = False) -> TestClient:
+def _workspace(tmp_path: Path) -> Workspace:
     ws = Workspace(tmp_path / "ws", name="lab")
     ws.materialize()
-    if with_note:
-        Note(Path(str(ws.root)) / "knowledges" / "idea").write("# Idea\n")
-    set_workspace_path_override(Path(str(ws.root)))
-    return TestClient(create_app(serve_static=False))
+    return ws
 
 
 def _workspace_files(ws: Workspace) -> set[str]:
@@ -45,11 +38,11 @@ class TestContextConsumesProjection:
         assert "model_copy" not in module_src
         assert not hasattr(workspace_routes, "_knowledge_refs")
 
-    def test_context_projects_the_note_file(self, tmp_path: Path) -> None:
-        client = _client(tmp_path, with_note=True)
-        with client:
+    def test_context_projects_the_note_file(self, served, tmp_path: Path) -> None:
+        ws = _workspace(tmp_path)
+        Note(Path(str(ws.root)) / "knowledges" / "idea").write("# Idea\n")
+        with served(ws) as client:
             response = client.get("/api/workspace/context")
-        set_workspace_path_override(None)
         assert response.status_code == 200, response.text
         body = response.json()
         assert set(body) == {
@@ -67,22 +60,12 @@ class TestContextConsumesProjection:
         }
         assert body["knowledge"] == [_IDEA_GOLDEN]
 
-    def test_empty_workspace_projects_nothing(self, tmp_path: Path) -> None:
-        client = _client(tmp_path)
-        with client:
-            context = client.get("/api/workspace/context")
-        set_workspace_path_override(None)
-        assert context.status_code == 200, context.text
-        assert context.json()["knowledge"] == []
-
-    def test_focus_writes_nothing(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        ws.materialize()
+    def test_focus_writes_nothing(self, served, tmp_path: Path) -> None:
+        ws = _workspace(tmp_path)
         exp = ws.add_project("p").add_experiment("e")
         run = exp.add_run(params={"x": 1})
         before = _workspace_files(ws)
-        set_workspace_path_override(Path(str(ws.root)))
-        with TestClient(create_app(serve_static=False)) as client:
+        with served(ws) as client:
             response = client.get(
                 "/api/workspace/context",
                 params={
@@ -91,7 +74,6 @@ class TestContextConsumesProjection:
                     "runId": run.id,
                 },
             )
-        set_workspace_path_override(None)
         assert response.status_code == 200, response.text
         assert response.json()["focus"]["runId"] == run.id
         assert _workspace_files(ws) == before
@@ -175,8 +157,7 @@ class TestWorkspaceInfo:
     def test_unmigrated_legacy_asset_409(self, served, tmp_path: Path) -> None:
         from tests.support.legacy_assets import HELLO, LEGACY_ID, write_legacy_data_asset
 
-        ws = Workspace(tmp_path / "ws", name="lab")
-        ws.materialize()
+        ws = _workspace(tmp_path)
         write_legacy_data_asset(
             Path(ws.root),
             asset_id=LEGACY_ID,
@@ -196,20 +177,19 @@ class TestWorkspaceInfo:
 class TestReadWorkspaceFileBlob:
     """``/file/blob`` streams what a browser draws itself, and nothing that can script."""
 
-    def _blob(self, tmp_path: Path, name: str, data: bytes) -> tuple[int, bytes, str]:
-        client = _client(tmp_path)
+    def _blob(self, served, tmp_path: Path, name: str, data: bytes) -> tuple[int, bytes, str]:
+        ws = _workspace(tmp_path)
         (tmp_path / "ws" / name).write_bytes(data)
-        with client:
+        with served(ws) as client:
             response = client.get("/api/workspace/file/blob", params={"path": name})
-        set_workspace_path_override(None)
         return response.status_code, response.content, response.headers.get("content-type", "")
 
-    def test_streams_a_pdf(self, tmp_path: Path) -> None:
-        status, body, media = self._blob(tmp_path, "fig.pdf", b"%PDF-1.5\n")
+    def test_streams_a_pdf(self, served, tmp_path: Path) -> None:
+        status, body, media = self._blob(served, tmp_path, "fig.pdf", b"%PDF-1.5\n")
         assert status == 200
         assert body == b"%PDF-1.5\n"
         assert media == "application/pdf"
 
-    def test_refuses_svg(self, tmp_path: Path) -> None:
-        status, _, _ = self._blob(tmp_path, "fig.svg", b"<svg/>")
+    def test_refuses_svg(self, served, tmp_path: Path) -> None:
+        status, _, _ = self._blob(served, tmp_path, "fig.svg", b"<svg/>")
         assert status == 400

@@ -42,38 +42,23 @@ describe("claimableFiles", () => {
     unregisterMetricReaderContribution("t:lammps");
   });
 
-  it("claims a raw solver log, with nothing converted first", () => {
-    const claimed = claimableFiles([file("out/log.lammps")]);
-    expect(claimed.map((item) => item.reader.format)).toEqual(["lammps_log"]);
-  });
-
-  it("descends the nested tree the file API returns", () => {
+  it("claims declared files across the nested tree, carrying format and size", () => {
+    // The size lets a tailable source tell it grew.
     const claimed = claimableFiles([
       {
         name: "out",
         relPath: "out",
         type: "dir",
-        children: [file("out/log.lammps"), file("out/metrics.mlp.jsonl")],
+        children: [file("out/log.lammps"), file("out/metrics.mlp.jsonl", 4096)],
       },
-    ]);
-    expect(claimed.map((item) => item.path).sort()).toEqual([
-      "out/log.lammps",
-      "out/metrics.mlp.jsonl",
-    ]);
-  });
-
-  it("leaves alone every file no reader declared", () => {
-    const claimed = claimableFiles([
       file("run.json"),
       file("work/build_chain/leap.log"),
       file("out/cooled.data"),
     ]);
-    expect(claimed).toEqual([]);
-  });
-
-  it("carries the size through, so a tailable source can tell it grew", () => {
-    const claimed = claimableFiles([file("out/metrics.mlp.jsonl", 4096)]);
-    expect(claimed[0].size).toBe(4096);
+    expect(claimed.map((item) => [item.path, item.reader.format, item.size])).toEqual([
+      ["out/log.lammps", "lammps_log", 10],
+      ["out/metrics.mlp.jsonl", "mlp_jsonl", 4096],
+    ]);
   });
 
   it("picks up a format nothing here knows, once its reader is contributed", () => {

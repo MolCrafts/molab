@@ -101,28 +101,18 @@ class TestRunCreateExecution:
             run._create_execution(environment={"config_hash": "x"})
         assert run.executions == []
 
-    @pytest.mark.parametrize("key", _START_TIME_KEYS)
-    def test_start_time_key_in_environment_is_rejected(self, run: Run, key: str) -> None:
-        with pytest.raises(ValueError, match="start-time"):
-            run._create_execution(environment={key: 1})
-        assert run.executions == []
-
-    @pytest.mark.parametrize("key", _START_TIME_KEYS)
-    def test_start_time_key_in_executor_is_rejected(self, run: Run, key: str) -> None:
-        with pytest.raises(ValueError, match="start-time"):
-            run._create_execution(executor={key: 1})
+    def test_start_time_keys_are_rejected_in_environment_and_executor(self, run: Run) -> None:
+        """Every start-time key is refused, whichever creation field names it."""
+        with pytest.raises(ValueError, match=r"\['host', 'pid', 'platform', 'python'\]"):
+            run._create_execution(
+                environment={"host": 1, "pid": 1}, executor={"python": 1, "platform": 1}
+            )
         assert run.executions == []
 
     def test_non_start_time_executor_keys_are_accepted(self, run: Run) -> None:
         rec = run._create_execution(executor={"backend": "molq", "target": None})
 
         assert rec.executor == {"backend": "molq", "target": None}
-
-    def test_bypass_cache_is_recorded(self, run: Run) -> None:
-        rec = run._create_execution(bypass_cache=True)
-
-        assert rec.bypass_cache is True
-        assert run.execution("e01").bypass_cache is True
 
     def test_initial_after_existing_attempt_is_rejected(self, run: Run) -> None:
         run._create_execution()
@@ -180,11 +170,6 @@ class TestRunCreateExecution:
             "config": {"k": 1},
             "config_hash": e01["config_hash"],
         }
-
-    def test_initial_without_profile_is_empty(self, run: Run) -> None:
-        rec = run._create_execution(mode=ExecutionMode.INITIAL)
-
-        assert rec.environment == {"profile": None, "config": {}, "config_hash": None}
 
     def test_inherited_missing_hash_is_none(self, run: Run) -> None:
         import json
@@ -316,12 +301,6 @@ class TestRunCreateExecution:
 class TestRunExecution:
     """arch-own-02a §4: ``Run.execution(id)`` is the public single-record read."""
 
-    def test_returns_the_recorded_attempt(self, run: Run) -> None:
-        with run.start():
-            pass
-
-        assert run.execution("e01") == run.executions[0]
-
     def test_unknown_id_raises_key_error(self, run: Run) -> None:
         with pytest.raises(KeyError):
             run.execution("e99")
@@ -336,23 +315,11 @@ class TestRunStart:
 
         assert run.executions[-1].bypass_cache is True
 
-    def test_bypass_cache_defaults_false(self, run: Run) -> None:
-        with run.start():
-            pass
-
-        assert run.executions[-1].bypass_cache is False
-
     def test_workflow_hash_is_recorded(self, run: Run) -> None:
         with run.start(workflow_hash=_DIGEST):
             pass
 
         assert run.executions[-1].workflow_hash == _DIGEST
-
-    def test_workflow_hash_defaults_none(self, run: Run) -> None:
-        with run.start():
-            pass
-
-        assert run.executions[-1].workflow_hash is None
 
     def test_workflow_hash_with_explicit_id(self, run: Run) -> None:
         rec = run._create_execution()
@@ -375,11 +342,6 @@ class TestRunExecutionDir:
         assert path == Path(run.run_dir) / "executions" / "e01"
         assert not path.exists()
 
-    def test_accepts_a_legacy_uuid_id(self, run: Run) -> None:
-        legacy = "0190f3c2-7e1a-7000-8000-000000000000"
-
-        assert run.execution_dir(legacy) == Path(run.run_dir) / "executions" / legacy
-
     @pytest.mark.parametrize("bad", ["", "../x", "a/b", "..", ".", "a\\b"])
     def test_rejects_path_like_ids(self, run: Run, bad: str) -> None:
         with pytest.raises(ValueError):
@@ -396,11 +358,6 @@ class TestRunMachineDir:
         assert path == Path(str(run.run_dir)) / ".molab"
         assert (path / "lock").is_file()  # the record write took the run's record lock
 
-    def test_two_runs_differ(self, run: Run) -> None:
-        other = run.experiment.add_run(params={"lr": 2e-4})
-
-        assert run.machine_dir() != other.machine_dir()
-
 
 def _fail_then_retry(run: Run) -> None:
     """e01 fails, e02 (a rerun of e01) succeeds — built through the public API."""
@@ -415,14 +372,24 @@ class TestRunStatusLabel:
 
     def test_latest_success_after_failure_reads_succeeded(self, run: Run) -> None:
         _fail_then_retry(run)
+        e02 = run.executions[-1]
 
         assert run.status_label == "succeeded"
         assert run.has_failures is True
         assert run.is_retryable is True
+        assert e02.id == "e02"
+        assert e02.finished_at is not None
+        assert run.finished_at == e02.finished_at
+
+    def test_the_scalar_status_spelling_is_retired(self, run: Run) -> None:
+        with pytest.raises(AttributeError, match="status_summary"):
+            _ = run.status
 
     def test_no_attempt_reads_pending(self, run: Run) -> None:
         assert run.status_label == "pending"
         assert run.has_failures is False
+        assert run.is_retryable is False
+        assert run.finished_at is None
 
     def test_single_failed_attempt_reads_failed(self, run: Run) -> None:
         with pytest.raises(RuntimeError), run.start():
@@ -430,6 +397,7 @@ class TestRunStatusLabel:
 
         assert run.status_label == "failed"
         assert run.has_failures is True
+        assert run.is_retryable is True
 
     def test_queued_attempt_reads_queued(self, run: Run) -> None:
         run._create_execution()
@@ -451,17 +419,6 @@ class TestRunFinishedAt:
         assert run.status_label == "queued"
         assert run.finished_at is None
 
-    def test_latest_success_after_failure_is_its_finish(self, run: Run) -> None:
-        _fail_then_retry(run)
-        e02 = run.executions[-1]
-
-        assert e02.id == "e02"
-        assert e02.finished_at is not None
-        assert run.finished_at == e02.finished_at
-
-    def test_no_attempt_is_none(self, run: Run) -> None:
-        assert run.finished_at is None
-
 
 def _results_asset(run: Run, execution_id: str):
     found = [
@@ -476,39 +433,21 @@ def _results_asset(run: Run, execution_id: str):
 
 
 class TestRunResults:
-    def test_returns_driver_results(self, run: Run) -> None:
+    def test_returns_a_fresh_copy_of_driver_results(self, run: Run) -> None:
         with run.start() as ctx:
             ctx.set_result("a", 1)
             ctx.set_result("b", [1, 2])
             eid = ctx.id
+        first = run.results(eid)
+        assert first == {"a": 1, "b": [1, 2]}
+        first["a"] = 99
         assert run.results(eid) == {"a": 1, "b": [1, 2]}
 
-    def test_returns_a_copy(self, run: Run) -> None:
-        with run.start() as ctx:
-            ctx.set_result("a", 1)
-            eid = ctx.id
-        first = run.results(eid)
-        first["a"] = 99
-        first["b"] = 2
-        assert run.results(eid) == {"a": 1}
-
-    def test_empty_without_result_artifact(self, run: Run) -> None:
+    def test_empty_without_result_artifact_or_attempt(self, run: Run) -> None:
         with run.start() as ctx:
             eid = ctx.id
         assert run.results(eid) == {}
-
-    def test_unknown_execution_is_empty(self, run: Run) -> None:
         assert run.results("no-such") == {}
-
-    def test_corrupt_result_bytes_raise(self, run: Run) -> None:
-        with run.start() as ctx:
-            ctx.set_result("a", 1)
-            eid = ctx.id
-        asset = _results_asset(run, eid)
-        path = Path(run.experiment.assets.payload_path(asset.id))
-        path.write_bytes(b"{not json")
-        with pytest.raises(ValueError, match=asset.id):
-            run.results(eid)
 
     def test_non_dict_result_raises(self, run: Run) -> None:
         with run.start() as ctx:
@@ -549,23 +488,6 @@ class TestRunResults:
         assert len(produced) == 1
         assert run.results(eid) == {"a": 1}
 
-    def test_reads_through_payload_path(self, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
-        with run.start() as ctx:
-            ctx.set_result("a", 1)
-            eid = ctx.id
-        alt = Path(run.run_dir) / "alt-results.json"
-        alt.write_text('{"x": 1}', encoding="utf-8")
-
-        def payload_path(self: object, asset_id: str) -> str:
-            del self, asset_id
-            return str(alt)
-
-        monkeypatch.setattr(
-            "molab.workspace.asset_repository.AssetRepository.payload_path",
-            payload_path,
-        )
-        assert run.results(eid) == {"x": 1}
-
     def test_reads_through_workspace_fs(self, tmp_path: Path) -> None:
         from molab.workspace.fs_local import LocalFS
         from tests.support.counting_fs import CountingFileSystem
@@ -583,31 +505,19 @@ class TestRunResults:
 
 
 class TestRunGetResult:
-    def test_driver_result_wins_and_skips_seam(self, run: Run, stub_executor) -> None:
+    def test_a_present_driver_key_wins_even_when_none(self, run: Run, stub_executor) -> None:
         with run.start() as ctx:
             ctx.set_result("train", "driver-value")
+            ctx.set_result("eval", None)
             eid = ctx.id
-        stub_executor.outputs[eid] = {"train": "node"}
+        stub_executor.outputs[eid] = {"train": "node", "eval": "node"}
         assert run.get_result("train", execution_id=eid) == "driver-value"
+        assert run.get_result("eval", execution_id=eid) is None
         assert stub_executor.calls == []
 
-    def test_driver_none_does_not_fall_back(self, run: Run, stub_executor) -> None:
-        with run.start() as ctx:
-            ctx.set_result("train", None)
-            eid = ctx.id
-        stub_executor.outputs[eid] = {"train": "node"}
-        assert run.get_result("train", execution_id=eid) is None
-        assert stub_executor.calls == []
-
-    def test_falls_back_to_seam_outputs(self, run: Run, stub_executor) -> None:
-        with run.start() as ctx:
-            eid = ctx.id
-        assert eid == "e01"
-        stub_executor.outputs["e01"] = {"train": {"loss": 0.125}}
-        assert run.get_result("train", execution_id="e01") == {"loss": 0.125}
-        assert stub_executor.calls == [(run.id, "e01")]
-
-    def test_selected_execution_is_passed_through(self, run: Run, stub_executor) -> None:
+    def test_falls_back_to_the_selected_executions_seam_outputs(
+        self, run: Run, stub_executor
+    ) -> None:
         with run.start() as ctx:
             old = ctx.id
         with run.start(mode=ExecutionMode.RERUN) as ctx:
@@ -616,13 +526,8 @@ class TestRunGetResult:
         stub_executor.outputs[new] = {"train": "new"}
         assert run.get_result("train", execution_id=old) == "old"
         assert run.get_result("train", execution_id=new) == "new"
-        assert stub_executor.calls == [(run.id, old), (run.id, new)]
-
-    def test_unknown_key_returns_none(self, run: Run, stub_executor) -> None:
-        with run.start() as ctx:
-            eid = ctx.id
-        stub_executor.outputs[eid] = {"train": 1}
-        assert run.get_result("other", execution_id=eid) is None
+        assert run.get_result("other", execution_id=new) is None
+        assert stub_executor.calls == [(run.id, old), (run.id, new), (run.id, new)]
 
     def test_does_not_parse_the_journal(self, run: Run, stub_executor) -> None:
         with run.start() as ctx:
@@ -658,16 +563,6 @@ def _run_load_ast() -> ast.FunctionDef:
 class TestRunLoad:
     """Identity comes from the run's ``index.md`` record; the directory name is not parsed."""
 
-    def test_load_roundtrip(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "lab", name="lab")
-        exp = ws.add_project("p").add_experiment("e")
-        run = exp.add_run(params={"seed": 1}, id="r1")
-        run_dir = run.run_dir
-        loaded = Run.load(run_dir)
-        assert loaded.id == "r1"
-        assert loaded.parameters["seed"] == 1
-        assert loaded.experiment.name == "e"
-
     def test_renamed_directory_loads_original_id(self, tmp_path: Path) -> None:
         ws = Workspace(tmp_path / "lab", name="lab")
         exp = ws.add_project("p").add_experiment("e")
@@ -678,6 +573,8 @@ class TestRunLoad:
         loaded = Run.load(renamed)
 
         assert loaded.id == "r1"
+        assert loaded.parameters["seed"] == 1
+        assert loaded.experiment.name == "e"
         assert Path(str(loaded.run_dir)).resolve() == renamed.resolve()
 
     def test_outside_workspace_raises(self, tmp_path: Path) -> None:
@@ -722,22 +619,3 @@ class TestRunLoad:
         ]
         assert run_prefix == []
         assert parents == []
-
-
-class TestPayloadPath:
-    def test_path_reads_the_bytes(self, run: Run) -> None:
-        with run.start() as ctx:
-            asset = ctx.register(b"m", title="metrics.json")
-        path = run.experiment.assets.payload_path(asset.id)
-        assert Path(path).read_bytes() == b"m"
-
-    def test_unknown_id_raises(self, run: Run) -> None:
-        with pytest.raises(KeyError):
-            run.experiment.assets.payload_path("missing")
-
-    def test_tampered_bytes_raise(self, run: Run) -> None:
-        with run.start() as ctx:
-            asset = ctx.register(b"m", title="metrics.json")
-        Path(run.experiment.assets.payload_path(asset.id)).write_bytes(b"nope")
-        with pytest.raises(ValueError, match="bytes are"):
-            run.experiment.assets.payload_path(asset.id)

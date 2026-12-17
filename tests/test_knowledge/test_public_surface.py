@@ -16,11 +16,6 @@ import pytest
 
 import molab.knowledge as knowledge
 from molab.knowledge import Knowledge, Note
-from molab.knowledge.search import ConceptIndexEntry, SearchHit
-from molab.knowledge.sources import (
-    KnowledgeSourceStore,
-    SourcedHit,
-)
 from molab.workspace import Workspace
 
 #: ``module path`` → the attribute a caller imports from it.
@@ -29,27 +24,6 @@ PUBLIC_IMPORTS: tuple[tuple[str, str], ...] = (
     ("molab.knowledge.sources", "SourceNotFoundError"),
     ("molab.knowledge", "Knowledge"),
     ("molab.knowledge.errors", "KnowledgeNotFoundError"),
-)
-
-#: The names a caller must be able to import by name.
-REQUIRED_PUBLIC: tuple[str, ...] = (
-    "Knowledge",
-    "Note",
-    "Literature",
-    "Report",
-    "Finding",
-    "GeneratedPart",
-    "GeneratedParts",
-    "Goal",
-    "Plan",
-    "Roadmap",
-    "Todo",
-    "Milestone",
-    "Observation",
-    "Hypothesis",
-    "Decision",
-    "SourceRef",
-    "KnowledgeNotFoundError",
 )
 
 #: The whole exported surface, pinned — so a name added by 01-03 is not handed
@@ -88,18 +62,6 @@ PINNED_ALL: frozenset[str] = frozenset(
     }
 )
 
-#: This layer's own internals: real classes a caller reaches through a public
-#: verb, never through ``from molab.knowledge import …``.
-INTERNAL_NOT_PUBLIC: tuple[str, ...] = (
-    "Concept",
-    "ReferenceConcept",
-    "ConceptNotFoundError",
-    "Backlink",
-    "ConceptIndexEntry",
-    "LinkScan",
-    "extract_title",
-)
-
 
 @pytest.fixture
 def wiki(tmp_path: Path) -> Path:
@@ -109,11 +71,6 @@ def wiki(tmp_path: Path) -> Path:
     workspace.materialize()
     Note(workspace, "tg-cooling").write("# Cooling rate\n\nQuench at 10 K/ns to reach Tg.\n")
     return root
-
-
-def _workspace_hits(root: Path, query: str):
-    """The workspace searched as the unnamed source."""
-    return KnowledgeSourceStore(root).search(query, workspace_root=root, include_workspace=True)
 
 
 class TestPublicImports:
@@ -128,40 +85,6 @@ class TestPublicImports:
         from molab.knowledge.errors import KnowledgeNotFoundError
 
         assert issubclass(KnowledgeNotFoundError, LookupError)
-
-
-class TestTheRefFormat:
-    """``"<source>:<ref>"`` addresses a document across turns."""
-
-    def test_a_named_source_prefixes_its_name(self) -> None:
-        # Pinned at ``SourcedHit.ref`` — the one place the format is defined.
-        # Not driven end-to-end: ``KnowledgeSourceStore.search`` searches a *registered*
-        # source through the old walker, which descends directories only and so
-        # cannot see a ``knowledges/<slug>.md`` file document (the structural
-        # gap the document-as-file migration left; owned by no member of this
-        # chain). The workspace half below is end-to-end.
-        hit = SourcedHit(
-            source="lab",
-            hit=SearchHit(entry=ConceptIndexEntry(path="knowledges/tg-cooling.md", cls="Note")),
-            abs_path=None,
-            rank=1,
-        )
-
-        assert hit.ref == "lab:knowledges/tg-cooling.md"
-
-    def test_the_active_workspace_is_the_unnamed_source(self, wiki: Path) -> None:
-        # A bare ref (no prefix) means "the workspace": a read accepts a
-        # workspace-relative path with no source.
-        [hit] = _workspace_hits(wiki, "cooling")
-
-        assert [hit.ref] == ["knowledges/tg-cooling.md"]
-
-    def test_a_ref_round_trips_back_to_its_document(self, wiki: Path) -> None:
-        [hit] = _workspace_hits(wiki, "cooling")
-        source, _, rel = hit.ref.partition(":") if ":" in hit.ref else ("", "", hit.ref)
-
-        assert source == ""
-        assert Note(wiki / rel).exists()
 
 
 class TestTheSearchHitFields:
@@ -206,16 +129,10 @@ class TestTheInformationARefMustYield:
 class TestPublicAll:
     """``molab.knowledge.__all__`` is the Knowledge handle plus the document classes."""
 
-    @pytest.mark.parametrize("name", REQUIRED_PUBLIC)
-    def test_name_is_exported(self, name: str) -> None:
-        assert name in knowledge.__all__
-
     def test_the_whole_all_set_is_pinned(self) -> None:
+        # Equality, not a subset: a name added or an internal (``Concept``,
+        # ``ConceptNotFoundError``, ``Backlink`` ...) leaked both fail here.
         assert set(knowledge.__all__) == PINNED_ALL
-
-    @pytest.mark.parametrize("name", INTERNAL_NOT_PUBLIC)
-    def test_internal_name_is_not_exported(self, name: str) -> None:
-        assert name not in knowledge.__all__
 
     def test_every_public_name_is_knowledge_defined(self) -> None:
         """No public name is handed over from ``molab.workspace``.

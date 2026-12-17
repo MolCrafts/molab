@@ -57,13 +57,6 @@ class TestRunEnvironment:
         assert env["config"] == {"nodes": 2}
         assert env["script"] == "/lab/s.py"
 
-    def test_no_execution_returns_empty(self, tmp_path: Path) -> None:
-        from molab.cli._common import run_environment
-
-        run = _experiment(tmp_path).add_run(params={"x": 1})
-
-        assert run_environment(run) == {}
-
     def test_latest_attempt_wins(self, tmp_path: Path) -> None:
         from molab.cli._common import run_environment
 
@@ -103,9 +96,11 @@ class TestRunExecutorInfo:
         assert info["scheduler_job_id"] == "4242"
         assert info["backend"] == "molq"
 
-    def test_no_execution_returns_empty(self, tmp_path: Path) -> None:
-        from molab.cli._common import run_executor_info
 
-        run = _experiment(tmp_path).add_run(params={"x": 1})
+def test_a_run_without_an_execution_reads_empty(tmp_path: Path) -> None:
+    from molab.cli._common import run_environment, run_executor_info
 
-        assert run_executor_info(run) == {}
+    run = _experiment(tmp_path).add_run(params={"x": 1})
+
+    assert run_environment(run) == {}
+    assert run_executor_info(run) == {}

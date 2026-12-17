@@ -48,15 +48,9 @@ describe("groupLabels", () => {
     entry("pot-precision", "mace", "s3", "fp32-s0", { seed: 2 }),
   ];
 
-  it("labels every run individually under 'run', reusing the tray's shortening", () => {
+  it("labels each run alone under 'run' and shares a label per experiment, workspace, project", () => {
     expect(labelsOf(entries, { kind: "run" })).toEqual(["n=8", "n=12", "fp32-s0"]);
-  });
-
-  it("collapses runs of one experiment onto a shared label", () => {
     expect(labelsOf(entries, { kind: "experiment" })).toEqual(["n-series", "n-series", "s3"]);
-  });
-
-  it("groups by workspace and by project", () => {
     expect(labelsOf(entries, { kind: "workspace" })).toEqual(["lab-v3", "lab-v3", "pot-precision"]);
     expect(labelsOf(entries, { kind: "project" })).toEqual(["peo", "peo", "mace"]);
   });

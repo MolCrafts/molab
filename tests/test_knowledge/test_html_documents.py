@@ -47,7 +47,7 @@ class TestWrite:
         assert meta["name"] == "Tg page"
         assert meta["created_by"] == "t"
 
-    def test_create_stamps_created_at_once(self, lab: Any) -> None:
+    def test_create_stamps_created_at_once_in_either_format(self, lab: Any) -> None:
         doc = _html(lab)
         stamp = doc.frontmatter()["created_at"]
         assert isinstance(stamp, str)
@@ -56,10 +56,8 @@ class TestWrite:
         write_knowledge(lab, name="Tg page", of=Note, created_by="u", text="<p>new</p>")
         assert doc.frontmatter()["created_at"] == stamp
         assert doc.read() == "<p>new</p>"
-
-    def test_markdown_create_stamps_created_at_too(self, lab: Any) -> None:
-        doc = write_knowledge(lab, name="md", of=Note, created_by="t", text="x")
-        assert _ISO_SECONDS.match(str(doc.frontmatter()["created_at"]))
+        markdown = write_knowledge(lab, name="md", of=Note, created_by="t", text="x")
+        assert _ISO_SECONDS.match(str(markdown.frontmatter()["created_at"]))
 
     def test_an_existing_document_keeps_its_format(self, lab: Any) -> None:
         doc = _html(lab)

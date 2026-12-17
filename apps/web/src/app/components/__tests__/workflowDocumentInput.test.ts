@@ -17,11 +17,8 @@ const expectRejected = (text: string): void => {
 };
 
 describe("parseWorkflowDocumentInput", () => {
-  it("returns no document for an empty string", () => {
+  it("returns no document for blank input", () => {
     expect(parseWorkflowDocumentInput("")).toEqual({ ok: true, document: undefined });
-  });
-
-  it("returns no document for whitespace", () => {
     expect(parseWorkflowDocumentInput("  ")).toEqual({ ok: true, document: undefined });
   });
 
@@ -36,15 +33,9 @@ describe("parseWorkflowDocumentInput", () => {
     expectRejected("path/to/workflow.yaml");
   });
 
-  it("rejects a JSON array", () => {
+  it("rejects JSON that is not an object", () => {
     expectRejected("[]");
-  });
-
-  it("rejects JSON null", () => {
     expectRejected("null");
-  });
-
-  it("rejects a JSON number", () => {
     expectRejected("3");
   });
 });

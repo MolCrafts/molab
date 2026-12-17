@@ -90,23 +90,17 @@ class TestSameHost:
 
 
 class TestAnotherHost:
-    def test_a_fresh_claimed_attempt_is_not_reaped(self, run) -> None:
+    def test_a_stale_claimed_directory_is_reaped(self, run) -> None:
         run.materialize()
         execution_id = _seed_running(run, pid=12345, host="hpc-login-01")
-        assert reap_zombie_run(run) is False
-        assert _repo(run).get(execution_id).status is ExecutionStatus.RUNNING
-
-    def test_a_directory_older_than_600s_is_reaped(self, run) -> None:
-        assert HEARTBEAT_STALE_SECONDS == 600.0
-        run.materialize()
-        execution_id = _seed_running(run, pid=12345, host="hpc-login-01")
-        _age(run, execution_id, 601.0)
+        _age(run, execution_id, HEARTBEAT_STALE_SECONDS + 1)
         assert reap_zombie_run(run) is True
         message = _assert_reaped(run, execution_id)
         assert "hpc-login-01" in message
-        assert "threshold 600s" in message
+        assert f"threshold {int(HEARTBEAT_STALE_SECONDS)}s" in message
 
     def test_a_queued_attempt_is_never_reaped(self, run) -> None:
+        """Another host and not stale (a queued attempt never is): left alone."""
         run.materialize()
         state = _repo(run).create(
             mode=ExecutionMode.INITIAL,

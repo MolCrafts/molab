@@ -34,29 +34,14 @@ describe("navigation contributions", () => {
     expect(navigationContributions.find(({ id }) => id === "workflow")).toBeUndefined();
   });
 
-  it("keeps Files copy and full-surface settings in product metadata", () => {
-    expect(getNavigationContribution("workspace")).toMatchObject({
-      label: "Files",
-      explorerTitle: "Files",
-      breadcrumbLabel: "Files",
-    });
-    // L11: settings categories and search live in the side bar.
-    expect(getNavigationContribution("settings").shellMode).toBe("explorer");
-  });
-
   it("declares feature-owned landing surfaces in the same section manifest", () => {
     expect(getNavigationContribution("dashboard").landing).toBeDefined();
     expect(getNavigationContribution("runs").landing).toBeDefined();
     expect(getNavigationContribution("settings").landing).toBeDefined();
     expect(getNavigationContribution("asset").landing).toBeDefined();
     expect(getNavigationContribution("projects").landing).toBeUndefined();
-  });
-
-  it("owns explorer-specific empty-state language outside the center host", () => {
-    expect(getNavigationContribution("projects").emptySelection?.title).toBe(
-      "No project item selected",
-    );
-    expect(getNavigationContribution("workspace").emptySelection?.title).toBe("No file selected");
+    // L11: settings categories and search live in the side bar.
+    expect(getNavigationContribution("settings").shellMode).toBe("explorer");
   });
 
   it("hides rail sections above the served directory and keeps the rest", () => {
@@ -91,6 +76,7 @@ describe("navigation contributions", () => {
 
   it("matches canonical and compatibility paths", () => {
     expect(leftPanelViewFromPath("/")).toBe("dashboard");
+    expect(leftPanelViewFromPath("/dashboard")).toBe("dashboard");
     expect(leftPanelViewFromPath("/projects/p/experiments/e/workflow")).toBe("projects");
     expect(leftPanelViewFromPath("/experiments/e")).toBe("projects");
     expect(leftPanelViewFromPath("/experiments/e/runs/r")).toBe("projects");

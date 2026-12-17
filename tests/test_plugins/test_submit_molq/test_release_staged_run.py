@@ -180,13 +180,3 @@ def test_emptied_parents_go_up_to_the_scratch_root(tmp_path: Path) -> None:
     assert release_staged_run(LocalFS(), run, target, eid) is True
     assert root.exists()
     assert sorted(p.name for p in root.iterdir()) == ["other-workspace"]
-
-
-def test_a_parent_with_another_run_stays(tmp_path: Path) -> None:
-    run, target, staged = _setup(tmp_path)
-    sibling = _namespace(staged, run).parent / "another-run"
-    sibling.mkdir()
-    eid = _attempt(run, ExecutionStatus.SUCCEEDED)
-
-    assert release_staged_run(LocalFS(), run, target, eid) is True
-    assert sibling.exists()

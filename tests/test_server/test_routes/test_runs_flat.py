@@ -72,11 +72,6 @@ def _clear_registry() -> None:
     default_binding_registry.clear()
 
 
-def _persist_legacy_entrypoint(exp) -> None:
-    exp.metadata = exp.metadata.model_copy(update={"workflow_entrypoint": "wf.py:build"})
-    exp.save()
-
-
 def _post_run(served, ws, exp, *, workflow=None, include_workflow: bool = True):
     body: dict = {
         "projectId": str(exp.project.id),
@@ -146,22 +141,6 @@ class TestCreateRun:
         reloaded = _reload(ws, exp)
         assert reloaded.metadata.workflow_kind == "code"
         assert reloaded.metadata.workflow_entrypoint == "train.py:build"
-
-    def test_unbound_entrypoint_with_workflow_json_binds_document(self, fresh_run, served) -> None:
-        ws, exp, _run = fresh_run
-        _persist_legacy_entrypoint(exp)
-        response = _post_run(served, ws, exp, workflow=DOC_A)
-        assert response.status_code == 201, response.text
-        reloaded = _reload(ws, exp)
-        assert reloaded.metadata.workflow_kind == "document"
-        assert reloaded.metadata.workflow_entrypoint is None
-        assert reloaded.metadata.revision == 2
-
-    def test_legacy_entrypoint_without_workflow_json_creates_run(self, fresh_run, served) -> None:
-        ws, exp, _run = fresh_run
-        _persist_legacy_entrypoint(exp)
-        response = _post_run(served, ws, exp, include_workflow=False)
-        assert response.status_code == 201
 
     def test_invalid_document_is_400(self, fresh_run, served) -> None:
         ws, exp, _run = fresh_run

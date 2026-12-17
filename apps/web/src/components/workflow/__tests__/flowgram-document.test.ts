@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@rstest/core";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
-import { buildFlowgramDocument, parseTaskGraphIr } from "../flowgram-document";
+import {
+  buildFlowgramDocument,
+  flowgramDocToTaskGraphJson,
+  parseTaskGraphIr,
+  taskGraphToWireDocument,
+} from "../flowgram-document";
 
 const linear: TaskGraphJson = {
   task_configs: [
@@ -30,27 +35,16 @@ const diamond: TaskGraphJson = {
 };
 
 describe("buildFlowgramDocument", () => {
-  it("emits one document node per task_config carrying position + data", () => {
+  it("emits one node per task_config (position + identity) and one edge per link", () => {
     const doc = buildFlowgramDocument(linear);
     expect(doc.nodes).toHaveLength(3);
     const byId = new Map(doc.nodes.map((n) => [n.id, n]));
-    // explicit positions are preserved
-    expect(byId.get("fetch")?.meta.position).toEqual({ x: 0, y: 0 });
     expect(byId.get("process")?.meta.position).toEqual({ x: 0, y: 140 });
-    // data carries task identity
-    expect(byId.get("fetch")?.data).toMatchObject({ taskId: "fetch", taskType: "fetcher" });
     expect(byId.get("report")?.data).toMatchObject({ taskId: "report", taskType: "reporter" });
-  });
-
-  it("emits one edge per valid link with source/target node ids preserved", () => {
-    const doc = buildFlowgramDocument(linear);
-    expect(doc.edges).toHaveLength(2);
-    expect(doc.edges.some((e) => e.sourceNodeID === "fetch" && e.targetNodeID === "process")).toBe(
-      true,
-    );
-    expect(doc.edges.some((e) => e.sourceNodeID === "process" && e.targetNodeID === "report")).toBe(
-      true,
-    );
+    expect(doc.edges.map((e) => [e.sourceNodeID, e.targetNodeID])).toEqual([
+      ["fetch", "process"],
+      ["process", "report"],
+    ]);
   });
 
   it("drops links pointing to unknown task ids (self-loop on a known node is valid)", () => {
@@ -76,12 +70,6 @@ describe("buildFlowgramDocument", () => {
     expect(b).toBeTruthy();
     // The two parallel branches must not collapse onto the same point.
     expect(a).not.toEqual(b);
-  });
-
-  it("returns an empty document for an empty IR", () => {
-    const doc = buildFlowgramDocument({ task_configs: [], links: [] });
-    expect(doc.nodes).toHaveLength(0);
-    expect(doc.edges).toHaveLength(0);
   });
 
   it("survives a cyclic IR — every node still has a numeric position", () => {
@@ -134,17 +122,11 @@ describe("parseTaskGraphIr — full-graph IR + subworkflow", () => {
     ],
   });
 
-  it("accepts the graph-IR shape (tasks/edges), not just wire (task_configs/links)", () => {
-    const ir = parseTaskGraphIr(graphIr);
-    expect(ir).not.toBeNull();
-    expect(ir?.task_configs.map((t) => t.id).sort()).toEqual(["collect", "items", "sub"]);
-    expect(ir?.links).toHaveLength(2);
-  });
-
-  it("carries a SubWorkflow node's inner graph through recursive normalization", () => {
+  it("accepts the graph-IR shape and carries a SubWorkflow node's inner graph", () => {
     const ir = parseTaskGraphIr(graphIr) as TaskGraphJson;
+    expect(ir.task_configs.map((t) => t.id).sort()).toEqual(["collect", "items", "sub"]);
+    expect(ir.links).toHaveLength(2);
     const sub = ir.task_configs.find((t) => t.id === "sub");
-    expect(sub?.subworkflow).toBeDefined();
     expect(sub?.subworkflow?.name).toBe("inner");
     expect(sub?.subworkflow?.task_configs.map((t) => t.id).sort()).toEqual(["load", "scale"]);
     // Plain nodes carry no inner graph.
@@ -217,5 +199,46 @@ describe("execution status + error propagation", () => {
       real_formula: "C9H10Br",
       pdb: "/tmp/executions/e03/out/mol.pdb",
     });
+  });
+});
+
+describe("flowgram reverse serializer", () => {
+  const tg: TaskGraphJson = {
+    name: "demo",
+    task_configs: [
+      { id: "a", type: "core.constant", position: { x: 0, y: 0 }, config: { value: 1 } },
+      { id: "b", type: "core.add", position: { x: 0, y: 140 }, config: {} },
+    ],
+    links: [{ from: "a", to: "b", kind: "data" }],
+  };
+
+  it("round-trips buildFlowgramDocument ∘ reverse on id/type/config/position/edge kind", () => {
+    const pickNode = (t: { id: string; type: string; config?: unknown; position?: unknown }) => ({
+      id: t.id,
+      type: t.type,
+      config: t.config ?? {},
+      position: t.position,
+    });
+    const back = flowgramDocToTaskGraphJson(buildFlowgramDocument(tg));
+    expect(back.task_configs.map(pickNode)).toEqual(tg.task_configs.map(pickNode));
+    expect(back.links.map(({ from, to, kind }) => ({ from, to, kind }))).toEqual([
+      { from: "a", to: "b", kind: "data" },
+    ]);
+  });
+
+  it("taskGraphToWireDocument emits the backend wire field names", () => {
+    const wire = taskGraphToWireDocument(tg) as {
+      task_configs: Record<string, unknown>[];
+      links: Record<string, unknown>[];
+      entries: unknown[];
+    };
+    expect(wire.task_configs[0]).toMatchObject({
+      task_id: "a",
+      task_type: "core.constant",
+      status: "pending",
+      position: { x: 0, y: 0 },
+    });
+    expect(wire.links[0]).toMatchObject({ source: "a", target: "b", kind: "data" });
+    expect(wire.entries).toEqual([]);
   });
 });

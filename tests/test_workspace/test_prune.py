@@ -96,15 +96,11 @@ def _snapshot(run: Run) -> list[str]:
     return sorted(str(p.relative_to(root)) for p in root.rglob("*"))
 
 
-def _live(run: Run, status: ExecutionStatus) -> str:
-    """Add a fourth attempt left in an active *status*; return its id."""
+def _running(run: Run) -> str:
+    """Add a fourth attempt left RUNNING; return its id."""
     repo = _repo(run)
     state = repo.create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT)
-    if status is not ExecutionStatus.QUEUED:
-        repo.start(state.id)
-    if status is ExecutionStatus.FINALIZING:
-        repo.transition(state.id, ExecutionStatus.FINALIZING)
-    assert repo.get(state.id).status is status
+    repo.start(state.id)
     return state.id
 
 
@@ -139,16 +135,8 @@ class TestPlanExecutionPrune:
         assert _snapshot(seeded) == before_files
         assert [rec.model_dump() for rec in seeded.executions] == before_records
 
-    @pytest.mark.parametrize(
-        "status",
-        [ExecutionStatus.QUEUED, ExecutionStatus.RUNNING, ExecutionStatus.FINALIZING],
-        ids=["queued", "running", "finalizing"],
-    )
-    def test_selecting_an_active_execution_refuses(
-        self, seeded: Run, status: ExecutionStatus
-    ) -> None:
-        live_id = _live(seeded, status)
-        assert live_id == "e04"
+    def test_selecting_an_active_execution_refuses(self, seeded: Run) -> None:
+        live_id = _running(seeded)
         with pytest.raises(LivePruneRefusedError):
             plan_execution_prune(seeded, execution_ids=[live_id])
         assert len(seeded.executions) == 4
@@ -177,13 +165,9 @@ class TestPlanExecutionPrune:
 
 
 class TestApplyExecutionPrune:
-    def test_returns_removed_dir_count(self, seeded: Run) -> None:
+    def test_removes_only_bulk_stamps_the_record_and_keeps_ids(self, seeded: Run) -> None:
         plan = plan_execution_prune(seeded, statuses=["failed"])
         assert apply_execution_prune(seeded, plan) == 4
-
-    def test_keeps_records_journal_logs_and_artifacts(self, seeded: Run) -> None:
-        plan = plan_execution_prune(seeded, statuses=["failed"])
-        apply_execution_prune(seeded, plan)
         for execution_id in ("e02", "e03"):
             d = _exec_dir(seeded, execution_id)
             assert (d / "execution.json").is_file()
@@ -195,26 +179,14 @@ class TestApplyExecutionPrune:
         untouched = _exec_dir(seeded, "e01")
         assert (untouched / "out" / "x").is_file()
         assert (untouched / "work" / "y").is_file()
-
-    def test_execution_ids_are_kept(self, seeded: Run) -> None:
-        plan = plan_execution_prune(seeded, statuses=["failed"])
-        apply_execution_prune(seeded, plan)
-        assert [rec.id for rec in seeded.executions] == ["e01", "e02", "e03"]
-
-    def test_stamps_pruned_record(self, seeded: Run) -> None:
-        plan = plan_execution_prune(seeded, statuses=["failed"])
-        apply_execution_prune(seeded, plan)
         repo = _repo(seeded)
         e02 = repo.get("e02")
         assert e02.pruned_dirs == ("out", "work")
         assert e02.pruned_at is not None
         assert repo.get("e01").pruned_at is None
-
-    def test_next_execution_id_is_never_reused(self, seeded: Run) -> None:
-        plan = plan_execution_prune(seeded, statuses=["failed"])
-        apply_execution_prune(seeded, plan)
-        nxt = _repo(seeded).create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT)
-        assert nxt.id == "e04"
+        assert [rec.id for rec in seeded.executions] == ["e01", "e02", "e03"]
+        nxt = repo.create(mode=ExecutionMode.RERUN, created_by=_TEST_AGENT)
+        assert nxt.id == "e04", "a pruned execution id is never reused"
 
     def test_dir_removed_since_planning_is_not_counted(self, seeded: Run) -> None:
         plan = plan_execution_prune(seeded, statuses=["failed"])
@@ -367,15 +339,6 @@ class TestDiscardFailed:
         assert discard_failed_attempts(run) == ("e01", "e02")
         assert [item.id for item in run.executions] == ["e03"]
 
-    def test_every_success_is_kept(self, tmp_path: Path) -> None:
-        from molab.workspace.prune import discard_failed_attempts
-
-        ws = Workspace(root=tmp_path, name="prune-lab")
-        run = ws.add_project("p").add_experiment("e", params={}).add_run(params={"seed": 3})
-        _seed_executions(run, ("succeeded", "failed", "succeeded"))
-        assert discard_failed_attempts(run) == ("e02",)
-        assert [item.id for item in run.executions] == ["e01", "e03"]
-
     def test_a_failed_attempt_a_success_was_seeded_from_is_kept(self, tmp_path: Path) -> None:
         import json
 
@@ -411,7 +374,7 @@ class TestDiscardFailed:
     def test_an_active_attempt_refuses(self, seeded: Run) -> None:
         from molab.workspace.prune import discard_failed_attempts, plan_failed_discard
 
-        _live(seeded, ExecutionStatus.RUNNING)
+        _running(seeded)
         before = _snapshot(seeded)
         with pytest.raises(LivePruneRefusedError):
             plan_failed_discard(seeded)

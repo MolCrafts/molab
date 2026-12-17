@@ -17,7 +17,6 @@ import pytest
 
 from molab.knowledge.preview import export_page, render_page, serve
 from molab.workspace import Workspace
-from molab.workspace.history import GitHistory
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06"
@@ -29,7 +28,6 @@ PNG = (
 def _workspace(tmp_path: Path) -> tuple[Workspace, str, Path]:
     ws = Workspace(tmp_path / "ws", name="lab")
     ws.materialize()
-    GitHistory(ws.root).init()
     run = ws.add_project("p").add_experiment("e").add_run(params={"seed": 1})
     with run.start() as ctx:
         asset = ctx.register(PNG, title="figure.png")
@@ -126,30 +124,35 @@ def test_export_inlines_every_image(tmp_path: Path) -> None:
 
 
 def test_server_renders_on_each_request_and_serves_assets(tmp_path: Path) -> None:
+    import http.server
+    import socket
+
     ws, asset_id, doc = _workspace(tmp_path)
     ready: list[str] = []
     started = threading.Event()
+    servers: list[http.server.ThreadingHTTPServer] = []
+    original = http.server.ThreadingHTTPServer.serve_forever
 
     def on_ready(url: str) -> None:
         ready.append(url)
         started.set()
 
-    servers: list[object] = []
-
-    def run() -> None:
-        servers.append(serve(doc, ws, port=0, on_ready=on_ready))
-
-    import http.server
-
-    original = http.server.ThreadingHTTPServer.serve_forever
-
-    def capture(self, *args, **kwargs):  # noqa: ANN002, ANN003
+    def capture(self, poll_interval: float = 0.5) -> None:
         servers.append(self)
-        return original(self, *args, **kwargs)
+        # A short poll keeps ``shutdown()`` from waiting out the default 0.5 s.
+        original(self, poll_interval=0.01)
+
+    def refuse(name: str = "") -> str:
+        # Regression: ``HTTPServer.server_bind`` asks ``socket.getfqdn(host)``,
+        # which stalls for seconds where reverse DNS is slow (a macOS CI runner).
+        raise AssertionError(f"reverse DNS lookup of {name!r}")
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(http.server.ThreadingHTTPServer, "serve_forever", capture)
-        thread = threading.Thread(target=run, daemon=True)
+        mp.setattr(socket, "getfqdn", refuse)
+        thread = threading.Thread(
+            target=lambda: serve(doc, ws, port=0, on_ready=on_ready), daemon=True
+        )
         thread.start()
         assert started.wait(5)
         url = ready[0]
@@ -164,36 +167,5 @@ def test_server_renders_on_each_request_and_serves_assets(tmp_path: Path) -> Non
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{base}/view/../../etc/passwd")
 
-        servers[0].shutdown()  # ty: ignore[unresolved-attribute]
-        thread.join(5)
-
-
-def test_the_server_starts_without_a_reverse_dns_lookup(tmp_path: Path) -> None:
-    # http.server.HTTPServer.server_bind asks socket.getfqdn(host), which can
-    # stall for seconds where reverse DNS is slow (a macOS CI runner).
-    import http.server
-    import socket
-
-    ws, _asset_id, doc = _workspace(tmp_path)
-    started = threading.Event()
-    servers: list[http.server.ThreadingHTTPServer] = []
-    original = http.server.ThreadingHTTPServer.serve_forever
-
-    def capture(self, *args, **kwargs):  # noqa: ANN002, ANN003
-        servers.append(self)
-        return original(self, *args, **kwargs)
-
-    def refuse(name: str = "") -> str:
-        raise AssertionError(f"reverse DNS lookup of {name!r}")
-
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(http.server.ThreadingHTTPServer, "serve_forever", capture)
-        mp.setattr(socket, "getfqdn", refuse)
-        thread = threading.Thread(
-            target=lambda: serve(doc, ws, port=0, on_ready=lambda _url: started.set()),
-            daemon=True,
-        )
-        thread.start()
-        assert started.wait(5)
         servers[0].shutdown()
         thread.join(5)

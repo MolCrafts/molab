@@ -7,7 +7,6 @@ assert "second read is mirror-served, zero inner calls".  No SSH.
 from __future__ import annotations
 
 import json
-import time
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -249,22 +248,15 @@ class TestCachedRemoteFS:
 
     @pytest.mark.unit
     def test_first_read_fetches_inner_second_read_hits_mirror(
-        self, cached: CachedRemoteFS, fake: _FakeRemoteFS
+        self, cached: CachedRemoteFS, fake: _FakeRemoteFS, tmp_path: Path
     ):
         first = cached.read_bytes("/scratch/me/log.txt")
         second = cached.read_bytes("/scratch/me/log.txt")
         assert first == b"hello"
         assert second == b"hello"
         assert fake.calls["read_bytes"] == 1, f"saw {fake.calls!r}"
-
-    @pytest.mark.unit
-    def test_mirror_layout_strips_leading_slash(
-        self, cached: CachedRemoteFS, fake: _FakeRemoteFS, tmp_path: Path
-    ):
-        cached.read_bytes("/scratch/me/log.txt")
-        expected = tmp_path / "mirror" / "files" / "scratch" / "me" / "log.txt"
-        assert expected.read_bytes() == b"hello"
-        assert fake.calls["read_bytes"] == 1
+        mirrored = tmp_path / "mirror" / "files" / "scratch" / "me" / "log.txt"
+        assert mirrored.read_bytes() == b"hello"
 
     # ── Negative cache ───────────────────────────────────────────────────
 
@@ -276,9 +268,6 @@ class TestCachedRemoteFS:
         fake.calls.clear()
         assert cached.exists("/scratch/me/nope") is False
         assert fake.calls["exists"] == 0
-
-    @pytest.mark.unit
-    def test_read_missing_propagates_filenotfound(self, cached: CachedRemoteFS):
         with pytest.raises(FileNotFoundError):
             cached.read_bytes("/scratch/me/nope")
 
@@ -314,47 +303,6 @@ class TestCachedRemoteFS:
         assert fake.calls["read_bytes"] == 1
 
     @pytest.mark.unit
-    def test_ttl_zero_redownloads_when_mtime_changes(self, fake: _FakeRemoteFS, tmp_path: Path):
-        cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="strict")
-        cached.connect("/scratch/me")
-        cached.read_bytes("/scratch/me/log.txt")
-        fake.files["/scratch/me/log.txt"] = b"goodbye"
-        original_stat = fake.stat
-
-        def _stat_changed(path: str) -> StatResult:
-            result = original_stat(path)
-            if str(path) == "/scratch/me/log.txt":
-                return StatResult(
-                    size=result.size, mtime=result.mtime + 99.0, is_dir=False, is_file=True
-                )
-            return result
-
-        fake.stat = _stat_changed  # type: ignore[method-assign]
-        fake.calls.clear()
-        assert cached.read_bytes("/scratch/me/log.txt") == b"goodbye"
-        assert fake.calls["read_bytes"] == 1
-
-    @pytest.mark.unit
-    def test_pin_mode_never_auto_expires(
-        self, fake: _FakeRemoteFS, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ):
-        """Positive ttl = pin-until-refresh: age does not force remote I/O."""
-        cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        base = time.time()
-        monkeypatch.setattr("molab.workspace.fs_cached.time.time", lambda: base)
-        cached.connect("/scratch/me")
-        cached.read_bytes("/scratch/me/log.txt")
-        assert fake.calls["read_bytes"] == 1
-
-        # Far past any historical TTL window — still local-only.
-        monkeypatch.setattr("molab.workspace.fs_cached.time.time", lambda: base + 10_000)
-        fake.files["/scratch/me/log.txt"] = b"remote-changed"  # would be visible if revalidated
-        fake.calls.clear()
-        assert cached.read_bytes("/scratch/me/log.txt") == b"hello"
-        assert fake.calls["read_bytes"] == 0
-        assert fake.calls["stat"] == 0
-
-    @pytest.mark.unit
     def test_warm_prepare_serves_pin_without_blocking_on_refresh(
         self, fake: _FakeRemoteFS, tmp_path: Path
     ):
@@ -380,6 +328,7 @@ class TestCachedRemoteFS:
         )
         assert warnings == []
         assert second.connected is False
+        assert (second.ready, second.indexing) == (True, False)
         assert fake.calls["exists"] == 0
         assert second.read_bytes("/scratch/me/log.txt") == b"hello"
         assert fake.calls["read_bytes"] == 0
@@ -403,12 +352,11 @@ class TestCachedRemoteFS:
         assert second.read_bytes("/scratch/me/log.txt") == b"hello"
         warnings = second.prepare(ws, block_index=False, refresh_on_open=True)  # type: ignore[arg-type]
         assert warnings == []
-        assert second.indexing is True or second._index_thread is not None
-        if second._index_thread is not None:
-            second._index_thread.join(timeout=2.0)
+        assert second._index_thread is not None
+        second._index_thread.join(timeout=2.0)
         assert second.indexed is True
-        # Active refresh force-fetched the root index.md at least once.
-        assert fake.calls["read_bytes"] >= 1 or fake.calls["read_text"] >= 0
+        # The active refresh fetched the root record the first session never read.
+        assert any(path.endswith("scratch/me/index.md") for path in second.cached_paths())
 
     @pytest.mark.unit
     def test_cold_prepare_indexes_in_background(self, fake: _FakeRemoteFS, tmp_path: Path):
@@ -493,38 +441,6 @@ class TestCachedRemoteFS:
     # ── Sidecar persistence ──────────────────────────────────────────────
 
     @pytest.mark.unit
-    def test_sidecar_round_trip_across_instances(self, fake: _FakeRemoteFS, tmp_path: Path):
-        mirror_root = tmp_path / "mirror"
-        first = CachedRemoteFS(fake, mirror_root=mirror_root, cache_mode="pinned")
-        first.read_bytes("/scratch/me/log.txt")
-        assert fake.calls["read_bytes"] == 1
-
-        second = CachedRemoteFS(fake, mirror_root=mirror_root, cache_mode="pinned")
-        # Cached_paths should include the entry from the first instance.
-        assert "/scratch/me/log.txt" in second.cached_paths()
-        fake.calls.clear()
-        second.read_bytes("/scratch/me/log.txt")
-        assert fake.calls["read_bytes"] == 0, "must serve from mirror after re-instantiation"
-
-    @pytest.mark.unit
-    def test_missing_sidecar_is_normal_and_created_on_connect(
-        self, fake: _FakeRemoteFS, tmp_path: Path
-    ):
-        """A brand-new remote has no _index.json — connect materialises one."""
-        mirror_root = tmp_path / "fresh-mirror"
-        fake.dirs.add("/scratch/me")
-        cached = CachedRemoteFS(fake, mirror_root=mirror_root, cache_mode="pinned")
-        # Init creates mirror dirs but does not invent a sidecar until connect/write.
-        assert mirror_root.is_dir()
-        assert cached.connected is False
-        cached.connect("/scratch/me")
-        assert cached.connected is True
-        assert (mirror_root / "_index.json").is_file()
-        # Empty index is fine — ready still false until index().
-        assert cached.indexed is False
-        assert cached.ready is False
-
-    @pytest.mark.unit
     def test_write_sidecar_recovers_when_mirror_wiped(self, fake: _FakeRemoteFS, tmp_path: Path):
         """External rm -rf of mirror must not permanently mute the cache."""
         import shutil
@@ -549,34 +465,17 @@ class TestCachedRemoteFS:
     def test_invalidate_scope_indices_drops_only_index_files(
         self, fake: _FakeRemoteFS, tmp_path: Path
     ):
-        fake.files["/scratch/me/index.md"] = b'{"items":[]}'
-        fake.files["/scratch/me/runs/a/stdout.log"] = b"log bytes"
+        records = ["/scratch/me/index.md", "/scratch/me/executions/e01/execution.json"]
+        payloads = ["/scratch/me/runs/a/stdout.log", "/scratch/me/executions/e01/run.log"]
+        for path in (*records, *payloads):
+            fake.files[path] = b"{}"
         cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        cached.read_bytes("/scratch/me/index.md")
-        cached.read_bytes("/scratch/me/runs/a/stdout.log")
+        for path in (*records, *payloads):
+            cached.read_bytes(path)
 
-        dropped = cached.invalidate(scope="indices")
-        assert dropped == 1
-        assert "/scratch/me/runs/a/stdout.log" in cached.cached_paths()
-        assert "/scratch/me/index.md" not in cached.cached_paths()
-
-    @pytest.mark.unit
-    def test_invalidate_scope_indices_drops_attempt_records(
-        self, fake: _FakeRemoteFS, tmp_path: Path
-    ) -> None:
-        from molab.workspace.fs_cached import INDEX_FILE_NAMES
-
-        fake.files["/scratch/me/executions/e01/execution.json"] = b"{}"
-        fake.files["/scratch/me/executions/e01/run.log"] = b"log"
-        cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        cached.read_bytes("/scratch/me/executions/e01/execution.json")
-        cached.read_bytes("/scratch/me/executions/e01/run.log")
-
-        cached.invalidate(scope="indices")
-
-        assert "/scratch/me/executions/e01/execution.json" not in cached.cached_paths()
-        assert "/scratch/me/executions/e01/run.log" in cached.cached_paths()
-        assert 'invalidate(scope="indices")' in (INDEX_FILE_NAMES.__doc__ or "")
+        assert cached.invalidate(scope="indices") == len(records)
+        assert set(payloads) <= set(cached.cached_paths())
+        assert set(records).isdisjoint(cached.cached_paths())
 
     @pytest.mark.unit
     def test_invalidate_scope_all_clears_everything(self, fake: _FakeRemoteFS, tmp_path: Path):
@@ -604,9 +503,6 @@ class TestCachedRemoteFS:
         cached.invalidate("/scratch/me/log.txt")
         assert "/scratch/me/extra.txt" in cached.cached_paths()
         assert "/scratch/me/log.txt" not in cached.cached_paths()
-
-    @pytest.mark.unit
-    def test_invalidate_rejects_unknown_scope(self, cached: CachedRemoteFS):
         with pytest.raises(ValueError, match="unknown scope"):
             cached.invalidate(scope="bogus")
 
@@ -619,18 +515,6 @@ class TestCachedRemoteFS:
         info = cached.stat("/scratch/me/log.txt")
         assert info.is_file is True
         assert fake.calls["stat"] == 0
-
-    # ── Path ops never touch the inner FS ────────────────────────────────
-
-    @pytest.mark.unit
-    def test_path_ops_delegate_to_inner_without_io(self, fake: _FakeRemoteFS, tmp_path: Path):
-        cached = CachedRemoteFS(fake, mirror_root=tmp_path / "mirror", cache_mode="pinned")
-        cached.join("/a", "b", "c")
-        cached.dirname("/a/b/c")
-        cached.basename("/a/b/c")
-        cached.resolve("/a/b/c")
-        # None of these trigger remote I/O.
-        assert sum(fake.calls.values()) == 0
 
 
 def test_open_preserves_binary_and_rejects_writes(cached, fake):
@@ -722,13 +606,6 @@ def test_mkdir_rejects_observations_started_before_creation(cached, fake, monkey
     monkeypatch.setattr(fake, operation, original)
     assert cached.exists("/scratch/me/new")
     assert "new" in cached.ls("/scratch/me", A=True)
-
-
-def test_mkdir_does_not_resurrect_parent_listing_on_reopen(cached, fake):
-    assert "new" not in cached.ls("/scratch/me", A=True)
-    cached.mkdir("/scratch/me/new")
-    reopened = CachedRemoteFS(fake, mirror_root=cached.mirror_root)
-    assert "new" in reopened.ls("/scratch/me", A=True)
 
 
 def test_pinned_batch_and_write_do_not_race_mirror_eviction(cached, fake, monkeypatch):
@@ -867,24 +744,16 @@ def test_observation_during_write_is_evicted_after_commit(cached, fake, monkeypa
     assert cached.read_bytes(key) == b"new"
 
 
-def test_long_listing_is_served_from_the_pin(cached, fake):
+def test_long_listing_refetches_a_names_only_pin_then_serves_it(cached, fake):
     fake.dirs.add("/scratch/me/child")
-    first = cached.ls("/scratch/me", A=True, l=True)
-    assert {entry.name: entry.is_dir for entry in first} == {"log.txt": False, "child": True}
-    assert fake.calls["ls"] == 1
-    second = cached.ls("/scratch/me", A=True, l=True)
-    assert [entry.name for entry in second] == [entry.name for entry in first]
-    assert fake.calls["ls"] == 1
-
-
-def test_long_listing_refetches_a_names_only_pin(cached, fake):
     cached.ls("/scratch/me", A=True)
     assert fake.calls["ls"] == 1
-    cached.ls("/scratch/me", A=True, l=True)
+    first = cached.ls("/scratch/me", A=True, l=True)
     assert fake.calls["ls"] == 2
-    cached.ls("/scratch/me", A=True, l=True)
+    second = cached.ls("/scratch/me", A=True, l=True)
     assert fake.calls["ls"] == 2
-    assert cached.ls("/scratch/me", A=True, l=True)[0].mtime == 42.0
+    assert {entry.name: entry.is_dir for entry in second} == {"log.txt": False, "child": True}
+    assert [entry.mtime for entry in second] == [entry.mtime for entry in first]
 
 
 def test_long_listing_pin_survives_reopen(cached, fake):

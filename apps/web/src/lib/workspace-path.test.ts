@@ -3,7 +3,6 @@ import {
   basename,
   dirname,
   formatQualifiedPath,
-  isAbsolute,
   isUnder,
   join,
   normalize,
@@ -45,11 +44,6 @@ describe("workspace-path (pure POSIX)", () => {
     expect(toApiPath("projects/water")).toBe("projects/water");
   });
 
-  it("isAbsolute", () => {
-    expect(isAbsolute("/a")).toBe(true);
-    expect(isAbsolute("a")).toBe(false);
-  });
-
   it("parseHostQualifiedLabel", () => {
     expect(parseHostQualifiedLabel("Arrhenius:/home/jicli594/work/mace-nve")).toEqual({
       host: "Arrhenius",
@@ -71,30 +65,21 @@ describe("workspace-path (pure POSIX)", () => {
     ).toBe("/Users/me/ws/projects/p1/experiments/e1/runs/run-abc");
   });
 
-  it("formatQualifiedPath remote host-qualified", () => {
-    expect(
-      formatQualifiedPath("projects/p1/experiments/e1/runs/run-abc", {
-        root: "/home/jicli594/work/mace-nve",
-        workspace: {
-          label: "Arrhenius:/home/jicli594/work/mace-nve",
-          isRemote: true,
-          path: null,
-        },
-      }),
-    ).toBe("Arrhenius:/home/jicli594/work/mace-nve/projects/p1/experiments/e1/runs/run-abc");
-  });
-
-  it("formatQualifiedPath remote already-absolute under root", () => {
-    expect(
-      formatQualifiedPath("/home/jicli594/work/mace-nve/projects/p1", {
-        root: "/home/jicli594/work/mace-nve",
-        workspace: {
-          label: "Arrhenius:/home/jicli594/work/mace-nve",
-          isRemote: true,
-          path: null,
-        },
-      }),
-    ).toBe("Arrhenius:/home/jicli594/work/mace-nve/projects/p1");
+  it("formatQualifiedPath host-qualifies remote paths, relative or already under the root", () => {
+    const remote = {
+      root: "/home/jicli594/work/mace-nve",
+      workspace: {
+        label: "Arrhenius:/home/jicli594/work/mace-nve",
+        isRemote: true,
+        path: null,
+      },
+    };
+    expect(formatQualifiedPath("projects/p1/experiments/e1/runs/run-abc", remote)).toBe(
+      "Arrhenius:/home/jicli594/work/mace-nve/projects/p1/experiments/e1/runs/run-abc",
+    );
+    expect(formatQualifiedPath("/home/jicli594/work/mace-nve/projects/p1", remote)).toBe(
+      "Arrhenius:/home/jicli594/work/mace-nve/projects/p1",
+    );
   });
 
   it("runWorkspaceRelativePath reports the server's path instead of composing one", () => {

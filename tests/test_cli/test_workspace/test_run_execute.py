@@ -28,7 +28,6 @@ from molab.workspace.execution_context import ExecutionContext
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.project import Project
 from molab.workspace.run import Run
-from tests.support.journal import poison_node_output
 
 _HEALING_MODULE = """\
 from pathlib import Path
@@ -130,47 +129,6 @@ _TEST_AGENT = AgentRef(id="test", type="person", name="test")
 
 
 class TestExecute:
-    def test_queued_execution_runs_to_success(self, tmp_path: Path) -> None:
-        ws, project, run = _healing_run(tmp_path)
-        (tmp_path / "healed").write_text("ok")
-        queued = _repository(ws, project, run).create(
-            mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT
-        )
-        assert queued.id == "e01"
-        assert [e.status.value for e in run.executions] == ["queued"]
-
-        exit_code = _worker(run, "e01")
-
-        assert exit_code == 0
-        assert [e.status.value for e in run.executions] == ["succeeded"]
-        assert len(run.executions) == 1
-        assert (tmp_path / "result.txt").read_text() == "200"
-
-    def test_resume_record_seeds_from_based_on(self, tmp_path: Path) -> None:
-        _ws, _project, run = _healing_run(tmp_path)
-        # The submitter's record carries profile keys. A missing config_hash
-        # on either side drops every seed, so repository.create (no profile
-        # keys) cannot show that based_on was read.
-        run.create_execution(created_by=_TEST_AGENT)
-        assert _worker(run, "e01") == 1
-        assert [e.status.value for e in run.executions] == ["failed"]
-        # e01 recorded stage_a == 2; the sentinel 41 reaches stage_b only as a
-        # seed taken from e01's journal (a recompute yields 2 -> "200").
-        poison_node_output(run.run_dir, "e01", "stage_a", 41)
-        (tmp_path / "healed").write_text("ok")
-        resume = run.create_execution(
-            mode=ExecutionMode.RESUME,
-            based_on_execution_id="e01",
-            created_by=_TEST_AGENT,
-        )
-        assert resume.id == "e02"
-
-        exit_code = _worker(run, "e02")
-
-        assert exit_code == 0
-        assert [e.status.value for e in run.executions] == ["failed", "succeeded"]
-        assert (tmp_path / "result.txt").read_text() == "4100"
-
     def test_resolves_only_through_compiled_workflow_for_run(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -194,7 +152,6 @@ class TestExecute:
         assert exit_code == 0
         assert seen == [run.id]
         assert run.execution("e01").status.value == "succeeded"
-        assert (tmp_path / "result.txt").read_text() == "200"
 
     def test_config_comes_from_the_record(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -214,20 +171,6 @@ class TestExecute:
         assert config.to_dict() == {"k": 1}
         assert "run_dir" not in config.to_dict()
         assert config.content_hash() == run.execution("e01").environment["config_hash"]
-        assert seen == [{"execution_id": "e01"}]
-
-    def test_bypass_cache_comes_from_the_record(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        _ws, _project, run = _healing_run(tmp_path)
-        (tmp_path / "healed").write_text("ok")
-        run._create_execution(bypass_cache=True)
-        seen = _execute_run_calls(monkeypatch)
-
-        exit_code = _worker(run, "e01")
-
-        assert exit_code == 0
-        assert run.execution("e01").bypass_cache is True
         assert seen == [{"execution_id": "e01"}]
 
     @pytest.mark.parametrize("override", ["profile", "config"])

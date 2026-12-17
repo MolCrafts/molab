@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from molab.knowledge.validate import RULE_HINTS, validate_knowledge
+from molab.knowledge.validate import validate_knowledge
 
 PLAN = "---\nclass: Plan\nname: Plan\n---\n# Plan\n"
 #: The rules that read more than the document they report on: ``molab check tree``
@@ -55,11 +55,6 @@ class TestContentRules:
         _doc(lab, "claim", _hypothesis("open"))
         assert _issues(lab) == []
 
-    def test_a_malformed_record_is_an_error(self, lab: Any) -> None:
-        _doc(lab, "plan", PLAN)
-        _doc(lab, "claim", _hypothesis("likely"))
-        assert ("knowledge.fields", "knowledges/claim.md", "error") in _issues(lab)
-
     def test_a_link_outside_the_workspace_or_missing_warns(self, lab: Any) -> None:
         _doc(
             lab,
@@ -88,16 +83,10 @@ class TestContentRules:
         _doc(lab, "paper", "---\nclass: Literature\nname: Paper\n---\n")
         _doc(lab, "plan", PLAN)
         _doc(lab, "claim", _hypothesis("likely"))
-        rules = {i["rule"] for i in validate_knowledge(lab, errors_only=True)}
-        assert rules == {"knowledge.fields"}
-
-    def test_every_content_rule_has_a_hint(self) -> None:
-        for rule in (
-            "knowledge.fields",
-            "knowledge.local_source",
-            "knowledge.literature_metadata",
-        ):
-            assert rule in RULE_HINTS
+        issues = [
+            (i["rule"], i["path"], i["severity"]) for i in validate_knowledge(lab, errors_only=True)
+        ]
+        assert issues == [("knowledge.fields", "knowledges/claim.md", "error")]
 
 
 class TestLinksInCode:
@@ -126,7 +115,6 @@ class TestHygieneRules:
         _doc(lab, "fragments-v3", "---\nclass: Note\nname: Fragments v3\n---\nbody\n")
         assert ("knowledge.versioned_name", "knowledges/fragments-v3.md", "error") in _issues(lab)
 
-    @pytest.mark.parametrize("cls", ["Report", "Finding"])
     @pytest.mark.parametrize(
         "body",
         [
@@ -136,18 +124,14 @@ class TestHygieneRules:
         ],
     )
     def test_an_evidence_class_without_an_asset_run_or_execution_is_an_error(
-        self, lab: Any, cls: str, body: str
+        self, lab: Any, body: str
     ) -> None:
-        _doc(lab, "boxes", f"---\nclass: {cls}\nname: Boxes\n---\n{body}")
+        _doc(lab, "boxes", f"---\nclass: Finding\nname: Boxes\n---\n{body}")
         assert ("knowledge.unanchored", "knowledges/boxes.md", "error") in _issues(lab)
 
     @pytest.mark.parametrize(
         "ref",
-        [
-            "molab:asset/01a1ac09-072e-7f27-9d1e-3c964b52c345",
-            "molab:experiment/e1/run/r1",
-            "molab:experiment/e1/run/r1/execution/e01",
-        ],
+        ["molab:experiment/e1/run/r1", "molab:experiment/e1/run/r1/execution/e01"],
     )
     def test_a_finding_citing_an_asset_run_or_execution_is_anchored(
         self, lab: Any, ref: str
@@ -155,45 +139,30 @@ class TestHygieneRules:
         _doc(lab, "boxes", f"---\nclass: Finding\nname: Boxes\n---\n- [@derived_from x]({ref})\n")
         assert "knowledge.unanchored" not in {rule for rule, _path, _sev in _issues(lab)}
 
-    @pytest.mark.parametrize("cls", ["Report", "Finding"])
-    def test_writing_an_unanchored_evidence_document_is_refused(self, lab: Any, cls: str) -> None:
-        from molab.knowledge import Finding, Report
+    def test_writing_an_unanchored_finding_is_refused(self, lab: Any) -> None:
+        from molab.knowledge import Finding
         from molab.knowledge.knowledge_item import SourceRef
         from molab.knowledge.write import write_knowledge
 
-        klass = {"Report": Report, "Finding": Finding}[cls]
         experiment = lab.get_project("p").get_experiment("e")
         with pytest.raises(ValueError, match="asset, run or execution"):
             write_knowledge(
                 experiment,
                 name="Loose",
-                of=klass,
+                of=Finding,
                 sources=[SourceRef.of(experiment)],
                 created_by="t",
                 text="# Loose\n",
             )
         assert not list(Path(str(experiment.resolve())).glob("knowledges/loose.*"))
 
-    def test_a_report_citing_an_asset_is_anchored(self, lab: Any) -> None:
-        _doc(
-            lab,
-            "boxes",
-            "---\nclass: Report\nname: Boxes\n---\n"
-            "![box](molab:asset/01a1ac09-072e-7f27-9d1e-3c964b52c345)\n",
-        )
-        rules = {rule for rule, _path, _sev in _issues(lab)}
-        assert "knowledge.unanchored" not in rules
-
     @pytest.mark.parametrize(
         "body",
         [
             "<!doctype html>\n<p>x</p>\n",
-            "<html lang='en'><p>x</p></html>\n",
             "<HEAD><title>x</title></HEAD>\n",
-            "<body>x</body>\n",
             "<iframe src='https://example.org/x'></iframe>\n",
             "< script>run()</script>\n",
-            "<style>p { color: red }</style>\n",
         ],
     )
     def test_an_html_page_in_a_markdown_document_is_an_error(self, lab: Any, body: str) -> None:

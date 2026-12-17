@@ -19,21 +19,8 @@ class TestExperimentCreateRequest:
         with pytest.raises(ValidationError):
             ExperimentCreateRequest(name="e", workflow_source="x.py")
 
-    def test_document_dict_is_kept(self) -> None:
-        document = {"task_configs": [], "links": []}
-
-        request = ExperimentCreateRequest(name="e", workflow_source=document)
-
-        assert request.workflow_source == document
-
-    def test_workflow_source_defaults_to_none(self) -> None:
-        assert ExperimentCreateRequest(name="e").workflow_source is None
-
 
 class TestWorkflowDocumentRequest:
-    def test_convert_to_document_defaults_false(self) -> None:
-        assert WorkflowDocumentRequest(document={}).convert_to_document is False
-
     def test_convert_to_document_camel_case_alias(self) -> None:
         request = WorkflowDocumentRequest.model_validate(
             {"document": {}, "convertToDocument": True}
@@ -43,18 +30,9 @@ class TestWorkflowDocumentRequest:
 
 
 class TestRunParamRequests:
-    def test_params_is_accepted(self) -> None:
-        request = RunCreateRequest.model_validate({"params": {"seed": 1}})
-
-        assert request.params == {"seed": 1}
-
-    def test_parameters_key_is_rejected(self) -> None:
+    def test_run_create_rejects_parameters(self) -> None:
         with pytest.raises(ValidationError, match="parameters"):
             RunCreateRequest.model_validate({"parameters": {"seed": 1}})
-
-    def test_parameters_beside_params_is_rejected(self) -> None:
-        with pytest.raises(ValidationError, match="parameters"):
-            RunCreateRequest.model_validate({"params": {"seed": 1}, "parameters": {"seed": 2}})
 
     def test_execution_create_rejects_parameters(self) -> None:
         with pytest.raises(ValidationError, match="parameters"):
@@ -69,11 +47,7 @@ class TestRunParamRequests:
 
 
 class TestExecutionAttemptCreateRequest:
-    def test_retry_mode_is_rejected(self) -> None:
+    def test_retry_mode_is_rejected_and_rerun_accepted(self) -> None:
         with pytest.raises(ValidationError):
             ExecutionAttemptCreateRequest.model_validate({"mode": "retry"})
-
-    def test_rerun_mode_is_accepted(self) -> None:
-        request = ExecutionAttemptCreateRequest.model_validate({"mode": "rerun"})
-
-        assert request.mode == "rerun"
+        assert ExecutionAttemptCreateRequest.model_validate({"mode": "rerun"}).mode == "rerun"

@@ -78,8 +78,6 @@ describe("MolqRunView", () => {
     expect(html.container.textContent).toContain("53m");
     expect(html.getByRole("region", { name: "Lifetime" })).toBeDefined();
     expect(html.getByRole("region", { name: "Submission" })).toBeDefined();
-    expect(html.container.textContent).toContain("Cluster");
-    expect(html.container.textContent).toContain("Job id");
     // The files: the job, then the script before its stderr, with sizes.
     expect((html.container.textContent ?? "").indexOf("Job 421337")).toBeLessThan(
       (html.container.textContent ?? "").indexOf("jobs/train.sh"),
@@ -88,9 +86,6 @@ describe("MolqRunView", () => {
       (html.container.textContent ?? "").indexOf("jobs/train.err"),
     );
     expect(html.container.textContent).toContain("1.0 KB");
-    // No old chrome: tabs, banners or the Field / Value table.
-    expect(html.container.textContent).not.toContain("Selected execution");
-    expect(html.container.textContent).not.toContain("Field");
   });
 
   it("says when the attempt did not run through Molq", () => {

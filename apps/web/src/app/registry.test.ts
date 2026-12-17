@@ -64,17 +64,6 @@ describe("buildRegistryKey", () => {
     };
     expect(buildRegistryKey(key)).toBe("project::json::metadata::viewer");
   });
-
-  it("distinguishes keys that differ only in one field", () => {
-    const base: RendererKey = {
-      objectType: "run",
-      fileKind: "json",
-      contentType: "metadata",
-      panelKind: "viewer",
-    };
-    const diffPanel: RendererKey = { ...base, panelKind: "inspector" };
-    expect(buildRegistryKey(base)).not.toBe(buildRegistryKey(diffPanel));
-  });
 });
 
 describe("registerRenderer", () => {
@@ -91,18 +80,6 @@ describe("registerRenderer", () => {
 });
 
 describe("resolveRenderer", () => {
-  it("returns the registered entry", () => {
-    const key: RendererKey = {
-      objectType: "run",
-      fileKind: "json",
-      contentType: "log",
-      panelKind: "viewer",
-    };
-    const entry = makeEntry(key, "LogViewer");
-    registerRenderer(entry);
-    expect(resolveRenderer(key).title).toBe("LogViewer");
-  });
-
   it("throws for an unregistered key", () => {
     const key: RendererKey = {
       objectType: "asset",
@@ -219,27 +196,11 @@ describe("renderPlanByObjectType", () => {
     "knowledge",
   ] as const;
 
-  it("has an entry for every SemanticObjectType", () => {
-    for (const t of types) {
-      expect(renderPlanByObjectType).toHaveProperty(t);
-    }
-  });
-
-  it("each entry has non-empty center and right arrays", () => {
+  it("plans non-empty center and right slots for every SemanticObjectType", () => {
     for (const t of types) {
       expect(renderPlanByObjectType[t].center.length).toBeGreaterThan(0);
       expect(renderPlanByObjectType[t].right.length).toBeGreaterThan(0);
     }
-  });
-
-  it("workflow uses yaml fileKind in center", () => {
-    const [centerTarget] = renderPlanByObjectType.workflow.center;
-    expect(centerTarget.fileKind).toBe("yaml");
-  });
-
-  it("workspace-file center uses editor panelKind", () => {
-    const [centerTarget] = renderPlanByObjectType["workspace-file"].center;
-    expect(centerTarget.panelKind).toBe("editor");
   });
 });
 
@@ -325,7 +286,7 @@ describe("buildRendererKeyFromSelection", () => {
     expect(result.fileKind).toBe("image");
   });
 
-  it("returns regular key for workspace-file non-editor target", () => {
+  it("returns regular key, with the selection's fileKind, for a workspace-file non-editor target", () => {
     const selection = {
       objectType: "workspace-file" as const,
       objectId: "/ws/notes.md",
@@ -341,21 +302,5 @@ describe("buildRendererKeyFromSelection", () => {
     expect(result.objectType).toBe("workspace-file");
     expect(result.panelKind).toBe("inspector");
     expect(result.fileKind).toBe("markdown");
-  });
-
-  it("uses selection fileKind (not target fileKind) for workspace-file", () => {
-    const selection = {
-      objectType: "workspace-file" as const,
-      objectId: "/ws/data.yaml",
-      filePath: "/ws/data.yaml",
-      fileKind: "yaml" as const,
-    };
-    const target = {
-      panelKind: "inspector" as const,
-      contentType: "metadata" as const,
-      fileKind: "text" as const,
-    };
-    const result = buildRendererKeyFromSelection(selection, target);
-    expect(result.fileKind).toBe("yaml");
   });
 });

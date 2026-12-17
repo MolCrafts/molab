@@ -2,14 +2,12 @@
 
 Pure-container behaviour only: sequence protocol, record building, summary
 helpers (``to_records`` / ``min_by`` / ``max_by``), persisted outputs read
-through the run-executor seam, and lazy seam resolution. Execution through the workflow layer is locked in
-``tests/test_workflow/test_runset_execute.py``.
+through the run-executor seam, and a failing run recorded in the summary. The
+lazy seam itself is owned by ``tests/test_init.py``.
 """
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -37,31 +35,6 @@ class TestRunSetContainer:
         assert rs[0].parameters == {"lr": 0.1, "batch": 16}
         assert [r.id for r in rs] == [r.id for r in rs.runs]
 
-    def test_collect_unexecuted_runs_reports_pending(self, experiment) -> None:
-        summary = _seeded_runset(experiment).collect()
-        assert len(summary) == 4
-        assert all(rec["status"] == "pending" for rec in summary.to_records())
-
-    def test_execute_resolves_workflow_layer_lazily(self, tmp_path: Path) -> None:
-        """``import molab`` wires the seam lazily: ``RunSet.execute`` in a
-        process that never imported ``molab.workflow`` loads it on demand."""
-        code = (
-            "import sys\n"
-            "from molab.workspace import GridSpace, Workspace\n"
-            "from molab.workspace.runset import RunSet\n"
-            "assert 'molab.workflow' not in sys.modules\n"
-            f"ws = Workspace(root={str(tmp_path / 'ws2')!r}, name='lab')\n"
-            "exp = ws.add_project('p').add_experiment('e')\n"
-            "rs = RunSet(exp.add_runs(GridSpace({'x': [1]})))\n"
-            "[record] = rs.execute().to_records()\n"
-            "assert record['status'] == 'pending', record\n"
-            "assert record['error'].startswith('WorkflowRecoveryError: '), record\n"
-            "assert 'no workflow bound' in record['error'], record\n"
-            "assert 'molab.workflow' in sys.modules\n"
-        )
-        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-        assert result.returncode == 0, result.stderr or result.stdout
-
 
 class TestRunSetPersistedOutputs:
     def test_collect_reads_latest_execution_through_seam(self, experiment, stub_executor) -> None:
@@ -81,6 +54,7 @@ class TestRunSetPersistedOutputs:
     def test_collect_skips_seam_for_unexecuted_runs(self, experiment, stub_executor) -> None:
         summary = _seeded_runset(experiment).collect()
         assert stub_executor.calls == []
+        assert len(summary) == 4
         assert all(rec["status"] == "pending" for rec in summary.to_records())
 
     def test_outputs_are_not_refiltered(self, experiment, stub_executor) -> None:
@@ -153,15 +127,8 @@ class TestRunSetResult:
         result = _result_fixture()
         assert result.min_by("loss")["run_id"] == "r2"
         assert result.max_by("loss")["run_id"] == "r1"
-
-    def test_min_by_missing_key_raises(self) -> None:
         with pytest.raises(ValueError, match="nope"):
-            _result_fixture().min_by("nope")
-
-    def test_no_dataframe_bridge(self) -> None:
-        """molab deliberately ships NO pandas bridge — ``to_records()`` rows
-        are plain dicts for whatever analysis stack the operator uses."""
-        assert not hasattr(_result_fixture(), "to_dataframe")
+            result.min_by("nope")
 
 
 def _fail_then_retry(run: Run) -> None:
@@ -210,6 +177,13 @@ class TestRunSetResultFailed:
 
 
 class TestRunSetVerbMessages:
+    def test_a_failing_run_is_recorded_not_raised(self, experiment) -> None:
+        [record] = RunSet(experiment.add_runs(GridSpace({"x": [1]}))).execute().to_records()
+
+        assert record["status"] == "pending"
+        assert record["error"].startswith("WorkflowRecoveryError: ")
+        assert "no workflow bound" in record["error"]
+
     def test_resume_and_rerun_together_create_a_new_execution(self) -> None:
         with pytest.raises(ValueError, match="new Execution") as caught:
             RunSet([]).execute(resume=True, rerun=True)

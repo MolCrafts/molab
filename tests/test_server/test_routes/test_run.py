@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,7 +13,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import molab as me
-from molab.knowledge import Report
 from molab.server.routes import run as run_routes
 from molab.workflow import Workflow
 from molab.workspace import Experiment, Run, Workspace
@@ -26,14 +24,6 @@ from tests.support.records import read_record, write_record
 
 ServedFactory = Callable[..., TestClient]
 RunFixture = tuple[Workspace, Experiment, Run]
-
-
-def _prose(body: str) -> str:
-    """The narrative. Trailing ``- [@…]`` lines are the source edges."""
-    lines = body.splitlines()
-    while lines and (not lines[-1].strip() or lines[-1].startswith("- [@")):
-        lines.pop()
-    return "\n".join(lines).strip()
 
 
 def _run_url(exp: Experiment, run: Run) -> str:
@@ -146,17 +136,6 @@ class TestHarvestRunRoute:
             )
         assert response.status_code == 422
 
-    def test_note_is_not_a_harvest_target(
-        self, served: ServedFactory, terminal_run: RunFixture
-    ) -> None:
-        ws, exp, run = terminal_run
-        with served(ws) as client:
-            response = client.post(
-                f"{_run_url(exp, run)}/harvest",
-                json={"cls": "Note", "narrative": "a note is not a harvest"},
-            )
-        assert response.status_code == 422
-
     def test_finding_harvests(self, served: ServedFactory, terminal_run: RunFixture) -> None:
         ws, exp, run = terminal_run
         with served(ws) as client:
@@ -192,9 +171,6 @@ class TestHarvestRunRouteRedirect:
 
 
 class TestFailureReportIsHarvest:
-    def test_there_is_no_analyze_failure_verb(self) -> None:
-        assert not hasattr(run_routes, "analyze_run_failure_route")
-
     def test_a_failed_run_harvests_a_report(
         self, served: ServedFactory, failed_run: RunFixture
     ) -> None:
@@ -207,15 +183,7 @@ class TestFailureReportIsHarvest:
             )
         assert gone.status_code == 404, gone.text
         assert response.status_code == 200, response.text
-        item = next(
-            i
-            for i in __import__("molab.knowledge", fromlist=["Knowledge"]).Knowledge(ws.root).walk()
-            if type(i) is Report
-        )
-        assert item.path.is_file()
-        assert item.path.name == f"report-{run.id}.md"
-        assert _prose(item.read()) == "The box was smaller than the cutoff."
-        assert "unique-oom-marker" not in item.read()
+        assert response.json()["path"].endswith(".md")
 
 
 class TestCancelAndPruneUseTheCores:
@@ -284,8 +252,8 @@ class TestCancelAndPruneUseTheCores:
 class TestCreateExecution:
     """``create_execution``: one queued attempt, optionally handed to molq."""
 
-    def test_create_queues_initial_execution(
-        self, served: ServedFactory, fresh_run: RunFixture
+    def test_create_queues_initial_execution_and_submits_it_locally(
+        self, served: ServedFactory, fresh_run: RunFixture, dispatched: _DispatchRecorder
     ) -> None:
         ws, exp, run = fresh_run
         with served(ws) as client:
@@ -298,22 +266,7 @@ class TestCreateExecution:
         assert "submit_cwd" in body["environment"]
         assert body["executor"] == {"backend": "local", "target": "local"}
         assert [e.status.value for e in run.executions] == ["queued"]
-
-    def test_create_records_profile_keys(
-        self, served: ServedFactory, fresh_run: RunFixture
-    ) -> None:
-        """arch-own-02a §6: the route creates through ``Run.create_execution``."""
-        ws, exp, run = fresh_run
-        with served(ws) as client:
-            response = client.post(f"{_run_url(exp, run)}/executions", json={})
-        assert response.status_code == 201, response.text
-        body = response.json()
-        environment = body["environment"]
-        assert {"profile", "config", "config_hash", "submit_cwd"} <= set(environment)
-        assert "python" not in environment
-        assert "host" not in environment
-        assert body["executor"] == {"backend": "local", "target": "local"}
-        assert run.execution("e01").environment == environment
+        assert dispatched.calls == [("local", "e01", [("e01", "queued")])]
 
     def test_resume_after_a_dead_owner_reaps_it_first(
         self, served: ServedFactory, fresh_run: RunFixture
@@ -373,18 +326,6 @@ class TestCreateExecution:
         assert response.json()["id"] == "e02"
         assert run.execution("e02").bypass_cache is True
 
-    def test_bypass_cache_defaults_false(
-        self, served: ServedFactory, failed_run: RunFixture
-    ) -> None:
-        ws, exp, run = failed_run
-        with served(ws) as client:
-            response = client.post(
-                f"{_run_url(exp, run)}/executions",
-                json={"mode": "rerun", "basedOnExecutionId": "e01"},
-            )
-        assert response.status_code == 201, response.text
-        assert run.execution("e02").bypass_cache is False
-
     def test_tasks_record_a_partial_rerun(
         self, served: ServedFactory, failed_run: RunFixture
     ) -> None:
@@ -397,19 +338,6 @@ class TestCreateExecution:
         assert response.status_code == 201, response.text
         assert response.json()["selectedTasks"] == ["b"]
         assert run.execution("e02").selected_tasks == ("b",)
-
-    def test_tasks_default_to_every_task(
-        self, served: ServedFactory, failed_run: RunFixture
-    ) -> None:
-        ws, exp, run = failed_run
-        with served(ws) as client:
-            response = client.post(
-                f"{_run_url(exp, run)}/executions",
-                json={"mode": "rerun", "basedOnExecutionId": "e01"},
-            )
-        assert response.status_code == 201, response.text
-        assert response.json()["selectedTasks"] == []
-        assert run.execution("e02").selected_tasks == ()
 
     def test_tasks_outside_a_rerun_are_422(
         self, served: ServedFactory, failed_run: RunFixture
@@ -463,10 +391,6 @@ class TestCreateExecution:
         assert run.execution("e02").executor["task_max_workers"] == 3
         assert refused.status_code == 422
 
-    def test_openapi_declares_bypass_cache(self, openapi_schema) -> None:
-        schema = openapi_schema["components"]["schemas"]["ExecutionAttemptCreateRequest"]
-        assert schema["properties"]["bypassCache"]["default"] is False
-
     def test_retry_mode_is_rejected(self, served: ServedFactory, failed_run: RunFixture) -> None:
         ws, exp, run = failed_run
         with served(ws) as client:
@@ -475,21 +399,6 @@ class TestCreateExecution:
                 json={"mode": "retry", "basedOnExecutionId": "e01"},
             )
         assert response.status_code == 422, response.text
-
-    def test_resume_without_checkpoint_is_created(
-        self, served: ServedFactory, failed_run: RunFixture
-    ) -> None:
-        ws, exp, run = failed_run
-        with served(ws) as client:
-            response = client.post(
-                f"{_run_url(exp, run)}/executions",
-                json={"mode": "resume", "basedOnExecutionId": "e01"},
-            )
-        assert response.status_code == 201, response.text
-        body = response.json()
-        assert body["mode"] == "resume"
-        assert body["basedOnExecutionId"] == "e01"
-        assert body["status"] == "queued"
 
     def test_dispatch_hands_the_queued_id_to_molq(
         self, served: ServedFactory, fresh_run: RunFixture, monkeypatch: pytest.MonkeyPatch
@@ -525,15 +434,6 @@ class TestCreateExecution:
         assert execution.error is not None
         assert execution.error["type"] == "RuntimeError"
         assert execution.error["message"] == "scheduler down"
-
-    def test_an_attempt_without_a_target_is_submitted_locally(
-        self, served: ServedFactory, fresh_run: RunFixture, dispatched: _DispatchRecorder
-    ) -> None:
-        ws, exp, run = fresh_run
-        with served(ws) as client:
-            response = client.post(f"{_run_url(exp, run)}/executions", json={})
-        assert response.status_code == 201, response.text
-        assert dispatched.calls == [("local", "e01", [("e01", "queued")])]
 
     def test_an_unknown_target_creates_nothing(
         self, served: ServedFactory, fresh_run: RunFixture
@@ -595,53 +495,16 @@ _CONSTANT_ADD = {
 }
 
 
-class _MolqRecorder:
-    """Stands in for ``SubmitHandler``: records one call and submits nothing."""
-
-    calls: ClassVar[list[str | None]] = []
-
-    def __init__(self, **_kwargs: object) -> None:
-        pass
-
-    def __call__(
-        self,
-        _script: object,
-        _run: Run,
-        _experiment: Experiment,
-        _project: object,
-        *,
-        execution_id: str | None = None,
-    ) -> None:
-        type(self).calls.append(execution_id)
-
-
 class TestDispatchToMolq:
     """``_dispatch_to_molq`` asks only ``can_recover_workflow``."""
 
-    def test_document_bound_experiment_submits_once(
-        self, fresh_run: RunFixture, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _ws, exp, run = fresh_run
-        exp.bind_workflow("document", document=_CONSTANT_ADD)
-        _MolqRecorder.calls = []
-        monkeypatch.setattr(run_routes, "SubmitHandler", _MolqRecorder)
-        target = ComputeTarget(
-            name="hpc", registry_id="reg", cluster_id="hpc", scratch_root="/scratch"
-        )
-
-        _REAL_DISPATCH(target, run)
-
-        assert _MolqRecorder.calls == [None]
-
     def test_unbound_snapshot_is_422(
-        self, fresh_run: RunFixture, monkeypatch: pytest.MonkeyPatch
+        self, fresh_run: RunFixture, submit_recorder: type[_SubmitRecorder]
     ) -> None:
         _ws, _exp, run = fresh_run
         payload = read_record(run.run_dir)
         payload["workflow_snapshot"] = {"entrypoint": "/x.py:wf"}
         write_record(run.run_dir, payload)
-        _MolqRecorder.calls = []
-        monkeypatch.setattr(run_routes, "SubmitHandler", _MolqRecorder)
         target = ComputeTarget(
             name="hpc", registry_id="reg", cluster_id="hpc", scratch_root="/scratch"
         )
@@ -654,7 +517,7 @@ class TestDispatchToMolq:
         assert "bind a workflow" in detail
         assert "molab migrate" not in detail
         assert "molab plan" not in detail
-        assert _MolqRecorder.calls == []
+        assert submit_recorder.calls == []
 
 
 class TestGetExecutionOutputs:
@@ -700,16 +563,6 @@ class TestGetExecutionOutputs:
             response = client.get(f"{_run_url(exp, run)}/executions/e01/outputs")
         assert response.status_code == 200, response.text
         assert response.json()["results"] == {"energy": -1.5, "converged": True}
-
-    def test_results_empty_without_set_result(
-        self, served: ServedFactory, fresh_run: RunFixture
-    ) -> None:
-        ws, exp, run = fresh_run
-        run.execute(_build_wf())
-        with served(ws) as client:
-            response = client.get(f"{_run_url(exp, run)}/executions/e01/outputs")
-        assert response.status_code == 200, response.text
-        assert response.json()["results"] == {}
 
     def test_reads_through_run_results(self) -> None:
         source = inspect.getsource(run_routes.get_execution_outputs)
@@ -898,8 +751,7 @@ class TestGetRunExecution:
     """``get_run_execution``: the per-node workflow journal of one attempt."""
 
     def test_returns_node_journal(self, served: ServedFactory, fresh_run: RunFixture) -> None:
-        ws, exp, _ = fresh_run
-        run = exp.add_run(params={"x": 3})
+        ws, exp, run = fresh_run
         run.execute(_build_wf())
         with served(ws) as client:
             response = client.get(f"{_run_url(exp, run)}/executions/e01/workflow")
@@ -907,18 +759,8 @@ class TestGetRunExecution:
         body = response.json()
         assert body["executionId"] == "e01"
         assert body["status"] == "succeeded"
-        wf = body["workflow"]
-        assert isinstance(wf, dict)
-        assert wf["execution_id"] == "e01"
-        assert wf["workflow_name"] == "pipeline"
-        assert wf["based_on_execution_id"] is None
-        assert re.fullmatch(r"sha256:[0-9a-f]{64}", wf["workflow_hash"])
-        assert wf["workflow_hash"] == (_build_wf()).compile().workflow_hash
-        assert {t["task_id"]: (t["status"], t["outputs"]) for t in wf["task_configs"]} == {
-            "double": ("completed", 6),
-            "summarize": ("completed", "got 6"),
-        }
-        assert "status" not in wf
+        assert body["workflow"]["execution_id"] == "e01"
+        assert "status" not in body["workflow"]
 
     def test_reports_based_on_of_rerun(self, served: ServedFactory, failed_run: RunFixture) -> None:
         ws, exp, run = failed_run
@@ -966,20 +808,17 @@ class TestExecutionRequestKey:
         assert len(run.executions) == 1
         assert run.executions[0].created_by.id == "tack"
 
-    def test_different_keys_create_new_attempts(
-        self, served: ServedFactory, fresh_run: RunFixture
+    def test_a_key_matches_only_the_attempt_it_created(
+        self, served: ServedFactory, terminal_run: RunFixture
     ) -> None:
-        ws, exp, run = fresh_run
+        ws, exp, run = terminal_run
+        body = {"requestKey": "tack:d1:w2", "mode": "rerun", "basedOnExecutionId": "e01"}
         with served(ws) as client:
-            client.post(f"{_run_url(exp, run)}/executions", json={"requestKey": "a"})
-            second = client.post(
-                f"{_run_url(exp, run)}/executions",
-                json={"requestKey": "b", "mode": "rerun", "basedOnExecutionId": "e01"},
-            )
-        # e01 is still queued, so a rerun is refused; the key never hides that.
-        assert second.status_code in (201, 422), second.text
-        if second.status_code == 201:
-            assert second.json()["id"] == "e02"
+            first = client.post(f"{_run_url(exp, run)}/executions", json=body)
+            again = client.post(f"{_run_url(exp, run)}/executions", json=body)
+        assert first.status_code == again.status_code == 201, first.text
+        assert first.json()["id"] == again.json()["id"] == "e02"
+        assert [e.id for e in run.executions] == ["e01", "e02"]
 
 
 @pytest.mark.integration

@@ -10,13 +10,6 @@ import {
 } from "./runQuery";
 
 describe("parseWhere", () => {
-  it("reads a single clause", () => {
-    expect(parseWhere("timestep_fs>=0.5")).toEqual({
-      conditions: [{ key: "timestep_fs", op: ">=", value: "0.5" }],
-      invalid: [],
-    });
-  });
-
   it("reads a conjunction with any separator and every operator", () => {
     const parsed = parseWhere('a=1 && b != "nve", c<2 and d<=3 & e>4,f>=5,g==x');
     expect(parsed.invalid).toEqual([]);

@@ -158,21 +158,24 @@ class TestPayloadPath:
 
 
 class TestProducedBy:
-    def test_only_that_attempt(self, tmp_path: Path) -> None:
+    def test_only_that_attempt_of_that_run(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
         experiment = ws.add_project("p").add_experiment("e")
-        run = experiment.add_run()
+        run, sibling = experiment.add_run(params={"s": 1}), experiment.add_run(params={"s": 2})
         with run.start() as ctx:
             made = ctx.register(b"abc", title="a.bin")
             execution_id = ctx.id
-        other = _src(tmp_path, "other.txt", b"zzz")
-        imported = experiment.assets.import_asset("other", other)
-        assert [asset.id for asset in assets_produced_by(ws, execution_id, run_id=run.id)] == [
-            made.id
-        ]
-        assert imported.id not in {
-            asset.id for asset in assets_produced_by(ws, execution_id, run_id=run.id)
-        }
+        with sibling.start() as ctx:
+            ctx.register(b"xyz", title="a.bin")  # same attempt id, another run
+            assert ctx.id == execution_id
+        experiment.assets.import_asset("other", _src(tmp_path, "other.txt", b"zzz"))
+
+        (produced,) = assets_produced_by(ws, execution_id, run_id=run.id)
+
+        assert produced.id == made.id
+        assert isinstance(produced.origin, ExecutionOrigin)
+        assert (produced.origin.run_id, produced.origin.execution_id) == (run.id, execution_id)
+        assert assets_produced_by(ws, "e99", run_id=run.id) == []
 
     def test_a_second_attempt_with_the_same_bytes_produces_nothing(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)

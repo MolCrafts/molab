@@ -35,11 +35,9 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
 
 
 class TestServicesImportGuard:
-    def test_services_package_exists(self) -> None:
-        assert SERVICES_ROOT.is_dir(), SERVICES_ROOT
-
     def test_services_forbids_application_shells_statically(self) -> None:
         """No server / cli / plugins imports anywhere in services/."""
+        assert SERVICES_ROOT.is_dir(), SERVICES_ROOT
         offenders: dict[str, list[str]] = {}
         for prefix in FORBIDDEN_PREFIXES:
             hits = _imports_with_prefix(prefix, SERVICES_ROOT)

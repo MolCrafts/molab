@@ -26,13 +26,6 @@ describe("filterSpikes", () => {
     expect(filtered.filter((_, i) => i !== 20)).toEqual(ys.filter((_, i) => i !== 20));
   });
 
-  it("does not rewrite earlier points when a later spike arrives (causal)", () => {
-    const ys = Array.from({ length: 24 }, () => 1);
-    ys[20] = 1000;
-    const filtered = filterSpikes(ys);
-    expect(filtered.slice(0, 20)).toEqual(ys.slice(0, 20));
-  });
-
   it("leaves a linear ramp intact", () => {
     const ys = Array.from({ length: 30 }, (_, i) => i * 0.1);
     expect(filterSpikes(ys)).toEqual(ys);

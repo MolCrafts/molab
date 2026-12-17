@@ -79,6 +79,10 @@ class TestHarvestRun:
         text = item.path.read_text()
         assert "created_by: tester" in text
         assert "\nsources:" not in text
+        assert [(e.target, e.role) for e in item.links()] == [
+            (str(ref_of(run)), "derived_from"),
+            (str(ref_of(experiment)), "derived_from"),
+        ]
 
     def test_body_is_the_narrative(self, run: Any) -> None:
         with run.start() as ctx:
@@ -93,13 +97,6 @@ class TestHarvestRun:
         assert "0.42" not in body
         assert "#/mobility" in body
         assert [source.span for source in item.sources if source.kind == "asset"] == ["/mobility"]
-
-    def test_writes_a_derived_from_edge_to_the_run(self, run: Any) -> None:
-        _succeed(run)
-
-        edges = [edge for edge in _harvest(run).links() if edge.role == "derived_from"]
-
-        assert [edge.target for edge in edges] == [str(ref_of(run)), str(ref_of(run.experiment))]
 
     def test_the_default_name_re_harvests_in_place(self, experiment: Any, run: Any) -> None:
         _succeed(run)
@@ -139,12 +136,11 @@ class TestHarvestPreconditions:
         with run.start(), pytest.raises(ValueError, match="only a terminal run"):
             _harvest(run)
 
-    @pytest.mark.parametrize("narrative", ["", "   \n"])
-    def test_a_blank_narrative_is_refused(self, run: Any, narrative: str) -> None:
+    def test_a_blank_narrative_is_refused(self, run: Any) -> None:
         _succeed(run)
 
         with pytest.raises(ValueError, match="non-empty narrative"):
-            _harvest(run, narrative=narrative)
+            _harvest(run, narrative="   \n")
 
     def test_a_result_with_no_registered_asset_is_refused(self, experiment: Any, run: Any) -> None:
         _succeed(run)
@@ -247,7 +243,7 @@ class TestHarvestCitation:
         ]
         assert item.inputs == (asset.id,)
 
-    def test_an_empty_span_is_refused(self, run: Any) -> None:
+    def test_a_span_that_is_not_one_citation_is_refused(self, run: Any) -> None:
         with run.start() as ctx:
             ctx.register({"loss": 0.08}, title="metrics")
 
@@ -255,21 +251,5 @@ class TestHarvestCitation:
 
         with pytest.raises(ValueError, match="requires a span"):
             item.read_cited("")
-
-    def test_a_span_that_is_not_one_citation_is_refused(self, run: Any) -> None:
-        with run.start() as ctx:
-            ctx.register({"loss": 0.08}, title="metrics")
-
-        item = _harvest(run, results={"loss": 0.08})
-
         with pytest.raises(ValueError, match="not one asset citation"):
             item.read_cited("/missing")
-
-
-def test_citation_reads_are_document_members() -> None:
-    import molab.knowledge.harvest as harvest
-
-    assert not hasattr(harvest, "cited_inputs")
-    assert not hasattr(harvest, "read_cited")
-    assert "cited_inputs" not in harvest.__all__
-    assert "read_cited" not in harvest.__all__

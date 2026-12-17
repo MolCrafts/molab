@@ -7,20 +7,16 @@ afterEach(() => {
 });
 
 describe("workspace authentication", () => {
-  it("preserves the connection stage and backend diagnostic", async () => {
-    const detail = "Connected, but cannot read this root: Unsupported entity metadata";
-    globalThis.fetch = rstest
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 502 }));
-    await expect(workspacesApi.connectWorkspace("remote", "fixture")).rejects.toThrow(detail);
-  });
-
-  it("preserves an invalid workspace response instead of showing failed", async () => {
-    const detail = "Unknown workspace: remote-descriptor";
-    globalThis.fetch = rstest
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 404 }));
-    await expect(workspacesApi.connectWorkspace("remote", "fixture")).rejects.toThrow(detail);
+  it("preserves the backend diagnostic for an unreachable root and an unknown workspace", async () => {
+    for (const [status, detail] of [
+      [502, "Connected, but cannot read this root: Unsupported entity metadata"],
+      [404, "Unknown workspace: remote-descriptor"],
+    ] as const) {
+      globalThis.fetch = rstest
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ detail }), { status }));
+      await expect(workspacesApi.connectWorkspace("remote", "fixture")).rejects.toThrow(detail);
+    }
   });
 });
 

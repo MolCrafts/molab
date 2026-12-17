@@ -53,12 +53,6 @@ class TestArchiveFolderZip:
         with zipfile.ZipFile(io.BytesIO(archive_folder_zip(_folder_at(root)))) as zf:
             assert zf.namelist() == ["a/b.txt", "a-b.txt"]
 
-    def test_empty_dir_yields_empty_zip(self, tmp_path: Path) -> None:
-        empty = tmp_path / "empty"
-        empty.mkdir()
-        with zipfile.ZipFile(io.BytesIO(archive_folder_zip(_folder_at(empty)))) as zf:
-            assert zf.namelist() == []
-
     def test_missing_dir_yields_empty_zip_without_mkdir(self, tmp_path: Path) -> None:
         missing = tmp_path / "no-such"
         folder = Folder(

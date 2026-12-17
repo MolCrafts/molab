@@ -12,7 +12,6 @@ shell, a git hook, and CI.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Iterator
 from itertools import count
 
@@ -25,9 +24,6 @@ os.environ["NO_COLOR"] = "1"
 os.environ["TERM"] = "dumb"
 os.environ["FORCE_COLOR"] = "0"
 
-# Shared by CLI assertion helpers — strip SGR even if a Console was created
-# before this module ran (plugin import order).
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _operator_config_names = count()
 
 
@@ -39,11 +35,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.fixturenames
         ):
             item.add_marker(pytest.mark.integration)
-
-
-def strip_ansi(text: str) -> str:
-    """Return *text* with CSI/SGR color codes removed."""
-    return _ANSI_RE.sub("", text)
 
 
 @pytest.fixture(autouse=True)

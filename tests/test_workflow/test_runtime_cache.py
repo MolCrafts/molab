@@ -2,9 +2,10 @@
 
 ``Caching`` identity is unit-tested in ``test_cache_contract``; this file proves
 the runtime actually *calls* it — one orthogonal wiring behaviour per test:
-hit serves the cached output, a hit returns the asset ref, config discriminates
-the key, ``cache=None`` disables caching, actors are never cached, and a failing
-backend degrades gracefully but visibly.
+the auto cache lives under the run's machine dir, config discriminates the key,
+``cache=None`` disables caching, actors are never cached, and a failing backend
+degrades gracefully but visibly. A hit serving the output is pinned in
+``test_cache_contract``; a hit returning an asset ref in ``test_register_outputs``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ from molab.workflow import (
     WorkflowRuntime,
 )
 from molab.workspace import Workspace
-from molab.workspace.domain import ExecutionMode
 
 # ── module-level per-task execution counters (bodies increment these) ───────
 _COUNTERS: dict[str, int] = {}
@@ -80,32 +80,6 @@ class _FailingPutStore:
 
 @pytest.mark.asyncio
 class TestRuntimeCaching:
-    async def test_second_run_hits_cache_and_serves_output_without_recompute(
-        self, workspace: Workspace, tmp_path: Path
-    ) -> None:
-        wf = Workflow(name="counted")
-
-        @wf.task
-        async def step(ctx: TaskContext) -> int:
-            _bump("step")
-            return 42
-
-        compiled = (wf).compile()
-        cache = Caching(store_dir=tmp_path / "shared-cache")
-
-        run1 = _new_run(workspace, "run1")
-        with run1.start() as ctx1:
-            r1 = await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert r1.outputs["step"] == 42
-        assert _COUNTERS["step"] == 1
-
-        run2 = _new_run(workspace, "run2")
-        with run2.start() as ctx2:
-            r2 = await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-        # Body must NOT have run again — the cached output is served verbatim.
-        assert r2.outputs["step"] == 42
-        assert _COUNTERS["step"] == 1
-
     async def test_auto_cache_writes_under_run_machine_dir(self, workspace: Workspace) -> None:
         wf = Workflow(name="auto-cache")
 
@@ -127,68 +101,9 @@ class TestRuntimeCaching:
         assert not (Path(run.run_dir) / ".cache").exists()
         assert not (root / "cache").exists()
 
-    async def test_auto_cache_shared_across_executions_of_one_run(
-        self, workspace: Workspace
-    ) -> None:
-        wf = Workflow(name="auto-shared")
-
-        @wf.task
-        async def step(ctx: TaskContext) -> int:
-            _bump("shared")
-            return 3
-
-        compiled = (wf).compile()
-        run = _new_run(workspace, "shared")
-        with run.start() as ctx:
-            first = await WorkflowRuntime().execute(compiled, run_context=ctx)
-        with run.start(mode=ExecutionMode.RERUN) as ctx:
-            second = await WorkflowRuntime().execute(compiled, run_context=ctx)
-        assert [e.id for e in run.executions] == ["e01", "e02"]
-        assert first.outputs["step"] == second.outputs["step"] == 3
-        assert _COUNTERS["shared"] == 1  # keyed by the run, not the attempt dir
-
-    async def test_hit_returns_the_asset_ref_without_recompute(
-        self, workspace: Workspace, tmp_path: Path
-    ) -> None:
-        from molab.workspace.asset_repository import assets_produced_by
-        from molab.workspace.domain import ExecutionOrigin
-
-        wf = Workflow(name="asset-producer")
-
-        @wf.task
-        async def produce(ctx: TaskContext) -> str:
-            _bump("produce")
-            return ctx.register(b"produced", title="produce.txt")
-
-        compiled = (wf).compile()
-        cache = Caching(store_dir=tmp_path / "shared-cache")
-
-        run1 = _new_run(workspace, "art1")
-        with run1.start() as ctx1:
-            first = await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert _COUNTERS["produce"] == 1
-        (asset,) = [
-            item
-            for item in assets_produced_by(workspace, run1.executions[-1].id, run_id=run1.id)
-            if isinstance(item.origin, ExecutionOrigin) and item.origin.run_id == run1.id
-        ]
-        assert first.outputs["produce"] == asset.ref
-        assert asset.content.digest
-
-        run2 = _new_run(workspace, "art2")
-        with run2.start() as ctx2:
-            second = await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-        assert _COUNTERS["produce"] == 1
-        assert second.outputs["produce"] == asset.ref
-        assert [
-            item
-            for item in assets_produced_by(workspace, run2.executions[-1].id, run_id=run2.id)
-            if isinstance(item.origin, ExecutionOrigin) and item.origin.run_id == run2.id
-        ] == []
-
     async def test_config_change_forces_miss(self, workspace: Workspace, tmp_path: Path) -> None:
         """The runtime threads the compiled snapshot's config identity into the
-        cache key: same config → HIT, different config → MISS (body reruns)."""
+        cache key: different build-time config → MISS (body reruns)."""
 
         class Compute(Task):
             def __init__(self, factor: int = 0) -> None:
@@ -208,16 +123,10 @@ class TestRuntimeCaching:
             await WorkflowRuntime().execute(_compiled(2), run_context=ctx1, cache=cache)
         assert _COUNTERS["compute"] == 1
 
-        # Same identity + inputs → HIT (no second body run).
+        # Different config → different snapshot key → MISS (body runs again).
         run2 = _new_run(workspace, "cfg2")
         with run2.start() as ctx2:
-            await WorkflowRuntime().execute(_compiled(2), run_context=ctx2, cache=cache)
-        assert _COUNTERS["compute"] == 1
-
-        # Different config → different snapshot key → MISS (body runs again).
-        run3 = _new_run(workspace, "cfg3")
-        with run3.start() as ctx3:
-            await WorkflowRuntime().execute(_compiled(3), run_context=ctx3, cache=cache)
+            await WorkflowRuntime().execute(_compiled(3), run_context=ctx2, cache=cache)
         assert _COUNTERS["compute"] == 2
 
     async def test_cache_none_disables_caching(self, tmp_path: Path) -> None:

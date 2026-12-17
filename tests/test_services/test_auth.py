@@ -66,12 +66,6 @@ class TestUserStore:
         assert user.username == "admin"
         assert svc.has_users()
 
-    def test_create_second_user_respects_role(self) -> None:
-        svc = AuthService()
-        svc.bootstrap_admin("pw")
-        bob = svc.create_user("bob", "pw2", role="viewer")
-        assert bob.role == "viewer"
-
     def test_cannot_delete_last_admin(self) -> None:
         svc = AuthService()
         svc.bootstrap_admin("pw")
@@ -118,6 +112,7 @@ class TestPolicy:
         svc = AuthService()
         svc.bootstrap_admin("pw")
         viewer = svc.create_user("v", "pw", role="viewer")
+        assert viewer.role == "viewer"
         assert not can_write(viewer)
         with pytest.raises(AuthError):
             svc.assert_can_write(viewer)

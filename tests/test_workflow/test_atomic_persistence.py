@@ -38,12 +38,8 @@ def test_put_journal_is_a_filestore_put() -> None:
     assert "write_text" not in src
 
 
-def test_initial_journal_writes_via_put_journal() -> None:
-    src = _function_source("open_execution_document")
-    assert "_put_journal" in src, "open_execution_document must write via FileStore"
-    assert "write_text" not in src
-
-
-def test_coalesced_writer_flushes_via_put_journal() -> None:
-    assert "_put_journal" in _function_source("_flush_locked")
-    assert "_put_journal" in _function_source("open_execution_document")
+def test_every_journal_writer_routes_through_put_journal() -> None:
+    for name in ("open_execution_document", "_flush_locked"):
+        src = _function_source(name)
+        assert "_put_journal" in src, f"{name} must write via FileStore"
+        assert "write_text" not in src, name

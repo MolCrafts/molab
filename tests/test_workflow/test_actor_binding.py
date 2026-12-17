@@ -15,7 +15,7 @@ from molab.workflow import TaskContext, Workflow, WorkflowRuntime
 
 
 class TestActorBinding:
-    async def test_reads_upstream_output_by_name_without_ctx(self) -> None:
+    async def test_reads_upstream_output_by_name_beside_ctx(self) -> None:
         wf = Workflow(name="actor-upstream")
 
         @wf.task
@@ -23,8 +23,8 @@ class TestActorBinding:
             return [1, 2, 3]
 
         @wf.actor(depends_on=["source"])
-        async def stream(source: list[int]):
-            # ``source`` binds the upstream task's output by name — no ``ctx``.
+        async def stream(ctx: TaskContext, source: list[int]):
+            # ``source`` binds the upstream task's output by name beside ``ctx``.
             for x in source:
                 yield x * 10
 
@@ -42,15 +42,3 @@ class TestActorBinding:
 
         result = await WorkflowRuntime().execute((wf).compile(), config={"factor": 100})
         assert result.outputs["stream"] == 300  # last yield: 3 * 100
-
-    async def test_ctx_only_actor_reduces_to_ctx_call(self) -> None:
-        """Boundary: an actor whose sole param is ``ctx`` still drains unchanged."""
-        wf = Workflow(name="actor-ctx-only", entry="stream")
-
-        @wf.actor
-        async def stream(ctx: TaskContext):
-            for item in [1, 2, 3]:
-                yield {"seen": item}
-
-        result = await WorkflowRuntime().execute((wf).compile())
-        assert result.outputs["stream"] == {"seen": 3}

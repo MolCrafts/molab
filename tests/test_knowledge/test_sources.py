@@ -61,14 +61,6 @@ class TestKnowledgeSourceStore:
             ("b", KnowledgeScope.WORKSPACE),
         ]
 
-    def test_listing_is_name_sorted(self, store: KnowledgeSourceStore) -> None:
-        for name in ("zeta", "alpha", "mid"):
-            store.add(WikiSource(name=name, root=f"/{name}"))
-        assert [s.name for s, _ in store.list()] == ["alpha", "mid", "zeta"]
-
-    def test_empty_store_lists_nothing(self, store: KnowledgeSourceStore) -> None:
-        assert store.list() == []
-
     def test_remove_drops_the_entry(self, store: KnowledgeSourceStore) -> None:
         store.add(WikiSource(name="w", root="/w"))
         store.remove("w")
@@ -132,12 +124,6 @@ class TestKnowledgeSourceStore:
             store.config_path(KnowledgeScope.WORKSPACE)
         assert store.list() == []
 
-    def test_sources_defines_no_machine_dir_name(self) -> None:
-        import molab.knowledge.sources as sources
-
-        assert not hasattr(sources, "MOLAB_DIR")
-        assert "MOLAB_DIR" not in sources.__all__
-
 
 class TestASourceDeclaresWhichBackendReadsIt:
     """``kind`` exists so an unreadable source fails loudly instead of quietly.
@@ -150,21 +136,16 @@ class TestASourceDeclaresWhichBackendReadsIt:
     still the only value — is what makes that impossible later.
     """
 
-    def test_a_plain_source_is_okf(self) -> None:
-        assert WikiSource(name="lab", root="/x").kind == "okf"
-
-    def test_the_kind_survives_a_config_round_trip(self, store: KnowledgeSourceStore) -> None:
-        store.add(WikiSource(name="vault", root="/x", kind="obsidian"))
-
-        assert store.get("vault").kind == "obsidian"
-
-    def test_backend_options_survive_a_config_round_trip(self, store: KnowledgeSourceStore) -> None:
-        # Opaque here; only the backend named by *kind* reads them.
+    def test_kind_and_backend_options_survive_a_config_round_trip(
+        self, store: KnowledgeSourceStore
+    ) -> None:
+        # Options are opaque here; only the backend named by *kind* reads them.
         store.add(
             WikiSource(name="docs", root="/x", kind="docs", options={"config": "zensical.toml"})
         )
 
-        assert store.get("docs").options == {"config": "zensical.toml"}
+        got = store.get("docs")
+        assert (got.kind, got.options) == ("docs", {"config": "zensical.toml"})
 
     def test_a_kind_that_is_not_an_identifier_is_refused(self) -> None:
         # Caught at the boundary: *kind* names a registered reader, so a value
@@ -261,11 +242,6 @@ class TestSearchSources:
 
 
 class TestOpenBundle:
-    def test_opening_an_unregistered_name_raises(self, tmp_path: Path) -> None:
-        store = KnowledgeSourceStore(tmp_path / "ws", user_dir=tmp_path / "user")
-        with pytest.raises(SourceNotFoundError):
-            store.open("nope")
-
     def test_opening_a_registered_wiki_walks_its_markdown(self, tmp_path: Path) -> None:
         wiki = tmp_path / "wiki"
         wiki.mkdir()

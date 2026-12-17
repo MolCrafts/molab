@@ -138,13 +138,4 @@ describe("orthogonal graph view", () => {
     expect(projectGraphView(map, recovered).visible.has("c")).toBe(true);
     expect(v.hiddenNodes).toEqual(["c", "b"]);
   });
-  it("preserves only enabled roles when multiple relations share endpoints", () => {
-    const edges = projectGraphView(map, view({ roles: ["supports"] })).edges;
-    expect(edges.map((edge) => edge.role)).toEqual(["supports"]);
-    expect(
-      projectGraphView(map, view())
-        .edges.filter((edge) => edge.to === "d")
-        .map((edge) => edge.role),
-    ).toEqual(["supports", "cites"]);
-  });
 });

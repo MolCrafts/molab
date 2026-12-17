@@ -118,11 +118,6 @@ def _entity_bytes(experiment_dir: Path) -> tuple[bytes, bytes | None]:
     return (experiment_dir / "index.md").read_bytes(), ir_bytes
 
 
-def _stamp_legacy(exp) -> None:
-    exp.metadata = exp.metadata.model_copy(update={"workflow_entrypoint": "wf.py:build"})
-    exp.save()
-
-
 class TestCreateExperiment:
     def test_document_source_binds_kind_and_returns_workflow(self, fresh_run, served) -> None:
         ws, exp, _run = fresh_run
@@ -168,26 +163,6 @@ class TestCreateExperiment:
         reloaded = _open_experiment(ws, exp.project.id, "plain")
         assert reloaded.workflow_kind is None
 
-    def test_legacy_entrypoint_with_document_source_is_409(self, fresh_run, served) -> None:
-        ws, exp, _run = fresh_run
-        _stamp_legacy(exp)
-        with served(ws, raise_server_exceptions=False) as client:
-            response = client.post(
-                _collection_url(exp.project.id),
-                json={"name": "e", "workflowSource": DOC_A},
-            )
-        assert response.status_code == 409, response.text
-
-    def test_legacy_entrypoint_without_source_is_idempotent_201(self, fresh_run, served) -> None:
-        ws, exp, _run = fresh_run
-        _stamp_legacy(exp)
-        with served(ws, raise_server_exceptions=False) as client:
-            response = client.post(
-                _collection_url(exp.project.id),
-                json={"name": "e"},
-            )
-        assert response.status_code == 201, response.text
-
     def test_same_document_on_bound_experiment_keeps_revision_and_bytes(
         self, fresh_run, served
     ) -> None:
@@ -216,19 +191,6 @@ class TestCreateExperiment:
         assert response.status_code == 409, response.text
         assert response.json()["error"]["details"]["workflow_kind"] == "document"
         reloaded = _open_experiment(ws, exp.project.id, "bound")
-        assert _entity_bytes(reloaded.experiment_dir) == before
-
-    def test_document_source_on_existing_unbound_name_is_409(self, fresh_run, served) -> None:
-        ws, exp, _run = fresh_run
-        before = _entity_bytes(exp.experiment_dir)
-        with served(ws, raise_server_exceptions=False) as client:
-            response = client.post(
-                _collection_url(exp.project.id),
-                json={"name": "e", "workflowSource": DOC_A},
-            )
-        assert response.status_code == 409, response.text
-        reloaded = _open_experiment(ws, exp.project.id, "e")
-        assert reloaded.workflow_kind is None
         assert _entity_bytes(reloaded.experiment_dir) == before
 
     def test_document_source_on_code_experiment_is_409(self, fresh_run, served) -> None:

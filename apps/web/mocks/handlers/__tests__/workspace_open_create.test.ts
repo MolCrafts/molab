@@ -24,25 +24,19 @@ const openRequest = (body: Record<string, unknown>): Request =>
   });
 
 describe("POST /api/workspace/open — create_if_missing semantics", () => {
-  it("404s an unknown path when create_if_missing is omitted", async () => {
-    const response = await getResponse(
-      workspaceHandlers,
-      openRequest({ path: "/unknown/omitted" }),
-    );
-    expect(response?.status).toBe(404);
-    const body = (await response?.json()) as { detail?: string };
+  it("404s an unknown path unless create_if_missing is true", async () => {
+    const omitted = await getResponse(workspaceHandlers, openRequest({ path: "/unknown/omitted" }));
+    expect(omitted?.status).toBe(404);
+    const body = (await omitted?.json()) as { detail?: string };
     expect(body.detail).toBe("Workspace path not found");
-  });
-
-  it("404s an unknown path when create_if_missing is false", async () => {
-    const response = await getResponse(
+    const refused = await getResponse(
       workspaceHandlers,
       openRequest({ path: "/unknown/explicit-false", create_if_missing: false }),
     );
-    expect(response?.status).toBe(404);
+    expect(refused?.status).toBe(404);
   });
 
-  it("creates and opens an unknown path when create_if_missing is true", async () => {
+  it("creates and opens an unknown path, which then reopens without the flag", async () => {
     const response = await getResponse(
       workspaceHandlers,
       openRequest({ path: "/unknown/created", create_if_missing: true }),
@@ -50,17 +44,7 @@ describe("POST /api/workspace/open — create_if_missing semantics", () => {
     expect(response?.status).toBe(200);
     const body = (await response?.json()) as { root?: string };
     expect(body.root).toBe("/unknown/created");
-  });
-
-  it("persists a created path — reopen without the flag succeeds", async () => {
-    await getResponse(
-      workspaceHandlers,
-      openRequest({ path: "/unknown/persisted", create_if_missing: true }),
-    );
-    const reopen = await getResponse(
-      workspaceHandlers,
-      openRequest({ path: "/unknown/persisted" }),
-    );
+    const reopen = await getResponse(workspaceHandlers, openRequest({ path: "/unknown/created" }));
     expect(reopen?.status).toBe(200);
   });
 

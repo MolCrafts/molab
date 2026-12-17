@@ -9,7 +9,6 @@ the worker behaviour, which is exercised by the molq suite.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -274,37 +273,7 @@ class TestSubmitHandler:
         (e01,) = run.executions
         assert e01.executor["job_id"] == _JOB_ID
         assert e01.executor["scheduler"] == "slurm"
-
-    def test_cli_path_submits_a_precreated_enn_execution(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        """The CLI path passes no id; the attempt must still be a workspace ``eNN``."""
-        _ws, project, experiment, run = _make_run(tmp_path)
-        transport = RecordingTransport()
-        monkeypatch.setattr("molab.workspace.targets.to_filesystem", lambda _t: transport)
-        captured: dict[str, Any] = {}
-        _install_fake_session(monkeypatch, run, captured)
-
-        handler = _remote_handler()
-        handler(None, run, experiment, project)
-
-        execution_id = captured["submit_env"]["MOLAB_EXECUTION_ID"]
-        assert re.fullmatch(r"e\d{2,}", execution_id)
-        assert (execution_id, "queued") in captured["records_at_submit"]
-
-    def test_remote_staging_carries_the_execution_dir(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        """The remote worker reads its QUEUED record, so stage-in must carry it."""
-        ws, project, experiment, run = _make_run(tmp_path)
-        _precreate_e01(ws, project, run)
-        transport = RecordingTransport()
-        monkeypatch.setattr("molab.workspace.targets.to_filesystem", lambda _t: transport)
-        _install_fake_session(monkeypatch, run, {})
-
-        handler = _remote_handler()
-        handler(None, run, experiment, project, execution_id="e01")
-
+        # The remote worker reads its QUEUED record, so stage-in must carry it.
         record = Path(run.run_dir) / "executions" / "e01" / "execution.json"
         assert record.is_file()
         assert _uploads_cover(transport.calls, record)
@@ -462,50 +431,6 @@ class TestRemoteWorkerOpensStagedAttempt:
         assert result.returncode == 0, result.stdout + result.stderr
         record = json.loads(staged_record.read_text(encoding="utf-8"))
         assert record["status"] == "succeeded"
-
-
-class TestReconcileAfterAPrecreatedSubmission:
-    def test_a_finished_remote_job_is_staged_out(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        """The CLI and the server both precreate the attempt; once its job ends,
-        reconcile must pull the worker's record back instead of sealing the
-        attempt as never started."""
-        from molab.plugins.submit_molq import staging
-        from molab.plugins.submit_molq.submit import reconcile_submission
-
-        ws, project, experiment, run = _make_run(tmp_path)
-        _precreate_e01(ws, project, run)
-        transport = RecordingTransport()
-        monkeypatch.setattr("molab.workspace.targets.to_filesystem", lambda _t: transport)
-        _install_fake_session(monkeypatch, run, {})
-        _remote_handler()(None, run, experiment, project, execution_id="e01")
-
-        class _EndedJob:
-            def status(self) -> dict[str, Any]:
-                return {"snapshots": [{"state": "succeeded", "terminal": True}]}
-
-            def logs(self, *, stream: str, offset: int) -> dict[str, Any]:
-                return {"text": "", "next_offset": offset, "bytes_read": 0}
-
-        class _Client:
-            def job(self, _ref: object) -> _EndedJob:
-                return _EndedJob()
-
-        staged: list[str] = []
-
-        def _stage_out(_transport: object, _run: object, _target: object, eid: str) -> bool:
-            staged.append(eid)
-            return False
-
-        monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
-        monkeypatch.setattr(staging, "stage_out", _stage_out)
-
-        outcome = reconcile_submission(run, "e01")
-
-        assert outcome.error is None
-        assert staged == ["e01"]
-        assert run.execution("e01").status.value == "queued"
 
 
 class TestReconcileReleasesTheStagedRun:

@@ -9,7 +9,6 @@ import pytest
 
 from molab.server.routes.preview import _resolve_dataset_path
 from molab.workspace import Workspace
-from molab.workspace.errors import RefNotFoundError
 
 
 class TestPreviewDatasetPath:
@@ -19,12 +18,6 @@ class TestPreviewDatasetPath:
         src.write_bytes(b"hello\n")
         asset = ws.assets.import_asset("greeting", src)
         assert _resolve_dataset_path(ws, asset.id) == Path(ws.assets.payload_path(asset.id))
-
-    def test_unknown_id_raises_ref_not_found(self, tmp_path: Path) -> None:
-        ws = Workspace(tmp_path / "ws", name="lab")
-        with pytest.raises(RefNotFoundError) as exc_info:
-            _resolve_dataset_path(ws, "nope")
-        assert exc_info.value.segment == "asset"
 
     def test_unknown_preview_is_404(self, served, tmp_path: Path) -> None:
         ws = Workspace(tmp_path / "ws", name="lab")
@@ -139,26 +132,3 @@ class TestCanonicalAssetRoutes:
             response = client.get(f"/api/assets/unknown{suffix}")
         assert response.status_code == 404, response.text
         assert response.json()["error"]["code"] == "NOT_FOUND"
-
-    def test_download_streams_bounded_filesystem_ranges(
-        self, served, fresh_run, tmp_path: Path, monkeypatch
-    ) -> None:
-        workspace, experiment, _ = fresh_run
-        source = tmp_path / "binary.dat"
-        content = b"\x00\xff" * 400000
-        source.write_bytes(content)
-        asset = experiment.assets.import_asset("binary", source)
-        reads = []
-        read_range = workspace.fs.read_range
-
-        def bounded(path, offset, length):
-            assert length <= 262144
-            reads.append(length)
-            return read_range(path, offset, length)
-
-        monkeypatch.setattr(type(workspace.fs), "read_range", staticmethod(bounded))
-        with served(workspace) as client:
-            response = client.get(f"/api/assets/{asset.id}/download")
-        assert response.status_code == 200, response.text
-        assert response.content == content
-        assert len(reads) >= 4

@@ -102,15 +102,6 @@ class TestLoadWorkflowFromEntrypoint:
         assert loaded.name == "script-demo"
         assert str(id(loaded)) == identity.read_text()
 
-    def test_workflow_attribute_is_compiled(self, tmp_path: Path) -> None:
-        path = _write(
-            tmp_path / "plain.py",
-            _workflow_attribute_source("wf", "plain"),
-        )
-        loaded = load_workflow_from_entrypoint(f"{path}:wf")
-        assert isinstance(loaded, CompiledWorkflow)
-        assert set(loaded.registration_by_name) == {"only_task"}
-
     def test_zero_arg_callable_returning_workflow_is_compiled(self, tmp_path: Path) -> None:
         path = _write(
             tmp_path / "builder.py",
@@ -119,16 +110,6 @@ class TestLoadWorkflowFromEntrypoint:
         loaded = load_workflow_from_entrypoint(f"{path}:build_workflow")
         assert isinstance(loaded, CompiledWorkflow)
         assert loaded.name == "from-callable"
-
-    def test_package_loads_keep_their_own_names(self, tmp_path: Path) -> None:
-        pkg_a = _write_package(tmp_path / "pkgA", "wf-one")
-        pkg_b = _write_package(tmp_path / "pkgB", "wf-two")
-        first = load_workflow_from_entrypoint(f"{pkg_a}:build_workflow")
-        second = load_workflow_from_entrypoint(f"{pkg_b}:build_workflow")
-        assert isinstance(first, CompiledWorkflow)
-        assert isinstance(second, CompiledWorkflow)
-        assert first.name == "wf-one"
-        assert second.name == "wf-two"
 
     def test_package_load_does_not_claim_workflow_sys_modules(self, tmp_path: Path) -> None:
         pkg = _write_package(tmp_path / "pkgA", "wf-one")
@@ -152,8 +133,11 @@ class TestLoadWorkflowFromEntrypoint:
                 sys.modules["workflow"] = previous
 
     def test_concurrent_package_loads_stay_isolated(self, tmp_path: Path) -> None:
-        pkg_a = _write_package(tmp_path / "pkgA", "wf-one", sleep_s=0.2)
-        pkg_b = _write_package(tmp_path / "pkgB", "wf-two", sleep_s=0.2)
+        """Two packages both named ``workflow`` keep their own names whether the
+        loads overlap or run one after the other (the import sleep widens the
+        overlap window)."""
+        pkg_a = _write_package(tmp_path / "pkgA", "wf-one", sleep_s=0.05)
+        pkg_b = _write_package(tmp_path / "pkgB", "wf-two", sleep_s=0.05)
         results: dict[str, str] = {}
         errors: list[Exception] = []
         gate = threading.Lock()
@@ -299,6 +283,7 @@ class TestLoadWorkflowFromEntrypoint:
         )
         path = _write(tmp_path / "entry.py", source)
         loaded = load_workflow_from_entrypoint(f"{path}:wf")
-        assert isinstance(loaded, CompiledWorkflow)
+        assert isinstance(loaded, CompiledWorkflow)  # a Workflow attribute is compiled
         assert loaded.name == "not-main"
+        assert set(loaded.registration_by_name) == {"only_task"}
         assert not marker.exists()

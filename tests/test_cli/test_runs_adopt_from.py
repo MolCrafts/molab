@@ -1,8 +1,10 @@
 """``molab runs adopt … --from DIR`` folds a ``molab.track()`` directory (D94).
 
 A script with no molab around it wrote stdout, metrics and staged files
-into an offline directory; adopting it gives a sealed attempt carrying them,
-timed from the directory's ``track.json``, and the workspace validates clean.
+into an offline directory. What the sealed attempt carries is owned by
+``tests/test_workspace/test_track.py``; this file pins the CLI's part: the
+times come from ``track.json`` unless a flag names them, and a bad directory
+is refused before the run changes.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ def tracked(tmp_path: Path) -> Path:
     return root
 
 
-def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked: Path) -> None:
+def test_from_dir_is_timed_from_track_json(lab: Path, tracked: Path) -> None:
     meta = json.loads((tracked / TRACK_RECORD).read_text())
     result = runner.invoke(
         app,
@@ -75,33 +77,6 @@ def test_from_dir_gives_a_sealed_attempt_and_validates_clean(lab: Path, tracked:
 
     attempt = lab / payload["path"]
     assert (attempt / "stdout.log").read_text() == "epoch 1\nepoch 2\n"
-    wal = (attempt / "metrics.mlp.jsonl").read_text(encoding="utf-8")
-    assert '"k": "loss"' in wal or '"k":"loss"' in wal
-    record = json.loads((attempt / "execution.json").read_text())
-    assert record["sealed_at"]
-    assert "artifacts" not in record
-    assert any(ev["kind"] == "stdout" for ev in record["evidence"])
-
-    from molab.workspace.asset_repository import assets_produced_by
-    from molab.workspace.domain import ExecutionOrigin
-
-    ws = Workspace(lab)
-    run = ws.get_project("alpha").get_experiment("sweep").get_run(payload["run_id"])
-    produced = {
-        asset.title: asset
-        for asset in assets_produced_by(ws, payload["execution_id"], run_id=run.id)
-        if isinstance(asset.origin, ExecutionOrigin) and asset.origin.run_id == run.id
-    }
-    assert set(produced) == {"loss.png", "summary.json"}
-    assert produced["loss.png"].media_type == "image/png"
-    assert "staged_by" not in produced["loss.png"].tags
-    assert Path(run.asset_path(produced["loss.png"].id)).read_bytes() == b"\x89PNG"
-
-    checked = runner.invoke(app, ["check", "tree", str(lab)])
-    assert checked.exit_code == 0, checked.output
-    # No error; the one warning says the result came from a job molab did not see run.
-    assert "0 error(s), 1 warning(s)" in " ".join(checked.output.split())
-    assert "experiment.adopted_results" in checked.output
 
 
 def test_explicit_times_win_over_track_json(lab: Path, tracked: Path) -> None:

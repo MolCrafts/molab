@@ -12,6 +12,7 @@ const index = new Map<string, MolabRefTarget>([
     "molab:experiment/E2/run/R1",
     { kind: "run", label: "n=8", path: "/projects/P1/experiments/E2/runs/R1" },
   ],
+  ["molab:asset/A1", { kind: "asset", label: "traj", path: "/assets/A1" }],
 ]);
 
 describe("isMolabRef", () => {
@@ -24,36 +25,22 @@ describe("isMolabRef", () => {
 });
 
 describe("resolveMolabRef", () => {
-  it("resolves an exact run ref", () => {
-    const hit = resolveMolabRef("molab:experiment/E2/run/R1", index);
-    expect(hit?.path).toBe("/projects/P1/experiments/E2/runs/R1");
-    expect(hit?.rest).toBe("");
+  it("resolves an exact ref of any kind with no suffix", () => {
+    const run = resolveMolabRef("molab:experiment/E2/run/R1", index);
+    expect(run?.path).toBe("/projects/P1/experiments/E2/runs/R1");
+    expect(run?.rest).toBe("");
+    expect(resolveMolabRef("molab:experiment/E1", index)?.kind).toBe("experiment");
+    expect(resolveMolabRef("molab:asset/A1", index)?.path).toBe("/assets/A1");
   });
 
-  it("keeps an execution suffix under the owning run", () => {
+  it("keeps an execution or artifact suffix under the owning run", () => {
     const hit = resolveMolabRef("molab:experiment/E1/run/R1/execution/e02", index);
     expect(hit?.kind).toBe("run");
     expect(hit?.ref).toBe("molab:experiment/E1/run/R1");
     expect(hit?.rest).toBe("execution/e02");
-  });
-
-  it("keeps an artifact suffix under the owning run", () => {
-    const hit = resolveMolabRef("molab:experiment/E1/run/R1/artifact/A7", index);
-    expect(hit?.rest).toBe("artifact/A7");
-  });
-
-  it("resolves an exact experiment ref", () => {
-    const hit = resolveMolabRef("molab:experiment/E1", index);
-    expect(hit?.kind).toBe("experiment");
-    expect(hit?.rest).toBe("");
-  });
-
-  it("resolves an asset ref from the index", () => {
-    const withAsset = new Map(index);
-    withAsset.set("molab:asset/A1", { kind: "asset", label: "traj", path: "/assets/A1" });
-    const hit = resolveMolabRef("molab:asset/A1", withAsset);
-    expect(hit?.kind).toBe("asset");
-    expect(hit?.path).toBe("/assets/A1");
+    expect(resolveMolabRef("molab:experiment/E1/run/R1/artifact/A7", index)?.rest).toBe(
+      "artifact/A7",
+    );
   });
 
   it("rejects a suffix that is not under a known run", () => {

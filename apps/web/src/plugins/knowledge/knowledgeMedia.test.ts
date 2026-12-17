@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import {
   knowledgeBlobUrl,
-  posixRelative,
   proxyKnowledgeImageUrl,
   resolveKnowledgeMediaPath,
   restoreKnowledgeMedia,
@@ -33,14 +32,11 @@ describe("rewriteKnowledgeMedia / restoreKnowledgeMedia", () => {
     expect(restoreKnowledgeMedia(display, DOC)).toBe(body);
   });
 
-  it("does not rewrite a PDF markdown link (not an image)", () => {
-    const body = "[figA PDF](figs/figA_mechanism.pdf)";
-    expect(rewriteKnowledgeMedia(body, DOC)).toBe(body);
-  });
-
-  it("does not rewrite an already-absolute image", () => {
-    const body = "![x](https://cdn.example/a.png)";
-    expect(rewriteKnowledgeMedia(body, DOC)).toBe(body);
+  it("does not rewrite a non-image link or an already-absolute image", () => {
+    const pdf = "[figA PDF](figs/figA_mechanism.pdf)";
+    expect(rewriteKnowledgeMedia(pdf, DOC)).toBe(pdf);
+    const absolute = "![x](https://cdn.example/a.png)";
+    expect(rewriteKnowledgeMedia(absolute, DOC)).toBe(absolute);
   });
 });
 
@@ -49,16 +45,5 @@ describe("proxyKnowledgeImageUrl", () => {
     expect(proxyKnowledgeImageUrl(DOC, "figs/figA_mechanism.png")).toBe(
       knowledgeBlobUrl("projects/nve-shifting/knowledges/figs/figA_mechanism.png"),
     );
-  });
-});
-
-describe("posixRelative", () => {
-  it("drops the shared prefix down to figs/file", () => {
-    expect(
-      posixRelative(
-        "projects/nve-shifting/knowledges",
-        "projects/nve-shifting/knowledges/figs/figA_mechanism.png",
-      ),
-    ).toBe("figs/figA_mechanism.png");
   });
 });

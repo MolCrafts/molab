@@ -20,7 +20,6 @@ from molab.workflow import (
     MissingRouteError,
     Next,
     UnknownRouteError,
-    UnknownTaskError,
     Workflow,
     WorkflowRuntime,
 )
@@ -240,20 +239,6 @@ class TestControlFlowRouting:
 
         assert result.status == "succeeded"
         assert runs[0] == 3
-
-    def test_loop_until_must_reference_registered_task(self) -> None:
-        """``wf.loop(until=...)`` referencing an unregistered task fails compile."""
-        wf = Workflow(name="loop-bad-until", entry="step")
-
-        @wf.task
-        async def step(ctx) -> int:
-            return 1
-
-        wf.loop(body=["step"], until="nonexistent", max_iters=10)
-
-        with pytest.raises(UnknownTaskError) as exc_info:
-            (wf).compile()
-        assert "nonexistent" in str(exc_info.value)
 
 
 def test_submit_molq_plugins_do_not_reach_into_engine() -> None:

@@ -159,21 +159,6 @@ class TestStageIn:
         assert transport.uploads == []
         assert transport.mkdirs == []
 
-    def test_remote_uploads_run_dir_after_mkdir(self, tmp_path: Path) -> None:
-        _ws, run = _make_run(tmp_path)
-        run._create_execution()
-        transport = FakeTransport()
-
-        stage_in(transport, run, _remote_target(), "e01")
-
-        src, dst, recursive, _exclude = transport.uploads[0]
-        assert src == str(Path(run.run_dir).resolve())
-        assert dst.startswith("/scratch/")
-        assert dst.endswith(Path(str(run.run_dir)).relative_to(Path(str(_ws.root))).as_posix())
-        assert recursive is True
-        # Ensures the target dir was created before upload.
-        assert dst in transport.mkdirs
-
     def test_remote_uploads_run_dir_then_execution_dir(self, tmp_path: Path) -> None:
         _ws, run = _make_run(tmp_path)
         run._create_execution()
@@ -183,6 +168,10 @@ class TestStageIn:
 
         assert len(transport.uploads) == 5
         src, dst, recursive, exclude = transport.uploads[0]
+        assert src == str(Path(run.run_dir).resolve())
+        assert dst.startswith("/scratch/")
+        assert dst.endswith(Path(str(run.run_dir)).relative_to(Path(str(_ws.root))).as_posix())
+        assert dst in transport.mkdirs, "the target dir is created before the upload"
         assert recursive is True
         assert "executions" in exclude
         assert transport.uploads[1] == (
@@ -289,17 +278,9 @@ class TestStageOut:
         assert remote_paths[0].endswith("/executions/exec-abc")
         assert not any(p.endswith("/index.md") for p in remote_paths)
         assert not any(p.endswith("/alive") for p in remote_paths)
+        assert "execution.json" in transport.downloads[0][3]
         # No ``texts`` → the remote record is unreadable → not authoritative.
         assert result is False
-
-    def test_exec_dir_pull_excludes_execution_json(self, tmp_path: Path) -> None:
-        _ws, run = _make_run(tmp_path)
-        transport = FakeTransport()
-
-        stage_out(transport, run, _remote_target(), "exec-abc")
-
-        _remote, _local, _recursive, exclude = transport.downloads[0]
-        assert "execution.json" in exclude
 
     def test_swallows_transport_error_on_download(self, tmp_path: Path) -> None:
         """A TransportError on the exec-dir pull is swallowed, never raised."""

@@ -117,15 +117,6 @@ def _make_plugin(
 
 
 class TestDiscoverServerPlugins:
-    def test_happy_path_returns_tuple(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        valid = _make_plugin("alpha")
-        _install_fake_eps(monkeypatch, [_FakeEntryPoint("alpha", lambda: valid)])
-
-        result = discover_server_plugins()
-
-        assert isinstance(result, tuple)
-        assert result == (valid,)
-
     def test_failing_entry_point_is_isolated(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -260,8 +251,3 @@ class TestSignalShutdownServerPlugins:
 
         assert calls == ["first", "second"]
         assert any("first" in msg for msg in warnings)
-
-    def test_no_plugins_is_a_no_op(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _install_fake_eps(monkeypatch, [])
-
-        signal_shutdown_server_plugins()

@@ -8,49 +8,30 @@ import {
 } from "@/lib/fileSizeGate";
 
 describe("fileSizeGate", () => {
-  it("loads a small file in full", () => {
-    expect(fileSizeGate(1024)).toEqual({ kind: "full" });
-  });
-
-  it("loads a file exactly at the threshold in full", () => {
+  it("loads empty, small and exactly-at-threshold files in full", () => {
     // Boundary is inclusive — a file of exactly the cap is still one request.
-    expect(fileSizeGate(FULL_LOAD_MAX_BYTES).kind).toBe("full");
+    for (const size of [0, 1024, FULL_LOAD_MAX_BYTES]) {
+      expect(fileSizeGate(size)).toEqual({ kind: "full" });
+    }
   });
 
-  it("flags a file one byte over the threshold as oversized", () => {
+  it("flags a file over the threshold with a human size and a bounded window", () => {
     expect(fileSizeGate(FULL_LOAD_MAX_BYTES + 1).kind).toBe("oversized");
-  });
-
-  it("reports a human size and a bounded window for an oversized file", () => {
-    const decision = fileSizeGate(5 * 1024 * 1024 * 1024);
-
-    expect(decision).toEqual({
+    expect(fileSizeGate(5 * 1024 * 1024 * 1024)).toEqual({
       kind: "oversized",
       sizeBytes: 5 * 1024 * 1024 * 1024,
       sizeLabel: "5.0 GB",
       windowBytes: WINDOW_BYTES,
     });
-  });
-
-  it("keeps the offered window smaller than the full-load cap", () => {
     // Otherwise "load anyway" would be a bigger request than the one refused.
     expect(WINDOW_BYTES).toBeLessThan(FULL_LOAD_MAX_BYTES);
   });
 
-  it("treats an empty file as loadable", () => {
-    expect(fileSizeGate(0).kind).toBe("full");
-  });
-
-  it("falls back to unknown when the tree carries no size", () => {
-    expect(fileSizeGate(null).kind).toBe("unknown");
-    expect(fileSizeGate(undefined).kind).toBe("unknown");
-  });
-
-  it("treats a non-finite or negative size as unknown rather than oversized", () => {
+  it("treats a missing, non-finite or negative size as unknown rather than oversized", () => {
     // A bad value must not silently block the viewer; the server still caps.
-    expect(fileSizeGate(Number.NaN).kind).toBe("unknown");
-    expect(fileSizeGate(Number.POSITIVE_INFINITY).kind).toBe("unknown");
-    expect(fileSizeGate(-1).kind).toBe("unknown");
+    for (const size of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+      expect(fileSizeGate(size).kind).toBe("unknown");
+    }
   });
 });
 
@@ -63,25 +44,14 @@ describe("canAutoLoad", () => {
 });
 
 describe("windowForDecision", () => {
-  it("returns no window for a file that loads in full", () => {
+  it("returns no window for a full or unknown file", () => {
     expect(windowForDecision(fileSizeGate(10))).toBeUndefined();
-  });
-
-  it("returns no window when the size is unknown", () => {
     expect(windowForDecision(fileSizeGate(null))).toBeUndefined();
   });
 
-  it("defaults an oversized file to a head window", () => {
-    expect(windowForDecision(fileSizeGate(FULL_LOAD_MAX_BYTES + 1))).toEqual({
-      mode: "head",
-      maxBytes: WINDOW_BYTES,
-    });
-  });
-
-  it("honours a tail request, which is what logs need", () => {
-    expect(windowForDecision(fileSizeGate(FULL_LOAD_MAX_BYTES + 1), "tail")).toEqual({
-      mode: "tail",
-      maxBytes: WINDOW_BYTES,
-    });
+  it("defaults an oversized file to a head window and honours a tail request for logs", () => {
+    const oversized = fileSizeGate(FULL_LOAD_MAX_BYTES + 1);
+    expect(windowForDecision(oversized)).toEqual({ mode: "head", maxBytes: WINDOW_BYTES });
+    expect(windowForDecision(oversized, "tail")).toEqual({ mode: "tail", maxBytes: WINDOW_BYTES });
   });
 });

@@ -72,13 +72,9 @@ class TestRegisterExceptionHandlers:
             "molab:experiment/B/run/r1",
         ]
         assert "locations" not in error["details"]
-
-    def test_ambiguous_ref_serializes_locations(self, client: TestClient) -> None:
-        response = client.get("/ambiguous-locations")
-        assert response.status_code == 409
-        error = response.json()["error"]
-        assert error["code"] == "CONFLICT"
-        assert error["details"]["locations"] == ["workspace", "project/p1"]
+        located = client.get("/ambiguous-locations")
+        assert located.status_code == 409
+        assert located.json()["error"]["details"]["locations"] == ["workspace", "project/p1"]
 
     def test_invalid_ref_is_422(self, client: TestClient) -> None:
         response = client.get("/invalid")

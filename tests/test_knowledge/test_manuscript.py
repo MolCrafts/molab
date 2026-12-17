@@ -93,14 +93,11 @@ def cited(lab: Any, project: Any) -> tuple[Literature, Literature]:
 
 
 class TestStorage:
-    def test_lands_a_tex_file_that_compiles_as_it_stands(self, project: Any) -> None:
+    def test_lands_a_tex_file_with_its_record_and_body(self, project: Any) -> None:
         doc = _manuscript(project)
 
         assert Path(doc.path).name == "nacl-nemd.tex"
-        text = Path(doc.path).read_text(encoding="utf-8")
-        head = text[: text.index("\\documentclass")]
-        assert all(line.startswith("%") for line in head.splitlines())
-        meta, body = texdoc.split(text)
+        meta, body = texdoc.split(Path(doc.path).read_text(encoding="utf-8"))
         assert meta["class"] == "Manuscript"
         assert meta["name"] == "NaCl NEMD"
         assert body.startswith(BODY)

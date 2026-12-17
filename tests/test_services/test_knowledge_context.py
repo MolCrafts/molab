@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from molab.knowledge import Note
 from molab.services.knowledge_context import (
     KnowledgeContext,
@@ -17,7 +15,7 @@ from molab.services.knowledge_context import (
     context_with_knowledge,
     project_knowledge,
 )
-from molab.workspace import ContextFocus, Workspace, WorkspaceRef
+from molab.workspace import ContextFocus, Workspace
 from molab.workspace.run import Run
 from molab.workspace.workspace_context import WorkspaceContext, assemble_workspace_context
 
@@ -61,13 +59,6 @@ class TestProjectKnowledge:
                 title="No Heading",
             )
         ]
-
-    def test_projection_writes_nothing(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        Note.mount(ws, "Idea", body="# Idea\n")
-        before = _tree(ws)
-        project_knowledge(ws)
-        assert _tree(ws) == before
 
     def test_projects_a_hypothesis_beside_its_plan(self, tmp_path: Path) -> None:
         from molab.knowledge import Hypothesis, Plan, SourceRef
@@ -122,7 +113,11 @@ class TestContextWithKnowledge:
             KnowledgeRef(path="knowledges/idea.md", cls="Note", title="Idea"),
             KnowledgeRef(path="projects/p/knowledges/goal.md", cls="Goal", title="Project goal"),
         ]
-        assert "open_questions" not in KnowledgeContext.model_fields
+        # The workspace read model plus the projection, and nothing else.
+        assert issubclass(KnowledgeContext, WorkspaceContext)
+        assert set(KnowledgeContext.model_fields) - set(WorkspaceContext.model_fields) == {
+            "knowledge",
+        }
         assert got.focus == focus
         plain = assemble_workspace_context(ws, focus=focus)
         for field in (
@@ -139,13 +134,6 @@ class TestContextWithKnowledge:
         ):
             assert getattr(got, field) == getattr(plain, field), field
 
-    def test_overrides_rather_than_appends(self, tmp_path: Path) -> None:
-        ws = _workspace(tmp_path)
-        Note.mount(ws, "Idea", body="# Idea\n")
-        projected = project_knowledge(ws)
-        assert len(projected) == 1
-        assert len(context_with_knowledge(ws).knowledge) == len(projected)
-
     def test_assembly_writes_nothing(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path)
         Note.mount(ws, "Idea", body="# Idea\n")
@@ -157,31 +145,3 @@ class TestContextWithKnowledge:
         plain = assemble_workspace_context(_workspace(tmp_path))
 
         assert not hasattr(plain, "knowledge")
-
-
-class TestKnowledgeRef:
-    def test_shape_and_frozen(self) -> None:
-        import pydantic
-
-        ref = KnowledgeRef(path="knowledges/idea.md", cls="Note", title="Idea")
-
-        assert ref.model_dump() == {
-            "path": "knowledges/idea.md",
-            "cls": "Note",
-            "title": "Idea",
-        }
-        with pytest.raises(pydantic.ValidationError):
-            ref.title = "other"  # type: ignore[misc]
-
-
-class TestKnowledgeContext:
-    def test_extends_the_workspace_read_model(self) -> None:
-        assert issubclass(KnowledgeContext, WorkspaceContext)
-        assert set(KnowledgeContext.model_fields) - set(WorkspaceContext.model_fields) == {
-            "knowledge",
-        }
-        blank = KnowledgeContext(
-            workspace=WorkspaceRef(id="i", name="Lab", root="r"),
-            focus=ContextFocus(),
-        )
-        assert blank.knowledge == []

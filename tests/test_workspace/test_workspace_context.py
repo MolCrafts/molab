@@ -69,15 +69,16 @@ class TestAssembleWorkspaceContext:
         ts = [(rr.finished_at or rr.started_at) for rr in c.recent_runs]
         assert ts == sorted(ts, key=lambda t: t or datetime(1970, 1, 1, tzinfo=UTC), reverse=True)
 
-    def test_the_read_model_has_no_document_fields(self, tmp_path: Path) -> None:
-        c = assemble_workspace_context(_ws(tmp_path))
-
-        assert isinstance(c, WorkspaceContext)
+    def test_empty_workspace_echoes_focus_yields_empty_collections_and_writes_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        ws = _ws(tmp_path)
+        before = _tree(ws.resolve())
+        focus = ContextFocus(project_id="p", selected_object_refs=["obj-1"])
+        c = assemble_workspace_context(ws, focus=focus)
+        assert c.focus == focus
+        assert _tree(ws.resolve()) == before  # pure read — nothing written
         assert {"knowledge", "open_questions"}.isdisjoint(WorkspaceContext.model_fields)
-        assert "knowledge" not in c.model_dump()
-
-    def test_empty_workspace_yields_all_empty_collections(self, tmp_path: Path) -> None:
-        c = assemble_workspace_context(_ws(tmp_path))
         assert c.projects == []
         assert c.experiments == []
         assert c.workflows == []
@@ -86,14 +87,6 @@ class TestAssembleWorkspaceContext:
         assert c.running_runs == []
         assert c.assets == []
         assert c.stale_or_missing == []
-
-    def test_focus_is_echoed_and_assembly_writes_nothing(self, tmp_path: Path) -> None:
-        ws = _ws(tmp_path)
-        before = _tree(ws.resolve())
-        focus = ContextFocus(project_id="p", selected_object_refs=["obj-1"])
-        c = assemble_workspace_context(ws, focus=focus)
-        assert c.focus == focus
-        assert _tree(ws.resolve()) == before  # pure read — nothing written
 
     def test_health_flags_cover_failed_stale_and_orphan(self, tmp_path: Path) -> None:
         ws = _ws(tmp_path)
@@ -214,8 +207,3 @@ class TestAssetRowsIgnoreAGhostManifest:
         assert (
             row.path == Path(ws.assets.payload_location(imported.id)).relative_to(root).as_posix()
         )
-
-    def test_assembler_does_not_name_the_manifest_scanner(self) -> None:
-        source = Path(assemble_workspace_context.__code__.co_filename).read_text(encoding="utf-8")
-        assert "scan_assets" not in source
-        assert "assets.json" not in source

@@ -154,19 +154,9 @@ def _demo(monkeypatch: pytest.MonkeyPatch, snaps: list[dict]) -> None:
 
 
 class TestListTargets:
-    def test_returns_summary_per_cluster(self, monkeypatch: pytest.MonkeyPatch):
-        _demo(monkeypatch, [])
-
-        targets = dashboard.list_targets(config_path="unused")
-
-        assert len(targets) == 1
-        target = targets[0]
-        assert target.name == "demo"
-        assert target.scheduler == "slurm"
-        assert target.cluster_name == "demo-id"
-        assert target.healthy is True
-
-    def test_active_jobs_counts_non_terminal(self, monkeypatch: pytest.MonkeyPatch):
+    def test_returns_summary_per_cluster_counting_its_active_jobs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
         _demo(
             monkeypatch,
             [
@@ -178,7 +168,13 @@ class TestListTargets:
 
         targets = dashboard.list_targets(config_path="unused")
 
-        assert targets[0].active_jobs == 2
+        assert len(targets) == 1
+        target = targets[0]
+        assert target.name == "demo"
+        assert target.scheduler == "slurm"
+        assert target.cluster_name == "demo-id"
+        assert target.healthy is True
+        assert target.active_jobs == 2
 
     def test_unhealthy_cluster_does_not_drop_the_list(self, monkeypatch: pytest.MonkeyPatch):
         _install(
@@ -271,7 +267,7 @@ def test_queue_failure_is_never_a_successful_empty_page(monkeypatch):
             dashboard.fetch_page(target)
 
 
-def test_partial_scheduler_coverage_is_reported(monkeypatch):
+def test_partial_scheduler_coverage_is_an_error_never_a_partial_answer(monkeypatch):
     _demo(monkeypatch, [])
     monkeypatch.setattr(
         _Cluster,
@@ -280,15 +276,6 @@ def test_partial_scheduler_coverage_is_reported(monkeypatch):
     )
     with pytest.raises(MolqError, match="Incomplete queue"):
         dashboard.fetch_page("demo")
-
-
-def test_partial_scheduler_coverage_is_unhealthy_and_not_missing(monkeypatch):
-    _demo(monkeypatch, [])
-    monkeypatch.setattr(
-        _Cluster,
-        "list",
-        lambda *_args, **_kwargs: {"snapshots": [], "coverage": {"errors": ["query failed"]}},
-    )
     assert dashboard.list_targets()[0].healthy is False
     with pytest.raises(MolqError, match="Incomplete queue"):
         dashboard.get_job("demo", "missing")

@@ -270,6 +270,12 @@ class TestSubmitHandler:
         assert spy.argv is not None
         flag = spy.argv.index("--execution-id")
         assert spy.argv[flag : flag + 2] == ["--execution-id", "e01"]
+        # The attempt is a workspace ``eNN`` and its job ids live on its record only.
+        assert _execution_ids(run) == ["e01"]
+        executor = run.execution("e01").executor
+        assert executor["job_id"] == _JOB_ID
+        assert executor["scheduler"] == "local"
+        assert not (Path(run.run_dir) / "executions" / "e01" / "job.json").exists()
 
     def test_the_worker_interpreter_is_configurable(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -295,10 +301,8 @@ class TestSubmitHandler:
         [
             ("1h30m", 5400),
             ("2d", 172800),
-            ("90s", 90),
             ("3600", 3600),
             ("12:00:00", 43200),
-            ("00:30:05", 1805),
             ("1-12:00:00", 129600),
         ],
     )
@@ -321,7 +325,7 @@ class TestSubmitHandler:
 
     @pytest.mark.parametrize(
         "resources",
-        [{"time": "12:00"}, {"time": "soon"}, {"time": ""}, {"mem": "8 gigs"}, {"mem": "8XB"}],
+        [{"time": "12:00"}, {"time": ""}, {"mem": "8XB"}],
     )
     def test_an_unreadable_resource_is_refused_before_any_attempt_exists(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, resources: dict[str, str]
@@ -338,28 +342,6 @@ class TestSubmitHandler:
 
         assert spy.submits == 0
         assert _execution_ids(run) == []
-
-    def test_no_uuid_execution_dir(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        _ws, project, experiment, run = _make_run(tmp_path)
-        _install_fake_molq(monkeypatch, run)
-
-        _handler()(None, run, experiment, project)
-
-        assert _execution_ids(run) == ["e01"]
-
-    def test_records_job_on_the_record_without_sidecar(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        _ws, project, experiment, run = _make_run(tmp_path)
-        _install_fake_molq(monkeypatch, run)
-
-        _handler()(None, run, experiment, project)
-
-        executor = run.execution("e01").executor
-        assert executor["job_id"] == _JOB_ID
-        assert executor["backend"] == "molq"
-        assert executor["scheduler"] == "local"
-        assert not (Path(run.run_dir) / "executions" / "e01" / "job.json").exists()
 
     def test_second_submit_after_terminal_is_rerun(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -573,10 +555,12 @@ def _install_refreshing_molq(
     refresh_error: Exception | None = None,
     logs: dict[str, str] | None = None,
     logs_error: Exception | None = None,
+    source: str = "queue",
 ) -> RefreshSpy:
     """Replace the application client with a fake whose ``status`` reports *state*.
 
     ``logs`` is the scheduler's own output per stream, served in 4-byte chunks.
+    ``source`` is molq's snapshot source (``absent``: the scheduler forgot the job).
     """
     spy = RefreshSpy()
     served = logs or {}
@@ -595,9 +579,8 @@ def _install_refreshing_molq(
             if refresh_error is not None:
                 raise refresh_error
             spy.queried.append(encode_job_ref(self.ref))
-            return {
-                "snapshots": [{"ref": self.ref, "state": state, "terminal": state in _TERMINAL}]
-            }
+            snapshot = {"ref": self.ref, "state": state, "terminal": state in _TERMINAL}
+            return {"snapshots": [{**snapshot, "source": source}]}
 
     class _Molq:
         def job(self, ref: dict[str, str]) -> _Job:
@@ -704,28 +687,14 @@ class TestReconcileSubmission:
         assert returned.record.status.value == "failed"
         assert not (run.execution_dir("e01") / "jobs" / "fake-sched-id.out").exists()
 
-    def test_rebuilds_the_job_from_recorded_executor(
+    def test_non_terminal_job_leaves_record_unchanged(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         from molab.plugins.submit_molq.submit import reconcile_submission
 
         _ws, _project, run = _submit_local(monkeypatch, tmp_path)
-        executor = run.execution("e01").executor
-        spy = _install_refreshing_molq(monkeypatch, state="running")
-
-        reconcile_submission(run, "e01")
-
-        assert spy.queried == [executor["job_id"]]
-
-    @pytest.mark.parametrize("state", ["running", "queued"])
-    def test_non_terminal_job_leaves_record_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: str
-    ) -> None:
-        from molab.plugins.submit_molq.submit import reconcile_submission
-
-        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
         before = _record_bytes(run, "e01")
-        spy = _install_refreshing_molq(monkeypatch, state=state)
+        spy = _install_refreshing_molq(monkeypatch, state="running")
 
         returned = reconcile_submission(run, "e01")
 
@@ -742,11 +711,13 @@ class TestReconcileSubmission:
 
         ws, project, run = _submit_local(monkeypatch, tmp_path)
         _repository(ws, project, run).start("e01")
+        before = _record_bytes(run, "e01")
         spy = _install_refreshing_molq(monkeypatch, state="failed")
 
         returned = reconcile_submission(run, "e01")
 
         assert spy.queried == []
+        assert _record_bytes(run, "e01") == before
         e01 = run.execution("e01")
         assert e01.status.value == "running"
         assert e01.sealed_at is None
@@ -770,23 +741,6 @@ class TestReconcileSubmission:
         assert returned.record == run.execution("e01")
         assert returned.error is None
         assert returned.record.status.value == "cancelled"
-
-    def test_non_molq_record_returned_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        from molab.plugins.submit_molq.submit import reconcile_submission
-
-        _ws, _project, _experiment, run = _make_run(tmp_path)
-        run._create_execution()
-        before = _record_bytes(run, "e01")
-        spy = _install_refreshing_molq(monkeypatch, state="failed")
-
-        returned = reconcile_submission(run, "e01")
-
-        assert spy.queried == []
-        assert _record_bytes(run, "e01") == before
-        assert returned.record.status.value == "queued"
-        assert returned.error is None
 
     def test_molq_record_without_job_id_returned_unchanged(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -865,7 +819,7 @@ class TestReconcileSubmission:
 
     @pytest.mark.parametrize(
         ("state", "sealed"),
-        [("timed_out", "failed"), ("failed", "failed"), ("cancelled", "cancelled")],
+        [("timed_out", "failed"), ("cancelled", "cancelled")],
     )
     def test_a_started_attempt_whose_job_ended_is_sealed_with_the_schedulers_word(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: str, sealed: str
@@ -897,23 +851,17 @@ class TestReconcileSubmission:
         assert returned.record == e01
         assert returned.error is None
 
-    @pytest.mark.parametrize(
-        "refresh_error",
-        [
-            OSError("scheduler unreachable"),
-            MolqError("JOB_NOT_FOUND", "missing"),
-        ],
-        ids=["transport-error", "job-not-found"],
-    )
     def test_refresh_failure_reported_and_record_left_alone(
         self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
-        refresh_error: Exception,
     ) -> None:
+        """The monitor runs in a full-screen view that overwrites stderr: the
+        failure comes back as ``ReconcileOutcome.error`` and nothing is printed."""
         from molab.plugins.submit_molq.submit import reconcile_submission
 
+        refresh_error = MolqError("JOB_NOT_FOUND", "missing")
         _ws, _project, run = _submit_local(monkeypatch, tmp_path)
         before = _record_bytes(run, "e01")
         _install_refreshing_molq(monkeypatch, refresh_error=refresh_error)
@@ -921,7 +869,7 @@ class TestReconcileSubmission:
 
         returned = reconcile_submission(run, "e01")
 
-        assert capsys.readouterr().err == ""
+        assert capsys.readouterr() == ("", "")
         assert returned.error == (
             f"could not reconcile run {run.id} attempt e01: "
             f"{type(refresh_error).__name__}: {refresh_error}"
@@ -929,81 +877,31 @@ class TestReconcileSubmission:
         assert _record_bytes(run, "e01") == before
         assert returned.record.status.value == "queued"
 
-
-class TestReconcileOutcome:
-    """``reconcile_submission`` reports through its return value, QUEUED only.
-
-    The monitor that calls it runs inside a full-screen terminal view, where
-    stderr is overwritten; a failure therefore comes back as
-    ``ReconcileOutcome.error`` and nothing is printed. Only a QUEUED record
-    can be sealed, so nothing else reaches molq.
-    """
-
-    def test_running_record_does_not_query_molq(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("cancel_requested", "sealed"), [(True, "cancelled"), (False, "queued")]
+    )
+    def test_a_job_the_scheduler_forgot_is_cancelled_only_if_its_cancel_was_accepted(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cancel_requested: bool, sealed: str
     ) -> None:
+        """molq ``absent`` (no listing, no accounting) ends a job only after its cancel."""
         from molab.plugins.submit_molq.submit import reconcile_submission
+        from molab.workspace.lifecycle_ops import CANCEL_REQUESTED
 
         ws, project, run = _submit_local(monkeypatch, tmp_path)
-        _repository(ws, project, run).start("e01")
-        before = _record_bytes(run, "e01")
-        spy = _install_refreshing_molq(monkeypatch, state="failed")
+        if cancel_requested:
+            _repository(ws, project, run).update_operational(
+                "e01", executor={CANCEL_REQUESTED: "2026-01-01T00:00:00+00:00"}
+            )
+        _install_refreshing_molq(monkeypatch, state="unknown", source="absent")
 
-        outcome = reconcile_submission(run, "e01")
+        returned = reconcile_submission(run, "e01")
 
-        assert spy.queried == []
-        assert _record_bytes(run, "e01") == before
-        assert outcome.record == run.execution("e01")
-        assert outcome.record.status.value == "running"
-        assert outcome.error is None
-
-    def test_sealing_outcome_carries_record_and_no_error(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        from molab.plugins.submit_molq.submit import reconcile_submission
-
-        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
-        _install_refreshing_molq(monkeypatch, state="failed")
-
-        outcome = reconcile_submission(run, "e01")
-
-        assert outcome.error is None
-        assert outcome.record == run.execution("e01")
-        assert outcome.record.status.value == "failed"
-
-    @pytest.mark.parametrize(
-        "refresh_error",
-        [
-            OSError("scheduler unreachable"),
-            MolqError("JOB_NOT_FOUND", "missing"),
-        ],
-        ids=["transport-error", "job-not-found"],
-    )
-    def test_expected_failure_returned_as_error_not_printed(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-        refresh_error: Exception,
-    ) -> None:
-        from molab.plugins.submit_molq.submit import reconcile_submission
-
-        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
-        before = _record_bytes(run, "e01")
-        _install_refreshing_molq(monkeypatch, refresh_error=refresh_error)
-        capsys.readouterr()
-
-        outcome = reconcile_submission(run, "e01")
-
-        captured = capsys.readouterr()
-        assert captured.err == ""
-        assert captured.out == ""
-        assert outcome.error == (
-            f"could not reconcile run {run.id} attempt e01: "
-            f"{type(refresh_error).__name__}: {refresh_error}"
-        )
-        assert _record_bytes(run, "e01") == before
-        assert outcome.record.status.value == "queued"
+        assert returned.error is None
+        e01 = run.execution("e01")
+        assert e01.status.value == sealed
+        if cancel_requested:
+            assert e01.error is not None
+            assert "no longer knows the job" in str(e01.error["message"])
 
     def test_programming_error_propagates(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

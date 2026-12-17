@@ -111,47 +111,32 @@ class TestIdentityIsNeverThePath:
         assert moved == baseline
 
     def test_golden_hash_is_stable(self) -> None:
-        """The frozen ``workflow_snapshot: None`` key stays in the digest input."""
-        golden = "sha256:30119ce961ee6a1797296eea0ce32d1509d4a93b4b2adfe3af8ff56888001fad"
-        got = compute_run_definition_hash(
-            experiment_revision_id="rev-golden", parameters={"seed": 1}
-        )
+        """The frozen ``workflow_snapshot: None`` key stays in the digest input;
+        an absent or ``None`` ``config_hash`` is the same identity."""
         via_ids = compute_definition_hash(
             {
-                "experiment_revision_id": "rev-golden",
-                "parameters": {"seed": 1},
+                "experiment_revision_id": "r",
+                "parameters": {"a": 1},
                 "workflow_snapshot": None,
                 "input_asset_ids": (),
             }
         )
-        assert got == golden
-        assert got == via_ids
-
-
-class TestComputeRunDefinitionHash:
-    """arch-own-02b §4: ``config_hash`` folds in only when given."""
-
-    def test_legacy_hash_is_unchanged(self) -> None:
-        assert (
-            compute_run_definition_hash(experiment_revision_id="r", parameters={"a": 1}) == LEGACY
+        assert compute_run_definition_hash(experiment_revision_id="r", parameters={"a": 1}) == (
+            LEGACY
         )
-
-    def test_explicit_none_config_hash_is_the_legacy_hash(self) -> None:
         assert (
             compute_run_definition_hash(
                 experiment_revision_id="r", parameters={"a": 1}, config_hash=None
             )
             == LEGACY
         )
+        assert via_ids == LEGACY
 
-    def test_config_hash_changes_the_identity(self) -> None:
-        folded = compute_run_definition_hash(
-            experiment_revision_id="r", parameters={"a": 1}, config_hash="sha256:x"
-        )
 
-        assert folded != LEGACY
+class TestComputeRunDefinitionHash:
+    """arch-own-02b §4: ``config_hash`` folds in only when given."""
 
-    def test_distinct_config_hashes_give_distinct_identities(self) -> None:
+    def test_each_config_hash_is_its_own_identity(self) -> None:
         x = compute_run_definition_hash(
             experiment_revision_id="r", parameters={"a": 1}, config_hash="sha256:x"
         )
@@ -159,4 +144,5 @@ class TestComputeRunDefinitionHash:
             experiment_revision_id="r", parameters={"a": 1}, config_hash="sha256:y"
         )
 
+        assert x != LEGACY
         assert x != y

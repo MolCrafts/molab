@@ -3,10 +3,10 @@
 Post-rectification the runtime takes an opaque duck-typed ``run_context`` and a
 ``Mapping[str, Any]`` config — never a ``Workspace.Run`` or ``ProfileConfig``
 (the legacy ``run=`` and ``run_dir=`` kwargs are gone). This
-file owns that boundary: failure→status, run_context handling (duck-typed, never
-exposed on the public ``TaskContext``), executions materialization, the bare
-``Runnable`` protocol body, the ``scratch_root``/``ctx.workdir`` contract, and
-the context contract (the run context names the attempt through ``id`` /
+file owns that boundary: failure→status, run_context handling (duck-typed; that
+it never reaches the public ``TaskContext`` is pinned in ``test_context``),
+executions materialization, the bare ``Runnable`` protocol body, the
+``scratch_root``/``ctx.workdir`` contract, and the context contract (the run context names the attempt through ``id`` /
 ``execution_dir`` / ``predecessor``; the journal lands in
 ``execution_dir`` and nowhere else; an incomplete context is a ``TypeError``;
 ``execution_id=`` without a context, or a mismatched id, is a ``ValueError``;
@@ -27,7 +27,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from molab.workflow import TaskContext, Workflow, WorkflowRuntime, read_journal
+from molab.workflow import TaskContext, Workflow, WorkflowRuntime
 from molab.workspace import Workspace
 
 
@@ -99,53 +99,24 @@ class TestWorkflowRuntimeExecute:
         result = await WorkflowRuntime().execute(spec)
         assert result.outputs["ext"] == 99
 
-    async def test_run_context_is_not_exposed_on_task_ctx(self, tmp_path):
-        # Pure-task-context contract: run_context is NOT forwarded to the public
-        # TaskContext. A task accessing ctx.run_context raises AttributeError; the
-        # engine still drives the run via its private channel.
-        wf = Workflow(name="no-run-context")
-
-        run_ctx = _RunContextStub(
-            run_dir=tmp_path / "run",
-            config={"epochs": 1, "dataset": "md17"},
-        )
-
-        @wf.task
-        async def inspect(ctx: TaskContext) -> bool:
-            assert not hasattr(ctx, "run_context")
-            return True
-
-        result = await WorkflowRuntime().execute((wf).compile(), run_context=run_ctx)
-        assert result.status == "succeeded"
-        assert result.outputs["inspect"] is True
-
     async def test_journal_lands_at_the_context_execution_dir(self, tmp_path: Path) -> None:
         """The runtime writes the journal only where the context points — it
-        builds no ``executions/<id>`` path under ``run_dir`` itself."""
+        builds no ``executions/<id>`` path under ``run_dir`` itself. An explicit
+        ``execution_id=`` naming the context's own attempt is accepted."""
         run_dir = tmp_path / "stub-run"
         slot = tmp_path / "any" / "slot"
         run_ctx = _RunContextStub(run_dir=run_dir, execution_dir=slot)
 
-        result = await WorkflowRuntime().execute(_ok_workflow(), run_context=run_ctx)
+        result = await WorkflowRuntime().execute(
+            _ok_workflow(), run_context=run_ctx, execution_id="e01"
+        )
 
         assert result.status == "succeeded"
         assert result.execution_id == "e01"
-        assert (slot / "workflow.json").is_file()
-        assert not (run_dir / "executions").exists()
-
-    async def test_legacy_run_dir_and_context_shape(self, tmp_path: Path) -> None:
-        """The journal lands at the context's execution dir, not a path the
-        runtime composes."""
-        ws = Workspace(tmp_path / "ws", name="lab")
-        run = ws.add_project("p").add_experiment("e").add_run(params={"x": 1})
-        with run.start() as ctx:
-            result = await WorkflowRuntime().execute(
-                _ok_workflow(), run_context=ctx, execution_id=ctx.id
-            )
-        assert result.status == "succeeded"
-        assert (run.execution_dir(ctx.id) / "workflow.json").is_file()
-        assert read_journal(run, ctx.id)["execution_id"] == ctx.id
-        assert len(list(Path(run.run_dir).rglob("workflow.json"))) == 1
+        assert list(tmp_path.rglob("workflow.json")) == [slot / "workflow.json"]
+        doc = json.loads((slot / "workflow.json").read_text())
+        assert doc["execution_id"] == "e01"
+        assert doc["finished_at"] is not None
 
     async def test_context_without_execution_dir_raises_type_error(self, tmp_path: Path) -> None:
         """A context that does not name its attempt's directory is refused."""
@@ -250,24 +221,15 @@ class TestWorkflowRuntimeExecute:
 
 @pytest.mark.asyncio
 class TestWorkflowRuntimeStart:
-    async def test_run_dir_without_context_raises_before_scheduling(self, tmp_path: Path) -> None:
-        """``start(run_dir=...)`` is a ``TypeError`` before any task is scheduled."""
-        run_dir = tmp_path / "r"
-        before = asyncio.all_tasks()
-        with pytest.raises(TypeError):
-            await WorkflowRuntime().start(_ok_workflow(), run_dir=run_dir)
-        assert asyncio.all_tasks() - before == set()
-        assert not run_dir.exists()
-
-    async def test_journal_lands_at_the_context_execution_dir(self, tmp_path: Path) -> None:
+    async def test_handle_names_the_context_attempt(self, tmp_path: Path) -> None:
+        """The handle carries the context's id before the run finishes; the
+        background run is :meth:`execute` (whose journal contract is pinned above)."""
         slot = tmp_path / "any" / "slot"
         run_ctx = _RunContextStub(run_dir=tmp_path / "r", execution_dir=slot)
         handle = await WorkflowRuntime().start(_ok_workflow(), run_context=run_ctx)
         assert handle.execution_id == "e01"
         assert (await handle.wait()).status == "succeeded"
-        doc = json.loads((slot / "workflow.json").read_text())
-        assert doc["execution_id"] == "e01"
-        assert doc["finished_at"] is not None
+        assert (slot / "workflow.json").is_file()
 
     async def test_context_without_execution_dir_raises_type_error(self, tmp_path: Path) -> None:
         run_ctx = SimpleNamespace(id="e01", predecessor=None, bypass_cache=False)
@@ -275,14 +237,11 @@ class TestWorkflowRuntimeStart:
             await WorkflowRuntime().start(_ok_workflow(), run_context=run_ctx)
 
     async def test_bare_start_handle_has_no_execution_id(self) -> None:
-        """A bare background run reports ``execution_id is None`` and completes."""
-        handle = await WorkflowRuntime().start(_ok_workflow())
-        assert handle.execution_id is None
-        assert (await handle.wait()).status == "succeeded"
-
-    async def test_bare_start_handle_carries_workflow_hash(self) -> None:
+        """A bare background run reports ``execution_id is None``, carries the
+        workflow hash (no ``workflow_id``), and completes."""
         compiled = _ok_workflow()
         handle = await WorkflowRuntime().start(compiled)
+        assert handle.execution_id is None
         assert handle.workflow_hash == compiled.workflow_hash
         assert not hasattr(handle, "workflow_id")
         assert (await handle.wait()).status == "succeeded"
@@ -304,14 +263,10 @@ class TestAutoCacheFromRunContext:
         assert cache.store.store_dir == run.machine_dir() / "cache"
         assert not (run.machine_dir() / "cache").exists()  # created on first put only
 
-    def test_none_returns_none(self) -> None:
+    def test_none_or_stub_without_machine_dir_returns_none(self, tmp_path: Path) -> None:
         from molab.workflow._engine.runtime import _auto_cache_from_run_context
 
         assert _auto_cache_from_run_context(None) is None
-
-    def test_stub_without_machine_dir_returns_none(self, tmp_path: Path) -> None:
-        from molab.workflow._engine.runtime import _auto_cache_from_run_context
-
         run_ctx = _RunContextStub(run_dir=tmp_path / "r")
         assert _auto_cache_from_run_context(run_ctx) is None
         result = asyncio.run(WorkflowRuntime().execute(_ok_workflow(), run_context=run_ctx))

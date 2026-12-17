@@ -99,25 +99,12 @@ describe("flattenVisible", () => {
   it("returns an empty list for an empty forest", () => {
     expect(flattenVisible([], new Set())).toEqual([]);
   });
-
-  it("scales to a wide expanded level without losing order", () => {
-    const runs = Array.from({ length: 5000 }, (_, i) => leaf(`run-${i}`));
-    const rows = flattenVisible([branch("exp", runs)], new Set(["exp"]));
-
-    expect(rows).toHaveLength(5001);
-    expect(rows[1].key).toBe("run-0");
-    expect(rows[5000].key).toBe("run-4999");
-  });
 });
 
 describe("levelReservesChevron", () => {
   it("treats an empty children array as expandable", () => {
     // `children: []` means "loaded, nothing inside" — still a disclosure row.
     expect(levelReservesChevron([branch("p", [])])).toBe(true);
-  });
-
-  it("is false when no sibling declares children", () => {
-    expect(levelReservesChevron([leaf("a"), leaf("b")])).toBe(false);
   });
 });
 

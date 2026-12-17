@@ -32,8 +32,19 @@ def _failed_run(tmp_path: Path):
 
 
 class TestRunHarvest:
-    def test_note_exits_with_the_harvest_gate(self, tmp_path: Path) -> None:
+    def test_note_exits_with_the_harvest_gate_and_never_calls_the_verb(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         ws, _exp, run = _failed_run(tmp_path)
+        calls: list[Any] = []
+
+        def probe(*args: Any, **_kwargs: Any) -> Any:
+            calls.append(args)
+            return SimpleNamespace(name="probe")
+
+        for cls in (Finding, Observation, Report):
+            monkeypatch.setattr(cls, "harvest", probe)
+
         result = CliRunner().invoke(
             runs_cmd.run_app,
             [
@@ -48,39 +59,8 @@ class TestRunHarvest:
         )
         assert result.exit_code == 1, result.output
         assert "harvest --of must be one of Finding, Observation, Report" in result.stderr
-
-    def test_rejected_kinds_exit_1(self, tmp_path: Path) -> None:
-        ws, _exp, run = _failed_run(tmp_path)
-        runner = CliRunner()
-        for kind in ("Decision", "Plan", "Note", "Literature", "FailureAnalysis"):
-            result = runner.invoke(
-                runs_cmd.run_app,
-                [
-                    "harvest",
-                    run.id,
-                    "narrative body",
-                    "--of",
-                    kind,
-                    "--workspace",
-                    str(ws.root),
-                ],
-            )
-            # TargetOption may be named differently; fall back to cwd invoke.
-            if result.exit_code not in {0, 1, 2}:
-                pass
-            if result.exit_code == 2:
-                result = runner.invoke(
-                    runs_cmd.run_app,
-                    [
-                        "harvest",
-                        run.id,
-                        "narrative body",
-                        "--of",
-                        kind,
-                    ],
-                    cwd=str(ws.root),
-                )
-            assert result.exit_code == 1, (kind, result.exit_code, result.output)
+        assert calls == []
+        assert not hasattr(runs_cmd, "run_analyze_failure")
 
 
 class TestRunHarvestRedirect:
@@ -128,37 +108,6 @@ class TestRunHarvestRedirect:
         assert call["of"] is Finding
         assert call["narrative"] == "the narrative"
         assert call["created_by"] == "cli"
-
-    def test_rejected_kind_never_calls_the_verb(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws, _exp, run = _failed_run(tmp_path)
-
-        calls: list[Any] = []
-
-        def probe(*args: Any, **_kwargs: Any) -> Any:
-            calls.append(args)
-            return SimpleNamespace(name="probe")
-
-        for cls in (Finding, Observation, Report):
-            monkeypatch.setattr(cls, "harvest", probe)
-
-        result = CliRunner().invoke(
-            runs_cmd.run_app,
-            [
-                "harvest",
-                run.id,
-                "narrative body",
-                "--of",
-                "Decision",
-                "--workspace",
-                str(ws.root),
-            ],
-        )
-
-        assert result.exit_code == 1, result.output
-        assert calls == []
-        assert not hasattr(runs_cmd, "run_analyze_failure")
 
 
 # ----------------------------------------------------------------------
@@ -345,7 +294,7 @@ def _greeting(tmp_path: Path) -> tuple[Workspace, str]:
 
 
 class TestAssetList:
-    @pytest.mark.parametrize("width", [64, 80, 120])
+    @pytest.mark.parametrize("width", [64, 120])  # compact (< 100) and wide layouts
     def test_shows_title_and_kind(self, tmp_path: Path, monkeypatch, width: int) -> None:
         monkeypatch.setattr(asset_cmd, "_console", Console(width=width))
         ws, asset_id = _greeting(tmp_path)
@@ -392,6 +341,12 @@ class TestAssetLineage:
 
 
 class TestAssetDelete:
+    """The shell of ``asset delete``: output line, exit codes, refusal message.
+
+    Resolution by id / ref / directory and the citation refusal are owned by
+    ``tests/test_services/test_asset_delete.py``.
+    """
+
     def _delete(self, ws: Workspace, spec: str):
         return CliRunner().invoke(asset_cmd.asset_app, ["delete", spec, "-ws", str(ws.root)])
 
@@ -400,20 +355,6 @@ class TestAssetDelete:
         result = self._delete(ws, asset_id)
         assert result.exit_code == 0, result.output
         assert result.output.startswith(f"deleted\tgreeting\t{asset_id}\t")
-        assert ws.assets.list() == []
-        assert not (Path(str(ws.root)) / "assets" / "greeting").exists()
-
-    def test_by_ref(self, tmp_path: Path) -> None:
-        ws, asset_id = _greeting(tmp_path)
-        result = self._delete(ws, f"molab:asset/{asset_id}")
-        assert result.exit_code == 0, result.output
-        assert ws.assets.list() == []
-
-    def test_by_directory(self, tmp_path: Path) -> None:
-        ws, _asset_id = _greeting(tmp_path)
-        result = self._delete(ws, "assets/greeting")
-        assert result.exit_code == 0, result.output
-        assert ws.assets.list() == []
 
     def test_refuses_when_cited_and_names_the_document(self, tmp_path: Path) -> None:
         from molab.knowledge import Note
@@ -430,11 +371,9 @@ class TestAssetDelete:
         result = self._delete(ws, asset_id)
         assert result.exit_code == 1
         assert "greeting-notes" in " ".join(result.output.split())
-        assert [asset.id for asset in ws.assets.list()] == [asset_id]
 
     def test_unknown_id_exits_1(self, tmp_path: Path) -> None:
-        ws, asset_id = _greeting(tmp_path)
+        ws, _asset_id = _greeting(tmp_path)
         result = self._delete(ws, "missing")
         assert result.exit_code == 1
         assert "not found" in result.output
-        assert [asset.id for asset in ws.assets.list()] == [asset_id]

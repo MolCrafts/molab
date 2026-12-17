@@ -60,17 +60,8 @@ class TestRemoteSourceCapture:
         root = molq_destination[3]
         attempt = next(root.rglob(f"executions/{record.id}"))
         assert (attempt / "source" / "helper.py").read_text(encoding="utf-8") == "VALUE = 1\n"
-
-    def test_the_git_state_of_a_remote_tree_is_unknown(
-        self, molq_destination, tmp_path: Path
-    ) -> None:
-        run = _remote_run(molq_destination, tmp_path)
-
-        record = run._create_execution()
-
         # The tree is a git repository on this machine too; a remote path is
         # never handed to the local git.
-        assert record.source is not None
         assert record.source.vcs_commit is None
         assert record.source.vcs_dirty is None
 

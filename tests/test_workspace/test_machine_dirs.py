@@ -7,7 +7,6 @@ only workspace-level files.
 
 from __future__ import annotations
 
-import shutil
 import zipfile
 from pathlib import Path
 
@@ -54,29 +53,9 @@ def test_the_attempt_locks_are_the_runs_and_the_workspace_keeps_none(lab: Worksp
     assert not (root / ".molab" / "runs").exists()
 
 
-def test_the_node_cache_moves_with_the_run(lab: Workspace) -> None:
-    run = lab.get_project("p").get_experiment("e").list_runs()[0]
-    cache = run.machine_dir() / "cache"
-    cache.mkdir(parents=True)
-    (cache / "entry.json").write_text("{}")
-    experiment = _levels(Path(str(lab.root)))["experiment"]
-    moved = experiment.parent / "e-moved"
-
-    shutil.move(experiment, moved)
-
-    assert (
-        moved / "runs" / Path(str(run.run_dir)).name / ".molab" / "cache" / "entry.json"
-    ).is_file()
-
-
-def test_the_tree_with_its_machine_dirs_is_legal(lab: Workspace) -> None:
-    report = lab.validate()
-    assert report.ok, report.violations
-
-
-@pytest.mark.parametrize("level", ["workspace", "project", "experiment", "run"])
-def test_a_write_into_any_levels_machine_dir_is_refused(lab: Workspace, level: str) -> None:
-    target = _levels(Path(str(lab.root)))[level] / ".molab" / "x.json"
+def test_a_write_into_a_nested_levels_machine_dir_is_refused(lab: Workspace) -> None:
+    # The workspace root's case is owned by tests/test_services/test_workspace_check.py.
+    target = _levels(Path(str(lab.root)))["run"] / ".molab" / "x.json"
     verdict = check_path(target, "write", "{}")
     assert verdict.allowed is False
     assert verdict.rule == "path.machine"
@@ -92,9 +71,14 @@ def test_an_export_leaves_out_every_machine_dir(lab: Workspace, tmp_path: Path) 
     assert not [name for name in names if ".molab" in name.split("/")]
 
 
-def test_machine_dir_does_no_io(tmp_path: Path) -> None:
+def test_machine_dir_does_no_io_and_a_runs_sits_in_its_own_directory(
+    lab: Workspace, tmp_path: Path
+) -> None:
     assert machine_dir(tmp_path / "nowhere") == tmp_path / "nowhere" / ".molab"
     assert not (tmp_path / "nowhere").exists()
+    # The node cache (``machine_dir() / "cache"``) therefore moves with the run.
+    run = lab.get_project("p").get_experiment("e").list_runs()[0]
+    assert run.machine_dir() == Path(str(run.run_dir)) / ".molab"
 
 
 def test_a_lock_for_a_tree_molab_cannot_lock_lives_under_the_user_dir(

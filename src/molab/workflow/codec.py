@@ -157,8 +157,7 @@ class WorkflowCodec:
         task_configs_raw = _ir_object_list(ir.get("task_configs"))
 
         # Split the typed edge set by ``kind``. A missing ``kind`` is read as
-        # ``data`` so hand-authored IR stays loadable; the JSON-Schema marks
-        # ``kind`` required, so the strict contract is enforced at validation.
+        # ``data`` so hand-authored IR stays loadable.
         deps_by_target: dict[str, list[str]] = {}
         control_edges: list[tuple[str, str]] = []
         branch_edges: list[tuple[str, str, str]] = []

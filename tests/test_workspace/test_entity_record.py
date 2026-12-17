@@ -41,21 +41,16 @@ class TestZones:
         assert record.canonical == {**_CANONICAL, "name": "alpha-2"}
         assert record.body == "# Alpha, revised\n"
 
-    def test_keep_is_the_default_for_every_zone(self, tmp_path: Path) -> None:
+    def test_a_kept_or_unchanged_write_leaves_the_file_alone(self, tmp_path: Path) -> None:
         write_record(_FS, tmp_path, canonical=_CANONICAL, body="# A\n")
-        before = (tmp_path / "index.md").read_bytes()
-
-        write_record(_FS, tmp_path, canonical=KEEP, body=KEEP)
-
-        assert (tmp_path / "index.md").read_bytes() == before
-
-    def test_an_unchanged_write_leaves_the_file_alone(self, tmp_path: Path) -> None:
-        write_record(_FS, tmp_path, canonical=_CANONICAL)
         path = tmp_path / "index.md"
+        before = path.read_bytes()
         mtime = path.stat().st_mtime_ns
 
+        write_record(_FS, tmp_path, canonical=KEEP, body=KEEP)
         write_record(_FS, tmp_path, canonical=dict(_CANONICAL))
 
+        assert path.read_bytes() == before
         assert path.stat().st_mtime_ns == mtime
 
     def test_a_plain_narrative_is_all_body_and_no_record(self, tmp_path: Path) -> None:
@@ -70,16 +65,12 @@ class TestZones:
         record = read_record(_FS, tmp_path)
         assert record is not None
         assert record.body == "# Hand-written\n\nnotes\n"
+        assert read_type(_FS, tmp_path) == "workspace.project"
 
     def test_a_record_without_type_is_no_record(self, tmp_path: Path) -> None:
         write_record(_FS, tmp_path, canonical={"id": "x"})
 
         assert read_record(_FS, tmp_path) is None
-
-    def test_read_type_reads_only_the_head(self, tmp_path: Path) -> None:
-        write_record(_FS, tmp_path, canonical=_CANONICAL, body="x" * 100_000)
-
-        assert read_type(_FS, tmp_path) == "workspace.project"
 
     def test_a_missing_directory_has_no_record(self, tmp_path: Path) -> None:
         assert read_record(_FS, tmp_path / "nope") is None

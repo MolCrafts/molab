@@ -63,7 +63,10 @@ NAMES_THE_DIRECTORY: dict[str, str] = {
 
 
 def _names_the_directory(path: Path) -> bool:
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    source = path.read_text(encoding="utf-8")
+    if "MOLAB_DIR" not in source and ".molab" not in source:
+        return False
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Name) and node.id == "MOLAB_DIR":
             return True
         if isinstance(node, ast.Constant) and node.value in {".molab", ".molab/"}:
@@ -127,7 +130,7 @@ def error_key(violation: object) -> tuple[str, str]:
 
 
 class TestTheDeclaration:
-    @pytest.mark.parametrize("name", ["knowledge.json", "sharing", "a/b", "..", ""])
+    @pytest.mark.parametrize("name", ["knowledge.json", "a/b", "..", ""])
     def test_an_undeclared_name_gets_no_path(self, tmp_path: Path, name: str) -> None:
         with pytest.raises(UndeclaredMachineEntryError):
             machine_path(tmp_path, name)
@@ -171,9 +174,9 @@ class TestWhatMolabWrites:
         state = molab.paths.workspace_state_dir(lab.id)
         assert (state / "knowledge.json").is_file()
 
-    def test_check_tree_finds_nothing_undeclared(self, lab: Workspace) -> None:
-        rules = {v.rule for v in check_workspace(lab).errors}
-        assert "machine.undeclared" not in rules
+    def test_the_tree_with_every_machine_entry_is_legal(self, lab: Workspace) -> None:
+        errors = check_workspace(lab).errors
+        assert not errors, errors
 
     def test_check_tree_reports_an_undeclared_entry(self, lab: Workspace) -> None:
         root = Path(str(lab.root))

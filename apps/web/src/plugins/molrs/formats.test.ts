@@ -14,17 +14,13 @@ const table: ThermoTable = {
 };
 
 describe("thermoRecords", () => {
-  it("emits one record per value column, carrying the step", () => {
+  it("emits one record per value column carrying the step, never a Step series", () => {
     const records = thermoRecords([table], {}, "out/log.lammps");
+    expect(new Set(records.map((r) => r.k))).toEqual(new Set(["lammps/Temp", "lammps/Density"]));
     expect(records).toHaveLength(8);
     const temps = records.filter((r) => r.k === "lammps/Temp");
     expect(temps.map((r) => r.s)).toEqual([0, 1000, 2000, 3000]);
     expect(temps.map((r) => r.v)).toEqual([300, 310, 320, 330]);
-  });
-
-  it("never makes Step a series of its own", () => {
-    const keys = new Set(thermoRecords([table], {}, "x").map((r) => r.k));
-    expect(keys).toEqual(new Set(["lammps/Temp", "lammps/Density"]));
   });
 
   it("does not invent a wall clock the solver never recorded", () => {

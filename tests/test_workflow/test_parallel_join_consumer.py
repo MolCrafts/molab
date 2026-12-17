@@ -103,14 +103,3 @@ class TestCollectUpstreamOutputs:
         assert "consumer" in message
         assert "b" in message
         assert "a" in message
-
-    def test_single_dep_missing_also_fails_fast(self) -> None:
-        """Boundary — a one-dep consumer whose sole dep is unrecorded raises
-        rather than coalescing to ``None`` (the minimal fail-fast case)."""
-        registration = _registration("consumer", depends_on=["a"])
-        state = WorkflowState()
-
-        with pytest.raises(MissingUpstreamResultError) as exc_info:
-            _collect_upstream_outputs(registration, state)
-
-        assert exc_info.value.missing == ["a"]

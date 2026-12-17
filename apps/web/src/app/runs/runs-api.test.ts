@@ -23,30 +23,16 @@ const emptyResponse = (): Response =>
   });
 
 describe("workspaceRunsApi.listRuns", () => {
-  it("calls the bare endpoint when no options are provided", async () => {
-    const fetchSpy = rs.spyOn(globalThis, "fetch").mockResolvedValue(emptyResponse());
+  it("calls the bare endpoint, or encodes the pagination window when given", async () => {
+    const fetchSpy = rs.spyOn(globalThis, "fetch").mockImplementation(async () => emptyResponse());
 
     await workspaceRunsApi.listRuns();
-
-    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace/runs");
-  });
-
-  it("encodes a limit when provided", async () => {
-    const fetchSpy = rs.spyOn(globalThis, "fetch").mockResolvedValue(emptyResponse());
-
-    await workspaceRunsApi.listRuns({ limit: 500 });
-
-    const url = (fetchSpy.mock.calls[0]?.[0] as string) ?? "";
-    expect(url).toBe("/api/workspace/runs?limit=500");
-  });
-
-  it("encodes an offset and limit for server pagination", async () => {
-    const fetchSpy = rs.spyOn(globalThis, "fetch").mockResolvedValue(emptyResponse());
-
     await workspaceRunsApi.listRuns({ offset: 100, limit: 50 });
 
-    const url = (fetchSpy.mock.calls[0]?.[0] as string) ?? "";
-    expect(url).toBe("/api/workspace/runs?offset=100&limit=50");
+    expect(fetchSpy.mock.calls.map((call) => call[0])).toEqual([
+      "/api/workspace/runs",
+      "/api/workspace/runs?offset=100&limit=50",
+    ]);
   });
 
   it("throws a descriptive error on non-OK response", async () => {

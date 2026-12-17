@@ -17,21 +17,12 @@ const deferred = <T>(): Deferred<T> => {
 };
 
 describe("slicesForView", () => {
-  it("does not fetch the file tree on knowledge, but lists projects to name hosts (L10)", () => {
-    expect(slicesForView("knowledge")).toEqual(["workspaces", "projectsList"]);
-  });
-
-  it("loads the file tree only on Files", () => {
+  it("loads the file tree only on Files and lists projects elsewhere (L10)", () => {
     expect(slicesForView("workspace")).toEqual(["workspaces", "workspaceTree"]);
-  });
-
-  it("loads projects for the projects explorer", () => {
-    expect(slicesForView("projects")).toEqual(["workspaces", "projectsList"]);
-    expect(slicesForView("compare")).toEqual(["workspaces", "projectsList"]);
-  });
-
-  it("keeps dashboard off the file tree but lists its projects", () => {
-    expect(slicesForView("dashboard")).toEqual(["workspaces", "projectsList"]);
+    // Knowledge lists projects to name hosts, without the file tree (L10).
+    for (const view of ["knowledge", "projects", "compare", "dashboard"] as const) {
+      expect(slicesForView(view)).toEqual(["workspaces", "projectsList"]);
+    }
   });
 });
 

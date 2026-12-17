@@ -22,74 +22,24 @@ def _run_code(code: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
 
 
+#: The protocol's keyword defaults: what the proxy forwards when the caller is silent.
+_DEFAULTS = {
+    name: param.default
+    for name, param in inspect.signature(RunWorkflowExecutor.execute).parameters.items()
+    if param.kind is inspect.Parameter.KEYWORD_ONLY
+}
+
+
 class _FakeExecutor:
     def __init__(self) -> None:
         self.calls: list[tuple[object, ...]] = []
 
-    def execute(
-        self,
-        run,
-        workflow,
-        *,
-        resume=False,
-        rerun=False,
-        fresh=False,
-        checkpoint=None,
-        execution_id=None,
-        resume_from=None,
-        only=(),
-        executor=None,
-        max_workers=None,
-    ):
-        self.calls.append(
-            (
-                "execute",
-                run,
-                workflow,
-                resume,
-                rerun,
-                fresh,
-                checkpoint,
-                execution_id,
-                resume_from,
-                only,
-                executor,
-                max_workers,
-            )
-        )
+    def execute(self, run, workflow, **kwargs: object):
+        self.calls.append(("execute", run, workflow, kwargs))
         return "sync"
 
-    async def aexecute(
-        self,
-        run,
-        workflow,
-        *,
-        resume=False,
-        rerun=False,
-        fresh=False,
-        checkpoint=None,
-        execution_id=None,
-        resume_from=None,
-        only=(),
-        executor=None,
-        max_workers=None,
-    ):
-        self.calls.append(
-            (
-                "aexecute",
-                run,
-                workflow,
-                resume,
-                rerun,
-                fresh,
-                checkpoint,
-                execution_id,
-                resume_from,
-                only,
-                executor,
-                max_workers,
-            )
-        )
+    async def aexecute(self, run, workflow, **kwargs: object):
+        self.calls.append(("aexecute", run, workflow, kwargs))
         return "async"
 
     def read_outputs(self, run, execution_id):
@@ -98,13 +48,19 @@ class _FakeExecutor:
 
 
 class TestLazyRunExecutor:
-    def test_import_molab_wires_seam_without_loading_workflow(self) -> None:
+    def test_import_molab_wires_a_proxy_that_loads_workflow_on_first_call(
+        self, tmp_path: Path
+    ) -> None:
         result = _run_code(
             "import sys, molab\n"
             "from molab.workspace.run import require_run_executor\n"
             "assert type(require_run_executor()).__name__ == '_LazyRunExecutor', "
             "type(require_run_executor())\n"
+            f"ws = molab.Workspace({str(tmp_path / 'ws')!r}, name='lab')\n"
+            "run = ws.add_project('p').add_experiment('e').add_run(params={'x': 1})\n"
             "assert 'molab.workflow' not in sys.modules\n"
+            "assert require_run_executor().read_outputs(run, 'e01') == {}\n"
+            "assert 'molab.workflow' in sys.modules\n"
         )
         assert result.returncode == 0, result.stderr or result.stdout
 
@@ -134,21 +90,21 @@ class TestLazyRunExecutor:
         assert asyncio.run(proxy.aexecute(run, None, resume=True)) == "async"  # type: ignore[arg-type]
 
         assert fake.calls == [
-            ("execute", run, wf, False, True, True, None, None, None, ("b",), "process", 3),
-            ("aexecute", run, None, True, False, False, None, None, None, (), None, None),
+            (
+                "execute",
+                run,
+                wf,
+                _DEFAULTS
+                | {
+                    "rerun": True,
+                    "fresh": True,
+                    "only": ("b",),
+                    "executor": "process",
+                    "max_workers": 3,
+                },
+            ),
+            ("aexecute", run, None, _DEFAULTS | {"resume": True}),
         ]
-
-    def test_default_loader_imports_workflow_on_first_call(self, tmp_path: Path) -> None:
-        result = _run_code(
-            "import sys, molab\n"
-            "from molab.workspace.run import require_run_executor\n"
-            f"ws = molab.Workspace({str(tmp_path / 'ws')!r}, name='lab')\n"
-            "run = ws.add_project('p').add_experiment('e').add_run(params={'x': 1})\n"
-            "assert 'molab.workflow' not in sys.modules\n"
-            "assert require_run_executor().read_outputs(run, 'e01') == {}\n"
-            "assert 'molab.workflow' in sys.modules\n"
-        )
-        assert result.returncode == 0, result.stderr or result.stdout
 
     def test_proxy_mirrors_protocol_signatures(self) -> None:
         members = ("execute", "aexecute", "read_outputs")
@@ -166,6 +122,3 @@ class TestLazyRunExecutor:
 
     def test_root_does_not_name_private_workflow_class(self) -> None:
         assert "_WorkspaceRunExecutor" not in Path(molab.__file__).read_text(encoding="utf-8")
-
-    def test_proxy_not_exported(self) -> None:
-        assert "_LazyRunExecutor" not in molab.__all__

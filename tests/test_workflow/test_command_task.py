@@ -57,15 +57,13 @@ def _nonzero_argv(*, stderr: str = "", stdout: str = "", code: int = 3) -> list[
 class TestCommandTask:
     # ── dual-construction fail-fast validation (both boundaries) ──────────────
 
-    def test_both_argv_and_runner_rejected(self) -> None:
+    def test_exactly_one_of_argv_or_runner(self) -> None:
         with pytest.raises(ValueError):
             CommandTask(["x"], runner=lambda: _CompletedStub(returncode=0, stdout="", stderr=""))
-
-    def test_neither_argv_nor_runner_rejected(self) -> None:
         with pytest.raises(ValueError):
             CommandTask()
 
-    # ── zero exit → normalized result (both paths) ────────────────────────────
+    # ── zero exit → normalized result ────────────────────────────────────────
 
     @pytest.mark.asyncio
     async def test_argv_zero_exit_returns_normalized_result(self) -> None:
@@ -73,45 +71,30 @@ class TestCommandTask:
         assert out.returncode == 0
         assert out.stdout == "ok"
 
-    @pytest.mark.asyncio
-    async def test_runner_zero_exit_returns_normalized_result(self) -> None:
-        task = CommandTask(runner=lambda: _CompletedStub(returncode=0, stdout="out", stderr=""))
-        out = await task.execute(_CtxStub())
-        assert (out.returncode, out.stdout, out.stderr) == (0, "out", "")
-
-    # ── non-zero exit → CommandError carrying the streams (both paths) ────────
+    # ── non-zero exit → CommandError carrying the streams ────────────────────
 
     @pytest.mark.asyncio
     async def test_argv_non_zero_exit_raises_command_error(self) -> None:
         with pytest.raises(CommandError) as excinfo:
-            await CommandTask(_nonzero_argv(stderr="boom", code=3)).execute(_CtxStub())
+            await CommandTask(_nonzero_argv(stderr="boom", stdout="partial", code=3)).execute(
+                _CtxStub()
+            )
         err = excinfo.value
         assert isinstance(err, WorkflowError)
         assert err.returncode == 3
         assert "boom" in str(err)
         assert "boom" in err.stderr
-
-    @pytest.mark.asyncio
-    async def test_runner_non_zero_exit_raises_command_error_with_streams(self) -> None:
-        task = CommandTask(
-            runner=lambda: _CompletedStub(returncode=2, stdout="some-out", stderr="bad-thing")
-        )
-        with pytest.raises(CommandError) as excinfo:
-            await task.execute(_CtxStub())
-        err = excinfo.value
-        assert (err.returncode, err.stdout, err.stderr) == (2, "some-out", "bad-thing")
-        assert "bad-thing" in str(err)
+        assert err.stdout == "partial"
 
     # ── return code is the sole trigger; message falls back to stdout ─────────
 
     @pytest.mark.asyncio
     async def test_zero_exit_with_stderr_does_not_raise(self) -> None:
         task = CommandTask(
-            runner=lambda: _CompletedStub(returncode=0, stdout="", stderr="just a warning")
+            runner=lambda: _CompletedStub(returncode=0, stdout="out", stderr="just a warning")
         )
         out = await task.execute(_CtxStub())
-        assert out.returncode == 0
-        assert out.stderr == "just a warning"
+        assert (out.returncode, out.stdout, out.stderr) == (0, "out", "just a warning")
 
     @pytest.mark.asyncio
     async def test_empty_stderr_surfaces_stdout_in_error_message(self) -> None:

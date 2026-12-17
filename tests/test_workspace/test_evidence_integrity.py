@@ -26,59 +26,37 @@ def _states(run, execution_id: str) -> dict[str, str]:
     return {check.rel_path: check.state for check in run.check_evidence(execution_id)}
 
 
-class TestOwnerStdioAfterAnExternalSeal:
-    def test_a_print_after_another_process_seals_is_dropped_with_one_warning(
-        self, run, monkeypatch
-    ) -> None:
+class TestTheOwnerAfterAnExternalSeal:
+    """Stdio, metrics, checkpoints and registrations obey the seal, and the seal stands."""
+
+    def test_nothing_more_lands_and_one_warning_names_it(self, run, monkeypatch) -> None:
+        from molab.workspace.asset_repository import assets_produced_by
+
         monkeypatch.setattr(tracking_staging, "SEAL_CHECK_SECONDS", 0.0)
         repository: ExecutionRepository = run._execution_repository()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             with run.start() as ctx:
                 ctx.write_stdio("stdout", "before\n", flush=True)
+                ctx.metrics.scalar("loss", 1.0, step=0)
+                ctx.metrics.flush()
                 # As a cancel from another process would: seal under the body.
                 repository.seal(ctx.id, ExecutionStatus.CANCELLED)
                 ctx.write_stdio("stdout", "after one\n")
                 ctx.write_stdio("stdout", "after two\n")
-        assert [w.category for w in caught if "is sealed" in str(w.message)] == [RuntimeWarning]
-        assert (ctx.execution_dir / "stdout.log").read_text() == "before\n"
-        assert _states(run, ctx.id)["stdout.log"] == "intact"
-
-    def test_the_external_seal_stands(self, run, monkeypatch) -> None:
-        monkeypatch.setattr(tracking_staging, "SEAL_CHECK_SECONDS", 0.0)
-        repository: ExecutionRepository = run._execution_repository()
-        with run.start() as ctx:
-            repository.seal(ctx.id, ExecutionStatus.CANCELLED)
-        assert run.execution(ctx.id).status is ExecutionStatus.CANCELLED
-        assert all(check.state == "intact" for check in run.check_evidence(ctx.id))
-
-
-class TestOwnerWritesAfterAnExternalSeal:
-    """Metrics, checkpoints and registrations obey the seal, as stdio does."""
-
-    def test_nothing_more_lands_in_an_attempt_another_process_sealed(
-        self, run, monkeypatch
-    ) -> None:
-        from molab.workspace.asset_repository import assets_produced_by
-
-        monkeypatch.setattr(tracking_staging, "SEAL_CHECK_SECONDS", 0.0)
-        repository: ExecutionRepository = run._execution_repository()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            with run.start() as ctx:
-                ctx.metrics.scalar("loss", 1.0, step=0)
-                ctx.metrics.flush()
-                repository.seal(ctx.id, ExecutionStatus.CANCELLED)
                 ctx.metrics.scalar("loss", 0.5, step=1)
                 ctx.metrics.flush()
                 with pytest.raises(RuntimeError, match="sealed"):
                     ctx.checkpoint("late", data={"step": 1})
                 with pytest.raises(RuntimeError, match="sealed"):
                     ctx.register(b"late", title="late.bin")
-        wal = (ctx.execution_dir / "metrics.mlp.jsonl").read_text().splitlines()
-        assert len(wal) == 1
+        assert [w.category for w in caught if "is sealed" in str(w.message)] == [RuntimeWarning]
+        assert (ctx.execution_dir / "stdout.log").read_text() == "before\n"
+        assert len((ctx.execution_dir / "metrics.mlp.jsonl").read_text().splitlines()) == 1
         assert not (ctx.execution_dir / "checkpoints" / "late.json").exists()
         assert assets_produced_by(run.experiment.workspace, ctx.id, run_id=run.id) == []
+        assert run.execution(ctx.id).status is ExecutionStatus.CANCELLED
+        assert all(check.state == "intact" for check in run.check_evidence(ctx.id))
 
 
 class TestCheckEvidence:

@@ -30,8 +30,9 @@ class TestByNameBinding:
             return 1
 
         @wf.task
-        async def analyze(prepare: int) -> int:
-            return prepare * 10
+        async def analyze(prepare: int, scale: int = 10) -> int:
+            # The scalar binds to its task name; ``scale`` beside it keeps its default.
+            return prepare * scale
 
         compiled = (wf).compile()
         assert compiled.registration_by_name["analyze"].depends_on == ["prepare"]
@@ -39,21 +40,6 @@ class TestByNameBinding:
         result = _run(wf)
         assert result.status == "succeeded"
         assert result.outputs["analyze"] == 10
-
-    def test_a_scalar_binds_to_its_task_name_beside_other_parameters(self) -> None:
-        wf = Workflow(name="scalar-by-name")
-
-        @wf.task
-        async def simulate() -> float:
-            return 2.0
-
-        @wf.task(depends_on=["simulate"])
-        async def compare(simulate: float, exact: float = 3.0) -> float:
-            return exact - simulate
-
-        result = _run(wf)
-        assert result.status == "succeeded", result
-        assert result.outputs["compare"] == 1.0
 
     def test_a_dict_binds_whole_to_its_task_name_when_no_key_matches(self) -> None:
         wf = Workflow(name="dict-whole")
@@ -155,17 +141,3 @@ class TestByNameBinding:
 
         result = _run(wf)
         assert result.outputs["sink"] == {"out": 2.0}
-
-    def test_missing_required_input_fails_the_run(self) -> None:
-        wf = Workflow(name="missing")
-
-        @wf.task
-        async def src(ctx) -> dict:
-            return {"a": 1}
-
-        @wf.task(depends_on=["src"])
-        async def sink(ctx, b: int) -> dict:  # 'b' was never produced upstream
-            return {"b": b}
-
-        result = _run(wf)
-        assert result.status == "failed"

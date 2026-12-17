@@ -18,9 +18,7 @@ describe("scope story", () => {
     const verdict = scopeVerdict([], []);
     expect([verdict.word, verdict.subject]).toEqual(["Empty", "No experiments yet"]);
     expect(scopeVerdict([], [], PROJECTS).subject).toBe("No projects yet");
-  });
-
-  it("says a project with experiments but no runs has no runs", () => {
+    // Children but no runs: the scope is not empty, it has no runs.
     expect(scopeVerdict([], experiments).subject).toBe("No runs yet");
   });
 

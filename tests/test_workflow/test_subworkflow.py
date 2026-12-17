@@ -7,8 +7,9 @@ Contract:
   dependency-leaf, or ``output=`` when set).
 * It runs the inner via the engine-injected ``sub_runner`` capability — never a
   hand-built ``TaskContext`` and never a ``run_context`` on the task ctx.
-* It slots into ``builder.parallel(body="sub", ...)`` as the per-element body
-  with no per-element node growth, forwarding each element into the inner entry.
+* It forwards its upstream input into the inner entry. As a ``parallel`` body
+  that is each element (owned by ``test_root_input_injection``); a failing
+  inner fails the node (owned by ``test_subworkflow_persistence``).
 """
 
 from __future__ import annotations
@@ -64,23 +65,14 @@ def _build_input_consuming_inner() -> Workflow:
 
 class TestSubWorkflow:
     @pytest.mark.asyncio
-    async def test_multi_step_inner_returns_terminal_leaf_output(self) -> None:
-        outer = (
-            Workflow(name="outer-multi").add(SubWorkflow(_build_multi_step_inner()), name="sub")
-        ).compile()
-        result = await WorkflowRuntime().execute(outer)
-        assert result.status == "succeeded"
-        # load=[2,4,8] → normalize=[0.25,0.5,1.0] → scale=1.75
-        assert result.outputs["sub"] == pytest.approx(1.75)
-
-    @pytest.mark.asyncio
-    async def test_accepts_precompiled_inner_workflow(self) -> None:
+    async def test_precompiled_multi_step_inner_returns_terminal_leaf_output(self) -> None:
         inner_compiled = (_build_multi_step_inner()).compile()
         outer = (
             Workflow(name="outer-compiled").add(SubWorkflow(inner_compiled), name="sub")
         ).compile()
         result = await WorkflowRuntime().execute(outer)
         assert result.status == "succeeded"
+        # load=[2,4,8] → normalize=[0.25,0.5,1.0] → scale=1.75 (the dependency leaf)
         assert result.outputs["sub"] == pytest.approx(1.75)
 
     @pytest.mark.asyncio
@@ -142,69 +134,6 @@ class TestSubWorkflow:
         journals = sorted(tmp_path.rglob("workflow.json"))
         assert slot / "workflow.json" in journals
         assert any(path.parent.parent.parent.name == "nodes" for path in journals)
-
-    @pytest.mark.asyncio
-    async def test_as_parallel_body_forwards_element_without_node_growth(self) -> None:
-        """SubWorkflow is the per-element body of ``parallel``: the compiled task
-        set is exactly the declared outer tasks (no per-element growth), and each
-        element is forwarded into the inner entry → distinct per-element outputs."""
-        wf = Workflow(name="outer-parallel", entry="emit")
-
-        @wf.task
-        async def emit() -> list[int]:
-            return [1, 2, 3]
-
-        wf.add(SubWorkflow(_build_input_consuming_inner()), name="sub")
-
-        @wf.task
-        async def collect(values: list[int]) -> list[int]:
-            return list(values)
-
-        wf.parallel(map_over="emit", body="sub", join="collect", max_concurrency=2)
-        compiled = (wf).compile()
-
-        # No per-element node growth — exactly the declared outer task set.
-        assert {t.name for t in compiled._tasks} == {"emit", "sub", "collect"}
-
-        result = await WorkflowRuntime().execute(compiled)
-        assert result.status == "succeeded"
-        # seed(x)=x → scale=x*10 — one DISTINCT output per element.
-        assert result.outputs["collect"] == [10, 20, 30]
-
-    @pytest.mark.asyncio
-    async def test_parallel_inner_failure_surfaces_via_parallel_execution_error(self) -> None:
-        from molab.workflow import ParallelExecutionError
-
-        state = {"n": 0}
-
-        inner = Workflow(name="inner-maybe-fail")
-
-        @inner.task
-        async def step() -> int:
-            idx = state["n"]
-            state["n"] += 1
-            if idx == 1:
-                raise ValueError("boom")
-            return idx
-
-        wf = Workflow(name="outer-parallel-fail", entry="emit")
-
-        @wf.task
-        async def emit() -> list[int]:
-            return [0, 1, 2]
-
-        wf.add(SubWorkflow(inner), name="sub")
-
-        @wf.task
-        async def collect(values: list[int]) -> int:
-            return len(values)
-
-        wf.parallel(map_over="emit", body="sub", join="collect", max_concurrency=1)
-
-        with pytest.raises(ParallelExecutionError) as exc_info:
-            await WorkflowRuntime().execute((wf).compile())
-        assert exc_info.value.body == "sub"
-        assert set(exc_info.value.failures.keys()) == {1}
 
     @pytest.mark.asyncio
     async def test_non_parallel_node_forwards_upstream_output_into_inner_entry(self) -> None:

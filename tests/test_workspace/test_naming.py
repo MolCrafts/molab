@@ -73,7 +73,6 @@ class TestRunSlug:
 class TestExecutionSlug:
     def test_attempts_are_numbered_and_sort_by_eye(self):
         assert [execution_slug(n) for n in (1, 2, 10)] == ["e01", "e02", "e10"]
-        assert sorted(["e10", "e02", "e01"]) == ["e01", "e02", "e10"]
 
     def test_sequence_round_trips(self):
         assert parse_execution_seq(execution_slug(7)) == 7
@@ -85,10 +84,8 @@ class TestExecutionSlug:
 
 
 class TestDisambiguate:
-    def test_free_slug_passes_through(self):
+    def test_a_free_slug_passes_through_a_taken_one_gets_the_first_free_suffix(self):
         assert disambiguate("dp=5", set()) == "dp=5"
-
-    def test_taken_slug_gets_the_first_free_suffix(self):
         assert disambiguate("dp=5", {"dp=5"}) == "dp=5-2"
         assert disambiguate("dp=5", {"dp=5", "dp=5-2"}) == "dp=5-3"
 
@@ -148,23 +145,15 @@ class TestSectionNamesComeFromTheDeclaration:
             )
 
 
-class TestNamingHasNoRootFinder:
-    def test_naming_defines_no_workspace_root(self) -> None:
-        import molab.workspace.naming as naming
-
-        assert not hasattr(naming, "workspace_root")
-        assert "workspace_root" not in naming.__all__
-
-
 class TestContainerNames:
     """Container directory names come from ``naming``."""
 
-    def test_the_three_containers_are_the_plural_child_kinds(self) -> None:
-        assert PROJECT_CONTAINER == "projects"
-        assert EXPERIMENT_CONTAINER == "experiments"
-        assert RUN_CONTAINER == "runs"
-
-    def test_child_dirs_use_the_constants(self, tmp_path: Path) -> None:
+    def test_child_dirs_are_the_plural_child_kinds(self, tmp_path: Path) -> None:
+        assert (PROJECT_CONTAINER, EXPERIMENT_CONTAINER, RUN_CONTAINER) == (
+            "projects",
+            "experiments",
+            "runs",
+        )
         ws = Workspace(tmp_path / "lab", name="Lab")
         assert Project.child_dir(ws, "x").parent.name == PROJECT_CONTAINER
         project = ws.add_project("p")

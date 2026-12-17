@@ -100,13 +100,7 @@ const run = (over: RunFixtureOverrides): WorkspaceRunRow => {
 };
 
 describe("applyFilters", () => {
-  it("returns all runs when filters are empty", () => {
-    expect(
-      applyFilters([run({ id: "a" }), run({ id: "b", status: "running" })], {}, NOW),
-    ).toHaveLength(2);
-  });
-
-  it("ANDs across array filters and ORs within a single filter", () => {
+  it("ANDs across array filters, ORs within a single filter, and keeps all when empty", () => {
     const runs = [
       run({ id: "a", status: "running", backend: "slurm" }),
       run({ id: "b", status: "running", backend: "local" }),
@@ -117,6 +111,7 @@ describe("applyFilters", () => {
       backend: ["slurm"],
     };
     expect(applyFilters(runs, filters, NOW).map((item) => item.id)).toEqual(["a", "c"]);
+    expect(applyFilters(runs, {}, NOW)).toHaveLength(3);
   });
 
   it("filters a run by its latest attempt, not by any attempt in its history", () => {
@@ -166,7 +161,6 @@ describe("applyFilters", () => {
       run({ id: "c", experimentName: "Thermostat Validation" }),
     ];
     expect(applyFilters(runs, { q: "driver:ase" }, NOW).map((item) => item.id)).toEqual(["a"]);
-    expect(applyFilters(runs, { q: "timestep_fs>1" }, NOW).map((item) => item.id)).toEqual(["a"]);
     expect(applyFilters(runs, { q: "thermostat" }, NOW).map((item) => item.id)).toEqual(["c"]);
   });
 });

@@ -34,6 +34,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KNOWLEDGE_ROOT = REPO_ROOT / "src" / "molab" / "knowledge"
 
@@ -168,36 +170,24 @@ def test_frontmatter_has_one_implementation() -> None:
     assert "_dump_yaml" not in source
 
 
-_MODULE_LEVEL_IMPORT = "from molab.workspace.base import atomic_write_json"
-_IN_FUNCTION = f"def f():\n    {_MODULE_LEVEL_IMPORT}\n"
-_IN_TYPE_CHECKING = (
-    f"from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    {_MODULE_LEVEL_IMPORT}\n"
+_IMPORT = "from molab.workspace.base import atomic_write_json"
+
+
+@pytest.mark.parametrize(
+    ("source", "offenders"),
+    [
+        (_IMPORT, [(1, "molab.workspace.base")]),
+        (f"def f():\n    {_IMPORT}\n", []),
+        (f"from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    {_IMPORT}\n", []),
+        # Only a TYPE_CHECKING test opens the exemption -- a runtime `if` does not.
+        (f"if True:\n    {_IMPORT}\n", [(2, "molab.workspace.base")]),
+        (f"class C:\n    {_IMPORT}\n", [(2, "molab.workspace.base")]),
+    ],
 )
-_IN_PLAIN_IF = f"if True:\n    {_MODULE_LEVEL_IMPORT}\n"
-
-
-def test_a_module_level_workspace_import_is_caught() -> None:
-    # Negative control: the scanner must catch a module-level runtime import.
-    assert _workspace_offenders(_MODULE_LEVEL_IMPORT) == [(1, "molab.workspace.base")]
-
-
-def test_a_function_body_workspace_import_is_accepted() -> None:
-    assert _workspace_offenders(_IN_FUNCTION) == []
-
-
-def test_a_type_checking_block_workspace_import_is_accepted() -> None:
-    assert _workspace_offenders(_IN_TYPE_CHECKING) == []
-
-
-def test_a_plain_module_level_if_is_still_caught() -> None:
-    # Only a TYPE_CHECKING test opens the exemption -- a runtime `if` does not.
-    assert _workspace_offenders(_IN_PLAIN_IF) == [(2, "molab.workspace.base")]
-
-
-def test_a_class_body_workspace_import_is_still_caught() -> None:
-    assert _workspace_offenders(f"class C:\n    {_MODULE_LEVEL_IMPORT}\n") == [
-        (2, "molab.workspace.base")
-    ]
+def test_the_scanner_allows_workspace_only_in_function_bodies_and_type_checking(
+    source: str, offenders: list[tuple[int, str]]
+) -> None:
+    assert _workspace_offenders(source) == offenders
 
 
 def test_the_absolute_ban_is_caught_at_any_depth() -> None:
@@ -218,15 +208,9 @@ def _run_python(code: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_a_fresh_interpreter_imports_molab_knowledge() -> None:
-    result = _run_python("import molab.knowledge")
-
-    assert result.returncode == 0, result.stderr
-
-
-def test_a_fresh_interpreter_imports_each_new_submodule() -> None:
+def test_a_fresh_interpreter_imports_molab_knowledge_and_its_submodules() -> None:
     result = _run_python(
-        "import molab.knowledge.write, molab.knowledge.harvest, "
+        "import molab.knowledge, molab.knowledge.write, molab.knowledge.harvest, "
         "molab.knowledge.embed, molab.knowledge.search"
     )
 

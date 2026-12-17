@@ -110,15 +110,6 @@ class TestMolabBootsWithoutPlugins:
     def _run_without_plugins(body: str) -> subprocess.CompletedProcess[str]:
         return _run(_EMPTY_MOLAB_GROUPS + body)
 
-    def test_the_metrics_writer_is_wired(self) -> None:
-        """The mlp WAL factory is registered by ``import molab`` itself."""
-        result = self._run_without_plugins(
-            "import molab\n"
-            "from molab.workspace.metrics_seam import get_metrics_writer_factory\n"
-            "assert get_metrics_writer_factory() is not None, 'metrics seam unwired'\n"
-        )
-        assert result.returncode == 0, result.stderr
-
     def test_the_cli_carries_molabs_own_verbs(self) -> None:
         result = self._run_without_plugins(
             "from typer.main import get_command\n"
@@ -149,7 +140,10 @@ class TestMolabBootsWithoutPlugins:
         assert result.returncode == 0, result.stderr
 
     def test_a_script_run_executes(self, tmp_path: Path) -> None:
-        """The whole point: science runs with no plugin in the process."""
+        """The whole point: science runs with no plugin in the process.
+
+        ``import molab`` itself registers the mlp WAL factory on the metrics seam.
+        """
         script = tmp_path / "wf.py"
         script.write_text(
             "import molab as me\n"
@@ -169,6 +163,8 @@ class TestMolabBootsWithoutPlugins:
             # covers the seam as well as the engine.
             "from pathlib import Path\n"
             "from molab.entry import load_workspaces\n"
+            "from molab.workspace.metrics_seam import get_metrics_writer_factory\n"
+            "assert get_metrics_writer_factory() is not None, 'metrics seam unwired'\n"
             "from molab.workflow.binding import default_binding_registry\n"
             f"ws = load_workspaces(Path(r'{script}'))[0]\n"
             "exp = ws.list_folders()[0].list_folders()[0]\n"

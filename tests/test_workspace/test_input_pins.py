@@ -14,7 +14,6 @@ import pytest
 
 from molab.workspace import Workspace
 from molab.workspace.domain import ExecutionMode, InputPin
-from molab.workspace.execution_fields import _IMMUTABLE_FIELDS
 
 
 @pytest.fixture
@@ -57,10 +56,6 @@ def test_a_run_without_inputs_writes_no_key(lab: tuple[Workspace, Path]) -> None
     )
     assert "inputs" not in record
     assert run.executions[0].inputs == ()
-
-
-def test_a_pin_is_a_start_time_fact_nothing_else_writes() -> None:
-    assert "inputs" in _IMMUTABLE_FIELDS
 
 
 def test_an_input_that_names_no_asset_is_not_pinned(lab: tuple[Workspace, Path]) -> None:

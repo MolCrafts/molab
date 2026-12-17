@@ -303,15 +303,7 @@ describe("research map layout", () => {
     expect(foldedReferences(few)).toEqual(hypotheses.map(() => false));
   });
 
-  it("does not fold both halves of a circle", () => {
-    const circular = buildResearchMap({
-      nodes: [node("a.md", "Finding", "a"), node("b.md", "Finding", "b")],
-      edges: [link("a.md", "b.md"), link("b.md", "a.md")],
-    });
-    expect(foldedReferences(circular)).toEqual([false, false]);
-  });
-
-  it("terminates when documents refer to each other in a circle", () => {
+  it("terminates on a circle of references, folding neither half", () => {
     const circular = buildResearchMap({
       nodes: [node("a.md", "Finding", "a"), node("b.md", "Finding", "b")],
       edges: [link("a.md", "b.md"), link("b.md", "a.md")],
@@ -319,5 +311,6 @@ describe("research map layout", () => {
     const laid = layoutKnowledgeMap(circular);
     expect(laid.map((entry) => entry.id).sort()).toEqual(["a.md", "b.md"]);
     expect(new Set(laid.map((entry) => entry.x)).size).toBe(2);
+    expect(foldedReferences(circular)).toEqual([false, false]);
   });
 });

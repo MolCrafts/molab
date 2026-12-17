@@ -8,7 +8,6 @@ re-loaded; absence is never memoized; a failing loader stores nothing.
 from __future__ import annotations
 
 import os
-import time
 
 import pytest
 
@@ -38,14 +37,6 @@ class TestStatMemo:
         assert memo.get(p, fs.read_text) == "one"
         assert fs.calls["stat"] == 1
         assert fs.opens() == 0
-
-    def test_changed_file_is_reloaded(self, tmp_path, fs) -> None:
-        p = str(tmp_path / "a.txt")
-        _write(p, "one", mtime=1_000_000.0)
-        memo = StatMemo(fs)
-        assert memo.get(p, fs.read_text) == "one"
-        _write(p, "two-longer", mtime=1_000_001.0)
-        assert memo.get(p, fs.read_text) == "two-longer"
 
     def test_same_size_different_mtime_is_reloaded(self, tmp_path, fs) -> None:
         p = str(tmp_path / "a.txt")
@@ -97,22 +88,16 @@ class TestStatMemo:
         assert memo.is_fresh(p) is False
 
     def test_slots_are_independent_and_invalidated_together(self, tmp_path, fs) -> None:
-        p = str(tmp_path / "a.txt")
+        p, other = str(tmp_path / "a.txt"), str(tmp_path / "b.txt")
         _write(p, "one")
+        _write(other, "b")
         memo = StatMemo(fs)
         assert memo.get(p, fs.read_text) == "one"
         assert memo.get(p, lambda q: fs.read_text(q).upper(), slot="upper") == "ONE"
-        assert len(memo) == 2
+        memo.get(other, fs.read_text)
+        assert len(memo) == 3
         memo.invalidate(p)
-        assert len(memo) == 0
-
-    def test_invalidate_none_clears_everything(self, tmp_path, fs) -> None:
-        a, b = str(tmp_path / "a"), str(tmp_path / "b")
-        _write(a, "a")
-        _write(b, "b")
-        memo = StatMemo(fs)
-        memo.get(a, fs.read_text)
-        memo.get(b, fs.read_text)
+        assert len(memo) == 1
         memo.invalidate()
         assert len(memo) == 0
 
@@ -142,11 +127,3 @@ class TestStatMemo:
         assert memo.get(p, racy_load) == "old"
         # Next read: the stored key is the pre-write stat, so it misses and reloads.
         assert memo.get(p, fs.read_text) == "new!"
-
-    def test_accepts_pathlike(self, tmp_path, fs) -> None:
-        p = tmp_path / "a.txt"
-        _write(str(p), "one")
-        memo = StatMemo(fs)
-        assert memo.get(p, fs.read_text) == "one"
-        assert memo.is_fresh(p)
-        time.sleep(0)  # keep the import used on platforms with coarse clocks

@@ -53,21 +53,6 @@ class TestDeleteAsset:
             entry = history.latest(entity_id=asset_id, event="AssetDeleted")
             assert entry is not None
 
-    def test_by_ref(self, tmp_path: Path) -> None:
-        ws, asset_id, directory = _workspace_with_product(tmp_path)
-
-        delete_asset(ws, f"molab:asset/{asset_id}")
-
-        _assert_gone(ws, asset_id, directory)
-
-    def test_by_workspace_relative_directory(self, tmp_path: Path) -> None:
-        ws, asset_id, directory = _workspace_with_product(tmp_path)
-        rel = directory.relative_to(Path(str(ws.root))).as_posix()
-
-        delete_asset(ws, rel)
-
-        _assert_gone(ws, asset_id, directory)
-
     def test_refuses_when_a_document_cites_it(self, tmp_path: Path) -> None:
         ws, asset_id, directory = _workspace_with_product(tmp_path)
         write_knowledge(

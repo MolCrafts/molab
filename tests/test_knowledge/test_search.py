@@ -85,11 +85,9 @@ class TestRankingCorpus:
 
 
 class TestCappedBody:
-    def test_over_the_cap_becomes_empty(self) -> None:
+    def test_a_body_over_the_cap_becomes_empty(self) -> None:
+        assert capped_body("x" * MAX_BODY_SEARCH_BYTES) == "x" * MAX_BODY_SEARCH_BYTES
         assert capped_body("x" * (MAX_BODY_SEARCH_BYTES + 1)) == ""
-
-    def test_a_short_body_is_kept(self) -> None:
-        assert capped_body("short") == "short"
 
 
 class TestBestBodyLine:
@@ -110,35 +108,12 @@ class TestBestBodyLine:
         assert len(snippet) == 160
 
 
-class TestSearchModels:
-    def test_the_public_hit_is_the_search_module_hit(self) -> None:
-        import molab.knowledge
-        from molab.knowledge.search import SearchHit
-
-        assert molab.knowledge.SearchHit is SearchHit
-
-    def test_an_empty_result_is_not_truncated(self) -> None:
-        from molab.knowledge.search import SearchResult
-
-        result = SearchResult()
-
-        assert result.hits == ()
-        assert result.truncated is False
-
-    def test_an_entry_defaults_title_and_tags_empty(self) -> None:
-        entry = ConceptIndexEntry(path="knowledges/a.md", cls="Note")
-
-        assert entry.title == ""
-        assert entry.tags == ()
-
-
 class TestExtractTitle:
     @pytest.mark.parametrize(
         ("text", "title"),
         [
             ("# Cooling rate\n\nbody", "Cooling rate"),
             ("no heading", None),
-            ("# 玻璃化转变\n", "玻璃化转变"),
             ("text\n#  Spaced  \n", "Spaced"),
         ],
     )
@@ -154,7 +129,8 @@ class TestSearchImportWeight:
         import sys
         from pathlib import Path
 
-        tree = ast.parse(Path("src/molab/knowledge/search.py").read_text(encoding="utf-8"))
+        source = Path(__file__).resolve().parents[2] / "src" / "molab" / "knowledge" / "search.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
         modules: set[str] = set()
         for node in tree.body:
             if isinstance(node, ast.Import):

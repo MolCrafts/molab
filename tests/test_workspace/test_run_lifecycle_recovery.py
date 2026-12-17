@@ -48,65 +48,19 @@ def _fail_once(run) -> str:
 
 
 class TestNoOpAttemptKeepsPriorStatus:
-    def test_failed_execution_stays_failed_after_retry(self, run):
+    def test_a_retry_is_a_new_execution_and_the_failed_one_is_untouched(self, run):
         failed_id = _fail_once(run)
 
         with run.start(mode=ExecutionMode.RERUN, predecessor=failed_id):
             pass  # clean retry — a NEW Execution, must not flip the failed one
 
         states = {s.id: s for s in run.executions}
+        assert len(states) == 2
         assert states[failed_id].status is ExecutionStatus.FAILED
-        assert run.status_summary.total == 2
-
-    def test_failed_execution_keeps_error(self, run):
-        failed_id = _fail_once(run)
-        state = run._execution_repository().get(failed_id)
-        assert state.error is not None
-        assert state.error["type"] == "RuntimeError"
-        assert state.error["message"] == "boom"
-
-        with run.start(mode=ExecutionMode.RERUN, predecessor=failed_id):
-            pass
-
-        # The retry must not clear the failed Execution's error.
-        assert run._execution_repository().get(failed_id).error is not None
-
-    def test_retry_is_new_execution_not_aborted(self, run):
-        failed_id = _fail_once(run)
-
-        with run.start(mode=ExecutionMode.RERUN, predecessor=failed_id):
-            pass
-
-        executions = run.executions
-        assert len(executions) == 2
-        assert executions[-1].status is ExecutionStatus.SUCCEEDED  # v2 has no "aborted"
-
-    def test_cancelled_execution_stays_cancelled(self, run):
-        with run.start() as ctx:
-            exec_id = ctx.id
-            run.cancel(exec_id)
-
-        assert run.executions[-1].status is ExecutionStatus.CANCELLED
-
-    def test_new_results_are_a_positive_signal(self, run):
-        """A retry that records new results is real work — it succeeds."""
-        failed_id = _fail_once(run)
-
-        with run.start(mode=ExecutionMode.RERUN, predecessor=failed_id) as ctx:
-            ctx.set_result("train", {"loss": 0.1})
-            retry_id = ctx.id
-
-        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED
-        assert run.get_result("train", execution_id=retry_id) == {"loss": 0.1}
-
-    def test_mark_succeeded_is_a_positive_signal(self, run):
-        """A clean retry resolves to SUCCEEDED (the workflow runtime's signal)."""
-        failed_id = _fail_once(run)
-
-        with run.start(mode=ExecutionMode.RERUN, predecessor=failed_id) as ctx:
-            ctx.mark_succeeded()
-
-        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED
+        assert states[failed_id].error is not None
+        assert states[failed_id].error["type"] == "RuntimeError"
+        assert states[failed_id].error["message"] == "boom"
+        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED  # v2 has no "aborted"
 
     def test_mark_failed_wins_over_mark_succeeded(self, run):
         with run.start() as ctx:
@@ -114,12 +68,6 @@ class TestNoOpAttemptKeepsPriorStatus:
             ctx.mark_succeeded()  # must not override a recorded failure
 
         assert run.executions[-1].status is ExecutionStatus.FAILED
-
-    def test_plain_first_attempt_still_succeeds(self, run):
-        """A clean exception-free first attempt seals SUCCEEDED."""
-        with run.start():
-            pass
-        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED
 
 
 # ── Bug 2: a retry Execution is born with no error ──────────────────────────
@@ -144,24 +92,12 @@ class TestSuccessClearsStaleError:
 
 
 class TestErrorTxtOnSwallowedFailure:
-    def test_mark_failed_records_error_on_execution(self, run):
+    def test_mark_failed_records_error_and_traceback(self, run):
         """The engine catches task exceptions and resolves the Execution to
         FAILED via mark_failed — no exception reaches the ``with`` exit.
-        The error lands on the Execution record, not an ``exception.json`` sidecar."""
-        with run.start() as ctx:
-            ctx.mark_failed("ZeroDivisionError: division by zero")
-            exec_id = ctx.id
-
-        assert run.executions[-1].status is ExecutionStatus.FAILED
-        err = run.executions[-1].error
-        assert err is not None
-        assert err["message"] == "ZeroDivisionError: division by zero"
-        assert not (run.execution_dir(exec_id) / "exception.json").exists()
-
-    def test_mark_failed_traceback_lands_in_traceback_txt(self, run):
-        """The workflow runtime forwards the formatted task traceback through
-        ``mark_failed(..., traceback_text=…)``; the lifecycle must persist it
-        into traceback.txt instead of dropping it."""
+        The error lands on the Execution record (not an ``exception.json``
+        sidecar), and the forwarded ``traceback_text`` lands in traceback.txt
+        instead of being dropped."""
         tb = (
             "Traceback (most recent call last):\n"
             '  File "wf.py", line 3, in explode\n'
@@ -172,6 +108,11 @@ class TestErrorTxtOnSwallowedFailure:
             ctx.mark_failed("ZeroDivisionError: division by zero", traceback_text=tb)
             exec_id = ctx.id
 
+        assert run.executions[-1].status is ExecutionStatus.FAILED
+        err = run.executions[-1].error
+        assert err is not None
+        assert err["message"] == "ZeroDivisionError: division by zero"
+        assert not (run.execution_dir(exec_id) / "exception.json").exists()
         traceback_txt = Path(str(run.run_dir)) / "executions" / exec_id / "traceback.txt"
         content = traceback_txt.read_text()
         assert "Traceback (most recent call last):" in content

@@ -53,18 +53,26 @@ class TestStructuralDeadlockDetection:
 
     @pytest.mark.asyncio
     async def test_slow_upstream_is_not_mistaken_for_absent_dep(self) -> None:
-        """A genuinely slow but live upstream must NOT trip the guard —
-        detection is structural, never a timeout. ``slow`` sleeps past any
-        quiescence window; the join must still complete normally."""
+        """A live upstream still in flight must NOT trip the guard — detection
+        is structural, never a timeout. ``slow`` is held open until the engine
+        has recorded ``fast`` and launched its downstream ``after_fast``, so the
+        join is re-checked while ``slow`` is provably running; it must still
+        complete normally."""
+        release = asyncio.Event()
         wf = Workflow(name="slow-ok")
 
         @wf.task
         async def fast(ctx) -> str:
             return "fast-out"
 
+        @wf.task(depends_on=["fast"])
+        async def after_fast(ctx) -> str:
+            release.set()
+            return "released"
+
         @wf.task
         async def slow(ctx) -> str:
-            await asyncio.sleep(1.0)  # body stays in flight
+            await release.wait()  # body stays in flight past fast's completion
             return "slow-out"
 
         @wf.task(depends_on=["fast", "slow"])

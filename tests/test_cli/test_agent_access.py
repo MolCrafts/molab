@@ -94,12 +94,6 @@ class TestNamingARun:
         runs = json.loads(result.stdout)["runs"]
         assert sorted(run["parameters"]["T"] for run in runs) == [300, 400]
 
-    def test_compare_names_the_experiments_that_exist(self, lab: Workspace) -> None:
-        result = _cli(lab, "runs", "compare", "-p", "md", "-e", "nope")
-
-        assert result.exit_code == 1
-        assert "Experiments: tg" in result.stderr
-
 
 class TestJson:
     @pytest.mark.parametrize(

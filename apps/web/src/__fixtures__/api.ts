@@ -101,30 +101,6 @@ export const fixtureRunPending: ApiRunResponse = {
   created: "2026-03-01T13:00:00Z",
 };
 
-export const fixtureRunFailed: ApiRunResponse = {
-  id: "run-ghi",
-  name: "lr=0.1",
-  path: "projects/proj-alpha/experiments/exp-001/runs/lr=0.1",
-  projectId: "proj-alpha",
-  experimentId: "exp-001",
-  definitionHash: "def-run-ghi",
-  experimentRevisionId: "rev-exp-001",
-  ...fixtureAttempts("run-ghi", ["failed"]),
-  created: "2026-03-01T14:00:00Z",
-};
-
-export const fixtureRunCancelled: ApiRunResponse = {
-  id: "run-jkl",
-  name: "lr=1",
-  path: "projects/proj-alpha/experiments/exp-001/runs/lr=1",
-  projectId: "proj-alpha",
-  experimentId: "exp-001",
-  definitionHash: "def-run-jkl",
-  experimentRevisionId: "rev-exp-001",
-  ...fixtureAttempts("run-jkl", ["cancelled"]),
-  created: "2026-03-01T15:00:00Z",
-};
-
 /** An earlier success followed by a failure: the run reads failed. */
 export const fixtureRunFailedAfterSuccess: ApiRunResponse = {
   id: "run-mno",

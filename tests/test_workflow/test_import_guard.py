@@ -50,7 +50,12 @@ def _iter_workflow_py_files() -> list[Path]:
     return [p for p in WORKFLOW_ROOT.rglob("*.py") if "__pycache__" not in p.parts]
 
 
-def _imports_of(prefix: str, root: Path) -> list[tuple[Path, int, str]]:
+def _imports_of(prefixes: tuple[str, ...], root: Path) -> list[tuple[Path, int, str]]:
+    """Every import under *root* naming one of *prefixes* (each file parsed once)."""
+
+    def _matches(name: str) -> bool:
+        return any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes)
+
     hits: list[tuple[Path, int, str]] = []
     for py in root.rglob("*.py"):
         if "__pycache__" in py.parts:
@@ -62,7 +67,7 @@ def _imports_of(prefix: str, root: Path) -> list[tuple[Path, int, str]]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name == prefix or alias.name.startswith(prefix + "."):
+                    if _matches(alias.name):
                         hits.append((py, node.lineno, alias.name))
                         break
             elif isinstance(node, ast.ImportFrom):
@@ -72,7 +77,7 @@ def _imports_of(prefix: str, root: Path) -> list[tuple[Path, int, str]]:
                     f"{module}.{alias.name}" if module else alias.name for alias in node.names
                 )
                 for name in qualified:
-                    if name == prefix or name.startswith(prefix + "."):
+                    if _matches(name):
                         hits.append((py, node.lineno, name))
                         break
     return hits
@@ -92,30 +97,19 @@ def _workflow_module_name(path: Path) -> str:
 
 
 def test_workflow_imports_no_workspace_naming() -> None:
-    offenders: dict[str, list[str]] = {}
-    for prefix in FORBIDDEN_WORKSPACE_MODULES:
-        hits = _imports_of(prefix, WORKFLOW_ROOT)
-        if hits:
-            offenders[prefix] = _format(hits)
+    offenders = _format(_imports_of(FORBIDDEN_WORKSPACE_MODULES, WORKFLOW_ROOT))
     assert not offenders, (
         "molab.workflow must not import molab.workspace.naming; "
-        "the workspace hands it directories.\n"
-        "Offenders:\n  "
-        + "\n  ".join(f"[{prefix}] {hit}" for prefix, lines in offenders.items() for hit in lines)
+        "the workspace hands it directories.\nOffenders:\n  " + "\n  ".join(offenders)
     )
 
 
 def test_workflow_forbids_upstream_and_application_layers() -> None:
-    offenders: dict[str, list[str]] = {}
-    for prefix in FORBIDDEN_PREFIXES:
-        hits = _imports_of(prefix, WORKFLOW_ROOT)
-        if hits:
-            offenders[prefix] = _format(hits)
+    offenders = _format(_imports_of(FORBIDDEN_PREFIXES, WORKFLOW_ROOT))
     assert not offenders, (
         "molab.workflow must not import upstream / sibling layers.\n"
         "Allowed downward: molab.workspace.*, molab._typing, molab.profile.\n"
-        "Offenders:\n  "
-        + "\n  ".join(f"[{prefix}] {hit}" for prefix, lines in offenders.items() for hit in lines)
+        "Offenders:\n  " + "\n  ".join(offenders)
     )
 
 
@@ -262,7 +256,7 @@ class TestWorkflowComposesNoExecutionsPath:
             "from molab.workspace import naming\n",
             encoding="utf-8",
         )
-        hits = _imports_of("molab.workspace.naming", tmp_path)
+        hits = _imports_of(("molab.workspace.naming",), tmp_path)
         per_file: dict[str, int] = {}
         for path, _lineno, _module in hits:
             per_file[path.name] = per_file.get(path.name, 0) + 1

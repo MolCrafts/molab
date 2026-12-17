@@ -54,8 +54,9 @@ def _failing_workflow() -> CompiledWorkflow:
 
 class TestRunOn:
     @pytest.mark.asyncio
-    async def test_executes_and_creates_a_fresh_run(self, tmp_path):
-        """run_on runs the workflow against a fresh Run and returns its result."""
+    async def test_executes_on_a_fresh_run_without_binding(self, tmp_path):
+        """run_on runs the workflow against a fresh Run and returns its result;
+        it must NOT auto-bind the workflow — that is ``bind_to``'s job."""
         ws = Workspace(root=tmp_path, name="ws")
         exp = ws.add_project(name="demo").add_experiment(name="trivial-exp")
 
@@ -64,41 +65,21 @@ class TestRunOn:
 
         assert result.outputs.get("emit") == 42
         assert len(exp.list_runs()) == len(runs_before) + 1
-
-    @pytest.mark.asyncio
-    async def test_does_not_auto_bind(self, tmp_path):
-        """run_on must NOT auto-bind the workflow — that is ``bind_to``'s job."""
-        ws = Workspace(root=tmp_path, name="ws")
-        exp = ws.add_project(name="demo").add_experiment(name="trivial-exp")
-
-        assert default_binding_registry.for_experiment(exp) is None
-        await WorkflowRuntime().run_on(_trivial_workflow(), exp)
         assert default_binding_registry.for_experiment(exp) is None
 
     @pytest.mark.asyncio
-    async def test_reraises_and_records_failed_run(self, tmp_path):
-        """A task failure re-raises a RuntimeError naming the workflow + status,
-        and the created run is left FAILED."""
-        ws = Workspace(root=tmp_path, name="ws")
-        exp = ws.add_project(name="demo").add_experiment(name="failing-exp")
-
-        with pytest.raises(RuntimeError, match=r"failing.*status 'failed'"):
-            await WorkflowRuntime().run_on(_failing_workflow(), exp)
-
-        runs = exp.list_runs()
-        assert len(runs) == 1
-        assert runs[0].status_summary.by_status == {"failed": 1}
-        assert runs[0].is_retryable is True
-
-    @pytest.mark.asyncio
-    async def test_failure_message_carries_execution_error(self, tmp_path):
-        """The re-raised RuntimeError quotes the Execution error type and message."""
+    async def test_reraises_with_execution_error_and_records_failed_run(self, tmp_path):
+        """A task failure re-raises a RuntimeError naming the workflow + status
+        and quoting the Execution error, and the created run is left FAILED."""
         ws = Workspace(root=tmp_path, name="ws")
         exp = ws.add_project(name="demo").add_experiment(name="failing-exp")
 
         with pytest.raises(RuntimeError, match=r"failing.*status 'failed'") as exc:
             await WorkflowRuntime().run_on(_failing_workflow(), exp)
 
-        err = exp.list_runs()[0].executions[-1].error
+        runs = exp.list_runs()
+        assert len(runs) == 1
+        assert runs[0].status_summary.by_status == {"failed": 1}
+        err = runs[0].executions[-1].error
         assert err is not None
         assert f"{err['type']}: {err['message']}" in str(exc.value)

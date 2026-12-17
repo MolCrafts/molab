@@ -73,31 +73,19 @@ def _all_names(sub: CompiledWorkflow) -> set[str]:
 class TestSubgraph:
     def test_returns_frozen_subset_with_boundary_upstream_as_stub(self) -> None:
         spec, _ = _build_chain()
-        sub = spec.subgraph(["c"])
-        assert isinstance(sub, CompiledWorkflow)
-        # Only `c` is selected; the boundary stub is excluded.
-        assert _selected_names(sub) == {"c"}
-        by_name = {t.name: t for t in sub._tasks}
-        # `c` keeps its `depends_on` so the seeded boundary value can flow in.
-        assert by_name["c"].depends_on == ["b"]
-        # Boundary upstream `b` is registered with no deps and a stub body.
-        assert by_name["b"].depends_on == []
-        assert isinstance(by_name["b"].fn_or_class, _BoundaryStubTask)
-
-    def test_preserves_internal_depends_on_when_both_endpoints_selected(self) -> None:
-        spec, _ = _build_chain()
         sub = spec.subgraph(["b", "c"])
+        assert isinstance(sub, CompiledWorkflow)
         assert _selected_names(sub) == {"b", "c"}
-        by_name = {t.name: t for t in sub._tasks}
-        # `b`'s upstream `a` is outside the selection → boundary stub registered.
-        assert by_name["b"].depends_on == ["a"]
-        # `c`'s upstream `b` is inside the selection → preserved as-is.
-        assert by_name["c"].depends_on == ["b"]
         assert _all_names(sub) == {"a", "b", "c"}
-
-    def test_recomputes_workflow_hash(self) -> None:
-        spec, _ = _build_chain()
-        sub = spec.subgraph(["c"])
+        by_name = {t.name: t for t in sub._tasks}
+        # `b` keeps its `depends_on` on the outside upstream so the seeded
+        # boundary value can flow in; `c`'s internal edge is preserved as-is.
+        assert by_name["b"].depends_on == ["a"]
+        assert by_name["c"].depends_on == ["b"]
+        # Boundary upstream `a` is registered with no deps and a stub body.
+        assert by_name["a"].depends_on == []
+        assert isinstance(by_name["a"].fn_or_class, _BoundaryStubTask)
+        # A different graph is a different identity.
         assert sub.workflow_hash != spec.workflow_hash
 
     def test_include_downstream_pulls_in_reachable_closure(self) -> None:
@@ -107,13 +95,10 @@ class TestSubgraph:
         assert _selected_names(sub) == {"a", "b", "c", "d"}
         assert _all_names(sub) == {"a", "b", "c", "d"}
 
-    def test_rejects_empty_start_nodes(self) -> None:
+    def test_rejects_empty_or_unknown_start_nodes(self) -> None:
         spec, _ = _build_chain()
         with pytest.raises(ValueError, match="empty"):
             spec.subgraph([])
-
-    def test_rejects_unknown_node_and_enumerates_registered(self) -> None:
-        spec, _ = _build_chain()
         with pytest.raises(ValueError) as excinfo:
             spec.subgraph(["does_not_exist"])
         msg = str(excinfo.value)

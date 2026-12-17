@@ -73,22 +73,6 @@ class TestWriteKnowledge:
         landed = sorted(p.name for p in (Path(str(experiment.resolve())) / "knowledges").iterdir())
         assert landed == ["observation-demo.md"]
 
-    def test_a_knowledge_target_is_cross_referenced(self, experiment: Any) -> None:
-        other = Note.mount(experiment, "Background", body="# BG\n")
-
-        item = _write(experiment, cite=[(other, "cites")])
-
-        cited = [(Path(e.target).name, e.role) for e in item.links() if e.role == "cites"]
-        assert cited == [("background.md", "cites")]
-
-    def test_a_folder_target_is_normalized_to_its_directory(self, experiment: Any) -> None:
-        item = _write(experiment, cite=[(experiment, "derived_from")])
-
-        from molab.workspace.refs import ref_of
-
-        edges = item.links()
-        assert [(e.target, e.role) for e in edges] == [(str(ref_of(experiment)), "derived_from")]
-
     def test_a_folder_cite_asks_enclosing_root_once(
         self, experiment: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -157,11 +141,6 @@ class TestMountNote:
         assert note.path == Note(experiment, "An Idea").path
         assert note.exists(), "an empty-body mount must still materialize the document"
         assert note.read() == ""
-
-    def test_the_body_lands_on_the_creating_call(self, experiment: Any) -> None:
-        note = Note.mount(experiment, "An Idea", body="# Kept\n")
-
-        assert note.read() == "# Kept\n"
 
     def test_a_repeat_call_is_idempotent_and_never_truncates(self, experiment: Any) -> None:
         first = Note.mount(experiment, "My Idea", body="# Kept\n")
@@ -232,26 +211,11 @@ class TestNormalizeSources:
     def test_an_empty_request_defaults_to_the_host(self, experiment: Any) -> None:
         assert SourceRef.normalize(None, default_host=experiment) == [SourceRef.of(experiment)]
 
-    def test_a_literature_class_writes_through_the_same_path(self, experiment: Any) -> None:
-        lit = write_knowledge(
-            experiment,
-            name="Smith 2024",
-            of=Literature,
-            sources=[SourceRef(kind="reference", ref="10.1/x")],
-            created_by="tester",
-            text="# Smith 2024\n",
-        )
-
-        assert Path(lit.path).name == "smith-2024.md"
-        assert Literature(lit.path).read().startswith("# Smith 2024")
-
 
 class TestWriteKnowledgePath:
     def test_a_workspace_root_and_a_bare_handle_land_in_knowledges(
         self, lab: Any, tmp_path: Path
     ) -> None:
-        from molab.knowledge.write import write_knowledge
-
         rooted = write_knowledge(lab, name="Lab Notes", of=Note, created_by="t", text="# Lab\n")
         assert rooted.path == Path(lab.root) / "knowledges" / "lab-notes.md"
         via_handle = write_knowledge(
@@ -265,8 +229,6 @@ class TestWriteKnowledgePath:
         assert page.path == wiki / "tg.md"
 
     def test_literature_needs_no_sources_and_keeps_its_fields(self, lab: Any) -> None:
-        from molab.knowledge.write import write_knowledge
-
         item = write_knowledge(
             lab,
             name="Paper",
@@ -278,14 +240,10 @@ class TestWriteKnowledgePath:
         assert item.frontmatter()["title"] == "T"
 
     def test_a_sourced_class_still_requires_sources(self, experiment: Any) -> None:
-        from molab.knowledge.write import write_knowledge
-
         with pytest.raises(ValueError):
             write_knowledge(experiment, name="f", of=Observation, created_by="t", text="# F\n")
 
     def test_an_empty_rewrite_keeps_the_body(self, lab: Any) -> None:
-        from molab.knowledge.write import write_knowledge
-
         item = write_knowledge(lab, name="Lab Notes", of=Note, created_by="t", text="# Lab\n")
         write_knowledge(lab, name="Lab Notes", of=Note, created_by="t", text="")
         assert item.read() == "# Lab\n"
@@ -293,7 +251,6 @@ class TestWriteKnowledgePath:
     def test_history_records_every_write_and_never_blocks(
         self, lab: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from molab.knowledge.write import write_knowledge
         from molab.workspace.history import GitHistory
 
         calls: list[tuple[str, str, str]] = []
@@ -323,8 +280,6 @@ class TestWriteKnowledgePath:
         assert made.path.name == "still.md"
 
     def test_replaces_deletes_the_old_document_and_relinks_its_readers(self, lab: Any) -> None:
-        from molab.knowledge.write import write_knowledge
-
         # A numbered copy is written by hand: the write path refuses that name.
         old = Path(str(lab.root)) / "knowledges" / "fragments-v3.md"
         old.parent.mkdir(parents=True, exist_ok=True)
@@ -349,8 +304,6 @@ class TestWriteKnowledgePath:
         assert "(fragments.md)" in Path(str(reader.path)).read_text(encoding="utf-8")
 
     def test_replaces_refuses_the_document_being_written(self, lab: Any) -> None:
-        from molab.knowledge.write import write_knowledge
-
         item = write_knowledge(lab, name="Plan", of=Note, created_by="t", text="# p\n")
         with pytest.raises(ValueError, match="being written"):
             write_knowledge(

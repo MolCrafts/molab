@@ -47,28 +47,16 @@ const putRequest = (projectId: string, experimentId: string): Request =>
   });
 
 describe("PUT /api/projects/:projectId/experiments/:experimentId/workflow mock", () => {
-  it("returns the WorkflowDocumentResponse shape for the empty-IR seed", async () => {
+  it("returns the WorkflowDocumentResponse shape and persists the document on the experiment", async () => {
     seedExperiment("wf-seed-exp", "proj-wf");
     const response = await getResponse(experimentHandlers, putRequest("proj-wf", "wf-seed-exp"));
     expect(response?.status).toBe(200);
-    const body = await response?.json();
-    expect(body).toEqual({
+    expect(await response?.json()).toEqual({
       project_id: "proj-wf",
       experiment_id: "wf-seed-exp",
       document: EMPTY_IR,
     });
-  });
-
-  it("persists the document onto the experiment workflow field", async () => {
-    seedExperiment("wf-persist-exp", "proj-wf");
-    await getResponse(experimentHandlers, putRequest("proj-wf", "wf-persist-exp"));
-    const stored = getExperiment("wf-persist-exp");
-    const parsed = JSON.parse(stored?.workflow ?? "null") as {
-      task_configs: unknown[];
-      links: unknown[];
-    };
-    expect(parsed.task_configs).toEqual([]);
-    expect(parsed.links).toEqual([]);
+    expect(JSON.parse(getExperiment("wf-seed-exp")?.workflow ?? "null")).toEqual(EMPTY_IR);
   });
 
   it("404s an unknown experiment", async () => {

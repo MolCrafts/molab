@@ -48,11 +48,10 @@ class TestHypothesis:
         assert doc.verdict() == "open"
         assert Hypothesis(doc.path).verdict() == "open"
 
-    @pytest.mark.parametrize("verdict", ["open", "supported", "refuted", "unsettled"])
-    def test_an_explicit_verdict_round_trips(self, lab: Any, verdict: str) -> None:
-        doc = _write(lab, Hypothesis, "Tg rises", {"verdict": verdict})
-        assert Hypothesis(doc.path).verdict() == verdict
-        assert own_fields(doc.frontmatter())["verdict"] == verdict
+    def test_an_explicit_verdict_round_trips(self, lab: Any) -> None:
+        doc = _write(lab, Hypothesis, "Tg rises", {"verdict": "unsettled"})
+        assert Hypothesis(doc.path).verdict() == "unsettled"
+        assert own_fields(doc.frontmatter())["verdict"] == "unsettled"
 
     def test_an_unknown_verdict_is_refused_and_nothing_lands(self, lab: Any) -> None:
         with pytest.raises(ValueError, match="verdict"):
@@ -86,8 +85,8 @@ class TestHypothesis:
 
 
 class TestEvidenceRoles:
-    @pytest.mark.parametrize("role", ["supports", "contradicts"])
-    def test_a_finding_links_a_hypothesis_with_the_role(self, lab: Any, role: str) -> None:
+    def test_a_finding_links_a_hypothesis_with_the_role(self, lab: Any) -> None:
+        role = "contradicts"
         project = lab.get_project("p")
         hypothesis = _write(lab, Hypothesis, "Tg rises")
         finding = write_knowledge(

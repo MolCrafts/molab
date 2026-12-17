@@ -65,18 +65,6 @@ describe("offline showcase contracts", () => {
     expect((await request(`/workspaces/not-served${attempt}/files`)).status).toBe(501);
   });
 
-  it("has comparable scientific results and a genuine empty experiment", async () => {
-    const runs = await json<RunResponse[]>("/projects/nve-drift/experiments/exp-nve/runs");
-    expect(runs).toHaveLength(12);
-    expect(new Set(runs.map((r) => r.parameters?.driver))).toEqual(new Set(["ase", "lib_md3"]));
-    expect(new Set(runs.map((r) => r.parameters?.timestep_fs))).toEqual(new Set([0.5, 1, 2]));
-    expect(await json("/projects/nve-drift/experiments/exp-planned/runs")).toEqual([]);
-    const outputs = await json<ExecutionOutputsResponse>(
-      "/projects/nve-drift/experiments/exp-nve/runs/md-001/executions/exec-md-001-01/outputs",
-    );
-    expect(outputs.results?.energy_drift).toBe(0.000037);
-  });
-
   it("reads a journal, failed evidence, raw plots and multi-frame structures without fallback data", async () => {
     const journal = await json<{ workflow: { task_configs: Array<{ status: string }> } }>(
       `${attempt}/workflow`,

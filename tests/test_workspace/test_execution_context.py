@@ -92,9 +92,6 @@ class TestExecutionContextHeartbeat:
             worker.join(timeout=5)
         assert len(calls) >= 3
 
-    def test_private_path_helper_removed(self) -> None:
-        assert not hasattr(ExecutionContext, "_heartbeat_path")
-
 
 class TestExecutionContextProvenance:
     """arch-own-02a §5: creation-time facts at create, host/python at start."""
@@ -110,41 +107,23 @@ class TestExecutionContextProvenance:
         assert execution.executor["kind"] == "local"
         assert execution.executor["pid"] == os.getpid()
 
-    def test_preallocated_record_gains_start_facts_on_entry(self, run: Run) -> None:
-        rec = run._create_execution(environment={"submit_cwd": "/x"})
-        assert "python" not in rec.environment
-
-        with run.start(execution_id=rec.id):
-            pass
-
-        [execution] = run.executions
-        assert execution.environment["submit_cwd"] == "/x"
-        assert "python" in execution.environment
-
-    def test_unknown_explicit_id_is_refused_not_created(self, run: Run) -> None:
-        with run.start():
-            pass
-
-        with pytest.raises(ValueError, match="does not exist"), run.start(execution_id="e09"):
-            pass
-
-        assert [x.id for x in run.executions] == ["e01"]
-        assert not (Path(str(run.run_dir)) / "executions" / "e09").exists()
-
 
 class TestExecutionContext:
     """arch-own-02h §1: an explicit id names an existing QUEUED record; its facts are fixed."""
 
     def test_queued_record_starts_and_seals(self, run: Run) -> None:
-        run._create_execution()
+        rec = run._create_execution(environment={"submit_cwd": "/x"})
+        assert "python" not in rec.environment
 
         with run.start(execution_id="e01") as ctx:
             assert ctx.id == "e01"
             assert run.execution("e01").status is ExecutionStatus.RUNNING
             assert len(run.executions) == 1
 
-        assert [x.id for x in run.executions] == ["e01"]
-        assert run.executions[0].status is ExecutionStatus.SUCCEEDED
+        [execution] = run.executions
+        assert execution.status is ExecutionStatus.SUCCEEDED
+        assert execution.environment["submit_cwd"] == "/x"
+        assert "python" in execution.environment
 
     def test_unknown_id_raises_and_creates_nothing(self, run: Run) -> None:
         with pytest.raises(ValueError, match="does not exist"), run.start(execution_id="e09"):
@@ -180,12 +159,6 @@ class TestExecutionContext:
             assert ctx.config.name == "cpu"
             assert ctx.config.to_dict() == {"k": 1}
 
-    def test_equal_profile_config_is_accepted(self, run: Run) -> None:
-        run._create_execution(profile_config=ProfileConfig({"k": 1}, name="cpu"))
-
-        with run.start(ProfileConfig({"k": 1}, name="cpu"), execution_id="e01") as ctx:
-            assert ctx.config.name == "cpu"
-
     def test_explicit_empty_profile_matches_a_profileless_record(self, run: Run) -> None:
         run._create_execution()
 
@@ -219,13 +192,6 @@ class TestExecutionContext:
         assert record.status is ExecutionStatus.QUEUED
         assert record.started_at is None
 
-    def test_sealed_id_raises_not_queued(self, run: Run) -> None:
-        with run.start() as ctx:
-            sealed_id = ctx.id
-
-        with pytest.raises(ValueError, match="not queued"), run.start(execution_id=sealed_id):
-            pass
-
     def test_not_queued_is_reported_before_a_config_mismatch(self, run: Run) -> None:
         with run.start(ProfileConfig({"k": 1}, name="cpu")):
             pass
@@ -235,14 +201,6 @@ class TestExecutionContext:
             run.start(ProfileConfig({"k": 2}, name="cpu"), execution_id="e01"),
         ):
             pass
-
-    def test_start_without_id_allocates_sequential_ids(self, run: Run) -> None:
-        with run.start():
-            pass
-        with run.start(mode=ExecutionMode.RERUN):
-            pass
-
-        assert [x.id for x in run.executions] == ["e01", "e02"]
 
 
 class TestExecutionContextStartOnce:
@@ -289,13 +247,6 @@ class TestExecutionContextBypassCache:
     def test_true_when_requested(self, run: Run) -> None:
         with run.start(bypass_cache=True) as ctx:
             assert ctx.bypass_cache is True
-
-    def test_false_by_default(self, run: Run) -> None:
-        with run.start() as ctx:
-            assert ctx.bypass_cache is False
-
-    def test_false_before_entry(self, run: Run) -> None:
-        assert run.start().bypass_cache is False
 
 
 _DIGEST = "sha256:" + "ab" * 32
@@ -352,44 +303,32 @@ def _profile_config_hash() -> Callable[[ProfileConfig | None], str | None]:
     return profile_config_hash
 
 
-_CONSISTENCY_CASES: list[tuple[str, ProfileConfig | None]] = [
-    ("none", None),
-    ("empty-unnamed", ProfileConfig({}, name=None)),
-    ("content-unnamed", ProfileConfig({"a": 1}, name=None)),
-    ("empty-named", ProfileConfig({}, name="cpu")),
+_HASH_CASES: list[tuple[str, ProfileConfig | None, bool]] = [
+    ("none", None, False),
+    ("empty-unnamed", ProfileConfig({}, name=None), False),
+    ("content-unnamed", ProfileConfig({"a": 1}, name=None), True),
+    ("empty-named", ProfileConfig({}, name="cpu"), True),
 ]
 
 
 class TestProfileConfigHash:
     """arch-own-02c §0: the one ``config_hash`` rule shared by record and identity."""
 
-    def test_none_is_none(self) -> None:
-        assert _profile_config_hash()(None) is None
-
-    def test_empty_unnamed_is_none(self) -> None:
-        assert _profile_config_hash()(ProfileConfig({}, name=None)) is None
-
-    def test_unnamed_with_content_is_its_content_hash(self) -> None:
-        cfg = ProfileConfig({"a": 1}, name=None)
-
-        assert _profile_config_hash()(cfg) == cfg.content_hash()
-
-    def test_named_empty_is_its_content_hash(self) -> None:
-        cfg = ProfileConfig({}, name="cpu")
-
-        assert _profile_config_hash()(cfg) == cfg.content_hash()
-
     @pytest.mark.parametrize(
-        "cfg",
-        [cfg for _, cfg in _CONSISTENCY_CASES],
-        ids=[case_id for case_id, _ in _CONSISTENCY_CASES],
+        ("cfg", "hashed"),
+        [(cfg, hashed) for _, cfg, hashed in _HASH_CASES],
+        ids=[case_id for case_id, _, _ in _HASH_CASES],
     )
-    def test_matches_create_execution_record(self, run: Run, cfg: ProfileConfig | None) -> None:
+    def test_rule_matches_create_execution_record(
+        self, run: Run, cfg: ProfileConfig | None, hashed: bool
+    ) -> None:
         profile_config_hash = _profile_config_hash()
+        expected = cfg.content_hash() if hashed and cfg is not None else None
 
         record = run._create_execution(profile_config=cfg)
 
-        assert record.environment["config_hash"] == profile_config_hash(cfg)
+        assert profile_config_hash(cfg) == expected
+        assert record.environment["config_hash"] == expected
 
     def test_name_is_not_identity(self) -> None:
         profile_config_hash = _profile_config_hash()
@@ -400,13 +339,6 @@ class TestProfileConfigHash:
         assert profile_config_hash(ProfileConfig({}, name="cpu")) == profile_config_hash(
             ProfileConfig({}, name="gpu")
         )
-
-    def test_docstring_states_the_hash_is_content_only(self) -> None:
-        doc = _profile_config_hash().__doc__
-
-        assert doc is not None
-        assert "content" in doc.lower()
-        assert "name" in doc.lower()
 
 
 def _produced(run: Run, execution_id: str):
@@ -467,10 +399,8 @@ class TestExecutionContextRegister:
 
     def test_in_memory_bytes_keep_the_title_suffix(self, run: Run) -> None:
         with run.start() as ctx:
-            data = ctx.register(b"LAMMPS\n", title="network.data")
             bare = ctx.register(b"raw", title="charges")
             svg = ctx.register(b"<svg/>\n", title="depiction.svg")
-        assert data.file == "payload.data"
         assert bare.file == "payload"
         assert svg.file == "payload.svg"
         assert svg.media_type == "image/svg+xml"
@@ -565,13 +495,18 @@ class TestExecutionContextResults:
             ctx.set_result("energy", -1.5)
             ctx.set_result("converged", True)
             ctx.set_result("energy", -2.25)
+            ctx.set_result("none", None)
         results = [asset for asset in _produced(run, execution_id) if asset.title == "results"]
         assert len(results) == 1
         asset = results[0]
         assert asset.media_type == "application/json"
         assert isinstance(asset.origin, ExecutionOrigin)
         assert asset.origin.task is None
-        assert json.loads(_payload(run, asset)) == {"energy": -2.25, "converged": True}
+        assert json.loads(_payload(run, asset)) == {
+            "energy": -2.25,
+            "converged": True,
+            "none": None,
+        }
 
     def test_failed_block_still_registers(self, run: Run) -> None:
         execution_id = ""
@@ -589,14 +524,6 @@ class TestExecutionContextResults:
             execution_id = ctx.id
         assert [asset for asset in _produced(run, execution_id) if asset.title == "results"] == []
 
-    def test_none_value_is_recorded(self, run: Run) -> None:
-        with run.start() as ctx:
-            execution_id = ctx.id
-            ctx.set_result("k", None)
-        results = [asset for asset in _produced(run, execution_id) if asset.title == "results"]
-        assert len(results) == 1
-        assert json.loads(_payload(run, results[0])) == {"k": None}
-
     def test_externally_sealed_records_no_results(self, run: Run) -> None:
         with (
             patch("molab.workspace.execution_context._logger.warning") as warning,
@@ -610,9 +537,3 @@ class TestExecutionContextResults:
         # The sealed evidence is left as sealed; the drop is reported on this process's log.
         assert {check.state for check in run.check_evidence(execution_id)} == {"intact"}
         assert "not recorded: results" in warning.call_args.args[0]
-
-    def test_set_result_docstring_states_exit_persistence(self) -> None:
-        doc = ExecutionContext.set_result.__doc__
-        assert doc is not None
-        assert "__exit__" in doc
-        assert "checkpoint" in doc

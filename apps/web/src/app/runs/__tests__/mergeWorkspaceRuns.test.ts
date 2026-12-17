@@ -43,20 +43,6 @@ const response = (
 });
 
 describe("mergeWorkspaceRuns", () => {
-  it("stamps each row with the workspace it was fetched from", () => {
-    const merged = mergeWorkspaceRuns([
-      { key: "lab-v3", response: response([row("a", "2026-01-02T00:00:00Z")], { succeeded: 1 }) },
-      {
-        key: "pot-precision",
-        response: response([row("b", "2026-01-01T00:00:00Z")], { failed: 1 }),
-      },
-    ]);
-    expect(merged.runs.map((r) => [r.id, r.workspaceKey])).toEqual([
-      ["a", "lab-v3"],
-      ["b", "pot-precision"],
-    ]);
-  });
-
   it("orders the merged set by createdAt desc across workspaces", () => {
     const merged = mergeWorkspaceRuns([
       { key: "w1", response: response([row("old", "2026-01-01T00:00:00Z")], {}) },
@@ -65,7 +51,7 @@ describe("mergeWorkspaceRuns", () => {
     expect(merged.runs.map((r) => r.id)).toEqual(["new", "old"]);
   });
 
-  it("keeps a run id that exists in two workspaces as two distinct rows", () => {
+  it("stamps each row with its workspace, keeping a run id in two workspaces as two rows", () => {
     const merged = mergeWorkspaceRuns([
       { key: "w1", response: response([row("run-001", "2026-01-02T00:00:00Z")], {}) },
       { key: "w2", response: response([row("run-001", "2026-01-01T00:00:00Z")], {}) },

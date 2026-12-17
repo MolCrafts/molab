@@ -19,14 +19,13 @@ from pathlib import Path
 import pytest
 
 import molab
-from molab.workspace import Workspace, tracking, tracking_staging, tracking_state
+from molab.workspace import Workspace, tracking_staging, tracking_state
 from molab.workspace.asset_repository import assets_produced_by
 from molab.workspace.domain import ExecutionOrigin, ExecutionStatus
 from molab.workspace.tracking import print
 from molab.workspace.tracking_staging import (
     MANIFEST,
     STAGED_DIR,
-    TRACK_DIR,
     TRACK_RECORD,
     AttachedTracker,
     OfflineTracker,
@@ -59,25 +58,6 @@ def _in_fresh_context(fn, *args: object, **kwargs: object):
 
 def _wal_records(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-
-
-class TestSurface:
-    def test_track_is_exported(self) -> None:
-        assert molab.track is tracking.track
-        assert "track" in molab.__all__
-
-    def test_track_dir_is_under_work(self) -> None:
-        assert TRACK_DIR.as_posix() == "work/_molab"
-
-    def test_every_tracker_is_a_tracker(self, run, tmp_path) -> None:
-        with run.start() as ctx:
-            assert isinstance(ctx, tracking_state.Tracker)
-            attached = AttachedTracker(ctx.execution_dir)
-            assert isinstance(attached, tracking_state.Tracker)
-            attached.close()
-        offline = OfflineTracker(tmp_path / "off")
-        assert isinstance(offline, tracking_state.Tracker)
-        offline.close()
 
 
 class TestDispatch:

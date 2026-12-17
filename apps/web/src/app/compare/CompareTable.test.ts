@@ -72,10 +72,6 @@ describe("parameterRows", () => {
     const rows = parameterRows([entry("a", { block: 4096 }), entry("b", {})]);
     expect(rows[0].values).toEqual(["4.096e+3", "—"]);
   });
-
-  it("needs no metrics scan", () => {
-    expect(parameterRows([entry("a", { seed: 1 })])).toHaveLength(1);
-  });
 });
 
 describe("metricRows", () => {
@@ -106,11 +102,8 @@ describe("metricRows", () => {
     const rows = metricRows([runRow("a", [curve("loss", [9, 5, 2])])], [columns[0]]);
     expect(rows[0].values).toEqual(["2.000"]);
     expect(rows[0].counts).toEqual([3]);
-  });
-
-  it("keeps a one-off scalar's count at 1, so it is not read as a series", () => {
-    const rows = metricRows([runRow("a", [oneOff("n_atoms", 10)])], [columns[0]]);
-    expect(rows[0].counts).toEqual([1]);
+    // A one-off scalar's count stays 1, so it is not read as a series.
+    expect(metricRows([runRow("a", [oneOff("n_atoms", 10)])], [columns[0]])[0].counts).toEqual([1]);
   });
 
   it("follows the caller's column order, not the load order", () => {
@@ -119,10 +112,6 @@ describe("metricRows", () => {
       columns,
     );
     expect(rows[0].values).toEqual(["1.000", "2.000"]);
-  });
-
-  it("is empty when nothing has been scanned yet", () => {
-    expect(metricRows([], columns)).toEqual([]);
   });
 });
 

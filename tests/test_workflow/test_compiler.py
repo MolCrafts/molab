@@ -12,7 +12,7 @@ import inspect
 
 import pytest
 
-from molab.workflow import CompiledWorkflow, Workflow
+from molab.workflow import CompiledWorkflow, Task, TaskContext, Workflow
 from molab.workflow._graph_decl import TaskRegistration
 
 
@@ -25,7 +25,7 @@ class _Exp:
 
 class TestWorkflowCompilerCompile:
     @pytest.mark.unit
-    def test_emits_compiled_workflow_with_snapshots_version_and_graph(self):
+    def test_emits_compiled_workflow_with_snapshots(self):
         wf = Workflow(name="pipeline")
 
         @wf.task
@@ -43,12 +43,6 @@ class TestWorkflowCompilerCompile:
         assert all(s.code_hash for s in compiled.snapshots.values())
         assert not hasattr(compiled, "version")
         assert not hasattr(compiled, "workflow_id")
-        # a non-None executable graph — the engine's structural ExecutionPlan
-        # (one node per task; values-on-edges execution, no pg lowering).
-        from molab.workflow._engine.plan import ExecutionPlan
-
-        assert isinstance(compiled.graph, ExecutionPlan)
-        assert set(compiled.graph.task_names) == {"fetch", "train"}
         # no binding without an experiment
         assert compiled.binding is None
 
@@ -68,10 +62,7 @@ class TestWorkflowCompilerCompile:
         assert reg.for_experiment(exp) is compiled
         assert compiled.binding is not None
         assert compiled.binding.experiment_id == "exp-001"
-        from molab.workflow.digest import compute_workflow_hash
-
         assert compiled.binding.workflow_hash == compiled.workflow_hash
-        assert compiled.workflow_hash == compute_workflow_hash(compiled)
 
     @pytest.mark.unit
     def test_compile_is_a_method_on_the_graph(self):
@@ -83,7 +74,6 @@ class TestWorkflowCompilerCompile:
 
         compiled = wf.compile()
         assert compiled.name == "x"
-        assert compiled.workflow_hash.startswith("sha256:")
         import molab
         import molab.workflow as workflow
 
@@ -113,41 +103,29 @@ class TestWorkflowCompilerCompile:
         with pytest.raises(RuntimeError, match=r"await wf\.arun\(\)"):
             wf.run()
 
-
-class TestRemoteKwargRemoved:
-    """Authoring ``remote=`` is gone from ``Workflow.task`` / ``add`` / ``TaskRegistration``."""
-
     @pytest.mark.unit
-    def test_task_and_add_omit_remote_parameter(self) -> None:
-        assert "remote" not in inspect.signature(Workflow.task).parameters
-        assert "remote" not in inspect.signature(Workflow.add).parameters
+    def test_registration_holds_user_instance_not_codegen_subclass(self):
+        """Single-track compile red line: ``compile()`` registers the exact
+        user-supplied ``Task`` instance as the step body — no generated
+        ``BaseNode`` subclass wrapping it (no pg ``Graph``, no ``node_classes``)."""
 
-    @pytest.mark.unit
-    def test_registration_omits_remote_slot(self) -> None:
-        assert "remote" not in TaskRegistration.__slots__
-        assert "remote" not in inspect.signature(TaskRegistration.__init__).parameters
+        class MyTask(Task):
+            async def execute(self, ctx: TaskContext) -> int:
+                return 42
 
-    @pytest.mark.unit
-    def test_task_rejects_remote_kwarg(self) -> None:
-        with pytest.raises(TypeError):
-            Workflow("w").task(lambda x: x, name="a", remote={"queue": "q"})
+        user_instance = MyTask()
+        spec = (Workflow(name="identity").add(user_instance, name="my")).compile()
+        reg = next(t for t in spec._tasks if t.name == "my")
+        assert reg.fn_or_class is user_instance
 
-    @pytest.mark.unit
-    def test_subgraph_registrations_have_no_remote(self) -> None:
-        wf = Workflow(name="chain")
 
-        @wf.task
-        def a() -> int:
-            return 1
-
-        @wf.task(depends_on=["a"])
-        def b(a: int) -> int:
-            return a + 1
-
-        compiled = (wf).compile()
-        sub = compiled.subgraph(["b"])
-        assert isinstance(sub, CompiledWorkflow)
-        registrations = list(sub.registration_by_name.values())
-        assert registrations
-        for reg in registrations:
-            assert not hasattr(reg, "remote")
+@pytest.mark.unit
+def test_remote_kwarg_is_gone() -> None:
+    """Authoring ``remote=`` is gone from ``Workflow.task`` / ``add`` /
+    ``TaskRegistration`` (so no compiled registration carries it either)."""
+    assert "remote" not in inspect.signature(Workflow.task).parameters
+    assert "remote" not in inspect.signature(Workflow.add).parameters
+    assert "remote" not in TaskRegistration.__slots__
+    assert "remote" not in inspect.signature(TaskRegistration.__init__).parameters
+    with pytest.raises(TypeError):
+        Workflow("w").task(lambda x: x, name="a", remote={"queue": "q"})

@@ -32,6 +32,13 @@ def test_a_binding_written_by_another_process_is_seen(tmp_path: Path) -> None:
     assert served.project("p").experiments()[0].workflow_kind == "code"
 
 
+def test_a_record_removed_by_another_process_drops_the_cached_object(tmp_path: Path) -> None:
+    served = _lab(tmp_path)
+    project = served.project("p")
+    (Path(str(project.resolve())) / "index.md").unlink()
+    assert served.list_projects() == []
+
+
 def test_an_unchanged_record_keeps_the_cached_object(tmp_path: Path) -> None:
     served = _lab(tmp_path)
     first = served.project("p").experiment("e")

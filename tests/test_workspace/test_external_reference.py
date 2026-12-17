@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from molab.workspace import Workspace
-from molab.workspace.asset_repository import assets_produced_by, content_ref
-from molab.workspace.domain import ExecutionOrigin, ImportOrigin
+from molab.workspace.asset_repository import assets_produced_by
+from molab.workspace.domain import ExecutionOrigin
 
 
 def _outside_file(tmp_path: Path, name: str = "payload.bin", data: bytes = b"hello") -> Path:
@@ -36,12 +36,8 @@ class TestRegisterSnapshots:
         assert asset.origin.execution_id == execution_id
         assert asset.ref == f"molab:asset/{asset.id}"
         location = ws.assets_at(asset.scope).payload_path(asset.id)
-        assert Path(location).is_file()
-        assert content_ref(ws.fs, location) == asset.content
+        assert Path(location).read_bytes() == b"t=1\n"
         assert src.read_bytes() == b"t=1\n"
-        state = Path(run.run_dir) / "executions" / execution_id / "execution.json"
-        assert asset.id not in state.read_text(encoding="utf-8")
-        assert not (Path(run.run_dir) / "artifacts").exists()
 
     def test_register_refuses_a_log_the_solver_wrote(self, tmp_path: Path) -> None:
         ws = Workspace(root=tmp_path / "ws", name="T")
@@ -64,7 +60,6 @@ class TestRegisterSnapshots:
         assert outside.read_bytes() == b"t=1\n"
         assert Path(ws.assets_at(asset.scope).payload_path(asset.id)).read_bytes() == b"t=1\n"
         assert isinstance(asset.origin, ExecutionOrigin)
-        assert not isinstance(asset.origin, ImportOrigin)
 
     def test_checkpoint_is_a_path(self, tmp_path: Path) -> None:
         ws = Workspace(root=tmp_path / "ws", name="T")

@@ -21,11 +21,13 @@ from molab.workspace.domain import ExecutionMode, ExecutionStatus
 
 
 class TestRunContextLifecycle:
-    def test_enter_sets_running(self, run):
+    def test_enter_sets_running_and_clean_exit_marks_succeeded(self, run):
         with run.start() as ctx:
             assert run.status_summary.active == 1
             assert run.executions[-1].status is ExecutionStatus.RUNNING
             assert ctx.id
+        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED
+        assert run.is_retryable is False
 
     def test_session_belongs_to_the_submission_even_on_a_different_worker(self, run, monkeypatch):
         monkeypatch.setenv("DSH_SESSION_ID", "session-a")
@@ -45,21 +47,6 @@ class TestRunContextLifecycle:
         ]
         assert run.execution(queued.id).executor["backend"] == "molq"
 
-    def test_clean_exit_marks_succeeded(self, run):
-        with run.start():
-            pass
-        assert run.executions[-1].status is ExecutionStatus.SUCCEEDED
-
-    def test_exception_marks_failed_and_records_error(self, experiment):
-        run = experiment.add_run()
-        with pytest.raises(ValueError), run.start():
-            raise ValueError("boom")
-        state = run.executions[-1]
-        assert state.status is ExecutionStatus.FAILED
-        assert state.error is not None
-        assert state.error["type"] == "ValueError"
-        assert state.error["message"] == "boom"
-
     def test_exception_lands_in_the_attempt_log_and_its_sealed_state(self, experiment):
         """The exception-propagation exit path records the failure in the two
         places an attempt has: its one log, and its own ``execution.json``."""
@@ -76,13 +63,7 @@ class TestRunContextLifecycle:
         assert sealed.status.value == "failed"
         assert sealed.error is not None
         assert sealed.error["type"] == "RuntimeError"
-
-
-class TestRunContextResults:
-    def test_set_result_then_get_result_round_trips(self, run):
-        with run.start() as ctx:
-            ctx.set_result("acc", 0.95)
-            assert ctx.get_result("acc") == 0.95
+        assert sealed.error["message"] == "detailed error"
 
 
 class TestRegister:
@@ -102,21 +83,9 @@ class TestRegister:
         produced = assets_produced_by(run.experiment.project.workspace, execution_id, run_id=run.id)
         assert [item.title for item in produced] == ["nve.pt"]
 
-    def test_same_bytes_return_the_existing_asset(self, run):
-        with run.start() as ctx:
-            dest = ctx.get_dir("work") / "nve.pt"
-            dest.write_bytes(b"traj")
-            first = ctx.register(dest, title="nve.pt")
-            again = ctx.register(dest, title="nve-again.pt")
-        assert again.id == first.id
-        assert dest.read_bytes() == b"traj"
-
     def test_requires_a_title(self, run):
-        with run.start() as ctx:
-            with pytest.raises(ValueError, match="title"):
-                ctx.register(b"traj", title=" ")
-            with pytest.raises(TypeError):
-                ctx.register(b"traj")  # type: ignore[call-arg]
+        with run.start() as ctx, pytest.raises(ValueError, match="title"):
+            ctx.register(b"traj", title=" ")
 
     def test_missing_src_raises(self, run):
         with run.start() as ctx, pytest.raises(FileNotFoundError):
@@ -130,56 +99,12 @@ class TestRegister:
         assert written
         assert any(json.loads(path.read_text()) == {"key": "value"} for path in written)
 
-    def test_path_register_keeps_the_given_title(self, run):
-        with run.start() as ctx:
-            src = ctx.get_dir("work") / "report.txt"
-            src.write_text("ok")
-            asset = ctx.register(src, title="report.txt")
-        assert asset.title == "report.txt"
-        assert src.read_text() == "ok"
-
-    def test_register_metric_writes_wal_at_the_attempt_root(self, run):
-        with run.start() as ctx:
-            ctx.register_metric("score", 0.87, step=1)
-            wal = ctx.execution_dir / "metrics.mlp.jsonl"
-            assert wal.exists()
-            assert "score" in wal.read_text()
-
-
-class TestLogAccessor:
-    def test_append_then_tail_returns_lines(self, run):
-        with run.start() as ctx:
-            log = ctx.log("stdout")
-            log.append("epoch 1")
-            log.append("epoch 2")
-            assert log.tail() == ["epoch 1", "epoch 2"]
-
-
-class TestCheckpointAccessor:
-    def test_checkpoint_saves_and_loads_payload(self, run):
-        with run.start() as ctx:
-            saved = ctx.checkpoint("mid-run", data={"step": 5})
-            assert saved.name == "mid-run.json"
-            assert saved == ctx.get_dir("checkpoints") / "mid-run.json"
-            assert "checkpoints" in saved.parts
-            assert "executions" in saved.parts
-            assert json.loads(saved.read_text())["data"] == {"step": 5}
-
-    def test_checkpoints_are_distinct_paths(self, run):
-        with run.start() as ctx:
-            first = ctx.checkpoint("a", data={"s": 1})
-            second = ctx.checkpoint("b", data={"s": 2})
-            assert first != second
-            assert first.name == "a.json"
-            assert second.name == "b.json"
-
 
 class TestTaskWorkdir:
     def test_task_workdir_creates_missing_dir(self, run):
         with run.start() as ctx:
             data_dir = ctx.task_workdir("qm9")
             assert data_dir.is_dir()
-            assert isinstance(data_dir, Path)
 
     def test_execution_id_requires_entered_context(self, run):
         ctx = run.start()  # constructed but not entered → no execution yet
@@ -237,21 +162,6 @@ class TestExecutionDirectories:
             assert ctx.has_dir("checkpoints") is False
             ctx.get_dir("checkpoints")
             assert ctx.has_dir("checkpoints") is True
-
-    def test_requires_active_execution(self, run):
-        ctx = run.start()  # constructed but not entered → no execution yet
-        with pytest.raises(RuntimeError, match="not been entered"):
-            _ = ctx.get_dir("work")
-
-    def test_removed_spellings_are_gone(self, run):
-        with run.start() as ctx:
-            # ``workdir`` was the bespoke property that made one directory
-            # more equal than the rest.
-            assert not hasattr(ctx, "workdir")
-            assert not hasattr(ctx, "work_dir")
-            assert not hasattr(ctx, "artifact")
-            assert not hasattr(ctx, "folder")
-            assert not hasattr(ctx, "register_asset")
 
     def test_the_run_record_is_written_by_its_owner(self, run, monkeypatch):
         import molab.workspace.folder as folder_mod

@@ -158,21 +158,6 @@ def emit(ctx, x: int) -> int:
     return x
 
 
-HEAL = Workflow(name="executor-heal")
-
-
-@HEAL.task
-def first(x: int, flag: str) -> dict:
-    return {"n": x + 1, "flag": flag}
-
-
-@HEAL.task(depends_on=["first"])
-def second(n: int, flag: str) -> int:
-    if not Path(flag).exists():
-        raise RuntimeError("not healed")
-    return n * 10
-
-
 MIXED = Workflow(name="executor-mixed", executor="inline")
 
 
@@ -339,22 +324,6 @@ class TestChildTracking:
         assert Path(run.asset_path(notes[0].id)).read_bytes() == b"payload"
 
 
-class TestRecordsDriveEveryExecutor:
-    def test_rerun_one_task_under_process(self, tmp_path: Path) -> None:
-        flag = tmp_path / "healed"
-        run = _run(tmp_path, params={"x": 2, "flag": str(flag)})
-        with pytest.raises(RunFailedError):
-            execute_run(HEAL, run, executor="process")
-        flag.write_text("ok")
-
-        result = execute_run(HEAL, run, rerun=True, only=("second",), executor="process")
-
-        assert result.outputs["second"] == 30
-        records = _records(run, "e02")
-        assert records["first"]["seeded_from"] == "e01"
-        assert records["second"]["executor"] == "process"
-
-
 class TestPrecedence:
     def test_task_overrides_workflow_and_run_overrides_both(self, tmp_path: Path) -> None:
         run = _run(tmp_path, name="defaults")
@@ -363,39 +332,24 @@ class TestPrecedence:
         assert records["plain"]["executor"] == "inline"
         assert records["threaded"]["executor"] == "thread"
 
+        # ``run.execute`` takes the same choice as ``execute_run``.
         forced = _run(tmp_path, name="forced")
-        execute_run(MIXED, forced, executor="inline")
+        forced.execute(MIXED, executor="inline")
         assert {r["executor"] for r in _records(forced).values()} == {"inline"}
+        assert forced.executions[-1].executor["task_executor"] == "inline"
 
-    def test_run_choice_is_recorded_on_the_execution(self, tmp_path: Path) -> None:
+    def test_run_aexecute_records_the_choice_on_the_execution(self, tmp_path: Path) -> None:
         run = _run(tmp_path)
-        execute_run(CHAIN, run, executor="inline", max_workers=2)
-        record = run.execution("e01")
+        result = asyncio.run(run.aexecute(CHAIN, executor="inline", max_workers=2))
+        assert result.outputs["join"] == 12
+        record = run.executions[-1]
         assert record.executor["task_executor"] == "inline"
         assert record.executor["task_max_workers"] == 2
 
 
-class TestRunExecuteChoosesTheExecutor:
-    """``run.execute`` takes the same executor choice as ``execute_run``."""
-
-    def test_run_execute_records_the_executor_it_was_given(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        run.execute(CHAIN, executor="inline")
-        record = run.executions[-1]
-        assert record.executor.get("task_executor") == "inline"
-
-    def test_run_aexecute_takes_max_workers(self, tmp_path: Path) -> None:
-        run = _run(tmp_path)
-        asyncio.run(run.aexecute(CHAIN, executor="thread", max_workers=2))
-        record = run.executions[-1]
-        assert record.executor.get("task_executor") == "thread"
-        assert record.executor.get("task_max_workers") == 2
-
-
-@pytest.mark.parametrize("executor", ["inline", "thread"])
-def test_queued_branches_report_only_their_body_spans(tmp_path: Path, executor: str) -> None:
+def test_queued_branches_report_only_their_body_spans(tmp_path: Path) -> None:
     run = _run(tmp_path)
-    execute_run(CHAIN, run, executor=executor, max_workers=1)
+    execute_run(CHAIN, run, executor="thread", max_workers=1)
     records = _records(run)
     spans = []
     for record in (records["left"], records["right"]):

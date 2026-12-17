@@ -42,11 +42,6 @@ class TestTokenize:
         assert tokenize("") == []
         assert tokenize("—— !!! ") == []
 
-    def test_a_query_shares_bigrams_with_a_differently_worded_title(self) -> None:
-        # "升降温" vs "降温速率" share the "降温" bigram — this single fact is
-        # what makes the Chinese golden case below work.
-        assert set(tokenize("升降温")) & set(tokenize("降温速率")) >= {"降温"}
-
 
 class TestBm25fRank:
     """Scoring behaviour that callers depend on."""
@@ -96,7 +91,15 @@ class TestBm25fRank:
 
     def test_empty_query_or_corpus_ranks_nothing(self) -> None:
         assert Bm25fCorpus({"a": {"body": "alpha"}}).rank("") == []
+        assert Bm25fCorpus({"a": {"body": "alpha"}}).rank("   ") == []
         assert Bm25fCorpus({}).rank("alpha") == []
+
+    def test_len_and_contains_name_the_documents(self) -> None:
+        corpus = Bm25fCorpus({"a": {"body": "alpha"}, "empty": {}})
+        assert len(corpus) == 2
+        assert "empty" in corpus
+        assert "nope" not in corpus
+        assert len(Bm25fCorpus({})) == 0
 
     def test_limit_caps_the_result(self) -> None:
         docs = {k: {"body": "alpha"} for k in ("a", "b", "c")}

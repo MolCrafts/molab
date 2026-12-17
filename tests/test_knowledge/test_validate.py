@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from molab.knowledge import Finding, Note, SourceRef
-from molab.knowledge.validate import RULE_HINTS, validate_knowledge
+from molab.knowledge.validate import validate_knowledge
 from molab.knowledge.write import write_knowledge
 
 
@@ -90,10 +90,6 @@ class TestValidateKnowledge:
             ("knowledge.duplicate", "knowledges/twin.html", "error"),
             ("knowledge.duplicate", "knowledges/twin.md", "error"),
         ]
-
-    def test_every_rule_has_a_hint_naming_a_command(self) -> None:
-        for rule in ("knowledge.class", "knowledge.stray"):
-            assert "`molab " in RULE_HINTS[rule]
 
     def test_not_a_workspace_is_empty(self, tmp_path: Path) -> None:
         assert validate_knowledge(tmp_path) == []

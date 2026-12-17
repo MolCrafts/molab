@@ -8,7 +8,6 @@ import {
   exploreFacetsOf,
   exploreItemsOf,
   overviewTilesOf,
-  pendingTiles,
   projectDocsOf,
   projectFactsOf,
   rollupStatus,
@@ -176,10 +175,6 @@ describe("overviewTilesOf", () => {
     expect(none.map((tile) => tile.value)).toEqual(["Pending", "0 of 0", "—", "—"]);
     expect(none[0]?.caption).toBe("1 experiment");
     expect(none[3]?.caption).toBe("nothing has run");
-  });
-
-  it("shows no number while the inventory is pending", () => {
-    expect(pendingTiles().map((tile) => tile.value)).toEqual(["…", "…", "…", "…"]);
   });
 });
 

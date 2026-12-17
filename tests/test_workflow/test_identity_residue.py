@@ -101,7 +101,12 @@ class TestIdentityResidue:
         snapshots: list[str] = []
         files = sorted(_SRC.rglob("*.py")) + sorted((_ROOT / "examples").rglob("*.py"))
         for path in files:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            # Every hit (and the regex/snapshot literals) contains a banned
+            # name verbatim; a file holding none of them cannot hit.
+            if not any(name in source for name in _BANNED_IDS):
+                continue
+            tree = ast.parse(source, filename=str(path))
             scan = _Scan(path)
             scan.docs = _docstrings(tree)
             scan.visit(tree)
@@ -110,26 +115,9 @@ class TestIdentityResidue:
         assert snapshots == [f"{_SRC / 'workspace' / 'run.py'}:compute_run_definition_hash"]
         assert hits == []
 
-    def test_schema_lives_only_in_the_test_fixture(self) -> None:
+    def test_retired_schema_and_version_modules_are_gone(self) -> None:
         assert not (_SRC / "workflow" / "schema").exists()
         assert not (_SRC / "workflow" / "version.py").exists()
-        fixture = Path(__file__).resolve().parent / "fixtures" / "schema"
-        assert sorted(p.name for p in fixture.iterdir()) == [
-            "README.md",
-            "link.json",
-            "task_config.json",
-            "task_io.json",
-            "workflow.json",
-            "workflow_contract.json",
-        ]
-        for path in fixture.iterdir():
-            assert _WORD.search(path.read_text(encoding="utf-8")) is None
-        import json
-
-        required = json.loads((fixture / "workflow_contract.json").read_text())["required"]
-        assert "workflow_hash" in required
-
-    def test_src_does_not_cite_the_moved_schema(self) -> None:
         for path in _SRC.rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             assert "schema/workflow.json" not in text

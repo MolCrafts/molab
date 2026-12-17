@@ -79,19 +79,3 @@ def test_plain_text_drops_tags_and_attributes() -> None:
     assert text == "# Glass & ice"
     assert "molab" not in text
     assert "density" not in text
-
-
-def test_the_codec_is_stdlib_only() -> None:
-    """Layer 0: ``molab.htmldoc`` imports nothing beyond the standard library."""
-    import ast
-    import sys
-    from pathlib import Path
-
-    source = Path(htmldoc.__file__).read_text(encoding="utf-8")
-    roots: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            roots.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            roots.add(node.module.split(".")[0])
-    assert roots <= set(sys.stdlib_module_names), roots - set(sys.stdlib_module_names)

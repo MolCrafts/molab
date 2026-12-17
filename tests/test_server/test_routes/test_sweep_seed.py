@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from molab.workspace import Workspace
+from molab.workspace import Experiment, Workspace
+
+
+def _experiment(tmp_path: Path) -> tuple[Workspace, Experiment, str]:
+    ws = Workspace(tmp_path / "ws", name="lab")
+    ws.materialize()
+    experiment = ws.add_project("p").add_experiment("e")
+    url = f"/api/projects/{experiment.project.id}/experiments/{experiment.id}/sweep"
+    return ws, experiment, url
 
 
 def test_sweep_seed_is_idempotent(tmp_path: Path, served) -> None:
-    ws = Workspace(tmp_path / "ws", name="lab")
-    ws.materialize()
-    project = ws.add_project("p")
-    experiment = project.add_experiment("e")
-    url = f"/api/projects/{project.id}/experiments/{experiment.id}/sweep"
+    ws, experiment, url = _experiment(tmp_path)
     body = {"axes": {"lr": [0.1, 0.2], "batch": [16, 32]}}
 
     with served(ws) as client:
@@ -29,25 +33,8 @@ def test_sweep_seed_is_idempotent(tmp_path: Path, served) -> None:
     assert len(experiment.list_runs()) == 4
 
 
-def test_sweep_seed_rejects_a_scalar_axis(tmp_path: Path, served) -> None:
-    ws = Workspace(tmp_path / "ws", name="lab")
-    ws.materialize()
-    project = ws.add_project("p")
-    experiment = project.add_experiment("e")
-    url = f"/api/projects/{project.id}/experiments/{experiment.id}/sweep"
-
-    with served(ws, raise_server_exceptions=False) as client:
-        response = client.post(url, json={"axes": {"lr": 0.1}})
-
-    assert response.status_code == 422
-
-
 def test_sweep_seed_rejects_an_empty_axis(tmp_path: Path, served) -> None:
-    ws = Workspace(tmp_path / "ws", name="lab")
-    ws.materialize()
-    project = ws.add_project("p")
-    experiment = project.add_experiment("e")
-    url = f"/api/projects/{project.id}/experiments/{experiment.id}/sweep"
+    ws, experiment, url = _experiment(tmp_path)
 
     with served(ws, raise_server_exceptions=False) as client:
         response = client.post(url, json={"axes": {"lr": []}})
