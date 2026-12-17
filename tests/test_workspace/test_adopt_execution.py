@@ -246,3 +246,70 @@ class TestObserved:
         (attempt,) = run.executions
         assert attempt.observed is True
         assert "observed" not in self._record(run, attempt.id)
+
+
+PARAMS = {"pot": "fp32", "seed": 0}
+
+
+class TestAdoptRun:
+    """``Experiment.adopt_run``: the run for a job's parameters, and no leftovers."""
+
+    @pytest.fixture
+    def experiment(self, tmp_path):
+        if shutil.which("git") is None:
+            pytest.skip("git is not installed")
+        from molab.workspace.history import GitHistory
+
+        ws = Workspace(tmp_path / "lab", name="lab")
+        ws.materialize()
+        GitHistory(ws.root).init()
+        return ws.add_project("p").add_experiment("e")
+
+    def test_a_failed_adoption_leaves_no_run_and_a_retry_takes_the_name(self, experiment, arm):
+        """Regression: a failed ``runs adopt --params`` left its new run behind (a
+        committed RunDefined with no attempt), and each retry made ``<name>-2``."""
+        twice = {"nve": [arm / "out" / "nve.csv", arm / "out" / "nve.csv"]}
+
+        with pytest.raises(FileExistsError):
+            experiment.adopt_run(
+                dict(PARAMS),
+                lambda run: run.adopt_execution(started_at=T0, finished_at=T1, products=twice),
+            )
+
+        assert experiment.list_runs() == []
+        root = Path(str(experiment.project.workspace.root))
+        last = subprocess.run(
+            ["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True
+        ).stdout
+        assert last == "RunDeleted: pot=fp32_seed=0 (adopt failed)\n"
+
+        run, record, created = experiment.adopt_run(
+            dict(PARAMS),
+            lambda run: run.adopt_execution(
+                started_at=T0, finished_at=T1, products={"nve": arm / "out"}
+            ),
+        )
+
+        assert created and record.id == "e01"
+        assert Path(str(run.resolve())).name == "pot=fp32_seed=0"
+
+    def test_a_run_with_no_attempt_is_reused(self, experiment, arm):
+        made = experiment.add_run(params=dict(PARAMS))
+
+        run, _record, created = experiment.adopt_run(
+            dict(PARAMS), lambda run: run.adopt_execution(started_at=T0, finished_at=T1)
+        )
+
+        assert run.id == made.id and not created
+        assert [r.id for r in experiment.list_runs()] == [made.id]
+
+    def test_a_run_that_got_its_attempt_is_kept_when_a_later_step_fails(self, experiment, arm):
+        def adopt_then_fail(run):
+            run.adopt_execution(started_at=T0, finished_at=T1, products={"nve": arm / "out"})
+            raise RuntimeError("asset registration failed")
+
+        with pytest.raises(RuntimeError):
+            experiment.adopt_run(dict(PARAMS), adopt_then_fail)
+
+        [run] = experiment.list_runs()
+        assert (run.execution_dir("e01") / "out" / "nve" / "nve.csv").is_file()

@@ -32,11 +32,12 @@ import posixpath
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from molab.param import ParamSpace
 
     from .asset_repository import AssetRepository
+    from .domain import Execution
     from .project import Project
     from .runset import RunSet
     from .workspace import Workspace
@@ -823,6 +824,67 @@ class Experiment(Folder):
             index=self._definition_index(),
         )
         return run
+
+    def adopt_run(
+        self,
+        params: dict[str, JSONValue] | None,
+        adopt: Callable[[Run], Execution],
+        *,
+        inputs: tuple[str, ...] = (),
+    ) -> tuple[Run, Execution, bool]:
+        """Adopt a finished job as an attempt of the run with *params*, creating it if needed.
+
+        The run is the earliest one with this definition that has no attempt
+        yet (one ``molab runs create`` made, or a retry's), else a new one.
+        When the adoption fails and leaves the run without an attempt, a run
+        this call created is deleted again (one ``RunDeleted`` commit), so a
+        retry with the same parameters finds no ``<name>-2`` beside it. A
+        run that did get its attempt (a staged asset failed to register
+        afterwards) is kept: the attempt holds the job's moved bytes.
+
+        Args:
+            params: The run's parameter cell.
+            adopt: Adopts the attempt into the run it is given, e.g. a
+                call of :meth:`Run.adopt_execution`.
+            inputs: Declared input asset ids.
+
+        Returns:
+            ``(run, attempt, created)``; ``created`` is ``True`` for a new run.
+        """
+        definition_hash = compute_run_definition_hash(
+            experiment_revision_id=self.metadata.revision_id,
+            parameters=params,
+            input_asset_ids=inputs,
+        )
+        unused = sorted(
+            (
+                run
+                for run in self.list_runs()
+                if run.metadata.definition_hash == definition_hash and not run.executions
+            ),
+            key=lambda run: (run.metadata.created_at, run.id),
+        )
+        created = not unused
+        run = unused[0] if unused else self.add_run(params, inputs=inputs)
+        try:
+            execution = adopt(run)
+        except BaseException:
+            if created and not run.executions:
+                self._forget_adopted_run(run)
+            raise
+        return run, execution, created
+
+    @staticmethod
+    def _forget_adopted_run(run: Run) -> None:
+        """Delete a run a failed adoption created; never mask the adoption's error."""
+        from mollog import get_logger
+
+        from .lifecycle_ops import delete_run
+
+        try:
+            delete_run(run, reason="adopt failed")
+        except Exception as exc:  # the adoption's error is the one to raise
+            get_logger(__name__).warning(f"run {run.id} left behind by a failed adopt: {exc}")
 
     def find_run(
         self,

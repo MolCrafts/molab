@@ -106,6 +106,21 @@ class TestRunsAdopt:
         assert payload["status"] == "failed"
         assert payload["started_at"].startswith("2026-10-01T10:00:00")
 
+    def test_a_failed_adoption_with_params_exits_1_and_leaves_no_run(
+        self, lab: Path, job: Path
+    ) -> None:
+        """Regression: the run --params created stayed behind, and a retry made ``t=9-2``."""
+        args = ["runs", "adopt", "t=9", "-p", "alpha", "-e", "sweep", "--params", '{"t": 9}']
+        twice = ["--product", f"nve={job / 'nve'}", "--product", f"nve={job / 'nve'}"]
+        result = runner.invoke(
+            app, [*args, *twice, "--source", str(job / "md.py"), "-ws", str(lab)]
+        )
+
+        assert result.exit_code == 1
+        assert "Error:" in result.stderr
+        runs = lab / "projects/alpha/experiments/sweep/runs"
+        assert sorted(path.name for path in runs.iterdir()) == ["t=1"]
+
     def test_an_unknown_run_without_params_is_refused(self, lab: Path, job: Path) -> None:
         result = runner.invoke(
             app,

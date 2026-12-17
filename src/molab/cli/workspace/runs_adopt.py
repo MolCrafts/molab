@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -13,6 +13,10 @@ from molab.cli._out import emit_json, err_console
 from molab.cli._target import TargetOption
 from molab.cli.workspace.runs_cmd import parse_params as _parse_params
 from molab.cli.workspace.runs_cmd import run_app
+
+if TYPE_CHECKING:
+    from molab.workspace import Run
+    from molab.workspace.domain import Execution
 
 
 def _agent_ref(spec: str | None):
@@ -133,7 +137,10 @@ def run_adopt(
     Scripts are copied into ``source/`` and stay where they are. ``--from DIR``
     folds a ``molab.track()`` directory: ``stdout.log`` / ``stderr.log`` and
     ``metrics.mlp.jsonl`` at the attempt root, and registers staged files
-    as assets. ``--mode`` is ``initial`` for the run's first attempt. A later
+    as assets. With ``-e`` and ``--params``, a run with those parameters and
+    no attempt is reused, else one is created; a run created for an
+    adoption that fails is deleted again, so a retry does not leave
+    ``<name>-2`` beside it. ``--mode`` is ``initial`` for the run's first attempt. A later
     one is ``rerun``, ``resume``, or ``reproduce``, under the same rules as
     ``molab run``.
     """
@@ -201,32 +208,8 @@ def run_adopt(
         err_console.print(f"[red]Error:[/red] --mode must be one of {names}, got {mode!r}")
         raise typer.Exit(2) from None
 
-    ws = open_ws(target_spec)
-    created = False
-    if experiment_id is None:
-        if params is not None:
-            err_console.print(
-                "[red]Error:[/red] --params creates a run: name its experiment with -e"
-            )
-            raise typer.Exit(2)
-        from molab.cli._address import run_of
-
-        run = run_of(ws, run_id)
-    else:
-        experiment = experiment_of(ws, project_id, experiment_id)
-        if experiment.has_run(run_id):
-            run = experiment.get_run(run_id)
-        elif params is not None:
-            run = experiment.add_run(params=_parse_params(params))
-            created = True
-        else:
-            err_console.print(
-                f"[red]Error:[/red] run {run_id!r} not found in {experiment.name!r}; "
-                "pass --params to create it"
-            )
-            raise typer.Exit(1)
-    try:
-        execution = run.adopt_execution(
+    def adopt(run: Run) -> Execution:
+        return run.adopt_execution(
             status=state,
             started_at=started_at,
             finished_at=finished_at,
@@ -243,7 +226,36 @@ def run_adopt(
             created_by=_agent_ref(created_by),
             tracked=tracked,
         )
-    except (ValueError, FileExistsError, FileNotFoundError, NotImplementedError) as exc:
+
+    ws = open_ws(target_spec)
+    created = False
+    try:
+        if experiment_id is None:
+            if params is not None:
+                err_console.print(
+                    "[red]Error:[/red] --params creates a run: name its experiment with -e"
+                )
+                raise typer.Exit(2)
+            from molab.cli._address import run_of
+
+            run = run_of(ws, run_id)
+            execution = adopt(run)
+        else:
+            experiment = experiment_of(ws, project_id, experiment_id)
+            if experiment.has_run(run_id):
+                run = experiment.get_run(run_id)
+                execution = adopt(run)
+            elif params is not None:
+                # Reuses a run with these parameters and no attempt; a run it
+                # creates is deleted again if the adoption fails.
+                run, execution, created = experiment.adopt_run(_parse_params(params), adopt)
+            else:
+                err_console.print(
+                    f"[red]Error:[/red] run {run_id!r} not found in {experiment.name!r}; "
+                    "pass --params to create it"
+                )
+                raise typer.Exit(1)
+    except (OSError, ValueError, NotImplementedError) as exc:
         err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
     root = Path(str(ws.resolve()))
