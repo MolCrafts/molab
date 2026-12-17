@@ -39,8 +39,15 @@ def _owned(rule: str, path: str, mine: tuple[str, ...]) -> bool:
 
 
 def check_session(writes: SessionWrites) -> Verdict:
-    """Validate each workspace once, attributing shell changes by subject mtime."""
+    """Validate each workspace once, attributing shell changes by subject mtime.
+
+    A workspace an older molab wrote cannot be loaded, so it is not checked: the
+    verdict names it in ``reason`` and the other workspaces are still held to their
+    errors. A shell command that only named such a tree (a ``find`` over it) must
+    not make the hook fail.
+    """
     from molab.workspace import Workspace
+    from molab.workspace.errors import WorkspaceFormatError
     from molab.workspace.fs_local import LocalFS
 
     fs = LocalFS()
@@ -59,10 +66,16 @@ def check_session(writes: SessionWrites) -> Verdict:
             start = writes.since[target]
             since[root] = min(start, since.get(root, start))
 
-    roots = sorted(explicit.keys() | since.keys())
-    for root in roots:
+    roots: list[str] = []
+    unreadable: list[str] = []
+    for root in sorted(explicit.keys() | since.keys()):
         present = tuple(explicit.get(root, ()))
-        ws = Workspace.load(root, fs=fs)
+        try:
+            ws = Workspace.load(root, fs=fs)
+        except WorkspaceFormatError:
+            unreadable.append(root)
+            continue
+        roots.append(root)
         scope = _scope(present)
         start = since.get(root)
         if start is not None:
@@ -79,18 +92,23 @@ def check_session(writes: SessionWrites) -> Verdict:
                 if modified < start:
                     continue
             found.append((root, CheckIssue.from_violation(item)))
+    skipped = (
+        f" Not checked, in an older molab format: {', '.join(unreadable)}." if unreadable else ""
+    )
     if not roots:
         return Verdict(
             in_workspace=False,
             allowed=True,
-            reason="this session wrote nothing in a molab workspace",
+            reason="this session wrote nothing in a molab workspace it can read." + skipped
+            if unreadable
+            else "this session wrote nothing in a molab workspace",
         )
     one = roots[0] if len(roots) == 1 else None
     if not found:
         return Verdict(
             in_workspace=True,
             allowed=True,
-            reason="the files this session wrote are legal",
+            reason="the files this session wrote are legal" + skipped,
             root=one,
         )
     issues = tuple(
@@ -103,7 +121,8 @@ def check_session(writes: SessionWrites) -> Verdict:
         in_workspace=True,
         allowed=False,
         rule=issues[0].rule,
-        reason=f"{len(issues)} error(s) in files this session wrote; fix them before finishing.",
+        reason=f"{len(issues)} error(s) in files this session wrote; fix them before finishing."
+        + skipped,
         root=one,
         issues=issues,
     )
