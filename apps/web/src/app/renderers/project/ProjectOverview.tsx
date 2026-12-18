@@ -425,7 +425,6 @@ export const ProjectOverview = ({
               render: (row: ReactNode) => (
                 <Button
                   appearance="subtle"
-                  aria-label={`Open experiment ${span.label}`}
                   onClick={() => onOpenExperiment(span.id)}
                   className={layoutStyles.span}
                 >

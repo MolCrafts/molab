@@ -82,7 +82,8 @@ export interface TreeNode {
   iconColor?: string;
   leadingAccessory?: ReactNode;
   right?: ReactNode;
-  meta?: ReactNode;
+  /** Text at the row's end (a count, a size), part of the row's name. */
+  meta?: string | number;
   children?: TreeNode[];
   emptyChildLabel?: string;
   actions?: TreeNodeAction[];
@@ -190,7 +191,7 @@ const TreeRow = ({
       value={node.id}
       itemType={hasChildren ? "branch" : "leaf"}
       aria-selected={isActive || isBagSelected}
-      aria-label={node.label}
+      aria-label={node.meta != null ? `${node.label} ${node.meta}` : node.label}
       data-tree-id={node.id}
       onClick={(event) => onRowClick?.(node, event)}
       onDoubleClick={(event) => {

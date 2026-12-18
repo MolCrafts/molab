@@ -42,14 +42,60 @@ export async function accessibilityViolations(page: Page): Promise<string[]> {
     page,
     unresolved.flatMap((rule) => rule.nodes.map((node) => node.target)),
   );
-  return scan.violations
-    .flatMap((violation) =>
-      violation.nodes
-        .filter(
-          (node) =>
-            !/^<[^ >]+[^>]*\sdata-tabster-dummy(?:=|[ >])/.test(node.html.split(">")[0] + ">"),
-        )
-        .map((node) => `${violation.id}: ${node.html}`),
+  const findings = scan.violations.flatMap((violation) =>
+    violation.nodes
+      .filter(
+        (node) =>
+          !/^<[^ >]+[^>]*\sdata-tabster-dummy(?:=|[ >])/.test(node.html.split(">")[0] + ">"),
+      )
+      .map((node) => ({ id: violation.id, node })),
+  );
+  const kept = [];
+  for (const finding of findings) {
+    if (
+      finding.id === "label-content-name-mismatch" &&
+      (await ownLabelMatches(page, finding.node.target))
     )
-    .concat(measured);
+      continue;
+    kept.push(`${finding.id}: ${finding.node.html}`);
+  }
+  return kept.concat(measured);
+}
+
+/**
+ * axe-core 4.14.1 counts an expanded tree item's nested items as its visible
+ * label (dequelabs/axe-core#5505, fixed by #5509 after that release). A
+ * finding stays unless the element's name holds its own visible text — its
+ * text without nested tree items, groups and controls, as the fix reads it.
+ * Remove once a release with the fix is installed.
+ */
+async function ownLabelMatches(page: Page, target: unknown): Promise<boolean> {
+  const selector =
+    Array.isArray(target) && target.every((part) => typeof part === "string") ? target : null;
+  if (!selector || selector.length !== 1) return false;
+  return page.evaluate((css) => {
+    const element = document.querySelector(css);
+    if (element?.getAttribute("role") !== "treeitem") return false;
+    const name = (element.getAttribute("aria-label") ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    const own: string[] = [];
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) own.push(node.textContent ?? "");
+      if (!(node instanceof Element)) return;
+      if (
+        node !== element &&
+        node.matches(
+          '[role="treeitem"], [role="group"], button, [role="button"], [aria-hidden="true"]',
+        )
+      )
+        return;
+      if (node !== element && getComputedStyle(node).display === "none") return;
+      node.childNodes.forEach(walk);
+    };
+    walk(element);
+    const visible = own.join(" ").replace(/\s+/g, " ").trim().toLowerCase();
+    return visible.length > 0 && name.includes(visible);
+  }, selector[0]);
 }
