@@ -6,6 +6,7 @@ import type { ExecutionAttemptCreateRequest } from '../models/ExecutionAttemptCr
 import type { ExecutionCreateRequest } from '../models/ExecutionCreateRequest';
 import type { ExecutionOutputsResponse } from '../models/ExecutionOutputsResponse';
 import type { ExecutionResponse } from '../models/ExecutionResponse';
+import type { MessageResponse } from '../models/MessageResponse';
 import type { RunCreateRequest } from '../models/RunCreateRequest';
 import type { RunExecutionResponse } from '../models/RunExecutionResponse';
 import type { RunFilesResponse } from '../models/RunFilesResponse';
@@ -105,6 +106,47 @@ export class RunsService {
             },
             cookies: {
                 'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Delete Run Route
+     * Delete the run (``molab runs delete``): one ``RunDeleted`` commit.
+     *
+     * 409 while an attempt is active or away on a target, when the run has
+     * products and ``withAssets`` is false, or when a document or another run
+     * still cites it; the detail says which, and nothing is removed.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param withAssets
+     * @param molabSession
+     * @returns MessageResponse Successful Response
+     * @throws ApiError
+     */
+    public static deleteRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        withAssets: boolean = false,
+        molabSession?: (string | null),
+    ): CancelablePromise<MessageResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'withAssets': withAssets,
             },
             errors: {
                 422: `Validation Error`,
@@ -876,6 +918,50 @@ export class RunsService {
             },
             cookies: {
                 'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Delete Run Route
+     * Delete the run (``molab runs delete``): one ``RunDeleted`` commit.
+     *
+     * 409 while an attempt is active or away on a target, when the run has
+     * products and ``withAssets`` is false, or when a document or another run
+     * still cites it; the detail says which, and nothing is removed.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param withAssets
+     * @param molabSession
+     * @returns MessageResponse Successful Response
+     * @throws ApiError
+     */
+    public static deleteRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        withAssets: boolean = false,
+        molabSession?: (string | null),
+    ): CancelablePromise<MessageResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'withAssets': withAssets,
             },
             errors: {
                 422: `Validation Error`,

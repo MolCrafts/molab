@@ -113,6 +113,9 @@ export const runsApi = {
     RunsService.listExecutions(projectId, experimentId, runId),
   listExecutionsWs: (ws: string, projectId: string, experimentId: string, runId: string) =>
     RunsService.listExecutionsWs(projectId, experimentId, runId, ws),
+  /** Delete the run (`molab runs delete`); 409 with the reason while it is active, has products or is cited. */
+  deleteRun: (projectId: string, experimentId: string, runId: string, withAssets = false) =>
+    RunsService.deleteRunRoute(projectId, experimentId, runId, withAssets),
   /** Mark a failed or interrupted run resolved (it keeps its status); 409 if nothing is open. */
   resolveRun: (projectId: string, experimentId: string, runId: string) =>
     RunsService.resolveRunRoute(projectId, experimentId, runId),

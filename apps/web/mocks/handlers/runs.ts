@@ -4,6 +4,7 @@ import type { RunCreateRequest } from "../../src/api/generated/models/RunCreateR
 import type { ApiRunResponse } from "../../src/app/types";
 import {
   createDirectory,
+  deleteRun,
   type FileNode,
   getExperiment,
   getFile,
@@ -68,6 +69,18 @@ export const runHandlers = [
         "Content-Disposition": `attachment; filename="${run.id}.zip"`,
       },
     });
+  }),
+  http.delete(workspaceRoute(`${BASE}/:runId`), ({ params }) => {
+    const run = getRun(String(params.runId));
+    if (!run || run.projectId !== params.projectId || run.experimentId !== params.experimentId)
+      return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+    if ((run.executions ?? []).some((e) => ["queued", "running", "finalizing"].includes(e.status)))
+      return HttpResponse.json(
+        { detail: `run ${run.name} has an active attempt; cancel it first` },
+        { status: 409 },
+      );
+    deleteRun(run.id);
+    return HttpResponse.json({ message: `Run ${run.name} deleted` });
   }),
   // Mark resolved / reopen (owner decision 4): the run keeps its status; only `attention` moves.
   ...(["post", "delete"] as const).map((method) =>

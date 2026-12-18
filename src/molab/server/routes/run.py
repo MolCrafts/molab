@@ -45,6 +45,7 @@ from ..schemas import (
     ExecutionOutputsResponse,
     ExecutionResponse,
     ManagedAssetResponse,
+    MessageResponse,
     RunCreateRequest,
     RunExecutionResponse,
     RunFileNode,
@@ -388,6 +389,39 @@ def reopen_run_route(
 ) -> RunResponse:
     """Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved."""
     return _resolve(workspace, project_id, experiment_id, run_id, user, undo=True)
+
+
+@router.delete("/{run_id}", response_model=MessageResponse)
+def delete_run_route(
+    project_id: str,
+    experiment_id: str,
+    run_id: str,
+    with_assets: Annotated[bool, Query(alias="withAssets")] = False,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> MessageResponse:
+    """Delete the run (``molab runs delete``): one ``RunDeleted`` commit.
+
+    409 while an attempt is active or away on a target, when the run has
+    products and ``withAssets`` is false, or when a document or another run
+    still cites it; the detail says which, and nothing is removed.
+    """
+    from molab.services.run_delete import RunCitedError, delete_run
+    from molab.workspace.errors import AttemptNotHomeError, RunDeleteRefusedError
+
+    run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
+    if run is None:
+        raise RunNotFoundError(project_id, experiment_id, run_id)
+    agent = (
+        AgentRef(id=user.username, type="person", name=user.username)
+        if user is not None
+        else AgentRef(id="ui", type="person", name="Molab UI")
+    )
+    try:
+        deleted = delete_run(workspace, run, with_assets=with_assets, agent=agent)
+    except (RunDeleteRefusedError, AttemptNotHomeError, RunCitedError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return MessageResponse(message=f"Run {deleted.name} deleted")
 
 
 @router.post(
