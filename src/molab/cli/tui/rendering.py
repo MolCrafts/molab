@@ -52,6 +52,7 @@ _STATE_STYLE = {
     "succeeded": "bold green",
     "failed": "bold red",
     "interrupted": "bold red",
+    "stopped": "dim",
     "cancelled": "dim",
     "mixed": "bold yellow",
 }
@@ -68,6 +69,7 @@ def _state_icon(status: str | None) -> str:
         "done": "✓",
         "failed": "✗",
         "interrupted": "✗",
+        "stopped": "■",
         "cancelled": "—",
     }.get(s, "·")
 

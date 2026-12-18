@@ -30,6 +30,8 @@ class WorkspaceExecutionRow(ApiModel):
     startedAt: str | None = None
     finishedAt: str | None = None
     errorMessage: str | None = None
+    outcomeReason: str | None = None
+    """Why a stopped attempt stopped (finished, goal not met); null otherwise."""
     durationSeconds: float | None = None
     basedOnExecutionId: str | None = None
     schedulerJobId: str | None = None
@@ -136,6 +138,7 @@ def _build_execution_row(run: Run, record: Execution) -> WorkspaceExecutionRow:
         startedAt=started.isoformat() if started else None,
         finishedAt=finished.isoformat() if finished else None,
         errorMessage=message if isinstance(message, str) else None,
+        outcomeReason=record.outcome_reason,
         durationSeconds=duration,
         basedOnExecutionId=record.based_on_execution_id,
         schedulerJobId=scheduler_job_id,

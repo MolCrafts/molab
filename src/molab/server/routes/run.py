@@ -189,6 +189,7 @@ def _execution_response(state) -> ExecutionResponse:  # noqa: ANN001
         executor=state.executor,
         environment=state.environment,
         error=state.error,
+        outcomeReason=state.outcome_reason,
         selectedTasks=list(state.selected_tasks),
     )
 

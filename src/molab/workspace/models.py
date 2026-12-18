@@ -39,6 +39,7 @@ class RunStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"
+    STOPPED = "stopped"
 
 
 # A Run does not store a workflow. The workflow is the experiment's property

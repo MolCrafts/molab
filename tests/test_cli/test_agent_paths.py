@@ -106,6 +106,32 @@ class TestRunsAdopt:
         assert payload["status"] == "failed"
         assert payload["started_at"].startswith("2026-10-01T10:00:00")
 
+    def test_a_stopped_job_is_adopted_with_its_reason(self, lab: Path, job: Path) -> None:
+        result = _invoke(
+            "runs", "adopt", "t=9", "-p", "alpha", "-e", "sweep",
+            "--params", '{"t": 9}',
+            "--log", str(job / "md.log"),
+            "--started", "2026-10-01T10:00:00+00:00",
+            "--finished", "2026-10-01T12:00:00+00:00",
+            "--status", "stopped", "--reason", "step limit reached before the stop rule",
+            "--json",
+            "-ws", str(lab),
+        )  # fmt: skip
+
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "stopped"
+        assert payload["outcome_reason"] == "step limit reached before the stop rule"
+
+    def test_a_reason_without_stopped_is_a_usage_error(self, lab: Path, job: Path) -> None:
+        result = runner.invoke(
+            app,
+            ["runs", "adopt", "t=1", "-p", "alpha", "-e", "sweep", "--status", "failed",
+             "--reason", "why", "--log", str(job / "md.log"), "-ws", str(lab)],
+        )  # fmt: skip
+
+        assert result.exit_code == 2
+        assert "--reason" in result.stderr
+
     def test_a_failed_adoption_with_params_exits_1_and_leaves_no_run(
         self, lab: Path, job: Path
     ) -> None:

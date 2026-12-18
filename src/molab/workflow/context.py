@@ -111,6 +111,33 @@ class TaskContext[StateT, InputT]:
             object.__setattr__(self, "_buffered", buffered)
         return buffered
 
+    def mark_stopped(self, reason: str) -> None:
+        """End the current attempt as ``stopped``: finished, its goal not met.
+
+        For a task that ran to an end of its own (a step limit reached, a
+        training job that ended) before its stop rule was met. The attempt
+        seals ``stopped`` with *reason* as its ``outcome_reason`` when the
+        workflow finishes; a task failure still seals ``failed``. Outside a
+        molab execution there is no attempt, and the call does nothing.
+
+        Raises:
+            ValueError: *reason* is empty.
+            RuntimeError: The current execution cannot record it (a child
+                process attached to an attempt it does not own).
+        """
+        if not reason.strip():
+            raise ValueError("mark_stopped needs a reason")
+        tracker = tracking_state.current()
+        if tracker is None:
+            return
+        mark = getattr(tracker, "mark_stopped", None)
+        if not callable(mark):
+            raise RuntimeError(
+                "mark_stopped is recorded by the process that owns the attempt; "
+                "call it from a task body, not a child process"
+            )
+        mark(reason)
+
     def figure(self, name: str, spec: dict) -> None:
         """Keep a Vega-Lite figure on the run when this task completes."""
         from copy import deepcopy

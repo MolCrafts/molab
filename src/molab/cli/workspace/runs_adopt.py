@@ -67,8 +67,17 @@ def run_adopt(
     project_id: ProjectOption = None,
     experiment_id: ExperimentOption = None,
     status: Annotated[
-        str, typer.Option("--status", help="How the job ended: succeeded, failed, cancelled.")
+        str,
+        typer.Option(
+            "--status",
+            help="How the job ended: succeeded, stopped (finished, goal not met), failed, "
+            "cancelled, interrupted.",
+        ),
     ] = "succeeded",
+    reason: Annotated[
+        str | None,
+        typer.Option("--reason", help="Why a stopped job stopped, in one sentence."),
+    ] = None,
     started: Annotated[
         str | None, typer.Option("--started", help="ISO start time; default: earliest mtime.")
     ] = None,
@@ -152,6 +161,12 @@ def run_adopt(
     except ValueError:
         err_console.print(f"[red]Error:[/red] unknown status {status!r}")
         raise typer.Exit(2) from None
+    if state in {ExecutionStatus.QUEUED, ExecutionStatus.RUNNING, ExecutionStatus.FINALIZING}:
+        err_console.print(f"[red]Error:[/red] a job is adopted once it ended, not {status!r}")
+        raise typer.Exit(2)
+    if reason is not None and state != ExecutionStatus.STOPPED:
+        err_console.print("[red]Error:[/red] --reason goes with --status stopped")
+        raise typer.Exit(2)
     if state == ExecutionStatus.SUCCEEDED and not source and tracked is None:
         err_console.print(
             "[red]Error:[/red] a succeeded job is adopted with the script that ran it: "
@@ -223,6 +238,7 @@ def run_adopt(
             log=str(log) if log else None,
             source=[str(p) for p in source or []],
             executor={"job_ids": list(job_id)} if job_id else None,
+            outcome_reason=reason,
             created_by=_agent_ref(created_by),
             tracked=tracked,
         )
@@ -267,6 +283,7 @@ def run_adopt(
         "execution_id": execution.id,
         "path": f"{run_rel}/executions/{execution.id}",
         "status": execution.status.value,
+        "outcome_reason": execution.outcome_reason,
         "mode": execution.mode.value,
         "observed": execution.observed,
         "started_at": execution.started_at.isoformat() if execution.started_at else None,

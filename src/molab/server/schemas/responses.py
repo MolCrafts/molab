@@ -300,6 +300,10 @@ class ExecutionResponse(ApiModel):
     executor: dict[str, Any] = Field(default_factory=dict)
     environment: dict[str, Any] = Field(default_factory=dict)
     error: dict[str, Any] | None = None
+    outcomeReason: str | None = Field(
+        default=None,
+        description="Why a stopped attempt stopped (finished, goal not met); null otherwise.",
+    )
     selectedTasks: list[str] = Field(
         default_factory=list,
         description="Tasks a partial rerun re-executes; empty when the attempt runs every task.",
@@ -414,6 +418,7 @@ class RunResponse(ApiModel):
                 executor=rec.executor,
                 environment=rec.environment,
                 error=rec.error,
+                outcomeReason=rec.outcome_reason,
                 selectedTasks=list(rec.selected_tasks),
                 lastActivityAt=last_activity(run, rec),
             )

@@ -438,6 +438,7 @@ class ExecutionRepository:
         executor: dict[str, JSONValue] | None = None,
         environment: dict[str, JSONValue] | None = None,
         error: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
         digest: bool = True,
     ) -> Execution:
         """Record an attempt that already ran outside molab, sealed in one write.
@@ -478,6 +479,7 @@ class ExecutionRepository:
             executor: Executor facts (scheduler, job ids, host).
             environment: Environment facts (python, package versions).
             error: The failure, for a failed attempt.
+            outcome_reason: Why a ``stopped`` attempt stopped.
             digest: Whether to hash every moved path into the record.
 
         Returns:
@@ -492,6 +494,7 @@ class ExecutionRepository:
         """
         if status not in TERMINAL_EXECUTION_STATUSES:
             raise ValueError(f"cannot adopt an attempt in non-terminal status {status.value!r}")
+        _check_outcome_reason(status, outcome_reason)
         if not isinstance(self.fs, LocalFS):
             raise NotImplementedError("adopting an attempt moves local bytes; the disk is remote")
         planned = [
@@ -558,6 +561,7 @@ class ExecutionRepository:
                     evidence=(*self._collect_evidence(slug), *adopted),
                     observed=False,
                     error=error,
+                    outcome_reason=outcome_reason,
                     sealed_at=now,
                 )
                 self._write_state(state)
@@ -996,8 +1000,13 @@ class ExecutionRepository:
         *,
         error: dict[str, JSONValue] | None = None,
         declaration_diff: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
     ) -> Execution:
         """Freeze the attempt in place, then record the fact in history.
+
+        *outcome_reason* says why a ``stopped`` attempt stopped; it is refused
+        with any other status. Only a claimed attempt (running/finalizing)
+        can stop.
 
         Takes the seal lock, then the state lock (fixed order), so the
         read-modify-write of the record cannot interleave with
@@ -1013,6 +1022,7 @@ class ExecutionRepository:
                     status,
                     error=error,
                     declaration_diff=declaration_diff,
+                    outcome_reason=outcome_reason,
                 )
             if not newly_sealed:
                 return sealed
@@ -1026,6 +1036,7 @@ class ExecutionRepository:
         *,
         error: dict[str, JSONValue] | None = None,
         declaration_diff: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
     ) -> tuple[Execution, bool]:
         """Seal kernel; the caller must hold the seal lock and the state lock.
 
@@ -1035,6 +1046,7 @@ class ExecutionRepository:
         """
         if status not in TERMINAL_EXECUTION_STATUSES:
             raise ValueError(f"cannot seal non-terminal status {status.value!r}")
+        _check_outcome_reason(status, outcome_reason)
         current = self.get(execution_id)
         if current.sealed:
             return current, False
@@ -1060,6 +1072,7 @@ class ExecutionRepository:
                 "evidence": tuple(self._collect_evidence(execution_id)),
                 "declaration_diff": declaration_diff or {},
                 "error": error,
+                "outcome_reason": outcome_reason,
                 "sealed_at": finished_at,
             }
         )
@@ -1241,7 +1254,20 @@ def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None
         del record["observed"]
     if not state.inputs:
         del record["inputs"]
+    if state.outcome_reason is None:
+        del record["outcome_reason"]
     fs.atomic_write_json(str(path), record)
+
+
+def _check_outcome_reason(status: ExecutionStatus, reason: str | None) -> None:
+    """Refuse an outcome reason on anything but a ``stopped`` seal.
+
+    A failure's reason is ``error``; one fact, one home.
+    """
+    if reason is not None and status is not ExecutionStatus.STOPPED:
+        raise ValueError(
+            f"an outcome reason is recorded only on a stopped attempt, not {status.value!r}"
+        )
 
 
 __all__ = [

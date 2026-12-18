@@ -99,7 +99,15 @@ def _select_many(
     if raw == "all":
         return list(range(len(rows)))
 
-    keyword_map = {"failed", "cancelled", "running", "succeeded", "pending"}
+    keyword_map = {
+        "failed",
+        "cancelled",
+        "interrupted",
+        "stopped",
+        "running",
+        "succeeded",
+        "pending",
+    }
     tokens = [t.strip() for t in raw.split(",") if t.strip()]
     if status_values and tokens and all(t in keyword_map for t in tokens):
         return [i for i, sv in enumerate(status_values) if sv.lower() in tokens]

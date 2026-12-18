@@ -71,11 +71,15 @@ __all__ = [
     "set_run_executor",
 ]
 
-#: Statuses ``resume`` may open another attempt from. Built from the
-#: execution enum so ``interrupted`` is not a third outcome that the
-#: exported set forgets. ``pending`` is not an execution status: it is the
-#: label of a run that has no attempt yet, and plain ``run`` owns it.
-RETRYABLE_STATUSES: frozenset[str] = frozenset(status.value for status in FAILED_EXECUTION_STATUSES)
+#: Statuses ``resume`` may open another attempt from: every failed outcome,
+#: plus ``stopped`` (finished without meeting its goal; continuing it is a
+#: resume). Built from the execution enum so ``interrupted`` is not a third
+#: outcome that the exported set forgets. ``pending`` is not an execution
+#: status: it is the label of a run that has no attempt yet, and plain
+#: ``run`` owns it.
+RETRYABLE_STATUSES: frozenset[str] = frozenset(
+    status.value for status in (*FAILED_EXECUTION_STATUSES, ExecutionStatus.STOPPED)
+)
 
 #: Statuses of a finished attempt. A run whose latest attempt is one of
 #: these has a ``finished_at``. ``queued`` and ``finalizing`` are not here.
@@ -505,7 +509,8 @@ class Run(Folder):
 
         A live Execution (queued/running/finalizing) must not get a concurrent
         sibling. Otherwise any attempt whose status is in
-        :data:`RETRYABLE_STATUSES` makes the run retryable.
+        :data:`RETRYABLE_STATUSES` (a failed outcome, or ``stopped``) makes
+        the run retryable.
         """
         if self.status_summary.active != 0:
             return False
@@ -878,6 +883,7 @@ class Run(Folder):
         executor: dict[str, JSONValue] | None = None,
         environment: dict[str, JSONValue] | None = None,
         error: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
         created_by: AgentRef | None = None,
         digest: bool = True,
         tracked: PathArg | None = None,
@@ -925,6 +931,8 @@ class Run(Folder):
             executor: Executor facts, e.g. ``{"scheduler": "slurm", "job_ids": [...]}``.
             environment: Environment facts.
             error: The failure, for a failed attempt.
+            outcome_reason: Why a ``stopped`` attempt stopped (only with
+                ``status="stopped"``).
             created_by: Who adopts it; defaults to this process.
             digest: Whether to hash every moved path into the record.
             tracked: A ``molab.track()`` offline directory to fold in.
@@ -977,6 +985,7 @@ class Run(Folder):
             executor=_submission_executor(executor),
             environment=environment,
             error=error,
+            outcome_reason=outcome_reason,
             digest=digest,
         )
         if staged:

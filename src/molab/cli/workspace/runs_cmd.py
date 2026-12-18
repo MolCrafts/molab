@@ -82,6 +82,7 @@ def run_json(ws: Workspace, run: Run) -> dict[str, object]:
                 "sealed": record.sealed,
                 "path": rel_path(ws, directory),
                 "error": record.error,
+                "outcome_reason": record.outcome_reason,
             }
         )
     return {

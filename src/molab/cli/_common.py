@@ -35,6 +35,7 @@ _STATUS_COLORS: dict[str, str] = {
     "queued": "blue",
     "pending": "blue",
     "interrupted": "red",
+    "stopped": "gray",
     "cancelled": "gray",
 }
 

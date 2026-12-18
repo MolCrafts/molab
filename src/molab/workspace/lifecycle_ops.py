@@ -113,6 +113,7 @@ def cancel_run(
             "failed": "it already stopped — resume/rerun own failed runs",
             "cancelled": "it is already cancelled — resume/rerun own cancelled runs",
             "interrupted": "it is already interrupted — resume owns interrupted runs",
+            "stopped": "it already stopped short of its goal — resume continues it",
             "succeeded": "it finished — read its results instead",
         }.get(status, "only a running run can be cancelled")
         raise ValueError(f"run {run.id} is {status!r}, not running; {owner}")

@@ -571,12 +571,22 @@ host; it reaches `workspace` only through function-body imports.
   attempt's status (`"pending"` when there is no attempt; QUEUED reads as
   `"queued"`). `Run.has_failures` is true when any attempt is failed,
   cancelled, or interrupted. `Run.is_retryable` is true when nothing is active
-  and `has_failures` is true. So a run that fails and then resumes to success
-  has `status_label == "succeeded"` and `has_failures is True`. Cloning params
+  and an attempt is in `RETRYABLE_STATUSES` (a failed outcome, or `stopped`).
+  So a run that fails and then resumes to success has `status_label ==
+  "succeeded"` and `has_failures is True`. **`stopped` is the eighth word**:
+  terminal, *not* in `FAILED_EXECUTION_STATUSES`, and resumable — the attempt
+  ran to an end of its own (a step limit, a training job that ended) before
+  its goal or stop rule was met. Only a claimed attempt stops (running /
+  finalizing → stopped, through `seal`); `Execution.outcome_reason` (one
+  sentence, set only with `stopped`; a failure's reason stays `error`) says
+  why. A task body calls `ctx.mark_stopped(reason)` (`TaskContext`, which
+  forwards to the owning `ExecutionContext.mark_stopped`); an exception or
+  `mark_failed` still seals `failed`. `molab runs adopt --status stopped
+  [--reason TEXT]` records one that ran outside molab. Cloning params
   into a fresh `run_id` is NOT a molab operation. **Success requires
   evidence**: an attempt that runs nothing flips nothing — the sealed
-  `Execution`'s terminal status is the engine's signal (`succeeded` / `failed`
-  / `cancelled` / `interrupted`); a task failure is recorded on
+  `Execution`'s terminal status is the engine's signal (`succeeded` /
+  `stopped` / `failed` / `cancelled` / `interrupted`); a task failure is recorded on
   `Execution.error` and its traceback lands in that attempt's `run.log` and
   `traceback.txt`. `Run.create_execution` and `Run.start` (with no
   `execution_id`, via `ExecutionContext`) both reach
