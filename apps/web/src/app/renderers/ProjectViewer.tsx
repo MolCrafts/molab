@@ -19,6 +19,7 @@ import {
   BoxRegular,
   CopyRegular,
   CubeMultipleRegular,
+  DataLineRegular,
   DocumentTextRegular,
   MapRegular,
   OpenRegular,
@@ -47,6 +48,7 @@ import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { runPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { projectSnapshotCompleteness } from "@/app/renderers/entityWorkbenchData";
+import { ProjectMetrics } from "@/app/renderers/project/metrics/ProjectMetrics";
 import { ProjectEditorActions } from "@/app/renderers/project/ProjectEditorActions";
 import { ProjectExperiments } from "@/app/renderers/project/ProjectExperiments";
 import { ProjectKnowledge } from "@/app/renderers/project/ProjectKnowledge";
@@ -148,7 +150,7 @@ type ProjectRendererProps = ScopedRendererProps<
   "projects" | "experiments" | "runs" | "workflows" | "assets" | "workspaces"
 >;
 
-const VIEWS: readonly ProjectView[] = ["overview", "experiments", "knowledge", "assets"];
+const VIEWS: readonly ProjectView[] = ["overview", "metrics", "experiments", "knowledge", "assets"];
 
 const Muted = ({ children, mono }: { children: string; mono?: boolean }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
@@ -528,6 +530,20 @@ export const ProjectViewer = ({
           onPreviewExperiment={previewExperiment}
           onOpenExperiment={openExperiment}
           newExperiment={activeTab === "overview" ? newExperiment : null}
+        />
+      ),
+    },
+    {
+      value: "metrics",
+      label: "Metrics",
+      icon: DataLineRegular,
+      content: (
+        <ProjectMetrics
+          projectId={projectId}
+          projectName={project.name}
+          rows={rows}
+          loading={inventory.isPending}
+          writeDeniedReason={writeDeniedReason}
         />
       ),
     },

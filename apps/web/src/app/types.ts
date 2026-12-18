@@ -347,7 +347,7 @@ export type ExperimentView =
   | "notebook"
   | "products";
 /** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
-export type ProjectView = "overview" | "experiments" | "knowledge" | "assets";
+export type ProjectView = "overview" | "metrics" | "experiments" | "knowledge" | "assets";
 
 export interface ObjectSelection {
   objectType: BaseObjectType;
