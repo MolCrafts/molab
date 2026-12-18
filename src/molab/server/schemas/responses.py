@@ -295,9 +295,10 @@ class ExecutionResponse(ApiModel):
     runId: str
     mode: str
     status: str
-    displayStatus: RunStatus = Field(
+    displayStatus: RunStatus | None = Field(
+        default=None,
         description="The status a person reads: a failed attempt whose owner molab lost "
-        "contact with (the reaper's ZombieRun) reads interrupted.",
+        "contact with (the reaper's ZombieRun) reads interrupted. Always set by the server.",
     )
     createdAt: str
     startedAt: str | None = None

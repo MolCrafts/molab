@@ -28,8 +28,8 @@ class WorkspaceExecutionRow(ApiModel):
     runId: str
     mode: str
     status: str
-    displayStatus: RunStatus
-    """The status a person reads (the reaper's lost owner reads ``interrupted``)."""
+    displayStatus: RunStatus | None = None
+    """The status a person reads (the reaper's lost owner reads ``interrupted``); always set."""
     createdAt: str
     startedAt: str | None = None
     finishedAt: str | None = None
