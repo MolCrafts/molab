@@ -1,14 +1,20 @@
-import { Dropdown, Field, Option } from "@fluentui/react-components";
+import { Dropdown, Field, makeStyles, Option } from "@fluentui/react-components";
 import { setTextScale, TEXT_SCALES, useTextScale } from "@/lib/ui-scale";
 import { setUiTheme, themeChoices, useThemeChoice } from "@/lib/ui-theme";
 import type { SettingEntry } from "./settingsModel";
 
+const useStyles = makeStyles({ control: { width: "280px", minWidth: "0" } });
+
 function ColorTheme({ category }: { category?: string }) {
   const theme = useThemeChoice();
+  const styles = useStyles();
   return (
-    <Field label={category ? `${category} › Theme` : "Theme"}>
+    <Field
+      label={category ? `${category} › Theme` : "Theme"}
+      hint="System follows your operating system: light or dark."
+    >
       <Dropdown
-        appearance="underline"
+        className={styles.control}
         value={themeChoices[theme]}
         selectedOptions={[theme]}
         onOptionSelect={(_, { optionValue }) => {
@@ -25,11 +31,14 @@ function ColorTheme({ category }: { category?: string }) {
 }
 function TextSize({ category }: { category?: string }) {
   const active = useTextScale();
-  const label = (option: (typeof TEXT_SCALES)[number]) => `${option.label} · ${option.percent}%`;
+  const styles = useStyles();
+  // A narrow no-break space between number and unit (SI style): "100 %".
+  const label = (option: (typeof TEXT_SCALES)[number]) =>
+    `${option.label} · ${option.percent}\u202f%`;
   return (
     <Field label={category ? `${category} › Text size` : "Text size"}>
       <Dropdown
-        appearance="underline"
+        className={styles.control}
         value={label(TEXT_SCALES.find((option) => option.id === active) ?? TEXT_SCALES[0])}
         selectedOptions={[active]}
         onOptionSelect={(_, { optionValue }) => {
