@@ -185,6 +185,24 @@ export interface ExecutionRecordSummary {
    * from the journal and the metrics, so every level shows one Last activity.
    */
   lastActivityAt?: string | null;
+  /** The status a person reads (a ZombieRun failure reads interrupted), when the server sends it. */
+  displayStatus?: string | null;
+  /** Why a stopped attempt stopped (finished, goal not met); null otherwise. */
+  outcomeReason?: string | null;
+}
+
+/** Who marked a failed or interrupted latest attempt resolved, and when. */
+export interface RunResolution {
+  executionId: string;
+  resolvedAt: string;
+  resolvedBy: string;
+}
+
+/** The later run with the same parameters that redid this one's work. */
+export interface RunSupersededBy {
+  runId: string;
+  jobLabel?: string | null;
+  status: string;
 }
 
 export interface RunSummary {
@@ -197,6 +215,8 @@ export interface RunSummary {
   status: SemanticStatus;
   summary: string;
   updatedAt: string;
+  /** When the run was created (its record's `created_at`). */
+  createdAt?: string;
   projectId: string;
   experimentId: string;
   definitionHash: string;
@@ -215,6 +235,10 @@ export interface RunSummary {
   ref?: string;
   /** Served-workspace key, stamped at expand time. */
   workspaceKey?: string;
+  /** Open while the latest attempt is failed or interrupted and nobody resolved it. */
+  attention?: "open" | "resolved" | null;
+  resolution?: RunResolution | null;
+  supersededBy?: RunSupersededBy | null;
 }
 
 export interface AssetSummary {
@@ -335,7 +359,7 @@ export interface WorkspaceSnapshot {
   consoleEntries: ConsoleEntry[];
 }
 
-export type CoreObjectView = "overview" | "executions" | "logs" | "metrics" | "scheduler";
+export type CoreObjectView = "overview" | "metrics" | "parameters" | "files" | "attempts";
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 

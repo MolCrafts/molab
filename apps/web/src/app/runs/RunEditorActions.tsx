@@ -1,12 +1,9 @@
 /**
- * A run's editor actions (Figma L04, decision 3): the state's one primary
- * action at the right of the editor tab row, then ⋯.
- *   failed · interrupted · cancelled → Resume (New attempt, Resume chosen)
- *   queued · running · finalizing    → Stop eNN
- *   succeeded                        → Compare (pin to the compare set)
- *   not started                      → Start
- * ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export, Compare with…,
- * Copy run id, Copy definition hash. ⌥R New attempt · ⌥⇧R Rerun from scratch.
+ * A run's editor actions: ⋯ at the right of the editor tab row. The state's
+ * own actions (Continue training, Resume, Cancel, Mark resolved) live on the
+ * Overview; ⋯ holds New attempt…, Rerun from scratch, Harvest…, Compare
+ * with…, Export, Copy run link, Copy run id, Copy definition hash.
+ * ⌥R New attempt · ⌥⇧R Rerun from scratch · ⌥L the attempt's log.
  */
 import {
   Button,
@@ -19,13 +16,7 @@ import {
   makeStyles,
   Tooltip,
 } from "@fluentui/react-components";
-import {
-  BranchCompareRegular,
-  LinkRegular,
-  MoreHorizontalRegular,
-  PlayRegular,
-  StopRegular,
-} from "@fluentui/react-icons";
+import { MoreHorizontalRegular } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
 import { useHref, useNavigate, useSearchParams } from "react-router-dom";
 import { runsApi } from "@/api";
@@ -35,10 +26,10 @@ import { useCompareSet } from "@/app/compare/useCompareSet";
 import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
-import { canCancel, canHarvest, canResume, runPhase } from "@/app/runs/runLifecycle";
+import { canHarvest, canResume } from "@/app/runs/runLifecycle";
 import { shortcut } from "@/app/shell/keys";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
-import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
+import type { RunSummary } from "@/app/types";
 
 import { toast } from "@/components/ui/toast";
 
@@ -65,8 +56,6 @@ export interface RunEditorActionsProps {
   pageExecutionId: string | null;
   /** This run as a compare-set entry; null when it cannot be compared here. */
   compareEntry: CompareEntry | null;
-  /** Stop one active attempt (confirms first). */
-  onStop: (execution: ExecutionRecordSummary) => void;
   /** A new attempt was created: the page follows it. */
   onCreated: (executionId: string) => void;
   onOpenLogs: () => void;
@@ -93,7 +82,6 @@ export function RunEditorActions({
   run,
   pageExecutionId,
   compareEntry,
-  onStop,
   onCreated,
   onOpenLogs,
   onHarvested,
@@ -126,8 +114,6 @@ export function RunEditorActions({
   const history = run.executionHistory;
   const latest = history.at(-1) ?? null;
   const status = latest?.status ?? "";
-  const phase = runPhase(status);
-  const active = [...history].reverse().find((execution) => canCancel(execution.status)) ?? null;
   const pinned = compareEntry ? compare.has(itemKey(compareEntry.ref)) : false;
   const canWrite = !writeDeniedReason;
 
@@ -158,66 +144,8 @@ export function RunEditorActions({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const toggleCompare = (): void => {
-    if (!compareEntry) return;
-    if (pinned) compare.remove(itemKey(compareEntry.ref));
-    else compare.add(compareEntry);
-  };
-
-  const primary =
-    phase === "pending" ? (
-      <Tooltip content="Start" relationship="label">
-        <Button
-          icon={<PlayRegular />}
-          disabled={!canWrite}
-          onClick={() => openDialog({ mode: "initial" })}
-          appearance="subtle"
-          size="small"
-        />
-      </Tooltip>
-    ) : active ? (
-      <Tooltip content={`Stop ${active.executionId}`} relationship="label">
-        <Button
-          icon={<StopRegular />}
-          disabled={!canWrite}
-          onClick={() => onStop(active)}
-          appearance="subtle"
-          size="small"
-        />
-      </Tooltip>
-    ) : canResume(status) ? (
-      <Tooltip content={`Resume (${shortcut("alt+r")})`} relationship="label">
-        <Button
-          icon={<PlayRegular />}
-          disabled={!canWrite}
-          onClick={() => openDialog({ mode: "resume" })}
-          appearance="subtle"
-          size="small"
-        />
-      </Tooltip>
-    ) : phase === "succeeded" && compareEntry ? (
-      <Tooltip content={pinned ? "Unpin" : "Compare"} relationship="label">
-        <Button
-          icon={<BranchCompareRegular />}
-          aria-pressed={pinned}
-          onClick={toggleCompare}
-          appearance="subtle"
-          size="small"
-        />
-      </Tooltip>
-    ) : null;
-
   return (
     <div className={layoutStyles.row}>
-      <Tooltip content="Copy run link" relationship="label">
-        <Button
-          appearance="subtle"
-          size="small"
-          icon={<LinkRegular />}
-          onClick={() => void copyLink()}
-        />
-      </Tooltip>
-      {primary}
       <Menu>
         <Tooltip content="More actions" relationship="label">
           <MenuTrigger disableButtonEnhancement>
@@ -267,6 +195,7 @@ export function RunEditorActions({
               </a>
             </MenuItem>
             <MenuDivider />
+            <MenuItem onClick={() => void copyLink()}>Copy run link</MenuItem>
             <MenuItem
               onClick={() => {
                 void navigator.clipboard.writeText(run.id);

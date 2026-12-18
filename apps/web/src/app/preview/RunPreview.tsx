@@ -184,7 +184,7 @@ export const RunPreview = ({
     experimentName: experiment?.name ?? run.experimentId,
   });
   const pinned = compare.has(itemKey(compareItem.ref));
-  const logsTarget = runPath(run.projectId, run.experimentId, run.id, "logs");
+  const logsTarget = runPath(run.projectId, run.experimentId, run.id, "files");
 
   const latest = attempt === history.at(-1);
   // The create-attempt dialog continues from the latest attempt; an older one

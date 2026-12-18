@@ -150,3 +150,20 @@ export const shortHash = (hash: string | null | undefined): string => {
   const short = body.length > 12 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body;
   return scheme ? `${scheme}:${short}` : short;
 };
+
+const SIZE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
+
+/**
+ * A file size in decimal units at three significant figures: 879 → "879 B",
+ * 1547 → "1.55 kB", 62 265 → "62.3 kB", 622 820 → "623 kB". Missing prints as "".
+ */
+export const formatSize = (bytes: number | null | undefined): string => {
+  if (!isNumber(bytes) || bytes < 0) return "";
+  let value = bytes;
+  let unit = 0;
+  while (unit < SIZE_UNITS.length - 1 && Number(value.toPrecision(3)) >= 1000) {
+    value /= 1000;
+    unit += 1;
+  }
+  return `${unit === 0 ? Math.round(value) : trimmed(value)} ${SIZE_UNITS[unit]}`;
+};

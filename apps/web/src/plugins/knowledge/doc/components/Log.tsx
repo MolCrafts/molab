@@ -183,7 +183,7 @@ const Footer = ({
   const layoutStyles = useLayoutStyles();
 
   const preview = usePreview();
-  const path = runPath(run.projectId, run.experimentId, run.id, "logs", {
+  const path = runPath(run.projectId, run.experimentId, run.id, "files", {
     attempt: executionId,
     line: range?.from ?? null,
   });

@@ -101,7 +101,7 @@ const Enlarged = ({
   );
 };
 
-const SeriesChart = ({
+export const SeriesChart = ({
   panel,
   style,
   height,

@@ -13,6 +13,7 @@ import type {
   ApiProjectResponse,
   ApiRunResponse,
 } from "../../src/app/types";
+import { seedDistil } from "./distil";
 
 /**
  * File tree node structure for mock filesystem
@@ -1219,6 +1220,8 @@ outputs:
     writeFile(`/managed-assets/${asset.id}/payload`, content);
     asset.extra = { ...asset.extra, size: new TextEncoder().encode(content).byteLength };
   }
+  // After the synthetic file pass: these runs carry their own records, logs and metrics.
+  seedDistil({ setProject, setExperiment, setRun, getRun, setAsset, writeFile, createDirectory });
 }
 
 /**

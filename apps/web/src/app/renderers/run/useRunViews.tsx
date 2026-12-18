@@ -12,8 +12,9 @@ import type {
   RunViewContribution,
   RunViewHost,
 } from "@molcrafts/molab-plugin";
+import { RunViewHostProvider } from "@molcrafts/molab-plugin";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { workspaceApi } from "@/api";
 import {
   fileKeys,
@@ -21,9 +22,11 @@ import {
   runFilesQueryOptions,
   runFileTextQueryOptions,
 } from "@/app/state/entityQueries";
+import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { listRunViewContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { flattenFileNodes, matchesMatcher } from "@/lib/file-type-discovery";
 import { usePluginPreferencesGeneration } from "@/lib/plugin-preferences";
+import { runResultExecution } from "./runStory";
 
 export interface RunViewTab {
   contribution: RunViewContribution;
@@ -169,3 +172,40 @@ export const useRunViewHost = (
     };
     return { useAttemptText, openFile };
   }, [attempt, openFile, rootFiles]);
+
+/**
+ * Puts a run view's host around `children`: what plugin panels read an
+ * attempt's files through (MolVis in Files, a molplot figure in Metrics).
+ */
+export const AttemptViewHost = ({
+  run,
+  attempt,
+  dir,
+  onOpenFile,
+  children,
+}: {
+  run: RunSummary;
+  attempt: ExecutionRecordSummary;
+  dir: string | null;
+  onOpenFile: (path: string) => void;
+  children: (attempt: RunAttempt) => ReactNode;
+}): ReactNode => {
+  const history = run.executionHistory;
+  const runAttempt = useMemo(
+    (): RunAttempt => ({
+      projectId: run.projectId,
+      experimentId: run.experimentId,
+      runId: run.id,
+      executionId: attempt.executionId,
+      status: attempt.status,
+      isLatest: history.at(-1)?.executionId === attempt.executionId,
+      isRunResult: runResultExecution(history)?.execution.executionId === attempt.executionId,
+      dir,
+    }),
+    [run, attempt, history, dir],
+  );
+  const host = useRunViewHost(runAttempt, onOpenFile, NO_ROOT_FILES);
+  if (!host) return null;
+  return <RunViewHostProvider value={host}>{children(runAttempt)}</RunViewHostProvider>;
+};
+const NO_ROOT_FILES: ReadonlySet<string> = new Set();

@@ -21,8 +21,9 @@ const SEPARATOR = " · ";
 /** Parameter keys that name a step limit. */
 const STEP_LIMIT_KEYS = ["max_step", "max_steps", "min_step", "step_limit", "steps"] as const;
 /** Parameter keys that name what a run is about, in order of preference. */
-const SUBJECT_KEYS = ["system", "hardware", "subject", "target"] as const;
-const JOB_KEYS = ["job", "jobs", "job_id", "job_ids"] as const;
+export const SUBJECT_KEYS = ["system", "hardware", "subject", "target"] as const;
+/** Parameter keys that hold scheduler job ids: identity, not a varied parameter. */
+export const JOB_KEYS = ["job", "jobs", "job_id", "job_ids"] as const;
 
 export interface RunLabel {
   /** "train-monitor · peo_dp25_n4 · 500k". Empty when the parameters name nothing. */
