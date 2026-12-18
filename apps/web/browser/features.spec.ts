@@ -130,10 +130,12 @@ test("C8.1 C8.2 runs ticked at /runs open their experiment's Metrics comparing t
   page,
 }) => {
   await page.goto("/runs");
-  await page
+  const facet = page
     .getByRole("region", { name: "Experiment" })
-    .getByRole("checkbox", { name: "AlphaFold Baseline" })
-    .check();
+    .getByRole("checkbox", { name: "AlphaFold Baseline" });
+  // The facet is controlled by the URL: it reads checked once the navigation lands.
+  await facet.click();
+  await expect(facet).toBeChecked();
   const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
   await boxes.nth(1).press("Space");
   await boxes.nth(2).press("Space");
