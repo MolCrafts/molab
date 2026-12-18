@@ -74,13 +74,20 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     display: "flex",
     alignItems: "center",
-    flexWrap: "wrap",
+    // One line at every width and text size: the activity text gives way first.
+    flexWrap: "nowrap",
+    overflow: "hidden",
     paddingInline: tokens.spacingHorizontalS,
     gap: tokens.spacingHorizontalS,
     backgroundColor: tokens.colorNeutralBackground2,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  count: { minWidth: "auto", fontVariantNumeric: "tabular-nums" },
+  count: {
+    minWidth: "auto",
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  },
   activity: {
     display: "flex",
     alignItems: "center",
