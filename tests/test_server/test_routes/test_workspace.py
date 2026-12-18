@@ -193,3 +193,37 @@ class TestReadWorkspaceFileBlob:
     def test_refuses_svg(self, served, tmp_path: Path) -> None:
         status, _, _ = self._blob(served, tmp_path, "fig.svg", b"<svg/>")
         assert status == 400
+
+
+class TestListFilesUnreadable:
+    """A folder the server may not read answers 403, not an empty listing."""
+
+    def test_unreadable_folder_is_forbidden_and_siblings_still_list(self, tmp_path: Path) -> None:
+        import os
+
+        import pytest
+        from fastapi.testclient import TestClient
+
+        from molab.server.app import create_app
+        from molab.server.dependencies import get_workspace
+
+        if os.geteuid() == 0:
+            pytest.skip("root reads every folder")
+        ws = _workspace(tmp_path)
+        root = Path(str(ws.root))
+        (root / "locked").mkdir()
+        (root / "open").mkdir()
+        (root / "open" / "a.txt").write_text("a")
+        (root / "locked").chmod(0)
+        app = create_app(serve_static=False)
+        app.dependency_overrides[get_workspace] = lambda: ws
+        try:
+            with TestClient(app) as client:
+                locked = client.get("/api/workspace/files", params={"path": "locked"})
+                assert locked.status_code == 403
+                assert locked.json()["detail"] == "Permission denied"
+                listed = client.get("/api/workspace/files", params={"path": "open"})
+                assert listed.status_code == 200
+                assert [child["name"] for child in listed.json()["children"]] == ["a.txt"]
+        finally:
+            (root / "locked").chmod(0o755)

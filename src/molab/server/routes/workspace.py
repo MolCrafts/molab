@@ -425,7 +425,17 @@ def list_workspace_files(
                 }
 
     # Single tree walk — same implementation as GET …/runs/{id}/files.
-    nodes = list_tree_children(fs, requested, max_depth=effective_depth, ignore=ignore_fn)
+    # A folder the server may not read is an error, not an empty folder: the
+    # Files row says so and offers Retry.
+    try:
+        nodes = list_tree_children(
+            fs, requested, max_depth=effective_depth, ignore=ignore_fn, strict=True
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Permission denied") from exc
+    except OSError:
+        # Not a folder, or gone mid-walk: an empty listing, as before.
+        nodes = []
     children = tree_to_workspace_file_dicts(nodes)
     if asset_index_by_abs:
 
