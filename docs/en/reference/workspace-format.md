@@ -97,9 +97,21 @@ executions/eNN/
 ```
 
 `execution.json` is the whole record of one attempt. Its `status` goes from
-`queued` to `running` (then `finalizing`) and ends as `succeeded`, `failed`,
-`cancelled` or `interrupted`. Sealing sets `sealed_at` and freezes the record.
-The only later change is `pruned_at` / `pruned_dirs`, written by prune.
+`queued` to `running` (then `finalizing`) and ends as `succeeded`, `stopped`,
+`failed`, `cancelled` or `interrupted`. Sealing sets `sealed_at` and freezes
+the record. The only later change is `pruned_at` / `pruned_dirs`, written by
+prune.
+
+`stopped` means the attempt finished without meeting its goal (a step limit or
+a stop rule ended it). It is not a failure, and a resume continues it. Its
+`outcome_reason` (left out otherwise) says why, in one sentence.
+
+A person who has looked at a run's failed or interrupted attempt marks it
+resolved (`molab runs resolve`). The resolution is a fact about the
+experiment's runs, not about the run's definition, so it lives in the
+experiment's record: `resolved_runs`, a map from run id to `{execution_id,
+resolved_at, resolved_by}`. It names the attempt it closes; a newer failed or
+interrupted attempt is open again.
 
 When an attempt starts, it records the digest of each of its run's input
 assets: `inputs`, a list of `{asset_id, digest}`, written once and left out

@@ -2,7 +2,9 @@
 
 Each op enforces the frozen verb law itself — a caller adds gating, never
 semantics. ``molab runs cancel`` and ``POST …/executions/{id}/cancel`` both
-call :func:`cancel_run`; ``molab runs delete`` calls :func:`delete_run`.
+call :func:`cancel_run`; ``molab runs delete`` calls :func:`delete_run`;
+``molab runs resolve`` and ``POST|DELETE …/runs/{id}/resolve`` call
+:func:`resolve_run`.
 
 Schema v2: a :class:`Run` is immutable intent, so ``cancel`` intervenes on the
 active physical :class:`~molab.workspace.domain.Execution` objects —
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     from .domain import Asset, Execution
     from .experiment import Experiment
     from .history import AgentRef
+    from .models import RunResolution
     from .run import Run
 
 __all__ = [
@@ -31,6 +34,7 @@ __all__ = [
     "check_run_delete",
     "delete_run",
     "refuse_attempts_away",
+    "resolve_run",
 ]
 
 _logger = get_logger(__name__)
@@ -306,3 +310,62 @@ def _refresh_catalogs(experiment: Experiment) -> None:
         except (OSError, ValueError, WorkspaceFormatError) as exc:
             _logger.warning(f"catalog {directory} not refreshed: {exc}")
         return
+
+
+def resolve_run(run: Run, *, agent: AgentRef, undo: bool = False) -> RunResolution | None:
+    """Mark the run's failed or interrupted latest attempt resolved, or (*undo*) open again.
+
+    The resolution names that exact attempt and lives in the experiment's
+    record (``resolved_runs``); a newer failed or interrupted attempt is open
+    again without anyone undoing anything. Resolving keeps the run's status:
+    it only takes the run out of the attention set. One ``RunResolved`` /
+    ``RunReopened`` history commit.
+
+    Args:
+        run: The run.
+        agent: Who resolves it (``resolved_by`` is its name).
+        undo: Drop the resolution instead.
+
+    Returns:
+        The resolution (the one already there when the attempt was resolved
+        before); ``None`` for *undo*.
+
+    Raises:
+        ValueError: Nothing to do — the latest attempt is not failed or
+            interrupted, or (*undo*) the run holds no resolution of it.
+    """
+    from .models import RunResolution
+    from .run_attention import ATTENTION_STATUSES, display_status
+    from .scientific_repository import ScientificRepository
+
+    attempts = run.executions
+    word = display_status(attempts)
+    if word not in ATTENTION_STATUSES:
+        raise ValueError(
+            f"run {run.id} is {word!r}; only a failed or interrupted run needs resolving"
+        )
+    latest = attempts[-1].id
+    experiment = run.experiment
+    current = experiment.metadata.resolved_runs.get(run.id)
+    if undo:
+        if current is None or current.execution_id != latest:
+            raise ValueError(f"run {run.id} {latest} is not resolved")
+        experiment.set_run_resolution(run.id, None)
+        resolution = None
+    elif current is not None and current.execution_id == latest:
+        return current  # already resolved: nothing to write, nothing to commit
+    else:
+        resolution = RunResolution(execution_id=latest, resolved_by=agent.name or agent.id)
+        experiment.set_run_resolution(run.id, resolution)
+    ScientificRepository(
+        experiment.asset_host().resolve(), fs=experiment._disk()
+    ).record_run_resolution(
+        run.id,
+        experiment_id=experiment.id,
+        execution_id=latest,
+        resolved=not undo,
+        path=experiment._disk().join(str(experiment.resolve()), "index.md"),
+        agent=agent,
+        summary=f"{run.name} {latest}",
+    )
+    return resolution

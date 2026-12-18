@@ -64,7 +64,7 @@ from .folder import (
 )
 from .fs import PathArg
 from .fs_local import LocalFS
-from .models import ExperimentMetadata, FolderMetadata, WorkflowKind
+from .models import ExperimentMetadata, FolderMetadata, RunResolution, WorkflowKind
 from .naming import EXPERIMENT_CONTAINER, RUN_CONTAINER, disambiguate, entity_slug, run_slug
 from .run import Run, compute_run_definition_hash
 
@@ -690,6 +690,30 @@ class Experiment(Folder):
         :meth:`_write_workflow_doc`.
         """
         self._write_record(self._canonical_record())
+
+    def set_run_resolution(self, run_id: str, resolution: RunResolution | None) -> None:
+        """Record (or, with ``None``, drop) the resolution of one run's attempt.
+
+        A read-modify-write of the record's ``resolved_runs`` under the
+        experiment's record lock, from what is on disk now, so two people
+        resolving two runs at once both land. The definition (and its hash
+        and revision) is untouched. Records no history; the verb that calls
+        this does (:func:`molab.workspace.lifecycle_ops.resolve_run`).
+        """
+        from .entity_record import EntityRecord, update_record
+
+        def change(current: EntityRecord) -> EntityRecord:
+            meta = _load_metadata(ExperimentMetadata, current.canonical, where=self.experiment_dir)
+            resolved = dict(meta.resolved_runs)
+            if resolution is None:
+                resolved.pop(run_id, None)
+            else:
+                resolved[run_id] = resolution
+            updated = meta.model_copy(update={"resolved_runs": resolved})
+            self._entity_metadata = updated
+            return EntityRecord(canonical=_record_payload(updated), body=current.body)
+
+        update_record(self._disk(), self.path, change)
 
     @property
     def _workflow_doc_path(self) -> str:

@@ -617,6 +617,28 @@ host; it reaches `workspace` only through function-body imports.
   `ExecutionRepository`; the CLI noun group stays plural (`molab runs …`)
   deliberately (typer's flat per-level namespace means a `run` group would
   shadow the top-level `molab run` verb).
+- **Attention, resolution and supersession are derived on read
+  (`workspace.run_attention`).** Every run status reader (`GET …/runs`, `GET
+  …/runs/{id}`, `GET /workspace/runs`, `molab runs list|info --json`) adds
+  three fields: `displayStatus` (the latest attempt's status, except that a
+  `failed` attempt the reaper sealed with `error.type == "ZombieRun"` reads
+  `interrupted`, so no client inspects error types; attempts carry their own),
+  `attention` (`open` while that word is `failed` or `interrupted`,
+  `resolved` once a person resolved that exact attempt, `null` otherwise) and
+  `supersededBy` (`{runId, jobLabel, status}`: the other run of the same
+  experiment whose parameters equal its own once `IDENTIFIER_PARAMETER_KEYS`
+  (`job` / `jobs`) are dropped, and whose latest attempt `succeeded` or
+  `stopped` and was created after the failed one — attempts are compared, not
+  run records, so a run recorded earlier and retried after the failure counts;
+  the newest such attempt wins). Supersession is never stored and never
+  resolves a run. **A resolution's one home is the experiment record**
+  (`ExperimentMetadata.resolved_runs`: run id → `{execution_id, resolved_at,
+  resolved_by}`; not hashed, no revision) — the run record stays immutable
+  intent. `lifecycle_ops.resolve_run` is the one core (`molab runs resolve RUN
+  [--undo]`, `POST|DELETE …/runs/{id}/resolve`), written under the
+  experiment's record lock by `Experiment.set_run_resolution` and committed as
+  one `RunResolved` / `RunReopened` fact. A newer failed or interrupted
+  attempt reopens without anyone undoing anything.
 - **One source of truth — and it is the files.** The canonical zone of each
   Folder's `index.md` (D88) and each asset's `asset.json` are authoritative.
   There is **no** second store to reconcile, and a record holds nothing derived

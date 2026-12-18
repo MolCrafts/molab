@@ -6,13 +6,14 @@ import codecs
 import io
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from molab.fs.window import iter_file_chunks
 from molab.plugins.submit_molq.submit import SubmitHandler, reconcile_latest
+from molab.services.auth import AuthUser
 from molab.workflow import RunNotExecutableError, read_journal
 from molab.workspace import (
     ExperimentNotFoundError as WorkspaceExperimentNotFoundError,
@@ -32,9 +33,11 @@ from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_tree import list_tree_children, tree_to_run_file_dicts
 from molab.workspace.history import AgentRef
 from molab.workspace.models import ComputeTarget
+from molab.workspace.run_attention import execution_display_status, run_states
 from molab.workspace.targets import resolve_compute_target
 
 from ..dependencies import get_workspace
+from ..deps.auth import get_optional_user
 from ..exceptions import RunNotFoundError
 from ..schemas import (
     ExecutionAttemptCreateRequest,
@@ -182,6 +185,7 @@ def _execution_response(state) -> ExecutionResponse:  # noqa: ANN001
         runId=state.run_id,
         mode=state.mode.value,
         status=state.status.value,
+        displayStatus=execution_display_status(state),
         createdAt=state.created_at.isoformat(),
         startedAt=state.started_at.isoformat() if state.started_at else None,
         finishedAt=state.finished_at.isoformat() if state.finished_at else None,
@@ -302,12 +306,14 @@ def list_runs(
         _reconcile(run)
     document = experiment.workflow_document
     kind = experiment.workflow_kind
+    states = run_states(experiment, runs)
     return [
         RunResponse.from_model(
             run,
             workflow_document=document,
             workflow_kind=kind,
             workflow_loaded=True,
+            state=states[run.id],
         )
         for run in runs
     ]
@@ -325,6 +331,63 @@ def get_run(
         raise RunNotFoundError(project_id, experiment_id, run_id)
     _reconcile(run)
     return RunResponse.from_model(run)
+
+
+def _resolve(
+    workspace,  # noqa: ANN001
+    project_id: str,
+    experiment_id: str,
+    run_id: str,
+    user: AuthUser | None,
+    *,
+    undo: bool,
+) -> RunResponse:
+    """Resolve the run's failed or interrupted attempt (or open it again); 409 if nothing to do."""
+    from molab.workspace.lifecycle_ops import resolve_run
+
+    run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
+    if run is None:
+        raise RunNotFoundError(project_id, experiment_id, run_id)
+    _reconcile(run)
+    agent = (
+        AgentRef(id=user.username, type="person", name=user.username)
+        if user is not None
+        else AgentRef(id="ui", type="person", name="Molab UI")
+    )
+    try:
+        resolve_run(run, agent=agent, undo=undo)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return RunResponse.from_model(run)
+
+
+@router.post("/{run_id}/resolve", response_model=RunResponse)
+def resolve_run_route(
+    project_id: str,
+    experiment_id: str,
+    run_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> RunResponse:
+    """Mark the run's failed or interrupted latest attempt resolved (``molab runs resolve``).
+
+    The run leaves the attention set and keeps its status. A newer failed or
+    interrupted attempt is open again. 409 when the latest attempt is
+    neither.
+    """
+    return _resolve(workspace, project_id, experiment_id, run_id, user, undo=False)
+
+
+@router.delete("/{run_id}/resolve", response_model=RunResponse)
+def reopen_run_route(
+    project_id: str,
+    experiment_id: str,
+    run_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> RunResponse:
+    """Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved."""
+    return _resolve(workspace, project_id, experiment_id, run_id, user, undo=True)
 
 
 @router.post(

@@ -14,9 +14,11 @@ from molab.server.activity import last_activity
 from molab.workspace import Run
 from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution, RunStatusSummary
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
+from molab.workspace.models import RunStatus
+from molab.workspace.run_attention import RunState, execution_display_status, run_state
 
 from ._wire import ApiModel
-from .responses import RunStatusSummaryResponse, workspace_relative
+from .responses import RunAttentionFields, RunStatusSummaryResponse, workspace_relative
 
 
 class WorkspaceExecutionRow(ApiModel):
@@ -26,6 +28,8 @@ class WorkspaceExecutionRow(ApiModel):
     runId: str
     mode: str
     status: str
+    displayStatus: RunStatus
+    """The status a person reads (the reaper's lost owner reads ``interrupted``)."""
     createdAt: str
     startedAt: str | None = None
     finishedAt: str | None = None
@@ -41,7 +45,7 @@ class WorkspaceExecutionRow(ApiModel):
     """A live attempt's newest task event or metric record; null once sealed."""
 
 
-class WorkspaceRunRow(ApiModel):
+class WorkspaceRunRow(RunAttentionFields):
     """Logical Run definition plus a derived summary of its Executions."""
 
     id: str
@@ -74,6 +78,7 @@ class WorkspaceRunRow(ApiModel):
         *,
         project_name: str,
         experiment_name: str,
+        state: RunState | None = None,
     ) -> WorkspaceRunRow:
         # One read of the attempts serves both the rows and the counts (G9:
         # ``run.status_summary`` would list and parse them a second time).
@@ -101,6 +106,7 @@ class WorkspaceRunRow(ApiModel):
             parameters=dict(run.parameters),
             createdAt=run.metadata.created_at.isoformat(),
             executions=executions,
+            **RunAttentionFields.values(state if state is not None else run_state(run, records)),
         )
 
 
@@ -134,6 +140,7 @@ def _build_execution_row(run: Run, record: Execution) -> WorkspaceExecutionRow:
         runId=run.id,
         mode=record.mode.value,
         status=record.status.value,
+        displayStatus=execution_display_status(record),
         createdAt=record.created_at.isoformat(),
         startedAt=started.isoformat() if started else None,
         finishedAt=finished.isoformat() if finished else None,
