@@ -140,3 +140,68 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("L00 C5.1 open editors sit side by side, each on its own page, and the URL follows the one in front", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/runs");
+  const editors = page.getByRole("region", { name: "Open editors" });
+  const runs = editors.getByRole("table", { name: "Runs" });
+  await expect(runs).toBeVisible();
+  await page.goto(appearance);
+  const theme = editors.getByRole("combobox", { name: "Theme" });
+  await expect(theme).toBeVisible();
+  // Ctrl+Shift+ArrowRight moves the editor in front into a pane beside the other.
+  await editors.getByRole("tab", { selected: true }).focus();
+  await page.keyboard.press("Control+Shift+ArrowRight");
+  const panes = editors.getByRole("group");
+  await expect(panes).toHaveCount(2);
+  await expect(runs).toBeVisible();
+  await expect(theme).toBeVisible();
+  const [left, right] = [await panes.nth(0).boundingBox(), await panes.nth(1).boundingBox()];
+  expect(right?.x).toBeGreaterThanOrEqual((left?.x ?? 0) + (left?.width ?? 0) - 1);
+  // Each tab keeps its own page, and bringing one forward moves the URL to it.
+  await panes.nth(0).getByRole("tab").click();
+  await expect(page).toHaveURL(/\/runs$/);
+  await expect(theme).toBeVisible();
+  await panes.nth(1).getByRole("tab").click();
+  await expect(page).toHaveURL(new RegExp(`${appearance}$`));
+  await expect(runs).toBeVisible();
+});
+
+test("L06 L00 unsaved edits stay open behind another editor, and closing their tab asks first", async ({
+  page,
+}) => {
+  await page.goto("/projects/protein-folding/experiments/exp-001/workflow");
+  const editors = page.getByRole("region", { name: "Open editors" });
+  await page
+    .getByRole("toolbar", { name: "Workflow" })
+    .getByRole("button", { name: "Source", exact: true })
+    .click();
+  const source = editors.getByRole("textbox", { name: "Editor content" });
+  await source.focus();
+  await source.press("Control+Home");
+  await page.keyboard.insertText("tasks: ");
+  const edited = editors.getByRole("tab", { name: /, unsaved changes$/ });
+  await expect(edited).toBeVisible();
+  // Another editor comes forward without a prompt; the edits wait behind it.
+  await page
+    .getByRole("navigation", { name: "Activity bar" })
+    .getByRole("button", { name: "Runs", exact: true })
+    .click();
+  await expect(editors.getByRole("table", { name: "Runs" })).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await edited.click();
+  await expect(editors.locator(".monaco-editor .view-lines")).toContainText("tasks:");
+  // Closing the tab asks; Keep leaves it open, Discard closes it.
+  const close = editors.getByRole("button", { name: "Close AlphaFold Baseline", exact: true });
+  await close.click();
+  const ask = page.getByRole("alertdialog", { name: "Close with unsaved changes?" });
+  await ask.getByRole("button", { name: "Keep" }).click();
+  await expect(edited).toBeVisible();
+  await close.click();
+  await ask.getByRole("button", { name: "Discard" }).click();
+  await expect(edited).toHaveCount(0);
+  await expect(editors.getByRole("table", { name: "Runs" })).toBeVisible();
+});

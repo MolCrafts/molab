@@ -59,7 +59,10 @@ for (const { colorScheme, width, height } of [
     });
 
     await page.goto("/projects");
-    const opener = page.getByRole("button", { name: "New project", exact: true });
+    // The side bar's opener: the Dashboard tab stays open in the editor beside it.
+    const opener = page
+      .getByTestId("explorer")
+      .getByRole("button", { name: "New project", exact: true });
     await page.getByRole("treeitem", { name: "Protein Folding", exact: true }).waitFor();
     const openerFont = await opener.evaluate((el) => getComputedStyle(el).fontFamily);
     await opener.click();

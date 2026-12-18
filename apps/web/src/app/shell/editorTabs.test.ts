@@ -157,6 +157,11 @@ describe("parseStoredEditorTabs", () => {
     expect(parsed.activeKey).toBe("a");
   });
 
+  it("does not restore which preview a tab replaced", () => {
+    const stored = JSON.stringify({ tabs: [{ ...tab("a"), replaces: "b" }], activeKey: "a" });
+    expect(parseStoredEditorTabs(stored).tabs[0]).toEqual({ ...tab("a"), preview: false });
+  });
+
   it("drops an active key that names no stored tab", () => {
     expect(
       parseStoredEditorTabs(JSON.stringify({ tabs: [tab("a")], activeKey: "x" })).activeKey,
@@ -192,6 +197,13 @@ describe("openPreviewTab", () => {
       ["c", false],
     ]);
     expect(next.activeKey).toBe("d");
+    // The editor area opens it in the replaced tab's pane and position.
+    expect(next.tabs[1]?.replaces).toBe("b");
+  });
+
+  it("names no replaced tab when no preview was open", () => {
+    const next = openPreviewTab(stateOf(["a"], "a"), tab("b"));
+    expect(next.tabs[1]?.replaces).toBeUndefined();
   });
 
   it("activates a concrete tab instead of demoting it", () => {

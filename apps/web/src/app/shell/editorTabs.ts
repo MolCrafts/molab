@@ -24,6 +24,11 @@ export interface EditorTab {
    * Absent or false is a concrete tab; a double click pins a preview.
    */
   preview?: boolean;
+  /**
+   * The preview tab this one took the place of, so the editor area opens it
+   * there (its pane and position). Read when the tab first opens; not stored.
+   */
+  replaces?: string;
 }
 
 export interface EditorTabsState {
@@ -103,9 +108,11 @@ export const openPreviewTab = (state: EditorTabsState, tab: EditorTab): EditorTa
     };
   }
   const previewIndex = state.tabs.findIndex((candidate) => candidate.preview);
-  if (previewIndex >= 0) {
+  const replaced = previewIndex >= 0 ? state.tabs[previewIndex] : undefined;
+  if (replaced) {
+    const successor = { ...next, replaces: replaced.key };
     return {
-      tabs: state.tabs.map((candidate, index) => (index === previewIndex ? next : candidate)),
+      tabs: state.tabs.map((candidate, index) => (index === previewIndex ? successor : candidate)),
       activeKey: next.key,
     };
   }
@@ -229,7 +236,13 @@ export const parseStoredEditorTabs = (raw: string | null): EditorTabsState => {
     ? record.tabs
         .filter(isEditorTab)
         .slice(0, MAX_EDITOR_TABS)
-        .map((tab) => ({ ...tab, preview: tab.preview === true }))
+        .map(({ key, path, kind, label, preview }) => ({
+          key,
+          path,
+          kind,
+          label,
+          preview: preview === true,
+        }))
     : [];
   const activeKey =
     typeof record.activeKey === "string" && tabs.some((t) => t.key === record.activeKey)

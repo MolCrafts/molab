@@ -19,8 +19,8 @@ import {
   SubtractRegular,
   TextNumberListLtrRegular,
 } from "@fluentui/react-icons";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import type { JSX } from "react";
-import { EditorActions } from "@/app/shell/editorActions";
 
 import type { CanvasTools } from "./flowgram-canvas";
 
@@ -108,7 +108,7 @@ export const WorkflowActions = ({
 }: WorkflowActionsProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
-    <EditorActions>
+    <WorkspaceDocumentActions>
       {/* `order-first`: the view's actions come before the experiment's (Resume, ⋯). */}
       <div role="toolbar" aria-label="Workflow" className={layoutStyles.workflow}>
         {readOnly ? (
@@ -211,6 +211,6 @@ export const WorkflowActions = ({
           <Rule />
         )}
       </div>
-    </EditorActions>
+    </WorkspaceDocumentActions>
   );
 };
