@@ -65,8 +65,8 @@ dev = [
     "setuptools>=69",
     # Match .pre-commit-config.yaml's ruff-pre-commit rev, so `uv run ruff`
     # agrees with the commit hooks. Keep both at latest.
-    "ruff==0.16.10",
-    "ty==0.0.85",
+    "ruff==0.17.8",
+    "ty==1.5.0",
     "tox>=4.23",
 ]
 
@@ -195,9 +195,9 @@ exclude = [
 ]
 
 [tool.ty.rules]
-# ty is still alpha; we keep the default rule set and treat all diagnostics
-# as errors. Concrete `Any` enforcement happens through ruff ANN401.
-unresolved-import = "error"
+# The default rule set, with every diagnostic an error. Concrete `Any`
+# enforcement happens through ruff ANN401.
+import-not-found = "error"
 invalid-assignment = "error"
 invalid-type-form = "error"
 
@@ -223,8 +223,8 @@ description = "CI lint"
 skip_install = true
 base_python = ["python3.12"]
 deps = [
-  "ruff==0.16.10",
-  "ty==0.0.85",
+  "ruff==0.17.8",
+  "ty==1.5.0",
 ]
 commands = [
   ["ruff", "check", "."],

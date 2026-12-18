@@ -74,7 +74,7 @@ def _inputs_spec(
 def _workspace_root(deps: WorkflowDeps) -> str | None:
     """The run's workspace root, for a rootless ``Workspace`` in the defining module."""
     try:
-        root = deps.run.experiment.project.workspace.root  # ty: ignore[unresolved-attribute]
+        root = deps.run.experiment.project.workspace.root  # ty: ignore[missing-attribute]
     except AttributeError:
         return None
     return str(root) if root is not None else None

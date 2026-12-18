@@ -379,7 +379,7 @@ def _sweep(ws: object, *, failed: bool, dry_run: bool) -> int:
 
     refused = 0
     total = 0
-    for project in ws.list_projects():  # ty: ignore[unresolved-attribute]
+    for project in ws.list_projects():  # ty: ignore[missing-attribute]
         for experiment in project.list_experiments():
             for run in experiment.list_runs():
                 label = f"{experiment.metadata.name}/{run.path.name}"
@@ -419,7 +419,7 @@ def _sweep_scratch(ws: object, *, dry_run: bool) -> int:
 
     refused = 0
     released = 0
-    for project in ws.list_projects():  # ty: ignore[unresolved-attribute]
+    for project in ws.list_projects():  # ty: ignore[missing-attribute]
         for experiment in project.list_experiments():
             for run in experiment.list_runs():
                 executions = run.executions

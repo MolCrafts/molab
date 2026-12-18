@@ -882,4 +882,4 @@ def _install_sse_wakeup_on_exit(
 
     # Deliberate monkeypatch of a bound method — the signature above matches
     # uvicorn's exactly, so the call site is unaffected.
-    server.handle_exit = handle_exit  # ty: ignore[invalid-assignment]
+    server.handle_exit = handle_exit
