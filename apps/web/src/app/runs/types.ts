@@ -82,8 +82,8 @@ export interface WorkspaceRunsResponse {
   truncated: boolean;
 }
 
-/** How recently a run started (or was created): the Started facet. */
-export type RunsStartedWindow = "24h" | "7d";
+/** How recently a run's latest attempt finished: the Finished facet (absent: any time). */
+export type RunsFinishedWindow = "24h" | "7d";
 
 export interface WorkspaceRunsFilters {
   projectId?: string[];
@@ -92,7 +92,7 @@ export interface WorkspaceRunsFilters {
   cluster?: string[];
   target?: string[];
   status?: string[];
-  started?: RunsStartedWindow[];
+  finished?: RunsFinishedWindow;
   /** The filter bar's free tokens (`driver:ase timestep_fs>1 nve`), as `runsFilter` reads them. */
   q?: string;
   limit?: number;

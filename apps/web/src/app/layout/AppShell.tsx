@@ -461,11 +461,7 @@ export const AppShell = ({
           actionsRef={setActionsSlot}
         />
       ) : null}
-      {trail.length > 0 && activeTab && (
-        <Breadcrumb
-          items={[{ kind: "section", label: workspaceLabel, to: "/projects" }, ...trail]}
-        />
-      )}
+      {trail.length > 0 && activeTab && <Breadcrumb items={trail} />}
       {isMobile ? (
         <>
           {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}

@@ -1,7 +1,26 @@
+/**
+ * Workspace runs (Figma "Runs" 207:2187). Each row is one run: its status glyph,
+ * its label built from its parameters with the job id in muted monospace, its
+ * experiment, how many attempts it took, their summed run time and when its
+ * latest attempt finished. Click previews, double-click or Enter opens, arrow
+ * keys move the preview; a checkbox or a modified click selects. A row's ⋯
+ * menu (on hover and keyboard focus) opens, copies and deletes. While the
+ * first answer loads the table keeps its header and columns and shows grey
+ * rows; nothing spins over content.
+ */
 import {
+  Button,
   Checkbox,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   makeStyles,
   mergeClasses,
+  Skeleton,
+  SkeletonItem,
   shorthands,
   Table,
   TableBody,
@@ -11,28 +30,24 @@ import {
   TableRow,
   tokens,
 } from "@fluentui/react-components";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-
-/**
- * Workspace runs (L05). Each row shows the status, title, experiment and latest attempt.
- * Click to preview, double-click or press Enter to open. Arrow keys move the preview.
- * A checkbox or a modified click selects. On narrow screens the experiment and
- * timing appear beneath the run title.
- */
-
+import { MoreHorizontalRegular } from "@fluentui/react-icons";
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { normalizeStatus, STATUS, statusRank } from "@/app/status/vocabulary";
-import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
-import { runExecutorFacet, runPresentationStatus, runStartedAt } from "./projections";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+import {
+  attemptsSeconds,
+  buildRunLabel,
+  formatDuration,
+  formatRelative,
+  parseInstant,
+} from "@/lib/format";
+import { runExecutorFacet, runLatestFinishedAt, runPresentationStatus } from "./projections";
 import { runLabel } from "./runTitle";
 import type { WorkspaceRunRow } from "./types";
 import { type MultiSelectState, nextSelection } from "./useRunMultiSelect";
 
 const useLayoutStyles = makeStyles({
-  small: { "@media (max-width:639px)": { display: "none" } },
-  medium: { "@media (max-width:767px)": { display: "none" } },
-  large: { "@media (max-width:1023px)": { display: "none" } },
   runs: {
     ...resultTableLayout.table,
     borderCollapse: "collapse",
@@ -43,203 +58,161 @@ const useLayoutStyles = makeStyles({
     position: "sticky",
     top: "0",
     zIndex: "10",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+  th: {
+    ...resultTableLayout.compact,
+    height: "2.25rem",
+    paddingInline: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
     borderBottomStyle: "solid",
     borderBottomWidth: "1px",
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    backgroundColor: tokens.colorNeutralBackground1,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
   },
-  th: {
-    height: "1.75rem",
-    width: "1%",
-    paddingInline: tokens.spacingHorizontalXS,
-  },
+  check: { width: "1%", paddingInline: tokens.spacingHorizontalXS },
   description: resultTableLayout.description,
   numericHeading: resultTableLayout.numericHeading,
-  workspaceRunsTableTh: {
-    ...resultTableLayout.compact,
-    height: "1.75rem",
-    paddingInline: tokens.spacingHorizontalS,
-    fontWeight: tokens.fontWeightRegular,
-  },
   tr: {
-    height: "1.75rem",
+    height: "2.25rem",
     cursor: "default",
-    "&:hover": {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-    },
-    "&:focus-visible": {
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-    "@media (width < 40rem)": {
-      height: "auto",
-    },
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    "&:hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+    "&:focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "-2px" },
+    "&:hover .runs-row-menu, &:focus-within .runs-row-menu": { opacity: 1 },
   },
-  workspaceRunsTableTr: {
-    backgroundColor: tokens.colorBrandBackground2,
-    "&:hover": {
-      backgroundColor: tokens.colorBrandBackground2,
-    },
+  selected: {
+    backgroundColor: tokens.colorNeutralBackground1Selected,
+    "&:hover": { backgroundColor: tokens.colorNeutralBackground1Selected },
   },
-  workspaceRunsTableTr2: {
-    backgroundColor: tokens.colorNeutralBackground1Hover,
-    boxShadow: "inset 2px 0 0 var(--colorBrandStroke1)",
-  },
-  td: {
-    paddingInline: tokens.spacingHorizontalXS,
-  },
-  workspaceRunsTableTd: {
-    paddingInline: tokens.spacingHorizontalS,
-  },
-  workspaceRunsTableTd2: {
+  previewed: { boxShadow: `inset 2px 0 0 ${tokens.colorBrandStroke1}` },
+  td: { paddingInline: tokens.spacingHorizontalS, whiteSpace: "nowrap" },
+  wide: { minWidth: "8rem" },
+  numeric: { ...resultTableLayout.numeric, paddingInline: tokens.spacingHorizontalS },
+  run: {
     ...resultTableLayout.description,
     paddingInline: tokens.spacingHorizontalS,
-    "@media (width < 40rem)": {
-      width: "100%",
-      paddingBlock: "4px",
-    },
   },
-  runName: {
-    display: "block",
+  runLine: {
+    display: "flex",
+    minWidth: 0,
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  label: {
+    minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground1,
   },
-  caption: {
-    display: "block",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+  jobId: {
+    flexShrink: 0,
+    fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-    "@media (width >= 40rem)": {
-      display: "none",
-    },
+    color: tokens.colorNeutralForeground3,
   },
-  workspaceRunsTableTd3: {
-    maxWidth: "18rem",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    paddingInline: tokens.spacingHorizontalS,
-    "@media (width < 40rem)": {
-      display: "none",
-    },
+  menuCell: { width: "1%", paddingInline: tokens.spacingHorizontalXS },
+  menuButton: {
+    opacity: 0,
+    "&:focus-visible": { opacity: 1 },
+    '&[aria-expanded="true"]': { opacity: 1 },
   },
-  workspaceRunsTableText: {
-    color: tokens.colorNeutralForeground2,
-  },
-  workspaceRunsTableTd4: {
-    whiteSpace: "nowrap",
-    paddingInline: tokens.spacingHorizontalS,
-    color: tokens.colorNeutralForeground2,
-    "@media (width < 48rem)": {
-      display: "none",
-    },
-    fontVariantNumeric: "tabular-nums",
-  },
-  workspaceRunsTableTd5: {
-    paddingInline: tokens.spacingHorizontalS,
-    ...resultTableLayout.numeric,
-    "@media (width < 40rem)": {
-      display: "none",
-    },
-  },
-  workspaceRunsTableTd6: {
-    paddingInline: tokens.spacingHorizontalS,
-    ...resultTableLayout.numeric,
-    color: tokens.colorNeutralForeground2,
-    "@media (width < 40rem)": {
-      display: "none",
-    },
-  },
-  workspaceRunsTableTd7: {
-    whiteSpace: "nowrap",
-    paddingInline: tokens.spacingHorizontalS,
-    color: tokens.colorNeutralForeground2,
-    "@media (width < 48rem)": {
-      display: "none",
-    },
-  },
-  workspaceRunsTableTd8: {
-    whiteSpace: "nowrap",
-    paddingInline: tokens.spacingHorizontalS,
-    paddingRight: tokens.spacingHorizontalXXL,
-    color: tokens.colorNeutralForeground2,
-    "@media (width < 64rem)": {
-      display: "none",
-    },
-    fontVariantNumeric: "tabular-nums",
-  },
+  skeletonBar: { height: "12px" },
 });
 
 /** A run's key across served workspaces. */
 export const workspaceRunKey = (run: Pick<WorkspaceRunRow, "workspaceKey" | "id">): string =>
   `${run.workspaceKey}:${run.id}`;
 
-interface Row {
-  run: WorkspaceRunRow;
-  key: string;
-  title: string;
-  status: string;
-  attempt: string | null;
-  seconds: number | null;
-  /** When it started (or was created), epoch ms. */
-  at: number | null;
-  target: string | null;
-}
+export type Column =
+  | "run"
+  | "experiment"
+  | "attempts"
+  | "duration"
+  | "finished"
+  | "target"
+  | "id"
+  | "status";
 
-const latestOf = (run: WorkspaceRunRow) =>
-  [...run.executions]
-    .sort(
-      (left, right) =>
-        (parseInstant(left.startedAt ?? left.createdAt) ?? 0) -
-        (parseInstant(right.startedAt ?? right.createdAt) ?? 0),
-    )
-    .at(-1) ?? null;
+/** The columns a person may hide or show (Columns menu), in table order. */
+export const OPTIONAL_COLUMNS: readonly { column: Column; label: string; initial: boolean }[] = [
+  { column: "experiment", label: "Experiment", initial: true },
+  { column: "attempts", label: "Attempts", initial: true },
+  { column: "duration", label: "Duration", initial: true },
+  { column: "finished", label: "Finished", initial: true },
+  { column: "target", label: "Target", initial: false },
+  { column: "id", label: "Run id", initial: false },
+];
 
-const rowOf = (run: WorkspaceRunRow, now: number): Row => {
-  const latest = latestOf(run);
-  const start = parseInstant(latest?.startedAt ?? null);
-  const end = parseInstant(latest?.finishedAt ?? null);
-  return {
-    run,
-    key: workspaceRunKey(run),
-    title: runLabel(run),
-    status: runPresentationStatus(run),
-    attempt: latest ? `${latest.executionId} · ${latest.mode}` : null,
-    seconds:
-      latest?.durationSeconds ?? (start === null ? null : Math.max(0, (end ?? now) - start) / 1000),
-    at: parseInstant(runStartedAt(run) ?? run.createdAt),
-    target: runExecutorFacet(run, "target")[0] ?? run.targetHint ?? latest?.backend ?? null,
-  };
-};
+export const DEFAULT_COLUMNS: ReadonlySet<Column> = new Set(
+  OPTIONAL_COLUMNS.filter((item) => item.initial).map((item) => item.column),
+);
 
-type Column = "status" | "run" | "experiment" | "attempt" | "time" | "age" | "target" | "id";
 export interface RunsSort {
   column: Column;
   dir: 1 | -1;
 }
-export const DEFAULT_RUNS_SORT: RunsSort = { column: "age", dir: 1 };
+/** Newest finished first; runs in flight (no finish yet) on top. */
+export const DEFAULT_RUNS_SORT: RunsSort = { column: "finished", dir: -1 };
+export const SORTABLE_COLUMNS: readonly Column[] = [
+  "status",
+  "run",
+  "experiment",
+  "attempts",
+  "duration",
+  "finished",
+  "target",
+  "id",
+];
+
+interface Row {
+  run: WorkspaceRunRow;
+  key: string;
+  label: string;
+  jobId: string;
+  status: string;
+  attempts: number;
+  seconds: number | null;
+  finishedAt: number | null;
+  target: string | null;
+}
+
+const rowOf = (run: WorkspaceRunRow, now: number): Row => {
+  const { label, jobId } = buildRunLabel(run.parameters, runLabel(run));
+  return {
+    run,
+    key: workspaceRunKey(run),
+    label,
+    jobId,
+    status: runPresentationStatus(run),
+    attempts: run.executions.length,
+    seconds: attemptsSeconds(run.executions, now),
+    finishedAt: parseInstant(runLatestFinishedAt(run)),
+    target: runExecutorFacet(run, "target")[0] ?? run.targetHint ?? null,
+  };
+};
 
 const sortValue = (row: Row, column: Column): unknown => {
   switch (column) {
     case "status":
       return statusRank(row.status);
     case "run":
-      return row.title;
+      return row.label;
     case "experiment":
       return `${row.run.projectName} ${row.run.experimentName}`;
-    case "attempt":
-      return row.attempt;
-    case "time":
+    case "attempts":
+      return row.attempts;
+    case "duration":
       return row.seconds;
-    case "age":
-      // Newest first reads as “age ascending”.
-      return row.at === null ? null : -row.at;
+    case "finished":
+      // In flight has no finish yet: it sorts as the newest.
+      return row.finishedAt ?? Number.POSITIVE_INFINITY;
     case "target":
       return row.target;
     case "id":
@@ -255,8 +228,21 @@ const compare = (left: unknown, right: unknown): number => {
   return String(left).localeCompare(String(right), undefined, { numeric: true });
 };
 
+/** What a row's ⋯ menu does with its run. */
+export interface RunRowActions {
+  onOpen: (run: WorkspaceRunRow) => void;
+  onOpenMetrics: (run: WorkspaceRunRow) => void;
+  onCopyJobId: (run: WorkspaceRunRow, jobId: string) => void;
+  onCopyPath: (run: WorkspaceRunRow) => void;
+  onDelete: (run: WorkspaceRunRow) => void;
+  /** Why Delete is unavailable (read-only workspace), when it is. */
+  deleteDeniedReason?: string | null;
+}
+
 export interface WorkspaceRunsTableProps {
   runs: readonly WorkspaceRunRow[];
+  /** The first answer has not come yet: keep the header, draw grey rows. */
+  loading?: boolean;
   /** The run the Preview shows. */
   previewedKey: string | null;
   onPreview: (run: WorkspaceRunRow) => void;
@@ -265,26 +251,25 @@ export interface WorkspaceRunsTableProps {
   onSelectionChange: (next: MultiSelectState) => void;
   sort: RunsSort;
   onSortChange: (next: RunsSort) => void;
+  columns?: ReadonlySet<Column>;
+  rowActions?: RunRowActions;
 }
 
-const HEADERS: readonly {
-  column: Column;
-  label: string;
-  numeric?: boolean;
-  visibility?: "small" | "medium" | "large";
-}[] = [
-  { column: "status", label: "status" },
-  { column: "run", label: "run" },
-  { column: "experiment", label: "experiment", visibility: "small" },
-  { column: "attempt", label: "attempt", visibility: "medium" },
-  { column: "time", label: "time", numeric: true, visibility: "small" },
-  { column: "age", label: "age", numeric: true, visibility: "small" },
-  { column: "target", label: "target", visibility: "medium" },
-  { column: "id", label: "id", visibility: "large" },
+const HEADERS: readonly { column: Column; label: string; numeric?: boolean }[] = [
+  { column: "run", label: "Run" },
+  { column: "experiment", label: "Experiment" },
+  { column: "attempts", label: "Attempts", numeric: true },
+  { column: "duration", label: "Duration", numeric: true },
+  { column: "finished", label: "Finished" },
+  { column: "target", label: "Target" },
+  { column: "id", label: "Run id" },
 ];
+
+const SKELETON_ROWS = 5;
 
 export const WorkspaceRunsTable = ({
   runs,
+  loading = false,
   previewedKey,
   onPreview,
   onOpen,
@@ -292,8 +277,10 @@ export const WorkspaceRunsTable = ({
   onSelectionChange,
   sort,
   onSortChange,
+  columns = DEFAULT_COLUMNS,
+  rowActions,
 }: WorkspaceRunsTableProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+  const styles = useLayoutStyles();
 
   const [now] = useState(() => Date.now());
   const rows = useMemo(() => {
@@ -301,15 +288,18 @@ export const WorkspaceRunsTable = ({
     return built.sort(
       (left, right) =>
         compare(sortValue(left, sort.column), sortValue(right, sort.column)) * sort.dir ||
-        compare(left.title, right.title),
+        compare(left.label, right.label),
     );
   }, [runs, now, sort]);
+  const headers = HEADERS.filter((header) => header.column === "run" || columns.has(header.column));
   const order = useMemo(() => rows.map((row) => row.key), [rows]);
   const select = (index: number, modifiers: { shift: boolean; meta: boolean }): void =>
     onSelectionChange(nextSelection(selection, index, order, modifiers));
   const allSelected = rows.length > 0 && rows.every((row) => selection.selected.has(row.key));
+  const someSelected = !allSelected && rows.some((row) => selection.selected.has(row.key));
 
   const onRowClick = (event: MouseEvent, row: Row, index: number): void => {
+    if ((event.target as HTMLElement).closest("button, input, [role=menu]")) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey) {
       select(index, { shift: event.shiftKey, meta: event.metaKey || event.ctrlKey });
       return;
@@ -338,14 +328,99 @@ export const WorkspaceRunsTable = ({
     }
   };
 
+  const cell = (row: Row, column: Column): JSX.Element | null => {
+    if (!columns.has(column)) return null;
+    switch (column) {
+      case "experiment":
+        return (
+          <TableCell key={column} className={styles.td}>
+            {row.run.experimentName}
+          </TableCell>
+        );
+      case "attempts":
+        return (
+          <TableCell key={column} className={styles.numeric}>
+            {row.attempts > 0 ? row.attempts : ""}
+          </TableCell>
+        );
+      case "duration":
+        return (
+          <TableCell key={column} className={styles.numeric}>
+            {formatDuration(row.seconds)}
+          </TableCell>
+        );
+      case "finished":
+        return (
+          <TableCell
+            key={column}
+            className={styles.td}
+            title={row.finishedAt === null ? undefined : new Date(row.finishedAt).toLocaleString()}
+          >
+            {row.finishedAt === null ? "" : formatRelative(new Date(row.finishedAt).toISOString())}
+          </TableCell>
+        );
+      case "target":
+        return (
+          <TableCell key={column} className={styles.td}>
+            {row.target ?? ""}
+          </TableCell>
+        );
+      case "id":
+        return (
+          <TableCell key={column} className={mergeClasses(styles.td, styles.jobId)}>
+            {row.run.id}
+          </TableCell>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const menu = (row: Row): JSX.Element | null =>
+    rowActions ? (
+      <Menu positioning="below-end">
+        <MenuTrigger disableButtonEnhancement>
+          <Button
+            appearance="subtle"
+            size="small"
+            aria-label={`Actions for ${row.label}`}
+            icon={<MoreHorizontalRegular />}
+            className={mergeClasses("runs-row-menu", styles.menuButton)}
+          />
+        </MenuTrigger>
+        <MenuPopover>
+          <MenuList>
+            <MenuItem onClick={() => rowActions.onOpen(row.run)}>Open run</MenuItem>
+            <MenuItem onClick={() => rowActions.onOpenMetrics(row.run)}>Open in Metrics</MenuItem>
+            <MenuItem
+              disabled={!row.jobId}
+              onClick={() => rowActions.onCopyJobId(row.run, row.jobId)}
+            >
+              Copy job id
+            </MenuItem>
+            <MenuItem onClick={() => rowActions.onCopyPath(row.run)}>Copy run path</MenuItem>
+            <MenuDivider />
+            <MenuItem
+              disabled={Boolean(rowActions.deleteDeniedReason)}
+              title={rowActions.deleteDeniedReason ?? undefined}
+              onClick={() => rowActions.onDelete(row.run)}
+            >
+              Delete run…
+            </MenuItem>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+    ) : null;
+
   return (
-    <Table aria-label="Runs" className={layoutStyles.runs}>
-      <TableHeader className={layoutStyles.thead}>
+    <Table aria-label="Runs" aria-busy={loading || undefined} className={styles.runs}>
+      <TableHeader className={styles.thead}>
         <TableRow>
-          <TableHeaderCell scope="col" className={layoutStyles.th}>
+          <TableHeaderCell scope="col" className={mergeClasses(styles.th, styles.check)}>
             <Checkbox
               aria-label={allSelected ? "Deselect all runs" : "Select all runs"}
-              checked={allSelected}
+              checked={allSelected ? true : someSelected ? "mixed" : false}
+              disabled={rows.length === 0}
               onChange={() =>
                 onSelectionChange({
                   selected: allSelected ? new Set() : new Set(order),
@@ -354,7 +429,7 @@ export const WorkspaceRunsTable = ({
               }
             />
           </TableHeaderCell>
-          {HEADERS.map((header) => {
+          {headers.map((header) => {
             const active = sort.column === header.column;
             return (
               <TableHeaderCell
@@ -363,88 +438,102 @@ export const WorkspaceRunsTable = ({
                 sortable
                 sortDirection={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                 className={mergeClasses(
-                  layoutStyles.workspaceRunsTableTh,
-                  header.column === "run" && layoutStyles.description,
-                  header.visibility && layoutStyles[header.visibility],
+                  styles.th,
+                  header.column === "run" ? styles.description : styles.wide,
                 )}
                 button={{
-                  className: header.numeric ? layoutStyles.numericHeading : undefined,
-                  title: header.column === "status" ? "Sort by status" : undefined,
+                  className: header.numeric ? styles.numericHeading : undefined,
                   onClick: () =>
-                    onSortChange({ column: header.column, dir: active && sort.dir === 1 ? -1 : 1 }),
+                    onSortChange({
+                      column: header.column,
+                      dir: active
+                        ? sort.dir === 1
+                          ? -1
+                          : 1
+                        : header.column === "finished"
+                          ? -1
+                          : 1,
+                    }),
                 }}
               >
                 {header.label}
               </TableHeaderCell>
             );
           })}
+          <TableHeaderCell scope="col" className={mergeClasses(styles.th, styles.menuCell)}>
+            <span hidden>Actions</span>
+          </TableHeaderCell>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row, index) => {
-          const selected = selection.selected.has(row.key);
-          const previewed = previewedKey === row.key;
-          return (
-            <TableRow
-              key={row.key}
-              tabIndex={0}
-              aria-selected={selected}
-              aria-label={`${row.title} · ${STATUS[normalizeStatus(row.status)].word}`}
-              onClick={(event) => onRowClick(event, row, index)}
-              onDoubleClick={(event) => {
-                if ((event.target as HTMLElement).closest("input")) return;
-                onOpen(row.run);
-              }}
-              onKeyDown={(event) => onRowKey(event, row, index)}
-              className={mergeClasses(
-                layoutStyles.tr,
-                selected && layoutStyles.workspaceRunsTableTr,
-                previewed && !selected && layoutStyles.workspaceRunsTableTr2,
-              )}
-            >
-              <TableCell className={layoutStyles.td}>
-                <Checkbox
-                  aria-label={`${selected ? "Deselect" : "Select"} ${row.title}`}
-                  checked={selected}
-                  onClick={(event) => event.stopPropagation()}
-                  onChange={() => select(index, { shift: false, meta: true })}
-                />
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd}>
-                <StatusIcon status={row.status} />
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd2}>
-                <span className={layoutStyles.runName} title={row.title}>
-                  {row.title}
-                </span>
-                <span className={layoutStyles.caption}>
-                  {row.run.experimentName}
-                  {row.seconds === null ? "" : ` · ${formatDuration(row.seconds)}`}
-                  {row.at === null ? "" : ` · ${formatRelative(new Date(row.at).toISOString())}`}
-                </span>
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd3}>
-                <span className={layoutStyles.workspaceRunsTableText}>{row.run.projectName} ›</span>{" "}
-                {row.run.experimentName}
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd4}>
-                {row.attempt ?? "—"}
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd5}>
-                {row.seconds === null ? "—" : formatDuration(row.seconds)}
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd6}>
-                {row.at === null
-                  ? "—"
-                  : formatRelative(new Date(row.at).toISOString()).replace(/ ago$/, "")}
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd7}>
-                {row.target ?? "—"}
-              </TableCell>
-              <TableCell className={layoutStyles.workspaceRunsTableTd8}>{row.run.id}</TableCell>
-            </TableRow>
-          );
-        })}
+        {loading && rows.length === 0
+          ? Array.from({ length: SKELETON_ROWS }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows have no identity.
+              <TableRow key={index} className={styles.tr} aria-hidden>
+                <TableCell className={styles.check}>
+                  <Skeleton>
+                    <SkeletonItem shape="square" size={16} />
+                  </Skeleton>
+                </TableCell>
+                {headers.map((header) => (
+                  <TableCell key={header.column} className={styles.td}>
+                    <Skeleton>
+                      <SkeletonItem
+                        className={styles.skeletonBar}
+                        style={{
+                          width: header.column === "run" ? `${40 + ((index * 13) % 30)}%` : "4rem",
+                        }}
+                      />
+                    </Skeleton>
+                  </TableCell>
+                ))}
+                <TableCell className={styles.menuCell} />
+              </TableRow>
+            ))
+          : rows.map((row, index) => {
+              const selected = selection.selected.has(row.key);
+              const previewed = previewedKey === row.key;
+              const word = STATUS[normalizeStatus(row.status)].word;
+              return (
+                <TableRow
+                  key={row.key}
+                  tabIndex={0}
+                  aria-selected={selected}
+                  aria-label={`${row.label}${row.jobId ? ` ${row.jobId}` : ""} · ${word}`}
+                  onClick={(event) => onRowClick(event, row, index)}
+                  onDoubleClick={(event) => {
+                    if ((event.target as HTMLElement).closest("input, button")) return;
+                    onOpen(row.run);
+                  }}
+                  onKeyDown={(event) => onRowKey(event, row, index)}
+                  className={mergeClasses(
+                    styles.tr,
+                    selected && styles.selected,
+                    previewed && styles.previewed,
+                  )}
+                >
+                  <TableCell className={styles.check}>
+                    <Checkbox
+                      aria-label={`${selected ? "Deselect" : "Select"} ${row.label}`}
+                      checked={selected}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => select(index, { shift: false, meta: true })}
+                    />
+                  </TableCell>
+                  <TableCell className={styles.run}>
+                    <span className={styles.runLine}>
+                      <StatusIcon status={row.status} />
+                      <span className={styles.label} title={row.label}>
+                        {row.label}
+                      </span>
+                      {row.jobId ? <span className={styles.jobId}>{row.jobId}</span> : null}
+                    </span>
+                  </TableCell>
+                  {headers.slice(1).map((header) => cell(row, header.column))}
+                  <TableCell className={styles.menuCell}>{menu(row)}</TableCell>
+                </TableRow>
+              );
+            })}
       </TableBody>
     </Table>
   );

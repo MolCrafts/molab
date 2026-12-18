@@ -34,6 +34,12 @@ export const runFinishedAt = (run: WorkspaceRunRow): string | null => {
   return values[0] ?? null;
 };
 
+/** When the run's latest attempt finished: null while it is in flight (or never started). */
+export const runLatestFinishedAt = (run: WorkspaceRunRow): string | null => {
+  const latest = run.executions.slice().sort(newestFirst)[0];
+  return latest && parseInstant(latest.finishedAt) !== null ? latest.finishedAt : null;
+};
+
 export const runActivityAt = (run: WorkspaceRunRow): string => {
   const values = run.executions.flatMap((execution) => [
     execution.finishedAt,

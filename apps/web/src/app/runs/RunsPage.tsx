@@ -1,15 +1,20 @@
 /**
- * The workspace Runs tab (Figma L05-1 … L05-3): a filter bar, then one table
- * of every run. The side bar is the filter view (`RunsFacetPanel`); its picks
- * show in the bar as chips and the bar takes the same tokens as an
- * experiment's Runs (`status:` `project:` `target:` `started:` become picks,
- * anything else filters by title, parameters, project or experiment). The
- * count in the bar is the one place the filter's size is said. Selection swaps
- * the bar for the L03 selection bar.
+ * The workspace Runs page (Figma "Runs" 207:2187): a filter field with the
+ * run count and the Columns menu, the selection bar when runs are ticked,
+ * then one table of every run. The side bar is the filter view
+ * (`RunsFacetPanel`); its picks show in the field as chips and the field takes
+ * the same tokens as an experiment's Runs (`status:` `project:` `target:`
+ * `finished:` become picks, anything else filters by label, parameters,
+ * project or experiment). The breadcrumb names the page; there is no title row.
  */
 import {
   Button,
   Input,
+  Menu,
+  MenuItemCheckbox,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   makeStyles,
   mergeClasses,
   shorthands,
@@ -17,7 +22,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
-  ArrowSyncRegular,
+  ChevronDownRegular,
   DismissRegular,
   FilterRegular,
   VideoClipRegular,
@@ -25,91 +30,90 @@ import {
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { isSoftRemoteWait } from "@/api/errors";
-import { useCompareSet } from "@/app/compare";
-import { itemFromWorkspaceRunRow } from "@/app/compare/entries";
+import { runsApi } from "@/api";
+import { apiErrorMessage, isSoftRemoteWait } from "@/api/errors";
+import { usePermissions } from "@/app/auth";
 import { EntityPage } from "@/app/components/entity";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { runPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
+import { CompareSelectionBar } from "@/app/runs/openCompareInMetrics";
 import { runLabel } from "@/app/runs/runTitle";
-import { SelectionActions } from "@/app/runs/SelectionActions";
 import { CHART_GROUPS } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { toast } from "@/components/ui/toast";
+import { buildRunLabel } from "@/lib/format";
 import { applyFilters } from "./aggregates";
 import {
   type ArrayFilterKey,
   absorbFacetTokens,
   parseFilterParams,
+  setFinished,
   toggleArrayFilter,
-  toggleStarted,
   writeFilterParams,
 } from "./filterParams";
-import { runSummaryFromRow } from "./projections";
-import type { RunsStartedWindow, WorkspaceRunRow, WorkspaceRunsFilters } from "./types";
+import type { WorkspaceRunRow, WorkspaceRunsFilters } from "./types";
 import type { MultiSelectState } from "./useRunMultiSelect";
 import { useWorkspaceRuns } from "./useWorkspaceRuns";
 import {
+  type Column,
+  DEFAULT_COLUMNS,
   DEFAULT_RUNS_SORT,
+  OPTIONAL_COLUMNS,
   type RunsSort,
+  SORTABLE_COLUMNS,
   WorkspaceRunsTable,
   workspaceRunKey,
 } from "./WorkspaceRunsTable";
 
 const useLayoutStyles = makeStyles({
-  busy: {
-    animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
-    animationDuration: "2s",
-    animationIterationCount: "infinite",
-    animationTimingFunction: "linear",
-    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
-  },
-  icon: {
-    width: "1rem",
-    height: "1rem",
-  },
   column: {
     display: "flex",
     minHeight: "0",
     flex: "1",
     flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+    paddingTop: tokens.spacingVerticalL,
     backgroundColor: tokens.colorNeutralBackground1,
   },
   row: {
     display: "flex",
-    minHeight: "36px",
+    minHeight: "32px",
     flexShrink: "0",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: "4px",
   },
-  content: {
-    backgroundColor: tokens.colorBrandBackground2,
+  selectionRow: {
+    borderBottomStyle: "solid",
+    borderBottomWidth: "1px",
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingBlock: tokens.spacingVerticalXS,
   },
   filterField: {
-    width: "min(36rem, 100%)",
+    flex: "1",
     minWidth: "0",
     flexWrap: "wrap",
-  },
-  filterChips: {
-    maxWidth: "100%",
-    flexWrap: "wrap",
-    gap: tokens.spacingHorizontalXS,
   },
   activeFilter: {
     ...shorthands.borderColor(tokens.colorBrandStroke1),
   },
-  runsPageIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+  filterIcon: {
+    width: "16px",
+    height: "16px",
     flexShrink: "0",
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground3,
   },
-  runsPageRow2: {
+  chips: {
+    maxWidth: "100%",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalXS,
+  },
+  chip: {
     display: "inline-flex",
-    height: "20px",
+    height: "24px",
     alignItems: "center",
     gap: tokens.spacingHorizontalXXS,
     borderRadius: tokens.borderRadiusMedium,
@@ -120,61 +124,33 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground1,
   },
-  runsPageRow3: {
-    display: "flex",
-    width: "20px",
-    height: "20px",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: tokens.borderRadiusMedium,
-    color: tokens.colorNeutralForeground2,
-    "&:hover": {
-      color: tokens.colorNeutralForeground1,
-    },
-  },
-  runsPageIcon2: {
-    width: "12px",
-    height: "12px",
-  },
-  filterRuns: {
+  chipRemove: {
+    minWidth: "24px",
+    width: "24px",
     height: "24px",
+    padding: "0",
+    color: tokens.colorNeutralForeground3,
+  },
+  chipIcon: { width: "12px", height: "12px" },
+  filterInput: {
     minWidth: "96px",
-    flex: "1",
-    backgroundColor: "transparent",
-    fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground1,
-    "&::placeholder": {
-      fontFamily: tokens.fontFamilyBase,
-      color: tokens.colorNeutralForeground2,
-    },
+    "&::placeholder": { color: tokens.colorNeutralForeground3 },
   },
   caption: {
+    flexShrink: "0",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground3,
   },
-  runsPageCaption: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  runsPageContent3: {
-    paddingInline: tokens.spacingHorizontalXXL,
-  },
+  errorRow: { paddingInline: tokens.spacingHorizontalXXL },
   scrollArea: {
     minHeight: "0",
     flex: "1",
     overflow: "auto",
-  },
-  text: {
     paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalL,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
   },
 });
 
@@ -184,13 +160,29 @@ interface RunsPageProps {
 
 const EMPTY_SELECTION: MultiSelectState = { selected: new Set<string>(), anchor: null };
 
+const COLUMNS_KEY = "molab.runs.columns";
+
+const readColumns = (): Set<Column> => {
+  try {
+    const raw = window.localStorage.getItem(COLUMNS_KEY);
+    if (!raw) return new Set(DEFAULT_COLUMNS);
+    const picked = JSON.parse(raw) as unknown;
+    if (!Array.isArray(picked)) return new Set(DEFAULT_COLUMNS);
+    const known = new Set(OPTIONAL_COLUMNS.map((item) => item.column));
+    return new Set(picked.filter((value): value is Column => known.has(value as Column)));
+  } catch {
+    return new Set(DEFAULT_COLUMNS);
+  }
+};
+
 const parseSort = (raw: string | null): RunsSort => {
   const [column, dir] = (raw ?? "").split(":");
-  const columns = ["status", "run", "experiment", "attempt", "time", "age", "target", "id"];
-  return column && columns.includes(column)
-    ? { column: column as RunsSort["column"], dir: dir === "desc" ? -1 : 1 }
+  return column && (SORTABLE_COLUMNS as readonly string[]).includes(column)
+    ? { column: column as Column, dir: dir === "desc" ? -1 : 1 }
     : DEFAULT_RUNS_SORT;
 };
+
+const FILTER_EXAMPLE = "Filter, e.g.  system:peo_dp25_n4  kind:train-monitor  status:failed";
 
 interface Chip {
   key: string;
@@ -198,7 +190,7 @@ interface Chip {
   remove: (filters: WorkspaceRunsFilters) => WorkspaceRunsFilters;
 }
 
-/** The facet picks, as the bar's chips. */
+/** The facet picks, as the field's chips. */
 const chipsOf = (
   filters: WorkspaceRunsFilters,
   names: { projects: Map<string, string>; experiments: Map<string, string> },
@@ -218,19 +210,25 @@ const chipsOf = (
     ...picks("target", "target", (value) => value),
     ...picks("backend", "backend", (value) => value),
     ...picks("cluster", "cluster", (value) => value),
-    ...(filters.started ?? []).map((window: RunsStartedWindow) => ({
-      key: `started:${window}`,
-      label: `started:${window}`,
-      remove: (current: WorkspaceRunsFilters) => toggleStarted(current, window),
-    })),
+    ...(filters.finished
+      ? [
+          {
+            key: `finished:${filters.finished}`,
+            label: `finished:${filters.finished}`,
+            remove: (current: WorkspaceRunsFilters) => setFinished(current, null),
+          },
+        ]
+      : []),
   ];
 };
 
-export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
+export const RunsPage = ({ snapshot: _snapshot }: RunsPageProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { writeDeniedReason } = usePermissions();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const filters = useMemo<WorkspaceRunsFilters>(
     () => parseFilterParams(searchParams),
     [searchParams],
@@ -238,6 +236,19 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
   const sort = useMemo(() => parseSort(searchParams.get("sort")), [searchParams]);
   const { rows, truncated, unreachable, loading, error, refresh } = useWorkspaceRuns();
   const filteredRuns = useMemo(() => applyFilters(rows, filters), [rows, filters]);
+  const [columns, setColumns] = useState<Set<Column>>(readColumns);
+  const toggleColumn = (column: Column): void =>
+    setColumns((current) => {
+      const next = new Set(current);
+      if (next.has(column)) next.delete(column);
+      else next.add(column);
+      try {
+        window.localStorage.setItem(COLUMNS_KEY, JSON.stringify([...next]));
+      } catch {
+        // A private window keeps the choice for this page only.
+      }
+      return next;
+    });
 
   const setFilters = useCallback(
     (next: WorkspaceRunsFilters) =>
@@ -266,7 +277,7 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
     [rows],
   );
   const chips = chipsOf(filters, names);
-  // The bar edits the free tokens; facet tokens are absorbed into picks on ↵ and on blur.
+  // The field edits the free tokens; facet tokens are absorbed into picks on ↵ and on blur.
   const [draft, setDraft] = useState(filters.q ?? "");
   useEffect(() => setDraft(filters.q ?? ""), [filters.q]);
   const projects = useMemo(
@@ -276,25 +287,8 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
   const commitDraft = (): void =>
     setFilters(absorbFacetTokens({ ...filters, q: undefined }, draft, projects));
 
-  const compare = useCompareSet();
   const [selection, setSelection] = useState<MultiSelectState>(EMPTY_SELECTION);
   const selectedRows = filteredRuns.filter((run) => selection.selected.has(workspaceRunKey(run)));
-  const workspaceLabels = useMemo(
-    () => new Map(snapshot.workspaces.map((ws) => [ws.key, ws.label])),
-    [snapshot.workspaces],
-  );
-  const compareSelected = (): void => {
-    compare.addMany(
-      selectedRows.map((run) =>
-        itemFromWorkspaceRunRow(run, {
-          key: run.workspaceKey,
-          label: workspaceLabels.get(run.workspaceKey) ?? run.workspaceKey,
-        }),
-      ),
-    );
-    setSelection(EMPTY_SELECTION);
-    navigate("/compare");
-  };
 
   // The highlighted row is the one the Preview shows (L12).
   const preview = usePreview();
@@ -317,6 +311,30 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
     label: runLabel(run),
   });
 
+  const copy = (text: string, what: string): void => {
+    void navigator.clipboard.writeText(text);
+    toast(`Copied ${what}`);
+  };
+  const deleteRun = async (run: WorkspaceRunRow): Promise<void> => {
+    const { label, jobId } = buildRunLabel(run.parameters, runLabel(run));
+    const named = jobId ? `${label} ${jobId}` : label;
+    const confirmed = await confirm({
+      title: `Delete run “${named}”?`,
+      description: `Its attempts, logs and files in ${run.experimentName} are removed. A run that is still active, has registered products or is cited by a document is kept, and molab says why.`,
+      confirmLabel: "Delete run",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    try {
+      await runsApi.deleteRun(run.projectId, run.experimentId, run.id);
+      toast.success(`Deleted ${named}`);
+      setSelection(EMPTY_SELECTION);
+      refresh();
+    } catch (err) {
+      toast.error("Could not delete the run.", apiErrorMessage(err, "The server refused."));
+    }
+  };
+
   const count =
     filteredRuns.length === rows.length
       ? `${rows.length} runs`
@@ -327,109 +345,101 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
   ]
     .filter(Boolean)
     .join(" · ");
+  const firstLoad = loading && rows.length === 0;
 
   return (
-    <EntityPage
-      icon={VideoClipRegular}
-      title="Runs"
-      actions={
-        <Button
-          onClick={refresh}
-          disabled={loading}
-          appearance="subtle"
-          size="small"
-          aria-label={loading ? "Refreshing runs" : "Refresh runs"}
-          title={loading ? "Refreshing runs" : "Refresh runs"}
-          icon={
-            <ArrowSyncRegular
-              aria-hidden
-              className={mergeClasses(layoutStyles.icon, loading && layoutStyles.busy)}
-            />
-          }
-        />
-      }
-    >
+    <EntityPage icon={VideoClipRegular} title="Runs" headerless>
       <div className={layoutStyles.column}>
-        <div
-          className={mergeClasses(
-            layoutStyles.row,
-            selectedRows.length > 0 && layoutStyles.content,
+        <div className={layoutStyles.row}>
+          <Input
+            className={mergeClasses(
+              layoutStyles.filterField,
+              (chips.length > 0 || !!filters.q) && layoutStyles.activeFilter,
+            )}
+            input={{ className: layoutStyles.filterInput }}
+            contentBefore={{
+              className: layoutStyles.chips,
+              children: (
+                <>
+                  <FilterRegular aria-hidden className={layoutStyles.filterIcon} />
+                  {chips.map((chip) => (
+                    <span key={chip.key} className={layoutStyles.chip}>
+                      {chip.label}
+                      <Tooltip content={`Remove ${chip.label}`} relationship="label">
+                        <Button
+                          appearance="transparent"
+                          type="button"
+                          aria-label={`Remove ${chip.label}`}
+                          onClick={() => setFilters(chip.remove(filters))}
+                          className={layoutStyles.chipRemove}
+                          icon={<DismissRegular aria-hidden className={layoutStyles.chipIcon} />}
+                        />
+                      </Tooltip>
+                    </span>
+                  ))}
+                </>
+              ),
+            }}
+            type="search"
+            aria-label="Filter runs"
+            placeholder={chips.length > 0 ? "" : FILTER_EXAMPLE}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commitDraft}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") commitDraft();
+              if (event.key === "Backspace" && draft === "" && chips.length > 0) {
+                setFilters((chips.at(-1) as Chip).remove(filters));
+              }
+            }}
+          />
+          {firstLoad ? null : (
+            <span className={layoutStyles.caption}>
+              {count}
+              {trouble ? ` · ${trouble}` : ""}
+            </span>
           )}
-        >
-          {selectedRows.length > 0 ? (
-            <SelectionActions
-              runs={selectedRows.map(runSummaryFromRow)}
-              compareDisabledReason={null}
-              onCompare={compareSelected}
-              onClear={() => setSelection(EMPTY_SELECTION)}
-              onChanged={() => {
-                setSelection(EMPTY_SELECTION);
-                refresh();
-              }}
-            />
-          ) : (
-            <>
-              <Input
-                appearance="underline"
-                className={mergeClasses(
-                  layoutStyles.filterField,
-                  (chips.length > 0 || !!filters.q) && layoutStyles.activeFilter,
-                )}
-                input={{ className: layoutStyles.filterRuns }}
-                contentBefore={{
-                  className: layoutStyles.filterChips,
-                  children: (
-                    <>
-                      <FilterRegular aria-hidden className={layoutStyles.runsPageIcon} />
-                      {chips.map((chip) => (
-                        <span key={chip.key} className={layoutStyles.runsPageRow2}>
-                          {chip.label}
-                          <Tooltip content={`Remove ${chip.label}`} relationship="label">
-                            <Button
-                              appearance="transparent"
-                              type="button"
-                              aria-label={`Remove ${chip.label}`}
-                              onClick={() => setFilters(chip.remove(filters))}
-                              className={layoutStyles.runsPageRow3}
-                            >
-                              <DismissRegular aria-hidden className={layoutStyles.runsPageIcon2} />
-                            </Button>
-                          </Tooltip>
-                        </span>
-                      ))}
-                    </>
-                  ),
-                }}
-                type="search"
-                aria-label="Filter runs"
-                placeholder={
-                  chips.length > 0
-                    ? ""
-                    : "Filter  status:  project:  target:  driver:  timestep_fs>"
-                }
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onBlur={commitDraft}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") commitDraft();
-                  if (event.key === "Backspace" && draft === "" && chips.length > 0) {
-                    setFilters((chips.at(-1) as Chip).remove(filters));
-                  }
-                }}
-              />
-              <span className={layoutStyles.caption}>{count}</span>
-              {trouble ? <span className={layoutStyles.runsPageCaption}>· {trouble}</span> : null}
-            </>
-          )}
+          <Menu checkedValues={{ columns: [...columns] }} positioning="below-end">
+            <MenuTrigger disableButtonEnhancement>
+              <Button icon={<ChevronDownRegular />} iconPosition="after">
+                Columns
+              </Button>
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {OPTIONAL_COLUMNS.map((item) => (
+                  <MenuItemCheckbox
+                    key={item.column}
+                    name="columns"
+                    value={item.column}
+                    onClick={() => toggleColumn(item.column)}
+                  >
+                    {item.label}
+                  </MenuItemCheckbox>
+                ))}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
         </div>
+        {selectedRows.length > 0 ? (
+          <div className={mergeClasses(layoutStyles.row, layoutStyles.selectionRow)}>
+            <CompareSelectionBar
+              runs={selectedRows}
+              experimentName={(id) => names.experiments.get(id) ?? id}
+              onClear={() => setSelection(EMPTY_SELECTION)}
+            />
+          </div>
+        ) : null}
         {error && !isSoftRemoteWait(error) ? (
-          <div className={layoutStyles.runsPageContent3}>
+          <div className={layoutStyles.errorRow}>
             <ErrorBar sentence="Could not load runs." detail={error} />
           </div>
         ) : null}
         <div className={layoutStyles.scrollArea}>
           <WorkspaceRunsTable
             runs={filteredRuns}
+            loading={firstLoad}
+            columns={columns}
             previewedKey={previewedKey}
             onPreview={(run) => preview.preview(runTarget(run))}
             onOpen={(run, background = false) => preview.open(runTarget(run), { background })}
@@ -437,6 +447,15 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
             onSelectionChange={setSelection}
             sort={sort}
             onSortChange={setSort}
+            rowActions={{
+              onOpen: (run) => preview.open(runTarget(run)),
+              onOpenMetrics: (run) =>
+                void navigate(runPath(run.projectId, run.experimentId, run.id, "metrics")),
+              onCopyJobId: (_run, jobId) => copy(jobId, "job id"),
+              onCopyPath: (run) => copy(run.path, "run path"),
+              onDelete: (run) => void deleteRun(run),
+              deleteDeniedReason: writeDeniedReason,
+            }}
           />
           {!loading && !error && !filteredRuns.length && (
             <EmptyState
@@ -463,6 +482,7 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
           )}
         </div>
       </div>
+      {confirmDialog}
     </EntityPage>
   );
 };

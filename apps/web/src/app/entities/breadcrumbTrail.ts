@@ -67,7 +67,35 @@ const shownAttempt = (
   ];
 };
 
+/**
+ * Sections that belong to the workspace, not to a project: their trail starts
+ * "Workspace ›" (Runs, Knowledge, Settings, Files). A project's pages start at
+ * the project ("distil-mace-les"), with nothing above it.
+ */
+export const WORKSPACE_SECTIONS: ReadonlySet<string> = new Set([
+  "runs",
+  "knowledge",
+  "settings",
+  "workspace",
+]);
+
+const WORKSPACE_ROOT: BreadcrumbItem = item("section", "Workspace");
+
 export const buildTrail = (
+  selection: Selection | null,
+  leftPanelView: LeftPanelView,
+  snapshot: TrailSnapshot,
+): BreadcrumbItem[] => {
+  const trail = sectionTrail(selection, leftPanelView, snapshot);
+  const workspacePage =
+    WORKSPACE_SECTIONS.has(leftPanelView) &&
+    (!selection ||
+      selection.objectType === "knowledge" ||
+      selection.objectType === "workspace-file");
+  return workspacePage && trail.length > 0 ? [WORKSPACE_ROOT, ...trail] : trail;
+};
+
+const sectionTrail = (
   selection: Selection | null,
   leftPanelView: LeftPanelView,
   snapshot: TrailSnapshot,
