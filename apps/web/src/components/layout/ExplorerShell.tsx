@@ -1,7 +1,6 @@
 import {
   Button,
   Caption1Strong,
-  Divider,
   Menu,
   MenuDivider,
   MenuItem,
@@ -32,6 +31,7 @@ const useStyles = makeStyles({
     flexShrink: 0,
     backgroundColor: tokens.colorNeutralBackground2,
   },
+  spacer: { flexGrow: 1 },
   footer: { marginTop: "auto", display: "grid", gap: tokens.spacingVerticalXS },
   column: {
     display: "flex",
@@ -121,7 +121,8 @@ export function LeftIconRail({
     >
       {items.map((item) => (
         <Fragment key={item.id}>
-          {item.separatorBefore && <Divider />}
+          {/* The secondary group sits at the foot, with no rule above it (frames). */}
+          {item.separatorBefore && <div aria-hidden className={styles.spacer} />}
           {itemButton(item)}
         </Fragment>
       ))}

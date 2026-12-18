@@ -85,9 +85,10 @@ export const NavigationRail = ({
   const footer = managementNavigationContribution() ?? null;
   return (
     <LeftIconRail
-      // No rule between the groups (frames): the secondary group sits at the foot.
-      items={items.map((contribution) => ({
+      items={items.map((contribution, index, all) => ({
         ...contribution,
+        separatorBefore:
+          contribution.placement === "secondary" && all[index - 1]?.placement !== "secondary",
         onIntent: () => prefetchNavigationView(contribution.id),
         disabledReason: contribution.id === "dashboard" ? DASHBOARD_UNAVAILABLE : undefined,
       }))}
