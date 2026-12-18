@@ -501,7 +501,7 @@ export class WorkspaceService {
      * Poll remote-index progress (file-count total → fetch done).
      *
      * Local workspaces return ``cached=false`` with idle progress. The UI
-     * status strip polls this while ``phase`` is ``counting`` / ``fetching``.
+     * status strip polls this while ``phase`` is ``fetching``.
      * @param molabSession
      * @returns CacheStatusResponse Successful Response
      * @throws ApiError

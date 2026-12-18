@@ -14,7 +14,6 @@ import { useMemo, useSyncExternalStore } from "react";
 import { type CompareItem, type CompareRef, isDescendantRef, itemKey } from "./types";
 
 export const STORAGE_KEY = "molab.selectionSet.v1";
-const LEGACY_STORAGE_KEY = "molab.compareSet.v1";
 
 export class SubtreeNotLoadedError extends Error {
   readonly ref: CompareRef;
@@ -85,13 +84,6 @@ export const mergeIntoBag = (
 
   return changed ? next : (current as CompareItem[]);
 };
-
-/** @deprecated Prefer mergeIntoBag — kept as an alias for run-only table adds. */
-export const addEntries = (
-  current: readonly CompareItem[],
-  incoming: readonly CompareItem[],
-  ctx?: MergeBagContext,
-): CompareItem[] => mergeIntoBag(current, incoming, ctx);
 
 export const removeEntry = (current: readonly CompareItem[], key: string): CompareItem[] => {
   const next = current.filter((entry) => itemKey(entry.ref) !== key);
@@ -171,7 +163,7 @@ const parseRef = (value: unknown): CompareRef | null => {
   const experimentId = value.experimentId;
   const runId = value.runId;
   if (typeof experimentId !== "string" || typeof runId !== "string") return null;
-  if (kind === "run" || kind === undefined) {
+  if (kind === "run") {
     return { kind: "run", workspaceKey, projectId, experimentId, runId };
   }
   return null;
@@ -216,30 +208,24 @@ export const parseStoredEntries = (raw: string | null): CompareItem[] => {
   }
 };
 
-const readStorage = (): { items: CompareItem[]; migratedFromLegacy: boolean } => {
+const readStorage = (): CompareItem[] => {
   try {
-    const current = globalThis.localStorage?.getItem(STORAGE_KEY);
-    if (current) return { items: parseStoredEntries(current), migratedFromLegacy: false };
-    const legacy = globalThis.localStorage?.getItem(LEGACY_STORAGE_KEY);
-    if (!legacy) return { items: [], migratedFromLegacy: false };
-    return { items: parseStoredEntries(legacy), migratedFromLegacy: true };
+    const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
+    return stored ? parseStoredEntries(stored) : [];
   } catch {
-    return { items: [], migratedFromLegacy: false };
+    return [];
   }
 };
 
 const writeStorage = (items: readonly CompareItem[]): void => {
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(items));
-    globalThis.localStorage?.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     // Quota or a blocked store: the in-memory set is still correct.
   }
 };
 
-const initial = readStorage();
-let entries: CompareItem[] = initial.items;
-if (initial.migratedFromLegacy) writeStorage(entries);
+let entries: CompareItem[] = readStorage();
 
 const subscribers = new Set<() => void>();
 

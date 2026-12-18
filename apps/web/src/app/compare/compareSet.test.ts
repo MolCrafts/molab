@@ -15,7 +15,6 @@ import {
   refKey,
 } from "./types";
 import {
-  addEntries,
   mergeIntoBag,
   parseStoredEntries,
   removeEntry,
@@ -207,22 +206,22 @@ describe("set transitions", () => {
   const c = runItem(runRef("pot-precision", "p2", "e2", "r3"));
 
   it("adds across workspaces, preserving insertion order", () => {
-    const next = addEntries(addEntries([], [a, b]), [c]);
+    const next = mergeIntoBag(mergeIntoBag([], [a, b]), [c]);
     expect(next.map((e) => (e.ref.kind === "run" ? e.ref.runId : ""))).toEqual(["r1", "r2", "r3"]);
   });
 
   it("ignores a re-add and keeps the original array identity", () => {
-    const first = addEntries([], [a, b]);
-    const second = addEntries(first, [a]);
+    const first = mergeIntoBag([], [a, b]);
+    const second = mergeIntoBag(first, [a]);
     expect(second).toBe(first);
   });
 
   it("dedupes within a single addMany batch", () => {
-    expect(addEntries([], [a, a, b])).toHaveLength(2);
+    expect(mergeIntoBag([], [a, a, b])).toHaveLength(2);
   });
 
   it("removes by key and no-ops on an absent key", () => {
-    const set = addEntries([], [a, b]);
+    const set = mergeIntoBag([], [a, b]);
     expect(
       removeEntry(set, itemKey(a.ref)).map((e) => (e.ref.kind === "run" ? e.ref.runId : "")),
     ).toEqual(["r2"]);
@@ -230,7 +229,7 @@ describe("set transitions", () => {
   });
 
   it("pins an execution without touching siblings", () => {
-    const set = addEntries([], [a, b]);
+    const set = mergeIntoBag([], [a, b]);
     const next = setEntryExecution(set, itemKey(a.ref), "e02");
     expect(next[0].executionId).toBe("e02");
     expect(next[1]).toBe(set[1]);
@@ -322,22 +321,13 @@ describe("parseStoredEntries", () => {
     expect(parsed[0].ref.kind).toBe("run");
   });
 
-  it("migrates a compareSet.v1 run object without kind as run-kind with category null", () => {
+  it("drops a stored entry whose ref names no kind", () => {
     const raw = JSON.stringify([
       {
         ref: { workspaceKey: "lab-v3", projectId: "p", experimentId: "e", runId: "r" },
         selected: false,
       },
     ]);
-    const [restored] = parseStoredEntries(raw);
-    expect(restored.ref).toEqual({
-      kind: "run",
-      workspaceKey: "lab-v3",
-      projectId: "p",
-      experimentId: "e",
-      runId: "r",
-    });
-    expect(restored.category).toBeNull();
-    expect(restored.executionId).toBeNull();
+    expect(parseStoredEntries(raw)).toEqual([]);
   });
 });

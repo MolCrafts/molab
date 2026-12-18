@@ -1,12 +1,6 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  experimentPath,
-  knowledgePath,
-  legacyCompareRedirect,
-  projectPath,
-  runPath,
-} from "@/app/entities/paths";
+import { experimentPath, knowledgePath, projectPath, runPath } from "@/app/entities/paths";
 import { getNavigationContribution, leftPanelViewFromPath } from "@/app/navigation/sections";
 import type {
   ExperimentView,
@@ -383,11 +377,6 @@ export const useNavigationState = (snapshot: NavigationSnapshot): NavigationStat
     () => leftPanelViewFromPath(location.pathname),
     [location.pathname],
   );
-
-  useEffect(() => {
-    const redirect = legacyCompareRedirect(location.pathname, location.search);
-    if (redirect) navigate(redirect, { replace: true });
-  }, [location.pathname, location.search, navigate]);
 
   const selection = useMemo(
     () => buildSelectionFromLocation(location.pathname, searchParams),

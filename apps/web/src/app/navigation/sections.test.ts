@@ -74,13 +74,10 @@ describe("navigation contributions", () => {
     expect(navigationVisibleAtScope("settings", "workspace.run")).toBe(true);
   });
 
-  it("matches canonical and compatibility paths", () => {
+  it("maps each section's paths, and an unknown or retired path to Projects", () => {
     expect(leftPanelViewFromPath("/")).toBe("dashboard");
     expect(leftPanelViewFromPath("/dashboard")).toBe("dashboard");
     expect(leftPanelViewFromPath("/projects/p/experiments/e/workflow")).toBe("projects");
-    expect(leftPanelViewFromPath("/experiments/e")).toBe("projects");
-    expect(leftPanelViewFromPath("/experiments/e/runs/r")).toBe("projects");
-    expect(leftPanelViewFromPath("/run/r")).toBe("projects");
     expect(leftPanelViewFromPath("/runs?view=timeline")).toBe("runs");
     expect(leftPanelViewFromPath("/activity")).toBe("projects");
     expect(leftPanelViewFromPath("/workflows/legacy")).toBe("projects");

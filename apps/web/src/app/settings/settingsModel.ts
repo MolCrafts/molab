@@ -83,10 +83,7 @@ export const categoryFromPath = (pathname: string, known: readonly string[]): st
   const rest = pathname.startsWith(`${SETTINGS_ROOT}/`)
     ? decodeURIComponent(pathname.slice(SETTINGS_ROOT.length + 1).split("/")[0] ?? "")
     : "";
-  // The pre-L11 ids still land on their page.
-  const legacy: Record<string, string> = { "ui-plugins": "plugins" };
-  const id = legacy[rest] ?? rest;
-  return known.includes(id) ? id : DEFAULT_CATEGORY;
+  return known.includes(rest) ? rest : DEFAULT_CATEGORY;
 };
 
 /** Every word of the query appears in the entry's title, description or keywords. */
