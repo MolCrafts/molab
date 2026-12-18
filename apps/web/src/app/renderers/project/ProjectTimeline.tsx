@@ -6,7 +6,7 @@
  * closes the window; the legend lists only the statuses drawn. Experiments
  * without runs share one row at the bottom.
  */
-import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { Link, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
 import type { ProjectTimeline as Timeline } from "@/app/renderers/project/overviewModel";
 import type { WorkspaceRunRow } from "@/app/runs/types";
@@ -71,18 +71,11 @@ const useStyles = makeStyles({
     minHeight: "20px",
   },
   groupName: {
-    appearance: "none",
-    border: "none",
-    background: "none",
-    padding: 0,
-    cursor: "pointer",
     color: tokens.colorNeutralForeground1,
     fontFamily: tokens.fontFamilyBase,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     fontWeight: tokens.fontWeightSemibold,
-    "&:hover": { textDecorationLine: "underline" },
-    "&:focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}` },
   },
   counts: { display: "inline-flex", gap: tokens.spacingHorizontalS },
   count: {
@@ -95,9 +88,6 @@ const useStyles = makeStyles({
     "& svg": { width: "12px", height: "12px" },
   },
   laneLabel: {
-    appearance: "none",
-    border: "none",
-    background: "none",
     display: "flex",
     alignItems: "baseline",
     gap: tokens.spacingHorizontalXS,
@@ -239,13 +229,14 @@ export const ProjectTimeline = ({
         {timeline.groups.map((group) => (
           <div key={group.experiment.id} className={styles.group}>
             <div className={styles.groupHead}>
-              <button
-                type="button"
+              <Link
+                as="button"
+                appearance="subtle"
                 className={styles.groupName}
                 onClick={() => onOpenExperiment(group.experiment.id)}
               >
                 {group.experiment.name}
-              </button>
+              </Link>
               <span className={styles.counts}>
                 {group.byStatus.map(({ status, count }) => (
                   <span key={status} className={styles.count}>
@@ -264,15 +255,16 @@ export const ProjectTimeline = ({
               const when = `${formatDateTime(first)} to ${formatDateTime(last)}`;
               return (
                 <div key={lane.run.id} style={{ display: "contents" }}>
-                  <button
-                    type="button"
+                  <Link
+                    as="button"
+                    appearance="subtle"
                     className={styles.laneLabel}
                     title={`${name} · ${statusWord(lane.status)} · ${when}`}
                     onClick={() => onOpenRun(lane.run)}
                   >
                     <span className={styles.laneText}>{lane.label}</span>
                     {lane.jobId && <span className={styles.job}>{lane.jobId}</span>}
-                  </button>
+                  </Link>
                   <div
                     className={styles.track}
                     role="img"
@@ -309,13 +301,14 @@ export const ProjectTimeline = ({
           <div className={styles.empty}>
             {timeline.empty.map((experiment) => (
               <span key={experiment.id} className={styles.emptyItem}>
-                <button
-                  type="button"
+                <Link
+                  as="button"
+                  appearance="subtle"
                   className={styles.groupName}
                   onClick={() => onOpenExperiment(experiment.id)}
                 >
                   {experiment.name}
-                </button>
+                </Link>
                 <StatusIcon status="none" />
                 <span className={styles.muted}>No runs</span>
               </span>

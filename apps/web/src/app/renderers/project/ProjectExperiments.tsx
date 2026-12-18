@@ -54,18 +54,11 @@ const useStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   sort: {
-    appearance: "none",
-    border: "none",
-    background: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
+    minWidth: 0,
     padding: 0,
     paddingInlineStart: "28px",
     color: "inherit",
     font: "inherit",
-    cursor: "pointer",
-    "&:focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}` },
   },
   group: {
     height: "34px",
@@ -211,6 +204,7 @@ export const ProjectExperiments = ({
           className={styles.filter}
           contentBefore={<SearchRegular aria-hidden />}
           type="search"
+          appearance="underline"
           placeholder="Filter experiments"
           aria-label="Filter experiments"
           value={query}
@@ -234,14 +228,16 @@ export const ProjectExperiments = ({
               aria-sort={descending ? "descending" : "ascending"}
               scope="col"
             >
-              <button
-                type="button"
+              <Button
+                appearance="transparent"
+                size="small"
                 className={styles.sort}
+                icon={<SortIcon aria-hidden />}
+                iconPosition="after"
                 onClick={() => setDescending((value) => !value)}
               >
                 Experiment
-                <SortIcon aria-hidden />
-              </button>
+              </Button>
             </th>
             <th className={styles.th} scope="col">
               Status
