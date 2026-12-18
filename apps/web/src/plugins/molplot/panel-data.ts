@@ -8,6 +8,7 @@
  */
 
 import { formatDateTime, formatSpread, formatStep, isLogByDefault } from "@/lib/format";
+import { hitBudget, keepIndices, markHits, perLineBudget } from "./decimate";
 import type { PanelLine, PanelModel } from "./figure-model";
 import { normalizeSeries } from "./normalize";
 import {
@@ -138,7 +139,12 @@ export const processLine = (
 const xLabel = (x: number, axis: XAxis): string =>
   axis === "time" ? formatDateTime(x) : `step ${formatStep(x)}`;
 
-const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): PanelRow[] => {
+const lineRows = (
+  line: PanelLine,
+  normalised: boolean,
+  style: MolplotStyle,
+  maxPoints?: number,
+): PanelRow[] => {
   // A Time axis draws only what measured a wall clock; a position is no time.
   if (style.x === "time" && !line.series.timed) return [];
   const points = line.series.points;
@@ -153,8 +159,24 @@ const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): Pa
     ? new Map<number, number>()
     : new Map((line.series.spread ?? []).map((point) => [point.step, point.y]));
   const dot = line.mark === "errdot";
-  return points.map((point, index) => {
-    const x = style.x === "time" ? point.wall : point.step;
+  const xOf = (index: number) => {
+    const point = points[index] as (typeof points)[number];
+    return style.x === "time" ? point.wall : point.step;
+  };
+  // A row (and its tooltip text) only for the points drawn: smoothing above
+  // ran over every point, the choice below is made on plain numbers.
+  // Measurements (dots) are never thinned.
+  const kept =
+    maxPoints === undefined || dot
+      ? points.map((_, index) => index)
+      : keepIndices(
+          points.map((_, index) => xOf(index)),
+          y,
+          maxPoints,
+        );
+  return kept.map((index) => {
+    const point = points[index] as (typeof points)[number];
+    const x = xOf(index);
     const sd = spread.get(point.step);
     const value = dot ? raw[index] : y[index];
     const shown = sd === undefined ? formatScalar(point.y, format) : formatSpread(point.y, sd);
@@ -175,9 +197,25 @@ const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): Pa
   });
 };
 
-/** Every row of a panel's chart. */
+/** Every row of a panel's chart, one per point. */
 export const panelRows = (panel: PanelModel, style: MolplotStyle): PanelRow[] =>
   panel.lines.flatMap((line) => lineRows(line, panel.normalised, style));
+
+/**
+ * The rows a panel's chart draws: each line thinned to the chart's budget
+ * before its rows are built (`decimate.ts`), dense lines with a few hundred
+ * tooltip targets. What every series chart hands to Vega.
+ */
+export const panelChartRows = (panel: PanelModel, style: MolplotStyle): PanelRow[] => {
+  const perLine = perLineBudget(panel.lines.length);
+  const hits = hitBudget(perLine);
+  return panel.lines.flatMap((line) =>
+    markHits(
+      lineRows(line, panel.normalised, style, perLine),
+      line.mark === "errdot" ? Number.POSITIVE_INFINITY : hits,
+    ),
+  );
+};
 
 /** One legend entry per line that draws something: a series absent from the plot is never listed. */
 export const panelLegend = (

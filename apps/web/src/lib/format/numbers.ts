@@ -142,6 +142,22 @@ export const formatNumber = (value: number | null | undefined): string => {
   return formatSignificant(value);
 };
 
+/**
+ * Keys whose numbers name something rather than measure it: a seed, a job, an
+ * id, a port. Their digits print as written ("seed 1038999535"); grouping them
+ * like a quantity ("1 038 999 535") reads as an amount and breaks copy-paste.
+ */
+const IDENTIFIER_KEY =
+  /(^|[_.\-\s])(seed|seeds|rng|random_state|job|jobs|jobid|id|ids|pid|uid|gid|hash|rev|revision|commit|port|rank|node|slurm)$|_(id|ids)$/i;
+
+export const isIdentifierKey = (key: string): boolean => IDENTIFIER_KEY.test(key.trim());
+
+/** A parameter's number: as written when its key names an identifier, else `formatNumber`. */
+export const formatKeyedNumber = (key: string, value: number | null | undefined): string => {
+  if (!isNumber(value)) return "";
+  return isIdentifierKey(key) ? String(value) : formatNumber(value);
+};
+
 /** `sha256:1a2b…9f0e`: enough of a digest to tell two apart. */
 export const shortHash = (hash: string | null | undefined): string => {
   if (!hash) return "";

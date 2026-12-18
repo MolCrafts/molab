@@ -177,3 +177,41 @@ describe("chart conventions", () => {
     expect(panelLegend(rmse("errdot"), [])).toEqual([]);
   });
 });
+
+describe("panelChartRows", () => {
+  const long = (mark?: "errdot"): PanelModel => {
+    const base = panel(false);
+    const line = base.lines[0] as PanelModel["lines"][number];
+    const points = Array.from({ length: 2000 }, (_, i) => ({
+      step: i * 10_000,
+      wall: 1000 + i,
+      y: 300 + Math.sin(i / 40) * 50 + (i === 1234 ? 900 : 0),
+    }));
+    return {
+      ...base,
+      lines: [
+        { ...line, ...(mark ? { mark } : {}), series: { ...line.series, points, latest: 0 } },
+      ],
+    };
+  };
+
+  it("builds rows only for the points drawn, each identical to its full row", async () => {
+    const { panelChartRows } = await import("./panel-data");
+    const full = panelRows(long(), style());
+    const thin = panelChartRows(long(), style());
+    expect(thin.length).toBeLessThanOrEqual(600);
+    const byX = new Map(full.map((row) => [row.x, row]));
+    for (const row of thin) {
+      const { hit: _hit, ...rest } = row as typeof row & { hit?: boolean };
+      // Smoothing ran over the whole series: a kept row's value is the full row's.
+      expect(rest).toEqual(byX.get(row.x));
+    }
+    // The spike survives thinning (raw at step 12 340 000).
+    expect(thin.some((row) => row.x === 1234 * 10_000)).toBe(true);
+  });
+
+  it("never thins measurements", async () => {
+    const { panelChartRows } = await import("./panel-data");
+    expect(panelChartRows(long("errdot"), style())).toHaveLength(2000);
+  });
+});

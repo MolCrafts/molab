@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
-import { buildRunLabel, formatNumber } from "@/lib/format";
+import { buildRunLabel, formatKeyedNumber } from "@/lib/format";
 
 /** Key suffix → unit as printed. Case-sensitive: `_K` is kelvin, `_k` is not. */
 const UNIT_SUFFIXES: Readonly<Record<string, string>> = {
@@ -47,7 +47,9 @@ const SEPARATOR = " · ";
 export const formatParameter = (key: string, value: unknown): string => {
   if (typeof value === "number") {
     const unit = parameterUnit(key);
-    return unit ? `${formatNumber(value)} ${unit}` : `${key} ${formatNumber(value)}`;
+    return unit
+      ? `${formatKeyedNumber(key, value)} ${unit}`
+      : `${key} ${formatKeyedNumber(key, value)}`;
   }
   if (typeof value === "boolean") return value ? key : `no ${key}`;
   if (typeof value === "string") return value === "" ? `${key} ""` : value;
@@ -63,7 +65,7 @@ export const formatParameter = (key: string, value: unknown): string => {
 export const formatParameterValue = (key: string, value: unknown): string => {
   if (typeof value === "number") {
     const unit = parameterUnit(key);
-    return unit ? `${formatNumber(value)} ${unit}` : formatNumber(value);
+    return unit ? `${formatKeyedNumber(key, value)} ${unit}` : formatKeyedNumber(key, value);
   }
   if (typeof value === "string") return value;
   if (value === null || value === undefined) return "";

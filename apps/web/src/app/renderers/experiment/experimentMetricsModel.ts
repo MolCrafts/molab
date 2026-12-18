@@ -8,7 +8,13 @@
 
 import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFacts";
 import type { RunSeries } from "@/app/renderers/experiment/runSeriesModel";
-import { CHART_NEUTRAL, type ChartMode, categoryColor, temperatureColor } from "@/lib/chart-tokens";
+import {
+  CHART_CATEGORY_PALETTE,
+  CHART_NEUTRAL,
+  type ChartMode,
+  categoryColor,
+  temperatureColor,
+} from "@/lib/chart-tokens";
 import { buildTreeRowLabel, formatStepShort, sharedSystemPrefix } from "@/lib/format";
 import { yRange } from "@/plugins/molplot/axis-range";
 import {
@@ -17,6 +23,7 @@ import {
   type PanelLine,
   type PanelModel,
 } from "@/plugins/molplot/figure-model";
+import { DASH_PATTERNS } from "@/plugins/molplot/panel-data";
 import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 
 const SPREAD = /_(sd|std)$/;
@@ -78,6 +85,12 @@ const TEMPERATURE_KEYS = /^(t|temp|temperature)(_k)?$/i;
 export interface ColorGroup {
   value: string;
   color: string;
+  /**
+   * Line style: 0 (solid) for the first round of palette colours, then long
+   * and short dashes. More groups than colours (7 values of dp, 30 runs) still
+   * draw no two groups alike.
+   */
+  dash: number;
   runIds: string[];
 }
 
@@ -102,15 +115,40 @@ export const colorGroups = (
     const kelvin = Number(
       facts.find((fact) => groups.get(value)?.includes(fact.id))?.run.parameters?.[colorBy],
     );
+    const ramp = TEMPERATURE_KEYS.test(colorBy) && Number.isFinite(kelvin);
     return {
       value,
-      color:
-        TEMPERATURE_KEYS.test(colorBy) && Number.isFinite(kelvin)
-          ? temperatureColor(kelvin, mode)
-          : categoryColor(index, mode),
+      color: ramp ? temperatureColor(kelvin, mode) : categoryColor(index, mode),
+      dash: ramp
+        ? 0
+        : Math.floor(index / CHART_CATEGORY_PALETTE[mode].length) % DASH_PATTERNS.length,
       runIds: groups.get(value) ?? [],
     };
   });
+};
+
+/**
+ * The ids of at most `max` runs to draw, every group represented: groups take
+ * turns, in their own order, until the budget is spent. Taking the first `max`
+ * in list order could leave a whole value of the colour parameter (dp 50 of
+ * 39 cooling runs) off the chart without a word.
+ */
+export const spreadAcrossGroups = (groups: readonly ColorGroup[], max: number): string[] => {
+  const total = groups.reduce((sum, group) => sum + group.runIds.length, 0);
+  if (total <= max) return groups.flatMap((group) => group.runIds);
+  const picked: string[] = [];
+  for (let round = 0; picked.length < max; round += 1) {
+    let any = false;
+    for (const group of groups) {
+      const id = group.runIds[round];
+      if (id === undefined) continue;
+      any = true;
+      picked.push(id);
+      if (picked.length === max) break;
+    }
+    if (!any) break;
+  }
+  return picked;
 };
 
 /** A compared run in a legend or chip: "dp5_n4 · 500k" and its job id apart. */
@@ -200,7 +238,7 @@ export const metricPanels = (
         id: run.id,
         label: options.comparing ? runName : groupLabel(group),
         color: group.color,
-        dash: 0,
+        dash: group.dash,
         series: figureSeries(run, series, spread),
         mark: markOf(key),
       });
@@ -216,14 +254,20 @@ export const metricPanels = (
     };
     // One entry per label: a group of runs is one colour and one name.
     const legend: MetricLegendItem[] = [];
-    // In the colour groups' order (natural: dp5 before dp25), whatever order the runs came in.
-    const rank = new Map(groups.map((group, index) => [group.color, index]));
-    const ordered = options.comparing
-      ? lines
-      : [...lines].sort((a, b) => (rank.get(a.color) ?? 0) - (rank.get(b.color) ?? 0));
+    // In the groups' order (natural: 10 before 15 before 100), whatever order the runs
+    // came in. Ranked by group, not colour: colours repeat once groups outnumber them.
+    const rank = new Map(groups.map((group, index) => [group, index]));
+    const rankOf = (line: PanelLine) => rank.get(groupOf.get(line.id) as ColorGroup) ?? 0;
+    const ordered = options.comparing ? lines : [...lines].sort((a, b) => rankOf(a) - rankOf(b));
     for (const line of ordered) {
       if (legend.some((item) => item.label === line.label)) continue;
-      legend.push({ id: line.id, label: line.label, color: line.color, mark: "line", dash: 0 });
+      legend.push({
+        id: line.id,
+        label: line.label,
+        color: line.color,
+        mark: "line",
+        dash: line.dash,
+      });
     }
     if (options.comparing && lines.some((line) => (line.series.spread?.length ?? 0) > 0)) {
       legend.push({

@@ -14,7 +14,7 @@ import {
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { formatClock, formatDuration, formatNumber, parseInstant } from "@/lib/format";
+import { formatClock, formatDuration, formatKeyedNumber, parseInstant } from "@/lib/format";
 import type { TaskGraphJson, TaskNodeJson } from "@/plugins/workflow/task-graph-ir";
 
 /** A journal status (`completed`, `skipped`, none yet) in the vocabulary. */
@@ -59,7 +59,7 @@ export const resultFigures = (results: Record<string, unknown> | undefined): Res
     )
     .map(([key, value]) => ({
       key,
-      value: typeof value === "number" ? formatNumber(value) : String(value),
+      value: typeof value === "number" ? formatKeyedNumber(key, value) : String(value),
     }));
 
 export interface RunResultExecution {

@@ -233,3 +233,20 @@ describe("formatSize", () => {
     expect(formatSize(null)).toBe("");
   });
 });
+
+describe("identifier keys", () => {
+  it("prints a seed, job or id as written and groups a quantity", async () => {
+    const { formatKeyedNumber, isIdentifierKey } = await import("./numbers");
+    expect(formatKeyedNumber("seed", 1038999535)).toBe("1038999535");
+    expect(formatKeyedNumber("init_seed", 42)).toBe("42");
+    expect(formatKeyedNumber("job_id", 6852861)).toBe("6852861");
+    expect(formatKeyedNumber("port", 8011)).toBe("8011");
+    expect(formatKeyedNumber("steps", 500000)).toBe("500\u2009000");
+    expect(formatKeyedNumber("nc", 25)).toBe("25");
+    expect(formatKeyedNumber("seed", Number.NaN)).toBe("");
+    // A word that merely contains an identifier is not one.
+    expect(isIdentifierKey("speed")).toBe(false);
+    expect(isIdentifierKey("width")).toBe(false);
+    expect(isIdentifierKey("seeds")).toBe(true);
+  });
+});

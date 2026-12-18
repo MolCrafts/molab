@@ -44,6 +44,7 @@ import {
   panelAxes,
   parameterDiff,
   parameterDiffSentence,
+  spreadAcrossGroups,
   varyingKeys,
 } from "@/app/renderers/experiment/experimentMetricsModel";
 import type { RunFacts } from "@/app/renderers/experiment/runFacts";
@@ -53,14 +54,13 @@ import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { useUiTheme } from "@/lib/ui-theme";
 import { ChartLegend } from "@/plugins/molplot/ChartLegend";
-import { decimateRows } from "@/plugins/molplot/decimate";
 import { panelTitleOf } from "@/plugins/molplot/MolplotPanels";
 import {
   axisLabelExpr,
   DEFAULT_STYLE,
   logAxis,
   type MolplotStyle,
-  panelRows,
+  panelChartRows,
 } from "@/plugins/molplot/panel-data";
 import { seriesSpec } from "@/plugins/molplot/panel-spec";
 
@@ -133,7 +133,7 @@ const MetricChart = ({
 }): JSX.Element => {
   const styles = useStyles();
   const { panel, legend } = model;
-  const rows = useMemo(() => decimateRows(panelRows(panel, STYLE)), [panel]);
+  const rows = useMemo(() => panelChartRows(panel, STYLE), [panel]);
   const data = useMemo(() => ({ rows }), [rows]);
   const log = logAxis(STYLE, panel);
   const options = {
@@ -210,17 +210,19 @@ export const ExperimentMetrics = ({
   const [sharedX, setSharedX] = useState(false);
 
   const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
-  const sources = useMemo(
-    () =>
-      shown.flatMap((fact) => {
-        const run = runById.get(fact.id);
-        return run ? [{ run, label: fact.label, color: "" }] : [];
-      }),
-    [shown, runById],
-  );
+  const groups = useMemo(() => colorGroups(shown, colorBy, mode), [shown, colorBy, mode]);
+  // Past the read limit, every colour group keeps some of its runs.
+  const drawn = useMemo(() => spreadAcrossGroups(groups, MAX_SERIES_RUNS), [groups]);
+  const sources = useMemo(() => {
+    const factOf = new Map(shown.map((fact) => [fact.id, fact]));
+    return drawn.flatMap((id) => {
+      const run = runById.get(id);
+      const fact = factOf.get(id);
+      return run && fact ? [{ run, label: fact.label, color: "" }] : [];
+    });
+  }, [drawn, shown, runById]);
   const series = useRunSeries(sources, true);
 
-  const groups = useMemo(() => colorGroups(shown, colorBy, mode), [shown, colorBy, mode]);
   const panels = useMemo(
     () => metricPanels(series.runs, shown, groups, { comparing, colorBy, mode }),
     [series.runs, shown, groups, comparing, colorBy, mode],
@@ -390,17 +392,22 @@ export const ExperimentMetrics = ({
       <div className={layout.stack}>
         {header}
         {toolbar}
+        {/* Above the charts: what is not drawn must be said before what is. */}
+        {shown.length > drawn.length ? (
+          <span className={layout.caption}>
+            {drawn.length} of {shown.length} runs drawn
+            {colorBy === "run" ? "" : `, some of every ${colorBy}`}; filter by a parameter to see
+            the rest.
+          </span>
+        ) : null}
+        {series.failed + series.unreadable > 0 ? (
+          <span className={layout.caption}>
+            {series.failed + series.unreadable}{" "}
+            {series.failed + series.unreadable === 1 ? "run's" : "runs'"} metrics could not be read
+            in full; the run's Metrics tab says why.
+          </span>
+        ) : null}
         {body}
-        {sources.length > MAX_SERIES_RUNS ? (
-          <span className={layout.caption}>
-            Metrics of the first {MAX_SERIES_RUNS} runs; narrow the runs to see the rest.
-          </span>
-        ) : null}
-        {series.failed > 0 ? (
-          <span className={layout.caption}>
-            {series.failed} {series.failed === 1 ? "run's" : "runs'"} metrics could not be read.
-          </span>
-        ) : null}
       </div>
     </div>
   );

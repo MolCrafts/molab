@@ -43,3 +43,36 @@ describe("tooltip targets", () => {
     expect(out.find((row) => row.dot)?.hit).toBeUndefined();
   });
 });
+
+describe("decimateRows edge cases", () => {
+  it("drops points with no finite x and orders a shuffled line", () => {
+    const rows = line("a", 1000, (i) => i);
+    rows[10] = { key: "a", x: Number.NaN, y: 5 };
+    rows[0] = { key: "a", x: Number.POSITIVE_INFINITY, y: 0 };
+    const shuffled = [...rows].reverse();
+    const out = decimateRows(shuffled);
+    expect(out.every((row) => Number.isFinite(row.x))).toBe(true);
+    expect(out.every((row, i) => i === 0 || row.x >= (out[i - 1]?.x ?? 0))).toBe(true);
+    expect(out[0]?.x).toBe(10_000);
+    expect(out.at(-1)?.x).toBe(999 * 10_000);
+  });
+
+  it("shares one chart's budget among many lines", async () => {
+    const { MAX_POINTS_PER_CHART, MIN_POINTS_PER_LINE } = await import("./decimate");
+    const rows = Array.from({ length: 300 }, (_, k) => line(`r${k}`, 2000, (i) => i + k)).flat();
+    const out = decimateRows(rows);
+    expect(out.length).toBeLessThanOrEqual(
+      Math.max(MAX_POINTS_PER_CHART, 300 * MIN_POINTS_PER_LINE),
+    );
+    expect(new Set(out.map((row) => row.key)).size).toBe(300);
+  });
+
+  it("keeps a line of one point and a line whose points share one x", () => {
+    const one = [{ key: "a", x: 5, y: 1 }];
+    expect(decimateRows(one)).toEqual(one);
+    const flat = Array.from({ length: 1000 }, () => ({ key: "b", x: 7, y: Math.random() }));
+    const out = decimateRows(flat);
+    expect(out.length).toBeGreaterThanOrEqual(2);
+    expect(out.length).toBeLessThanOrEqual(600);
+  });
+});

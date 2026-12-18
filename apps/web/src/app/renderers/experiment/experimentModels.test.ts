@@ -214,3 +214,80 @@ describe("attentionCause", () => {
     );
   });
 });
+
+describe("colour groups past the palette", () => {
+  it("orders values naturally, never reuses a colour and dash, and ranks the legend by group", async () => {
+    const { colorGroups, metricPanels } = await import("./experimentMetricsModel");
+    const dps = [200, 10, 100, 15, 25, 50, 20, 400];
+    const runs = dps.map((dp) => run(`r${dp}`, { dp, seed: dp * 7 }));
+    const facts = factsOf(runs, NOW);
+    const groups = colorGroups(facts, "dp", "light");
+    expect(groups.map((group) => group.value)).toEqual([
+      "10",
+      "15",
+      "20",
+      "25",
+      "50",
+      "100",
+      "200",
+      "400",
+    ]);
+    const looks = groups.map((group) => `${group.color}/${group.dash}`);
+    expect(new Set(looks).size).toBe(groups.length);
+    expect(groups[0]?.dash).toBe(0);
+    expect(groups.at(-1)?.dash).toBe(1);
+    const series: RunSeries[] = runs.map((entry) => ({
+      id: entry.id,
+      label: entry.id,
+      color: "",
+      order: ["temp"],
+      units: new Map(),
+      series: [
+        {
+          key: "temp",
+          points: [
+            { x: 0, y: 1 },
+            { x: 1, y: 2 },
+          ],
+        } as unknown as ScalarSeries,
+      ],
+    }));
+    const [panel] = metricPanels(series, facts, groups, {
+      comparing: false,
+      colorBy: "dp",
+      mode: "light",
+    });
+    expect(panel?.legend.map((item) => item.label)).toEqual(groups.map((group) => group.value));
+    expect(panel?.legend.at(-1)?.dash).toBe(1);
+  });
+});
+
+describe("spreadAcrossGroups", () => {
+  it("keeps every group when the runs outnumber the budget", async () => {
+    const { spreadAcrossGroups } = await import("./experimentMetricsModel");
+    const group = (value: string, n: number) => ({
+      value,
+      color: "",
+      dash: 0,
+      runIds: Array.from({ length: n }, (_, i) => `${value}-${i}`),
+    });
+    // 39 cooling runs: dp 25 has 21 of them, dp 50 three, listed last.
+    const groups = [
+      group("10", 3),
+      group("15", 3),
+      group("20", 3),
+      group("25", 21),
+      group("50", 3),
+      group("100", 3),
+      group("200", 3),
+    ];
+    const picked = spreadAcrossGroups(groups, 30);
+    expect(picked).toHaveLength(30);
+    expect(new Set(picked).size).toBe(30);
+    for (const { value } of groups)
+      expect(picked.some((id) => id.startsWith(`${value}-`))).toBe(true);
+    // Under the budget: every run, in group order.
+    expect(spreadAcrossGroups([group("a", 2), group("b", 1)], 30)).toEqual(["a-0", "a-1", "b-0"]);
+    expect(spreadAcrossGroups([], 30)).toEqual([]);
+  });
+});

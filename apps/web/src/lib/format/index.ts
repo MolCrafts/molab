@@ -9,6 +9,7 @@ export { formatJobRange, jobIdsOf } from "./jobs";
 export { formatMetricName, formatMetricTitle, formatQuantity, isLogByDefault } from "./metric";
 export {
   formatInteger,
+  formatKeyedNumber,
   formatNumber,
   formatPercent,
   formatSignificant,
@@ -17,6 +18,7 @@ export {
   formatStep,
   formatStepShort,
   formatValue,
+  isIdentifierKey,
   shortHash,
   THIN_SPACE,
 } from "./numbers";

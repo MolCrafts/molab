@@ -126,6 +126,16 @@ export const claimableFiles = (
 };
 
 /**
+ * The largest file the browser downloads to chart. A log of several hundred
+ * MB would be pulled whole into one string and parsed on the page; past this
+ * it is reported, not read. A run that big writes `metrics.mlp.jsonl`, or the
+ * project registers a Python reader that ingest runs on the server.
+ */
+export const MAX_READ_BYTES = 64 * 1024 * 1024;
+
+const megabytes = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
+
+/**
  * Read every plottable file in one attempt.
  *
  * A reader that throws — a missing WASM export, an unreadable file — costs
@@ -154,6 +164,14 @@ export const readExecutionMetrics = async (
       revision: candidate.size,
       tailable: candidate.reader.tailable ?? false,
     };
+    if (candidate.size > MAX_READ_BYTES) {
+      sources.push({
+        ...base,
+        records: [],
+        error: `${megabytes(candidate.size)} is too large to chart in the browser (limit ${megabytes(MAX_READ_BYTES)}); write metrics.mlp.jsonl or register a project reader.`,
+      });
+      continue;
+    }
     try {
       const file = workspaceKey
         ? await runsApi.getRunFileTextWs(

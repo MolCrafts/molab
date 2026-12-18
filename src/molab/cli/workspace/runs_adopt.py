@@ -31,17 +31,40 @@ def _agent_ref(spec: str | None):
     return AgentRef(id=spec, type="person", name=spec)
 
 
-def _moved_times(paths: list[Path]) -> tuple[float, float] | None:
-    """Earliest and latest mtime among *paths* (and every file under a directory)."""
+def _file_mtimes(paths: list[Path]) -> list[float]:
+    """Modification times of the files in *paths*, a directory standing for its files.
+
+    A directory's own mtime is never a job time: it changes whenever an entry
+    is added, renamed or removed, so moving the files in (or pruning one)
+    stamps it with the moment of adoption.
+    """
     stamps: list[float] = []
     for path in paths:
         if path.is_dir():
             stamps.extend(child.stat().st_mtime for child in path.rglob("*") if child.is_file())
-        if path.exists():
+        elif path.is_file():
             stamps.append(path.stat().st_mtime)
+    return stamps
+
+
+def _moved_times(
+    paths: list[Path], ended_by: list[Path] | None = None
+) -> tuple[float, float] | None:
+    """Earliest file mtime among *paths*, and the latest among *ended_by*.
+
+    The end comes from what the job wrote (products, logs, scheduler output),
+    not from the scripts that ran it: a script is often edited, or written,
+    after the job ended, which made an adopted run last until the adoption.
+    With nothing in *ended_by*, every file counts. The end is never before
+    the start.
+    """
+    stamps = _file_mtimes(paths)
     if not stamps:
         return None
-    return min(stamps), max(stamps)
+    ends = _file_mtimes(ended_by) if ended_by else []
+    start = min(stamps)
+    end = max(ends) if ends else max(stamps)
+    return start, max(start, end)
 
 
 def _iso(value: str, flag: str):
@@ -181,7 +204,10 @@ def run_adopt(
             raise typer.Exit(2)
         products.setdefault(task, []).append(path)
     moved = [Path(path) for paths in products.values() for path in paths]
-    moved += [*(job or []), *([log] if log else []), *(source or [])]
+    moved += [*(job or []), *([log] if log else [])]
+    # What the job wrote: the end time comes from these, never from its scripts.
+    written = list(moved)
+    moved += [*(source or [])]
     for path in moved:
         if not path.exists():
             err_console.print(f"[red]Error:[/red] {path} does not exist")
@@ -194,7 +220,8 @@ def run_adopt(
             err_console.print(f"[red]Error:[/red] --from: {exc}")
             raise typer.Exit(1) from None
         moved += layout.files()
-    times = _moved_times(moved)
+        written += layout.files()
+    times = _moved_times(moved, written)
     from datetime import UTC, datetime
 
     # Explicit flags win; then the tracked directory's own record; then mtimes.

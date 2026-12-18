@@ -8,10 +8,9 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type MetricReaderTestResponse, type MetricsView, projectsApi } from "@/api/projects";
-import { attemptMetricsQueryOptions, useMetricReaderIds } from "@/app/state/attemptMetricsQuery";
+import { type AttemptRef, useAttemptSeries } from "@/app/state/useAttemptSeries";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
-import type { MetricsRead } from "@/plugins/molplot/read-metrics";
-import { buildScalarSeries, type ScalarSeries } from "@/plugins/molplot/scalar-series";
+import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 import type { MetricsRun } from "./projectMetricsModel";
 
 export const projectMetricsKeys = {
@@ -37,14 +36,6 @@ export const useMetricsViews = (projectId: string) => {
   return { query, save };
 };
 
-const combine = (
-  results: readonly { data?: MetricsRead; isPending: boolean; isError: boolean }[],
-) => ({
-  series: results.map((result) => (result.data ? buildScalarSeries(result.data.records) : null)),
-  pending: results.map((result) => result.isPending),
-  failed: results.map((result) => result.isError),
-});
-
 /** Each run's scalar series, by run id; `pending` / `failed` name the runs still out. */
 export const useRunsSeries = (
   items: readonly MetricsRun[],
@@ -53,34 +44,34 @@ export const useRunsSeries = (
   pending: ReadonlySet<string>;
   failed: ReadonlySet<string>;
 } => {
-  const readerIds = useMetricReaderIds();
-  const { series, pending, failed } = useQueries({
-    queries: items.map((item) => ({
-      ...attemptMetricsQueryOptions(
-        {
+  const refs = useMemo(
+    () =>
+      items.map((item): AttemptRef => {
+        const attempt = item.run.executions.find((entry) => entry.executionId === item.executionId);
+        return {
           projectId: item.run.projectId,
           experimentId: item.run.experimentId,
           runId: item.run.id,
           executionId: item.executionId,
-        },
-        readerIds,
-      ),
-      staleTime: 60_000,
-    })),
-    combine,
-  });
+          status: attempt?.status ?? item.status,
+          finishedAt: attempt?.finishedAt,
+        };
+      }),
+    [items],
+  );
+  const read = useAttemptSeries(refs);
   return useMemo(() => {
     const byRun = new Map<string, ScalarSeries[]>();
     const out = new Set<string>();
     const bad = new Set<string>();
     items.forEach((item, index) => {
-      const read = series[index];
-      if (read) byRun.set(item.run.id, read);
-      if (pending[index]) out.add(item.run.id);
-      if (failed[index]) bad.add(item.run.id);
+      const series = read.series[index];
+      if (series) byRun.set(item.run.id, series.series);
+      if (read.pending[index]) out.add(item.run.id);
+      if (read.failed[index] || read.unreadable[index]) bad.add(item.run.id);
     });
     return { byRun, pending: out, failed: bad };
-  }, [items, series, pending, failed]);
+  }, [items, read]);
 };
 
 const testsOf = (results: readonly { data?: MetricReaderTestResponse }[]) =>
