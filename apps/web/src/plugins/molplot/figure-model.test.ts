@@ -127,3 +127,33 @@ describe("legendOf", () => {
     ]);
   });
 });
+
+describe("spreads and marks", () => {
+  it("folds a <key>_sd series into its base, and marks eval series as dots", async () => {
+    const { foldSpreads, markOf } = await import("./figure-model");
+    const series = (key: string) => ({
+      id: `f\u0000${key}`,
+      file: "f",
+      key,
+      unit: null,
+      points: [{ step: 0, wall: 0, y: 1 }],
+      latest: 1,
+      timed: false,
+      replayedFrom: [],
+    });
+    const folded = foldSpreads([
+      series("train/F_RMSE"),
+      series("train/F_RMSE_sd"),
+      series("orphan_sd"),
+    ]);
+    expect(folded.map((item) => [item.key, Boolean(item.spread)])).toEqual([
+      ["train/F_RMSE", true],
+      ["orphan_sd", false],
+    ]);
+    expect(["eval/F_RMSE", "train/F_RMSE", "speed"].map(markOf)).toEqual([
+      "errdot",
+      "line",
+      "line",
+    ]);
+  });
+});

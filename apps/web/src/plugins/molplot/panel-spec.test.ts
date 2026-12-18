@@ -22,21 +22,43 @@ const options = {
   raw: true,
 };
 
-const layers = (spec: object): { mark: { type: string; opacity?: number } }[] =>
-  (spec as { layer: { mark: { type: string; opacity?: number } }[] }).layer;
+type Layer = {
+  mark: { type: string; opacity?: number; clip?: boolean };
+  transform?: { filter: string }[];
+  encoding: { x: { axis: { title?: string } } };
+};
+const layers = (spec: object): Layer[] => (spec as { layer: Layer[] }).layer;
 
 describe("seriesSpec", () => {
-  it("compiles, drawing the raw trace at 25% under the smoothed line", async () => {
+  it("compiles: band, raw trace at 25 %, line, eval error bars and dots", async () => {
     const spec = seriesSpec(palette, options);
     await expect(compileChart(spec)).resolves.toBeDefined();
-    const [raw, smoothed] = layers(spec);
-    expect(raw.mark.opacity).toBe(0.25);
-    expect(smoothed.mark.type).toBe("line");
+    const [band, raw, line, bars, dots] = layers(spec);
+    expect(band?.mark).toMatchObject({ type: "area", opacity: 0.2, clip: true });
+    expect(raw?.mark.opacity).toBe(0.25);
+    expect(line?.mark.type).toBe("line");
+    expect(bars?.mark.type).toBe("rule");
+    expect(bars?.transform?.[0]?.filter).toBe("datum.dot");
+    expect(dots?.mark.type).toBe("point");
+  });
+
+  it("clips every drawn mark to the plot and titles the x axis", () => {
+    const drawn = layers(seriesSpec(palette, options)).slice(0, -1);
+    expect(drawn.every((layer) => layer.mark.clip === true)).toBe(true);
+    expect(drawn[0]?.encoding.x.axis.title).toBe("step");
+    const timed = layers(seriesSpec(palette, { ...options, time: true, xTitle: "time (ps)" }));
+    expect(timed[0]?.encoding.x.axis.title).toBe("time (ps)");
   });
 
   it("omits the raw layer when raw is hidden, and compiles on a log time axis", async () => {
     const spec = seriesSpec(palette, { ...options, raw: false, log: true, time: true });
-    expect(layers(spec)).toHaveLength(2);
+    expect(layers(spec).map((layer) => layer.mark.type)).toEqual([
+      "area",
+      "line",
+      "rule",
+      "point",
+      "point",
+    ]);
     await expect(compileChart(spec)).resolves.toBeDefined();
   });
 

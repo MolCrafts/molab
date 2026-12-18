@@ -18,7 +18,7 @@ import type { RunViewProps } from "@molcrafts/molab-plugin";
 import { type JSX, useCallback, useContext, useMemo, useState } from "react";
 import { formatBytes } from "@/lib/format-bytes";
 import { GROUP_BY_OPTIONS, type GroupBy } from "./figure-model";
-import { FigurePanel, Legend, SeriesPanel } from "./MolplotPanels";
+import { FigurePanel, SeriesPanel } from "./MolplotPanels";
 import { MolplotStylePanel } from "./MolplotStyle";
 import { DEFAULT_STYLE, type MolplotStyle } from "./panel-data";
 import { type MolplotFigure, useMolplotFigure, type ViewFile } from "./use-molplot-figure";
@@ -127,7 +127,8 @@ export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Elem
   return (
     <RunOutputView
       files={compact ? null : files}
-      header={figure.state ? null : <Legend entries={figure.legend} />}
+      // Each panel carries its legend inside the plot (Foundations · Charts).
+      header={null}
       actions={compact ? null : groupMenu}
       style={stylePanel}
       state={figure.state}

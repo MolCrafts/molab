@@ -12,7 +12,7 @@ import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { DataTable, type DataTableColumn, EmptyState } from "@/app/components/entity";
 import type { RendererSnapshot } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { formatRelative } from "@/lib/format-time";
+import { formatRelative } from "@/lib/format";
 import { CreateDocDialog, type CreateDocInput } from "@/plugins/knowledge/CreateDocDialog";
 import { runsForHost } from "@/plugins/knowledge/docTemplates";
 import { hostLabel } from "@/plugins/knowledge/hostLabel";

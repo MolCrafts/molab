@@ -11,7 +11,6 @@ export {
 } from "./OverviewLayout";
 export { SuccessDial } from "./SuccessDial";
 export {
-  formatSpan,
   quantile,
   spanScale,
   stackLanes,

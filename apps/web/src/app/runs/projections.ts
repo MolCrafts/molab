@@ -1,6 +1,6 @@
 import { latestStatus, type StatusKey } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 import type { WorkspaceExecutionRow, WorkspaceRunRow } from "./types";
 
 const newestFirst = (left: WorkspaceExecutionRow, right: WorkspaceExecutionRow): number =>

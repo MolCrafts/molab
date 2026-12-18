@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import type { ExecutionRecordSummary } from "@/app/types";
+import { shortHash } from "@/lib/format";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 import {
   dependencyOrder,
@@ -8,7 +9,6 @@ import {
   runAttention,
   runDefinition,
   runTasks,
-  shortHash,
   structureReadout,
   taskClockRows,
   taskCounts,
@@ -110,7 +110,7 @@ describe("runTasks", () => {
   it("reads the executor and the seed from the journal", () => {
     expect(journalExtras(journal).get("a")).toEqual({ executor: null, seededFrom: "e01" });
     expect(tasks.map((task) => [task.id, task.status, task.executor, task.reusedFrom])).toEqual([
-      ["a", "cached", null, "e01"],
+      ["a", "succeeded", null, "e01"],
       ["c", "failed", "process", null],
       ["b", "succeeded", "thread", null],
     ]);
@@ -124,7 +124,7 @@ describe("runTasks", () => {
   it("reads a task that never started as waiting in a queued attempt and not started otherwise", () => {
     const idle: TaskGraphJson = { task_configs: [{ id: "a", type: "t" }], links: [] };
     expect(runTasks(idle, null, attempt("e01", "queued"), NOW)[0]?.status).toBe("queued");
-    expect(runTasks(idle, null, attempt("e01", "failed"), NOW)[0]?.status).toBe("pending");
+    expect(runTasks(idle, null, attempt("e01", "failed"), NOW)[0]?.status).toBe("none");
   });
 
   it("counts a reused task as a success in the dial", () => {
@@ -140,7 +140,7 @@ describe("runTasks", () => {
       unit: "tasks",
       caption: "1 reused from cache · 1 failed",
     });
-    expect(tiles[1]).toMatchObject({ value: "5m", caption: "hpc" });
+    expect(tiles[1]).toMatchObject({ value: "5 m", caption: "hpc" });
     expect(tiles[2]?.caption).toBe("c failed");
     expect(tiles[2]?.instant).toBeTruthy();
   });

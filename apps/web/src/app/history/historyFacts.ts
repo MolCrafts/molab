@@ -31,6 +31,7 @@ const STATUSES = new Set([
   "failed",
   "cancelled",
   "interrupted",
+  "stopped",
 ]);
 
 export const factStatus = (event: string): string | null => {

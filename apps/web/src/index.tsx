@@ -11,7 +11,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { useDocumentTheme } from "@/lib/document-theme";
 import { embedded, mountPath } from "@/lib/mount";
 import { createAppQueryClient } from "@/lib/query-client";
-import { applyUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
+import { applyUiTheme, useUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
 import { bootPlugins } from "@/plugins/runtime";
 import App from "./App";
 import "./styles/document.css";
@@ -64,7 +64,7 @@ async function enableMocking() {
 
 function WorkbenchRoot() {
   const theme = useWorkbenchTheme();
-  useDocumentTheme(theme);
+  useDocumentTheme(theme, useUiTheme());
   return (
     <FluentProvider theme={theme}>
       <QueryClientProvider client={queryClient}>

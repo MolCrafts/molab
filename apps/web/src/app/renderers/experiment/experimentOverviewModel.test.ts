@@ -29,7 +29,7 @@ describe("overviewTiles", () => {
       caption: "3 × 2 parameter grid",
     });
     // Six attempts of five minutes each.
-    expect(tile(runs, "wall")).toMatchObject({ value: "30m", caption: "median 5m per run" });
+    expect(tile(runs, "wall")).toMatchObject({ value: "30 m", caption: "median 5 m per run" });
   });
 
   it("counts only finished runs as progress and names what stopped", () => {
@@ -117,7 +117,7 @@ describe("runListRows", () => {
     expect(rows.map((row) => row.id)).toEqual(["retried", "first", "idle"]);
     expect(rows[0]).toMatchObject({ attempt: "e02", retried: true, seconds: 120 });
     expect(rows[1]).toMatchObject({ attempt: "e01", retried: false });
-    expect(rows[2]).toMatchObject({ attempt: null, status: "pending", seconds: null });
+    expect(rows[2]).toMatchObject({ attempt: null, status: "none", seconds: null });
   });
 });
 

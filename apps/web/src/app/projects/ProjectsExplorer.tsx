@@ -40,6 +40,7 @@ import { defaultExecutionId } from "@/app/renderers/useRunViewer";
 import { runLabel } from "@/app/runs/runTitle";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
+import { treeRollup } from "@/app/status/vocabulary";
 import type {
   ExperimentSummary,
   ObjectView,
@@ -53,8 +54,7 @@ import type {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { toast } from "@/components/ui/toast";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-
+import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
 import { countLabel } from "@/lib/count-label";
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
@@ -93,16 +93,11 @@ const errorDetail = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-const CONTAINER_DECORATED: ReadonlySet<SemanticStatus> = new Set([
-  "failed",
-  "interrupted",
-  "rejected",
-]);
-
-const treeStatusGlyph = (
-  status: SemanticStatus,
-  decorated: ReadonlySet<SemanticStatus>,
-): ReactNode => (decorated.has(status) ? <StatusIcon status={status} /> : undefined);
+/** A collapsed container shows only Failed > Interrupted > Running > Queued (vocabulary `treeRollup`). */
+const treeStatusGlyph = (status: SemanticStatus): ReactNode => {
+  const shown = treeRollup([status]);
+  return shown ? <StatusIcon status={shown} /> : undefined;
+};
 
 const copyText = async (text: string): Promise<void> => {
   try {
@@ -265,7 +260,7 @@ export const buildProjectNodes = (
           : project.name,
       icon: CubeMultipleRegular,
       iconColor: tokens.colorNeutralForeground2,
-      right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
+      right: treeStatusGlyph(project.status),
       onPrefetch: () => {
         if (!actions.pathContext.workspace?.isRemote) actions.onExpandProject?.(project.id);
         actions.onIntentProject?.(project.id);
@@ -348,9 +343,9 @@ export const buildProjectNodes = (
           icon: BeakerRegular,
           iconColor: tokens.colorNeutralForeground2,
           right: experiment.runsError ? (
-            <StatusIcon status="unavailable" />
+            <ProblemIcon detail="The runs could not be loaded." />
           ) : (
-            treeStatusGlyph(experiment.status, CONTAINER_DECORATED)
+            treeStatusGlyph(experiment.status)
           ),
           onPrefetch: () => {
             if (!actions.pathContext.workspace?.isRemote) {
@@ -471,7 +466,7 @@ const buildShallowProjectNodes = (
     .map((project) => ({
       id: `${workspaceKey}/${project.id}`,
       label: project.name,
-      right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
+      right: treeStatusGlyph(project.status),
       icon: CubeMultipleRegular,
       iconColor: tokens.colorNeutralForeground4,
       onSelect: onActivate,

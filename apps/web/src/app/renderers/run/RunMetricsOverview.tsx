@@ -11,8 +11,8 @@ import { type JSX, useMemo } from "react";
 import { GaugeSection, type OverviewTile, OverviewTiles } from "@/app/components/entity";
 import { SeriesCard } from "@/app/renderers/run/RunMetricsPanel";
 import { type MetricItem, metricItems } from "@/app/renderers/run/runMetrics";
-import { formatFigure } from "@/app/renderers/run/runStory";
 import { formatParameterValue } from "@/app/runs/runTitle";
+import { formatNumber } from "@/lib/format";
 import type { MetricsRead } from "@/plugins/molplot/read-metrics";
 import { PALETTE } from "@/plugins/molplot/scalar-series";
 
@@ -39,7 +39,7 @@ const stepOf = (step: number | undefined): string | null =>
 const latestPoint = (item: MetricItem) => item.series?.points.at(-1);
 
 const figureOf = (item: MetricItem): string =>
-  typeof item.value === "number" ? formatFigure(item.value) : String(item.value ?? "—");
+  typeof item.value === "number" ? formatNumber(item.value) : String(item.value ?? "—");
 
 /** The latest wall-clock stamp among the attempt's metric records, as ISO; null without one. */
 export const metricsLastActivity = (read: MetricsRead | undefined): string | null => {
@@ -115,7 +115,7 @@ export const RunMetricsOverview = ({
                   key={item.id}
                   item={item}
                   color={PALETTE[index % PALETTE.length] as string}
-                  readout={[last ? formatFigure(last.y) : null, item.unit, stepOf(last?.step)]
+                  readout={[last ? formatNumber(last.y) : null, item.unit, stepOf(last?.step)]
                     .filter(Boolean)
                     .join(" · ")}
                 />

@@ -12,6 +12,7 @@ const palette: OverviewPalette = {
     succeeded: "rgb(0, 160, 0)",
     failed: "rgb(220, 0, 0)",
     cancelled: "rgb(120, 120, 120)",
+    stopped: "rgb(66, 66, 66)",
   },
   accent: "rgb(0, 95, 184)",
   ink: "rgb(36, 36, 36)",

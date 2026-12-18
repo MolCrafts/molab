@@ -5,7 +5,7 @@
 // particular experiment.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan, quantile, type ScheduleItem } from "@/app/components/entity";
+import { quantile, type ScheduleItem } from "@/app/components/entity";
 import {
   attemptChain,
   constantParameters,
@@ -20,14 +20,16 @@ import {
 } from "@/app/renderers/experiment/experimentStory";
 import { runLabel } from "@/app/runs/runTitle";
 import {
+  attentionMark,
   chartGroupOf,
   isActiveStatus,
+  isNotStarted,
   needsAttention,
   normalizeStatus,
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 
 export type OverviewRun = Pick<
   RunSummary,
@@ -132,8 +134,7 @@ export const lastActivity = (
 };
 
 const isTerminal = (status: string): boolean => {
-  const key = normalizeStatus(status);
-  return key !== "pending" && key !== "unknown" && !isActiveStatus(key);
+  return !isNotStarted(status) && !isActiveStatus(status) && normalizeStatus(status) !== "problem";
 };
 
 /** Status · Progress · Wall time · Last activity. */
@@ -178,8 +179,8 @@ export const overviewTiles = (
     {
       key: "wall",
       label: "Wall time",
-      value: wall ? formatSpan(wall.total) : "—",
-      caption: wall ? `median ${formatSpan(wall.medianPerRun)} per run` : undefined,
+      value: wall ? formatDuration(wall.total) : "—",
+      caption: wall ? `median ${formatDuration(wall.medianPerRun)} per run` : undefined,
     },
     {
       key: "activity",
@@ -254,9 +255,9 @@ export interface AttentionModel {
  */
 export const attentionItems = (runs: readonly OverviewRun[]): AttentionModel[] =>
   runs
-    .filter((run) => needsAttention(run.status) || hasEarlierTrouble(run))
+    .filter((run) => needsAttention(run.status, attentionMark(run)) || hasEarlierTrouble(run))
     .map((run): AttentionModel => {
-      const stopped = needsAttention(run.status);
+      const stopped = needsAttention(run.status, attentionMark(run));
       const error = stopped ? firstLine(run.errorMessage) : null;
       return {
         key: run.id,

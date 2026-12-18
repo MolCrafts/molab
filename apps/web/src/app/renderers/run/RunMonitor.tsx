@@ -29,7 +29,7 @@ import { type JSX, useMemo, useState } from "react";
 import { assetsApi } from "@/api/assets";
 import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetResponse";
 import { runsApi } from "@/api/runs";
-import { formatSpan, TemplateCard } from "@/app/components/entity";
+import { TemplateCard } from "@/app/components/entity";
 import { asSpec } from "@/app/components/entity/gauges/vega/common";
 import { metricItems, metricValue, reportedTaskProgress } from "@/app/renderers/run/runMetrics";
 import { runTasks, taskClockRows, taskCounts } from "@/app/renderers/run/runTasks";
@@ -41,6 +41,7 @@ import {
   listMetricReaderContributions,
   useContributionGeneration,
 } from "@/lib/contribution-runtime";
+import { formatDuration } from "@/lib/format";
 import { isPluginEnabled } from "@/lib/plugin-preferences";
 import { figureSeries, fileColors, fileLabels, groupPanels } from "@/plugins/molplot/figure-model";
 import { SeriesPanel } from "@/plugins/molplot/MolplotPanels";
@@ -326,8 +327,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
   const reported = useMemo(() => new Set(records?.map(taskOf)), [records]);
   // Until a node is picked, follow the running task, else the first that reported.
   const suggested =
-    tasks.find((task) => task.status === "running" || task.status === "finalizing") ??
-    tasks.find((task) => reported.has(task.id));
+    tasks.find((task) => task.status === "running") ?? tasks.find((task) => reported.has(task.id));
   const selected =
     !graphEnabled || choice === null
       ? null
@@ -340,7 +340,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
         status: task.status,
         selected: selected?.id === task.id,
         execution: {
-          elapsed: task.seconds === null ? null : formatSpan(task.seconds),
+          elapsed: task.seconds === null ? null : formatDuration(task.seconds),
           progress: progress.get(task.id),
         },
       },
@@ -473,7 +473,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
             className={layoutStyles.fact}
             title={active ? "Running; updates every 5 seconds" : (attempt?.status ?? "Loading")}
           >
-            {attempt ? <StatusIcon status={attempt.status} /> : null}
+            {attempt ? <StatusIcon of={attempt} /> : null}
             {executionId}
           </span>
         </div>

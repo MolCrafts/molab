@@ -24,7 +24,6 @@ import {
   type DataTableRowAction,
   EMPTY_COPY,
   EmptyState,
-  formatSpan,
   GaugeSection,
   MixChart,
   OverviewTemplate,
@@ -50,6 +49,7 @@ import type { ExperimentSummary } from "@/app/types";
 import { RelativeTime } from "@/components/RelativeTime";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatDuration } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   project: {
@@ -276,7 +276,7 @@ export const ProjectOverview = ({
       align: "right",
       cell: (fact) => (
         <span className={layoutStyles.quiet}>
-          {fact.wallSeconds === null ? "—" : formatSpan(fact.wallSeconds)}
+          {fact.wallSeconds === null ? "—" : formatDuration(fact.wallSeconds)}
         </span>
       ),
     },
@@ -362,7 +362,7 @@ export const ProjectOverview = ({
             {durations.length ? (
               <div className={layoutStyles.ranges}>
                 {durations.map(({ id, label, min, max, median }) => {
-                  const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatSpan(median)}`;
+                  const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatDuration(median)}`;
                   return (
                     <Fragment key={id}>
                       <FluentLink
@@ -391,7 +391,7 @@ export const ProjectOverview = ({
                           style={{ left: `${100 * axis.at(median)}%` }}
                         />
                       </span>
-                      <span>{formatSpan(median)}</span>
+                      <span>{formatDuration(median)}</span>
                     </Fragment>
                   );
                 })}

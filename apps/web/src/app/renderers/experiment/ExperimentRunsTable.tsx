@@ -33,18 +33,19 @@ import {
 import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { nextSelection } from "@/app/compare/nextSelection";
-import { EmptyState, formatSpan } from "@/app/components/entity";
+import { EmptyState } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
-import { attemptSeconds, attemptTarget, formatFigure } from "@/app/renderers/run/runStory";
+import { attemptSeconds, attemptTarget } from "@/app/renderers/run/runStory";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { filterRuns } from "@/app/runs/runsFilter";
 import { formatParameterValue, parameterUnit, runLabel } from "@/app/runs/runTitle";
 import { SelectionActions } from "@/app/runs/SelectionActions";
-import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
+import { normalizeStatus, STATUS, statusRank } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatDuration, formatNumber } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   numericHeading: resultTableLayout.numericHeading,
@@ -200,17 +201,6 @@ interface Row {
 
 type SortKey = { column: string; dir: 1 | -1 };
 
-const STATUS_ORDER = [
-  "failed",
-  "interrupted",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "succeeded",
-] as const;
-
 const compare = (left: unknown, right: unknown): number => {
   if (left === right) return 0;
   if (left === null || left === undefined) return 1;
@@ -222,7 +212,7 @@ const compare = (left: unknown, right: unknown): number => {
 /** The value a column sorts by. */
 const cellValue = (row: Row, column: string): unknown => {
   if (column === "run") return row.title;
-  if (column === "status") return STATUS_ORDER.indexOf(normalizeStatus(row.run.status) as never);
+  if (column === "status") return statusRank(row.run.status);
   if (column === "time") return row.seconds;
   if (column === "target") return row.target;
   if (column === "id") return row.run.id;
@@ -598,13 +588,13 @@ export const ExperimentRunsTable = ({
                       </TableCell>
                     ))}
                     <TableCell className={layoutStyles.experimentRunsTableTd5}>
-                      {row.seconds === null ? "—" : formatSpan(row.seconds)}
+                      {row.seconds === null ? "—" : formatDuration(row.seconds)}
                     </TableCell>
                     {resultColumns.map((key) => {
                       const value = row.results[key];
                       return (
                         <TableCell key={key} className={layoutStyles.experimentRunsTableTd4}>
-                          {typeof value === "number" ? formatFigure(value) : "—"}
+                          {typeof value === "number" ? formatNumber(value) : "—"}
                         </TableCell>
                       );
                     })}

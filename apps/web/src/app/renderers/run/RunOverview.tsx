@@ -49,7 +49,6 @@ import {
   DataTable,
   type DataTableColumn,
   DialLegend,
-  formatSpan,
   type OverviewAttentionItem,
   type OverviewDefinitionRow,
   OverviewTemplate,
@@ -62,20 +61,13 @@ import {
   RunMetricsOverview,
 } from "@/app/renderers/run/RunMetricsOverview";
 import { type ComparedRun, keyMetric, sweepOf } from "@/app/renderers/run/runCompare";
-import {
-  clockOf,
-  clockWindow,
-  errorLine,
-  resultFigures,
-  runVerdict,
-} from "@/app/renderers/run/runStory";
+import { clockWindow, errorLine, resultFigures, runVerdict } from "@/app/renderers/run/runStory";
 import {
   overviewTiles,
   type RunTask,
   runAttention,
   runDefinition,
   runTasks,
-  shortHash,
   structureReadout,
   taskClockRows,
   taskCounts,
@@ -86,8 +78,9 @@ import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { formatParameterValue, runLabel } from "@/app/runs/runTitle";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { useExecutionLog } from "@/app/state/executionLog";
-import { isActiveStatus, STATUS } from "@/app/status/vocabulary";
+import { hasResult, isActiveStatus, STATUS } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
+import { formatClock, formatDuration, shortHash } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
 import { entityCitationsQueryOptions } from "@/plugins/knowledge/queries";
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
@@ -548,7 +541,7 @@ const Verdict = ({
         <div
           className={mergeClasses(
             layoutStyles.content,
-            tone === "warning" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
+            tone === "interrupted" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
           )}
         >
           <p className={layoutStyles.verdictRow2}>
@@ -724,11 +717,9 @@ const Siblings = ({
   );
 };
 
-const durationOf = (task: RunTask): string =>
-  task.seconds === null ? "—" : formatSpan(task.seconds);
+const durationOf = (task: RunTask): string => formatDuration(task.seconds);
 
-const startedOf = (task: RunTask): string =>
-  task.start === null ? "—" : (clockOf(new Date(task.start).toISOString()) ?? "—");
+const startedOf = (task: RunTask): string => formatClock(task.start);
 
 /** The workflow as a list in dependency order; a number opens each step, its parallel tasks follow. */
 const Structure = ({
@@ -905,7 +896,7 @@ export const RunOverview = ({
   const verdict = runVerdict(scoped, graph, now, figures);
   const counts = useMemo(() => taskCounts(tasks), [tasks]);
   const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
-  const succeeded = verdict.status === "succeeded";
+  const succeeded = hasResult(verdict.status);
   const outputsList = succeeded || compact ? outputRows(outputs, openIn) : [];
   const metrics = useAttemptMetrics(run, attempt);
   const metricsActivity = useMemo(() => {

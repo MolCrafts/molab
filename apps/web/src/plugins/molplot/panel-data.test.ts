@@ -5,6 +5,7 @@ import {
   DEFAULT_STYLE,
   logAxis,
   type MolplotStyle,
+  panelLegend,
   panelNote,
   panelRows,
   panelValue,
@@ -64,7 +65,7 @@ describe("panelRows", () => {
   it("draws steps on the x axis, with a tooltip naming line, step and value", () => {
     const rows = panelRows(panel(false), style({ smoothing: 0 }));
     expect(rows.map((row) => row.x)).toEqual([0, 10, 20]);
-    expect(rows[0].tip).toBe("temperature · step 0 · 10.00");
+    expect(rows[0].tip).toBe("temperature · step 0 · 10");
     expect(rows[0].dash).toBe("1");
   });
 
@@ -117,5 +118,62 @@ describe("style rules", () => {
   it("shows the latest value unless the panel is normalised", () => {
     expect(panelValue(panel(false), style({ notation: "decimal", digits: 3 }))).toBe("30.0");
     expect(panelValue(panel(true), style())).toBeUndefined();
+  });
+});
+
+describe("chart conventions", () => {
+  const rmse = (mark: "line" | "errdot", spread = true): PanelModel => {
+    const base = panel(false);
+    const line = base.lines[0] as PanelModel["lines"][number];
+    return {
+      ...base,
+      title: "eval/F_RMSE",
+      unit: "meV/Å",
+      lines: [
+        {
+          ...line,
+          id: "f\u0000eval/F_RMSE",
+          label: "eval",
+          dash: 0,
+          mark,
+          series: {
+            ...line.series,
+            key: "eval/F_RMSE",
+            spread: spread
+              ? [
+                  { step: 0, wall: 1000, y: 1 },
+                  { step: 10, wall: 2000, y: 2 },
+                ]
+              : undefined,
+          },
+        },
+      ],
+    };
+  };
+
+  it("puts RMSE-like quantities on a log axis by default, others linear", () => {
+    expect(DEFAULT_STYLE.y).toBe("auto");
+    expect(logAxis(style(), rmse("errdot"))).toBe(true);
+    expect(logAxis(style(), panel(false))).toBe(false);
+    expect(logAxis(style({ y: "linear" }), rmse("errdot"))).toBe(false);
+    expect(logAxis(style({ y: "log" }), panel(false))).toBe(true);
+  });
+
+  it("draws evaluations as measured dots with error bars from their sd", () => {
+    const rows = panelRows(rmse("errdot"), style({ smoothing: 0.6 }));
+    expect(rows.map((row) => [row.y, row.lo, row.hi, row.dot])).toEqual([
+      [10, 9, 11, true],
+      [20, 18, 22, true],
+      [30, null, null, true],
+    ]);
+    expect(rows[0]?.tip).toBe("eval · step 0 · 10.0 ± 1.0");
+  });
+
+  it("lists in the legend only what the plot draws, with its mark", () => {
+    const withBand = rmse("line");
+    expect(panelLegend(withBand, panelRows(withBand, style()))).toEqual([
+      { id: "f\u0000eval/F_RMSE", label: "eval ± sd", color: "var(--c)", mark: "band", dash: 0 },
+    ]);
+    expect(panelLegend(rmse("errdot"), [])).toEqual([]);
   });
 });

@@ -55,9 +55,9 @@ describe("exploreFacets", () => {
     const { facets } = modelOf(mixed());
     expect(facets.map((facet) => facet.key)).toEqual(["status", "alpha", "mode"]);
     expect(facets[0]?.values.map((entry) => entry.value)).toEqual([
-      "succeeded",
+      "running",
       "failed",
-      "finalizing",
+      "succeeded",
     ]);
     expect(facets[0]?.values[1]).toMatchObject({ label: "Failed", swatch: toneColor("failed") });
     expect(facets[1]).toMatchObject({ label: "alpha" });

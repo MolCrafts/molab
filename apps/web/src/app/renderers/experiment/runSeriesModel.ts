@@ -5,6 +5,7 @@
 
 import { normalizeStatus } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
+import { formatSignificant, formatStep } from "@/lib/format";
 import type { PanelRow } from "@/plugins/molplot/panel-data";
 import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 
@@ -51,6 +52,9 @@ export const seriesRows = (runs: readonly RunSeries[], key: string): PanelRow[] 
       y: point.y,
       color: run.color,
       dash: "0",
-      tip: `${run.label} · step ${point.step} · ${point.y.toPrecision(5)}`,
+      tip: `${run.label} · step ${formatStep(point.step)} · ${formatSignificant(point.y)}`,
+      lo: null,
+      hi: null,
+      dot: false,
     }));
   });

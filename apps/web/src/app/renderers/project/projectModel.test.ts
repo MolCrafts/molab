@@ -84,7 +84,7 @@ const rows: WorkspaceRunRow[] = [
 
 describe("rollupStatus", () => {
   it("reads stopped work first, then work in flight, then what settled", () => {
-    expect(rollupStatus([])).toBe("pending");
+    expect(rollupStatus([])).toBe("none");
     expect(rollupStatus(["succeeded", "running", "failed"])).toBe("failed");
     expect(rollupStatus(["succeeded", "queued", "running"])).toBe("running");
     expect(rollupStatus(["succeeded", "queued"])).toBe("queued");
@@ -100,7 +100,7 @@ describe("projectFactsOf", () => {
     expect(facts.experiments.map((fact) => [fact.name, fact.status, fact.runCount])).toEqual([
       ["Alpha", "succeeded", 2],
       ["Beta", "failed", 3],
-      ["Gamma", "pending", 0],
+      ["Gamma", "none", 0],
     ]);
     const [alpha, beta, gamma] = facts.experiments;
     // Alpha: 1 h + 2 h; Beta: b1 from its first start to its last finish (3 h), b2 1 h.
@@ -172,7 +172,7 @@ describe("overviewTilesOf", () => {
     const none = overviewTilesOf(
       projectFactsOf([experiments[0] ?? { id: "a", name: "Alpha" }], []),
     );
-    expect(none.map((tile) => tile.value)).toEqual(["Pending", "0 of 0", "—", "—"]);
+    expect(none.map((tile) => tile.value)).toEqual(["No runs", "0 of 0", "—", "—"]);
     expect(none[0]?.caption).toBe("1 experiment");
     expect(none[3]?.caption).toBe("nothing has run");
   });
@@ -238,9 +238,9 @@ describe("explore mapping", () => {
     expect(items.map((item) => [item.label, item.group, item.runCount])).toEqual([
       ["Alpha", "Succeeded", 2],
       ["Beta", "Failed", 3],
-      ["Gamma", "Pending", 0],
+      ["Gamma", "No runs", 0],
     ]);
-    expect(items[2]?.facets).toEqual({ status: "pending" });
+    expect(items[2]?.facets).toEqual({ status: "none" });
   });
 
   it("offers status with human labels, and workflow kind only when declared", () => {
@@ -249,10 +249,10 @@ describe("explore mapping", () => {
     expect(facets[0]?.values.map((value) => value.label)).toEqual([
       "Succeeded",
       "Failed",
-      "Pending",
+      "No runs",
     ]);
     expect(facets[0]?.values.map((value) => value.swatch)).toEqual(
-      ["succeeded", "failed", "pending"].map((status) => toneColor(statusSpec(status).tone)),
+      ["succeeded", "failed", "none"].map((status) => toneColor(statusSpec(status).tone)),
     );
     expect(facets[1]?.values.map((value) => value.value)).toEqual(["code", "document"]);
     expect(facetCounts(items, "workflow")).toEqual({ code: 1, document: 1 });

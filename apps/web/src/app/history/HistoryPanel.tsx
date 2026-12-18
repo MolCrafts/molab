@@ -16,7 +16,7 @@ import { SettingActions, SettingItem } from "@/components/settings";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime } from "@/lib/format";
 import { groupFactsByDay } from "./historyFacts";
 
 const useLayoutStyles = makeStyles({

@@ -4,7 +4,6 @@
 // timeline rows, attention, definition). Pure: no React, no queries.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan } from "@/app/components/entity";
 import { executionErrorText, isFailureStatus } from "@/app/renderers/run/executionFailure";
 import { type ComparedRun, parameterRows } from "@/app/renderers/run/runCompare";
 import {
@@ -14,14 +13,16 @@ import {
   clockOf,
 } from "@/app/renderers/run/runStory";
 import {
+  attemptStatus,
   countStatuses,
+  isReused,
   normalizeStatus,
   STATUS,
   type StatusCounts,
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary } from "@/app/types";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
 /** One workflow task of the attempt the page shows. */
@@ -144,7 +145,7 @@ export const runTasks = (
   const tasks = graph?.task_configs ?? [];
   const extras = journalExtras(journal);
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const attemptStatus = attempt ? normalizeStatus(attempt.status) : "pending";
+  const shown: StatusKey = attempt ? attemptStatus(attempt) : "queued";
   return dependencyOrder(
     tasks.map((task) => task.id),
     graph?.links ?? [],
@@ -154,19 +155,19 @@ export const runTasks = (
     const extra = extras.get(id);
     const journalled = normalizeStatus(task.status ?? "pending");
     const reusedFrom = extra?.seededFrom ?? null;
-    const reused = journalled === "cached" || reusedFrom !== null;
+    const reused = isReused(task.status) || reusedFrom !== null;
     const start = parseInstant(task.startedAt);
-    const live = journalled === "running" || journalled === "finalizing";
+    const live = journalled === "running";
     const end = start === null || live ? null : parseInstant(task.finishedAt);
     const stopped = journalled === "failed" || journalled === "interrupted";
     // A task whose body never started is waiting (queued attempt) or not run,
     // whatever the journal called it (`skipped`); a failure stays a failure.
     const status: StatusKey = reused
-      ? "cached"
+      ? "succeeded"
       : start === null && !stopped
-        ? attemptStatus === "queued"
+        ? shown === "queued"
           ? "queued"
-          : "pending"
+          : "none"
         : journalled;
     return [
       {
@@ -241,13 +242,11 @@ export const overviewTiles = (
 ): TileData[] => {
   if (!attempt) return [];
   const reused = tasks.filter((task) => task.reused).length;
-  const done = tasks.filter((task) => task.status === "succeeded").length + reused;
+  const done = tasks.filter((task) => task.status === "succeeded").length;
   const failed = tasks.filter(
     (task) => task.status === "failed" || task.status === "interrupted",
   ).length;
-  const running = tasks.filter(
-    (task) => task.status === "running" || task.status === "finalizing",
-  ).length;
+  const running = tasks.filter((task) => task.status === "running").length;
   const progressCaption = [
     reused > 0 ? `${reused} reused from cache` : null,
     failed > 0 ? `${failed} failed` : null,
@@ -283,7 +282,7 @@ export const overviewTiles = (
     {
       key: "wall",
       label: "Wall time",
-      value: seconds === null ? "—" : formatSpan(seconds),
+      value: seconds === null ? "—" : formatDuration(seconds),
       ...(attemptTarget(attempt) ? { caption: attemptTarget(attempt) as string } : {}),
     },
     activity
@@ -303,7 +302,7 @@ export const taskClockRows = (
   tasks: readonly RunTask[],
   attempt: ExecutionRecordSummary | null,
 ): ClockRow[] => {
-  const attemptStatus = attempt ? normalizeStatus(attempt.status) : "pending";
+  const shown: StatusKey = attempt ? attemptStatus(attempt) : "queued";
   return tasks.map((task) => {
     const note =
       task.start !== null
@@ -312,9 +311,9 @@ export const taskClockRows = (
           ? task.reusedFrom
             ? `reused from ${task.reusedFrom}`
             : "reused"
-          : attemptStatus === "queued" || attemptStatus === "pending"
+          : shown === "queued"
             ? "waiting"
-            : attemptStatus === "running" || attemptStatus === "finalizing"
+            : shown === "running"
               ? "not started"
               : "not run";
     return {
@@ -326,7 +325,7 @@ export const taskClockRows = (
       note,
       tip: [
         `${task.label} · ${STATUS[task.status].word}${
-          task.seconds === null ? "" : ` · ${formatSpan(task.seconds)}`
+          task.seconds === null ? "" : ` · ${formatDuration(task.seconds)}`
         }`,
         task.executor ?? "",
         task.error ?? "",
@@ -435,14 +434,6 @@ export const runDefinition = (
     workflow: workflowChain(tasks),
     attempts: history.map((execution) => `${execution.executionId} · ${execution.mode}`),
   };
-};
-
-/** `sha256:1a2b…9f0e`: enough of a digest to tell two apart. */
-export const shortHash = (hash: string): string => {
-  const [scheme, digest] = hash.includes(":") ? hash.split(":", 2) : ["", hash];
-  const body = digest ?? "";
-  const short = body.length > 12 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body;
-  return scheme ? `${scheme}:${short}` : short;
 };
 
 /** "3 tasks in 2 steps": how the workflow is arranged. */

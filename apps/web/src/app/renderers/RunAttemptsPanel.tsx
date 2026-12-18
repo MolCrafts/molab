@@ -24,7 +24,7 @@ import {
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type JSX, type KeyboardEvent, useMemo } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
-import { EmptyState, formatSpan, PropertyList } from "@/app/components/entity";
+import { EmptyState, PropertyList } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { listExecutionColumns, listExecutionDetails } from "@/app/registry";
@@ -37,7 +37,7 @@ import {
 import { attemptSeconds, attemptTarget, clockOf } from "@/app/renderers/run/runStory";
 import { PruneDialog } from "@/app/runs/PruneDialog";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
-import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
+import { isReused, normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary, WorkflowSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
@@ -45,6 +45,7 @@ import { normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
 import type { ExecutionRowData } from "@/lib/contribution-types";
+import { formatDuration } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   artifactsLink: {
@@ -220,9 +221,10 @@ const executionRow = (execution: ExecutionRecordSummary, runId: string): Executi
 export const attemptTasksText = (graph: TaskGraphJson | null | undefined): string => {
   const tasks = graph?.task_configs ?? [];
   if (tasks.length === 0) return "—";
-  const statuses = tasks.map((task) => normalizeStatus(task.status ?? "pending"));
-  const reused = statuses.filter((status) => status === "cached").length;
-  const done = statuses.filter((status) => status === "succeeded").length;
+  const reused = tasks.filter((task) => isReused(task.status)).length;
+  const done = tasks.filter(
+    (task) => !isReused(task.status) && normalizeStatus(task.status) === "succeeded",
+  ).length;
   if (reused > 0) return `${reused} reused · ${done} run`;
   return done === tasks.length ? `${done} run` : `${done} of ${tasks.length}`;
 };
@@ -391,7 +393,7 @@ export const RunAttemptsPanel = ({
                 )}
               >
                 <TableCell className={layoutStyles.tableHeaderCell}>
-                  <StatusIcon status={execution.status} />
+                  <StatusIcon of={execution} />
                 </TableCell>
                 <TableCell
                   className={mergeClasses(
@@ -427,7 +429,7 @@ export const RunAttemptsPanel = ({
                     layoutStyles.runAttemptsPanelTableCell3,
                   )}
                 >
-                  {seconds === null ? "—" : formatSpan(seconds)}
+                  {seconds === null ? "—" : formatDuration(seconds)}
                 </TableCell>
                 <TableCell
                   className={mergeClasses(

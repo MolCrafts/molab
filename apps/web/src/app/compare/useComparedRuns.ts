@@ -13,7 +13,7 @@ import type { WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
 import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus } from "@/app/status/vocabulary";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 import type { ComparedColumn } from "./compareModel";
 import { type CompareEntry, refKey } from "./types";
 

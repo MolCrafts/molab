@@ -21,10 +21,9 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
  */
 
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
-import { formatSpan } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
-import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { normalizeStatus, STATUS, statusRank } from "@/app/status/vocabulary";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 import { runExecutorFacet, runPresentationStatus, runStartedAt } from "./projections";
 import { runLabel } from "./runTitle";
 import type { WorkspaceRunRow } from "./types";
@@ -193,17 +192,6 @@ interface Row {
   target: string | null;
 }
 
-const STATUS_ORDER = [
-  "failed",
-  "interrupted",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "succeeded",
-];
-
 const latestOf = (run: WorkspaceRunRow) =>
   [...run.executions]
     .sort(
@@ -240,7 +228,7 @@ export const DEFAULT_RUNS_SORT: RunsSort = { column: "age", dir: 1 };
 const sortValue = (row: Row, column: Column): unknown => {
   switch (column) {
     case "status":
-      return STATUS_ORDER.indexOf(normalizeStatus(row.status));
+      return statusRank(row.status);
     case "run":
       return row.title;
     case "experiment":
@@ -431,7 +419,7 @@ export const WorkspaceRunsTable = ({
                 </span>
                 <span className={layoutStyles.caption}>
                   {row.run.experimentName}
-                  {row.seconds === null ? "" : ` · ${formatSpan(row.seconds)}`}
+                  {row.seconds === null ? "" : ` · ${formatDuration(row.seconds)}`}
                   {row.at === null ? "" : ` · ${formatRelative(new Date(row.at).toISOString())}`}
                 </span>
               </TableCell>
@@ -443,7 +431,7 @@ export const WorkspaceRunsTable = ({
                 {row.attempt ?? "—"}
               </TableCell>
               <TableCell className={layoutStyles.workspaceRunsTableTd5}>
-                {row.seconds === null ? "—" : formatSpan(row.seconds)}
+                {row.seconds === null ? "—" : formatDuration(row.seconds)}
               </TableCell>
               <TableCell className={layoutStyles.workspaceRunsTableTd6}>
                 {row.at === null

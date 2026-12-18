@@ -92,9 +92,9 @@ describe("RunOverview", () => {
     );
     // Retrofit R3: the glyph carries the status (its name), the line says what.
     expect(html.getAllByLabelText("Succeeded").length).toBeGreaterThan(0);
-    expect(html.getByRole("heading", { name: "5m" })).toBeDefined();
+    expect(html.getByRole("heading", { name: "5 m" })).toBeDefined();
     // Scalar results are the evidence; structured values stay on their tab.
-    expect(html.container.textContent).toContain("rmse 0.012346");
+    expect(html.container.textContent).toContain("rmse 0.0123");
     expect(html.container.textContent).toContain("epochs 40");
     expect(html.container.textContent).not.toContain("nested");
     expect(html.container.textContent).not.toContain("tasks done");

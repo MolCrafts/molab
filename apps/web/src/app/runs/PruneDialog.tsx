@@ -22,7 +22,7 @@ import { type JSX, useState } from "react";
 import { runsApi } from "@/api";
 import { apiErrorMessage } from "@/api/errors";
 import type { RunPruneResponse } from "@/api/generated/models/RunPruneResponse";
-import { TERMINAL_STATUSES } from "@/app/runs/runLifecycle";
+import { isTerminal } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
 
@@ -69,9 +69,7 @@ export interface PruneDialogProps {
 export const PruneDialog = ({ run, onPruned }: PruneDialogProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
-  const terminal = run.executionHistory.filter((execution) =>
-    TERMINAL_STATUSES.has(execution.status.toLowerCase()),
-  );
+  const terminal = run.executionHistory.filter((execution) => isTerminal(execution.status));
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(() =>
     terminal.map((item) => item.executionId),

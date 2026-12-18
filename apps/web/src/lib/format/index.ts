@@ -1,0 +1,30 @@
+/**
+ * The one formatter (Foundations · Numbers and names). Every view prints
+ * steps, values, durations, times, job ids and run labels through these
+ * functions; nothing formats them by hand.
+ */
+
+export { attemptsSeconds, formatDuration, formatElapsed } from "./duration";
+export { formatJobRange, jobIdsOf } from "./jobs";
+export { formatMetricName, formatQuantity, isLogByDefault } from "./metric";
+export {
+  formatInteger,
+  formatNumber,
+  formatPercent,
+  formatSignificant,
+  formatSpread,
+  formatStep,
+  formatStepShort,
+  formatValue,
+  shortHash,
+  THIN_SPACE,
+} from "./numbers";
+export {
+  buildRunLabel,
+  buildTreeRowLabel,
+  type RunLabel,
+  runJobId,
+  sharedSystemPrefix,
+} from "./runLabel";
+export { formatClock, formatDate, formatDateTime, formatRelative, parseInstant } from "./time";
+export { durationExpr, STEP_TICK_EXPR, VALUE_TICK_EXPR } from "./vega";
