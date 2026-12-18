@@ -195,7 +195,10 @@ test("L06 L00 unsaved edits stay open behind another editor, and closing their t
   await edited.click();
   await expect(editors.locator(".monaco-editor .view-lines")).toContainText("tasks:");
   // Closing the tab asks; Keep leaves it open, Discard closes it.
-  const close = editors.getByRole("button", { name: "Close AlphaFold Baseline", exact: true });
+  const close = editors.getByRole("button", {
+    name: "Close AlphaFold Baseline, unsaved changes",
+    exact: true,
+  });
   await close.click();
   const ask = page.getByRole("alertdialog", { name: "Close with unsaved changes?" });
   await ask.getByRole("button", { name: "Keep" }).click();
@@ -204,4 +207,49 @@ test("L06 L00 unsaved edits stay open behind another editor, and closing their t
   await ask.getByRole("button", { name: "Discard" }).click();
   await expect(edited).toHaveCount(0);
   await expect(editors.getByRole("table", { name: "Runs" })).toBeVisible();
+});
+
+test("L00 L06 ⌘S saves only the editor in front, and an edit keeps its preview tab", async ({
+  page,
+}) => {
+  await page.goto("/projects");
+  const editors = page.getByRole("region", { name: "Open editors" });
+  const explorer = page.getByTestId("explorer");
+  await explorer
+    .getByRole("treeitem", { name: "Protein Folding", exact: true })
+    .press("ArrowRight");
+  // A single click opens the experiment in the italic preview tab.
+  await explorer.getByRole("treeitem", { name: "AlphaFold Baseline", exact: true }).click();
+  await expect(
+    editors.getByRole("tab", { name: "AlphaFold Baseline, preview", exact: true }),
+  ).toBeVisible();
+  await editors.getByRole("tab", { name: /^Workflow/ }).click();
+  await page
+    .getByRole("toolbar", { name: "Workflow" })
+    .getByRole("button", { name: "Source", exact: true })
+    .click();
+  const source = editors.getByRole("textbox", { name: "Editor content" });
+  await source.focus();
+  await source.press("ControlOrMeta+Home");
+  // Leading whitespace: the source stays valid, so a save would succeed.
+  await page.keyboard.insertText(" ");
+  // The edit keeps the tab: it is no longer the preview a click elsewhere replaces.
+  const edited = editors.getByRole("tab", {
+    name: "AlphaFold Baseline, unsaved changes",
+    exact: true,
+  });
+  await expect(edited).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Activity bar" })
+    .getByRole("button", { name: "Runs", exact: true })
+    .click();
+  await expect(editors.getByRole("table", { name: "Runs" })).toBeVisible();
+  // ⌘S with the Runs editor in front leaves the workflow's edits unsaved.
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(edited).toBeVisible();
+  // In front, ⌘S saves them.
+  await edited.click();
+  await source.focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(editors.getByRole("tab", { name: "AlphaFold Baseline", exact: true })).toBeVisible();
 });
