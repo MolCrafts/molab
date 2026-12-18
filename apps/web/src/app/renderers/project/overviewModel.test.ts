@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@rstest/core";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { attentionItemsOf, causeOf, inFlightOf, readoutsOf, timelineOf } from "./overviewModel";
+import {
+  attentionItemsOf,
+  causeOf,
+  inFlightOf,
+  inFlightProgress,
+  readoutsOf,
+  timelineOf,
+} from "./overviewModel";
 
 const run = (
   id: string,
@@ -99,6 +106,21 @@ describe("inFlightOf", () => {
     ]);
     expect(items.map((item) => item.run.id)).toEqual(["old", "new", "waiting"]);
     expect(items[2]?.lastHeard).toBeNull();
+  });
+
+  it("reads Step and steps/s off the latest metric records, blank until there are any", () => {
+    expect(inFlightProgress({ lastStep: 75_001, speed: 2.4417 })).toEqual({
+      step: "75\u2009001",
+      speed: "2.44",
+    });
+    expect(inFlightProgress({ lastStep: 1_580_001, speed: 17.02 }).step).toBe(
+      "1\u2009580\u2009001",
+    );
+    expect(inFlightProgress(null)).toEqual({ step: "", speed: "" });
+    expect(inFlightProgress({ lastStep: 420_001, speed: null })).toEqual({
+      step: "420\u2009001",
+      speed: "",
+    });
   });
 });
 

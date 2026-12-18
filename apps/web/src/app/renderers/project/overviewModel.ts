@@ -6,6 +6,7 @@
 // experiment). Every label comes from the run's parameters.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { MetricFacts } from "@/app/renderers/run/runOps";
 import { runPresentationStatus } from "@/app/runs/projections";
 import type { RunSupersededBy, WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import {
@@ -23,6 +24,8 @@ import {
   formatDateTime,
   formatDuration,
   formatJobRange,
+  formatStep,
+  formatValue,
   jobIdsOf,
   parseInstant,
 } from "@/lib/format";
@@ -246,6 +249,18 @@ export const inFlightOf = (rows: readonly WorkspaceRunRow[]): InFlightItem[] => 
     )
     .map(({ since: _since, ...item }) => item);
 };
+
+/**
+ * The Step and steps/s cells of an In flight row, from the latest metric
+ * records of the run's attempt: "75 001" and "2.44". Blank until a record
+ * says so (a queued run, a run whose metrics are still being read).
+ */
+export const inFlightProgress = (
+  facts: Pick<MetricFacts, "lastStep" | "speed"> | null | undefined,
+): { step: string; speed: string } => ({
+  step: facts?.lastStep == null ? "" : formatStep(facts.lastStep),
+  speed: facts?.speed == null ? "" : formatValue(facts.speed),
+});
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 

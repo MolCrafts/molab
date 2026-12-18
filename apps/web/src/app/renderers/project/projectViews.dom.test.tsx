@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import type { WorkspaceRunRow } from "@/app/runs/types";
+import { attemptMetricsQueryOptions } from "@/app/state/attemptMetricsQuery";
 import type { ExperimentSummary } from "@/app/types";
 import { ProjectExperiments } from "./ProjectExperiments";
 import { ProjectKnowledge } from "./ProjectKnowledge";
@@ -13,11 +14,12 @@ import { ProjectOverview } from "./ProjectOverview";
 
 afterEach(cleanup);
 
-const wrap = (node: ReactNode) =>
+const wrap = (
+  node: ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) =>
   renderWorkbench(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>,
   );
@@ -137,6 +139,62 @@ describe("ProjectOverview", () => {
       within(timeline).getAllByRole("img", { name: /^teacher-md · peo_r\d .*: / }),
     ).toHaveLength(3);
     expect(within(timeline).getByText("No runs")).toBeTruthy();
+  });
+
+  it("lists a running run in flight with its step and steps/s from its latest metrics", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const running = row(
+      "r9",
+      "a",
+      "running",
+      {
+        parameters: {
+          kind: "train-monitor",
+          system: "peo_dp25_n25",
+          min_step: 100000,
+          job: 6843335,
+        },
+      },
+      { finishedAt: null, lastActivityAt: "2026-11-02T23:00:00Z" },
+    );
+    const coords = { projectId: "p", experimentId: "a", runId: "r9", executionId: "e01" };
+    client.setQueryData(attemptMetricsQueryOptions(coords, []).queryKey, {
+      sources: [],
+      records: [
+        { t: "scalar", k: "train/F_RMSE", s: 70_001, v: 420 },
+        { t: "scalar", k: "speed/steps_per_s_per_seed", s: 70_001, v: 2.5 },
+        { t: "scalar", k: "train/F_RMSE", s: 75_001, v: 400 },
+        { t: "scalar", k: "speed/steps_per_s_per_seed", s: 75_001, v: 2.4417 },
+      ],
+    });
+    wrap(
+      <ProjectOverview
+        projectName="distil"
+        experiments={experiments}
+        rows={[...rows, running]}
+        loading={false}
+        goal={null}
+        now={NOW}
+        onOpenGoal={() => undefined}
+        onOpenRun={() => undefined}
+        onOpenRunById={() => undefined}
+        onOpenRuns={() => undefined}
+        onOpenExperiment={() => undefined}
+        onNewExperiment={() => undefined}
+        onResolve={async () => undefined}
+        onReopen={async () => undefined}
+      />,
+      client,
+    );
+    const flight = screen.getByRole("region", { name: "In flight" });
+    const headers = within(flight)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual(["Run", "Step", "steps/s", "Last heard"]);
+    const cells = within(flight)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+    expect(cells.slice(1)).toEqual(["75\u2009001", "2.44", "1 h ago"]);
   });
 
   it("resolves a group and undoes a resolution", async () => {

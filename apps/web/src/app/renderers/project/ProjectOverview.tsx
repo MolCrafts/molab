@@ -20,11 +20,13 @@ import {
   type AttentionItem,
   attentionItemsOf,
   inFlightOf,
+  inFlightProgress,
   type OverviewExperiment,
   readoutsOf,
   timelineOf,
 } from "@/app/renderers/project/overviewModel";
 import { ProjectTimeline } from "@/app/renderers/project/ProjectTimeline";
+import { useInFlightFacts } from "@/app/renderers/project/useInFlightFacts";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { statusWord } from "@/app/status/vocabulary";
 import { CommandBlock } from "@/components/CommandBlock";
@@ -204,6 +206,7 @@ export const ProjectOverview = ({
   const readouts = useMemo(() => readoutsOf(experiments, rows, now), [experiments, rows, now]);
   const attention = useMemo(() => attentionItemsOf(rows), [rows]);
   const inFlight = useMemo(() => inFlightOf(rows), [rows]);
+  const inFlightFacts = useInFlightFacts(inFlight);
   const timeline = useMemo(() => timelineOf(experiments, rows, now), [experiments, rows, now]);
 
   const header = (
@@ -351,38 +354,47 @@ export const ProjectOverview = ({
             <thead>
               <tr>
                 <th className={styles.th}>Run</th>
+                <th className={mergeClasses(styles.th, styles.right)}>Step</th>
+                <th className={mergeClasses(styles.th, styles.right)}>steps/s</th>
                 <th className={mergeClasses(styles.th, styles.right)}>Last heard</th>
               </tr>
             </thead>
             <tbody>
-              {inFlight.map((item) => (
-                <tr key={item.run.id}>
-                  <td className={styles.td}>
-                    <span className={styles.runCell}>
-                      <StatusIcon status={item.status} />
-                      <span className={styles.muted}>{item.run.experimentName}</span>
-                      <ChevronRight12Regular aria-hidden className={styles.chevron} />
-                      <Link
-                        appearance="subtle"
-                        className={styles.runLabel}
-                        onClick={() => onOpenRun(item.run)}
-                      >
-                        {item.label}
-                      </Link>
-                      {item.jobId && <span className={styles.job}>{item.jobId}</span>}
-                    </span>
-                  </td>
-                  <td
-                    className={mergeClasses(
-                      styles.td,
-                      styles.right,
-                      item.run.id === oldest && styles.oldest,
-                    )}
-                  >
-                    {item.lastHeard === null ? "Not started" : formatRelative(item.lastHeard, now)}
-                  </td>
-                </tr>
-              ))}
+              {inFlight.map((item) => {
+                const progress = inFlightProgress(inFlightFacts.get(item.run.id));
+                return (
+                  <tr key={item.run.id}>
+                    <td className={styles.td}>
+                      <span className={styles.runCell}>
+                        <StatusIcon status={item.status} />
+                        <span className={styles.muted}>{item.run.experimentName}</span>
+                        <ChevronRight12Regular aria-hidden className={styles.chevron} />
+                        <Link
+                          appearance="subtle"
+                          className={styles.runLabel}
+                          onClick={() => onOpenRun(item.run)}
+                        >
+                          {item.label}
+                        </Link>
+                        {item.jobId && <span className={styles.job}>{item.jobId}</span>}
+                      </span>
+                    </td>
+                    <td className={mergeClasses(styles.td, styles.right)}>{progress.step}</td>
+                    <td className={mergeClasses(styles.td, styles.right)}>{progress.speed}</td>
+                    <td
+                      className={mergeClasses(
+                        styles.td,
+                        styles.right,
+                        item.run.id === oldest && styles.oldest,
+                      )}
+                    >
+                      {item.lastHeard === null
+                        ? "Not started"
+                        : formatRelative(item.lastHeard, now)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </section>
