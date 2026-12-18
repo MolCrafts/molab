@@ -172,7 +172,12 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
-  nowTick: { color: tokens.colorBrandForeground1 },
+  // The now line runs down through the axis; the word sits on the page colour above it.
+  nowTick: {
+    color: tokens.colorBrandForeground1,
+    backgroundColor: tokens.colorNeutralBackground1,
+    paddingInline: tokens.spacingHorizontalXXS,
+  },
 });
 
 /** Outlined bars: work that has not run its course (Queued) or ended short of its goal (Stopped). */
