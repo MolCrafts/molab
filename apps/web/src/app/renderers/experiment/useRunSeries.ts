@@ -12,7 +12,7 @@ import { runKeys } from "@/app/state/entityQueries";
 import type { RunSummary } from "@/app/types";
 import { type MetricsRead, readExecutionMetrics } from "@/plugins/molplot/read-metrics";
 import { STEP_INTERVAL } from "@/plugins/molplot/resolution";
-import { buildScalarSeries } from "@/plugins/molplot/scalar-series";
+import { buildScalarSeries, unitsOf } from "@/plugins/molplot/scalar-series";
 
 /** Runs whose files are read at once; each costs a listing and a download per claimed file. */
 export const MAX_SERIES_RUNS = 30;
@@ -66,7 +66,18 @@ export const useRunSeries = (
     () =>
       attempts.flatMap(({ run, label, color }, index): RunSeries[] => {
         const read = reads[index];
-        return read ? [{ id: run.id, label, color, series: buildScalarSeries(read.records) }] : [];
+        if (!read) return [];
+        const order = [...new Set(read.records.map((record) => record.k))];
+        return [
+          {
+            id: run.id,
+            label,
+            color,
+            series: buildScalarSeries(read.records),
+            order,
+            units: unitsOf(read.records),
+          },
+        ];
       }),
     [attempts, reads],
   );

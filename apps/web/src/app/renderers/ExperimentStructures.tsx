@@ -1,4 +1,5 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ChevronDownRegular, ChevronRightRegular, InfoRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type JSX, Suspense, useMemo, useState } from "react";
@@ -13,6 +14,8 @@ import {
 import type { RunSummary } from "@/app/types";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
+import { buildRunLabel } from "@/lib/format";
+import { formatBytes } from "@/lib/format-bytes";
 
 const useLayoutStyles = makeStyles({
   overviewSurface: {
@@ -85,6 +88,34 @@ const useLayoutStyles = makeStyles({
     minHeight: "0",
     overflow: "hidden",
   },
+  runHead: {
+    justifyContent: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    width: "100%",
+    paddingInline: tokens.spacingHorizontalXS,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  runName: { fontSize: tokens.fontSizeBase300 },
+  assets: { listStyle: "none", margin: "0", paddingInlineStart: tokens.spacingHorizontalXXL },
+  assetName: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  landing: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: tokens.spacingVerticalS,
+    height: "100%",
+    paddingInline: tokens.spacingHorizontalXXL,
+    textAlign: "center",
+  },
+  landingIcon: { width: "20px", height: "20px" },
+  landingTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
   experimentStructuresCaption2: {
     padding: tokens.spacingHorizontalL,
     fontSize: tokens.fontSizeBase200,
@@ -101,23 +132,40 @@ const readError = (error: unknown): string | null => {
 interface ListedAsset {
   key: string;
   runName: string;
+  runJob: string;
   runId: string;
   executionId: string;
   label: string;
   artifactId: string;
+  /** "extxyz · 35.1 MB", "PNG · 344 KB". */
+  detail: string;
 }
 
 const latestExecutionId = (run: RunSummary): string | null =>
   run.executionHistory.at(-1)?.executionId ?? null;
 
-/**
- * Every asset the latest attempt of each run registered. The host does not
- * choose a format: a file-preview plugin claims the file, or the row has no preview.
- */
-export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+const IMAGE = /^(png|jpe?g|gif|svg|webp|pdf)$/;
 
-  const generation = useContributionGeneration();
+/** The asset's format and size: its extension (an image's in capitals) and its bytes. */
+const assetDetail = (
+  title: string,
+  file: string | null | undefined,
+  size: number | null | undefined,
+): string => {
+  const name = file || title;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  const format = IMAGE.test(ext) ? ext.toUpperCase() : ext;
+  return [format, typeof size === "number" ? formatBytes(size) : ""].filter(Boolean).join(" · ");
+};
+
+/**
+ * Every asset the latest attempt of each run registered, grouped by run. The
+ * count is the experiment's Assets tab count.
+ */
+export const useExperimentAssets = (
+  runs: readonly RunSummary[],
+): { listed: ListedAsset[]; loading: boolean; runCount: number } => {
   const attempts = useMemo(
     () =>
       runs.flatMap((run) => {
@@ -136,25 +184,43 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
     attempts.forEach(({ run, executionId }, index) => {
       const body = outputs[index]?.data;
       if (!body) return;
+      const { label, jobId } = buildRunLabel(run.parameters, runLabel(run));
       for (const asset of body.assets ?? []) {
         rows.push({
           key: `${run.id}:${asset.id}`,
-          runName: runLabel(run),
+          runName: label,
+          runJob: jobId,
           runId: run.id,
           executionId,
           label: asset.title,
           artifactId: asset.id,
+          detail: assetDetail(asset.title, asset.file, asset.size),
         });
       }
     });
     rows.sort(
       (left, right) =>
-        left.runName.localeCompare(right.runName) || left.label.localeCompare(right.label),
+        left.runName.localeCompare(right.runName, undefined, { numeric: true }) ||
+        left.label.localeCompare(right.label, undefined, { numeric: true }),
     );
     return rows;
   }, [attempts, outputs]);
+  const loading = attempts.length > 0 && outputs.some((query) => query.isPending);
+  return { listed, loading, runCount: new Set(listed.map((row) => row.runId)).size };
+};
+
+/**
+ * Experiment · Assets: the assets grouped by run on the left, the preview on
+ * the right. Nothing opens on landing (a trajectory can be large); a click
+ * asks. The host does not choose a format: a file-preview plugin claims it.
+ */
+export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }): JSX.Element => {
+  const layoutStyles = useLayoutStyles();
+  const generation = useContributionGeneration();
+  const { listed, loading, runCount } = useExperimentAssets(runs);
   const [picked, setPicked] = useState<string | null>(null);
-  const active = listed.find((row) => row.key === picked) ?? listed[0] ?? null;
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const active = listed.find((row) => row.key === picked) ?? null;
   const run = active ? runs.find((item) => item.id === active.runId) : null;
   const plugin = useMemo(() => {
     void generation;
@@ -190,8 +256,12 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
   const content = artifactText.data ?? null;
   const bytes = artifactBytes.data ?? null;
   const previewError = readError(wantsBytes ? artifactBytes.error : artifactText.error);
-  const loading = attempts.length > 0 && outputs.some((query) => query.isPending);
   const Preview = plugin?.Component;
+  const byRun = useMemo(() => {
+    const groups = new Map<string, ListedAsset[]>();
+    for (const row of listed) groups.set(row.runId, [...(groups.get(row.runId) ?? []), row]);
+    return [...groups.values()];
+  }, [listed]);
   const ready = wantsBytes ? bytes !== null : content !== null;
 
   return (
@@ -204,27 +274,68 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
         ) : (
           <div className={layoutStyles.grid}>
             <ul className={layoutStyles.ul}>
-              {listed.map((row) => (
-                <li key={row.key}>
-                  <Button
-                    appearance="transparent"
-                    type="button"
-                    onClick={() => setPicked(row.key)}
-                    className={mergeClasses(
-                      layoutStyles.column,
-                      row.key === active?.key
-                        ? layoutStyles.text
-                        : layoutStyles.experimentStructuresText,
-                    )}
-                  >
-                    <span className={layoutStyles.identifier}>{row.label}</span>
-                    <span className={layoutStyles.caption}>{row.runName}</span>
-                  </Button>
-                </li>
-              ))}
+              {byRun.map((rows) => {
+                const head = rows[0] as ListedAsset;
+                const open = !folded.has(head.runId);
+                return (
+                  <li key={head.runId}>
+                    <Button
+                      appearance="transparent"
+                      size="small"
+                      aria-expanded={open}
+                      icon={open ? <ChevronDownRegular /> : <ChevronRightRegular />}
+                      className={layoutStyles.runHead}
+                      onClick={() =>
+                        setFolded((current) => {
+                          const next = new Set(current);
+                          if (open) next.add(head.runId);
+                          else next.delete(head.runId);
+                          return next;
+                        })
+                      }
+                    >
+                      <span className={layoutStyles.runName}>{head.runName}</span>
+                      {head.runJob ? (
+                        <span className={layoutStyles.identifier}>{head.runJob}</span>
+                      ) : null}
+                    </Button>
+                    {open ? (
+                      <ul className={layoutStyles.assets}>
+                        {rows.map((row) => (
+                          <li key={row.key}>
+                            <Button
+                              appearance="transparent"
+                              type="button"
+                              onClick={() => setPicked(row.key)}
+                              className={mergeClasses(
+                                layoutStyles.column,
+                                row.key === active?.key
+                                  ? layoutStyles.text
+                                  : layoutStyles.experimentStructuresText,
+                              )}
+                            >
+                              <span className={layoutStyles.assetName}>{row.label}</span>
+                              <span className={layoutStyles.caption}>{row.detail}</span>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             <div className={layoutStyles.scrollArea}>
-              {previewError ? (
+              {!active ? (
+                <div className={layoutStyles.landing}>
+                  <InfoRegular aria-hidden className={layoutStyles.landingIcon} />
+                  <span className={layoutStyles.landingTitle}>Pick an asset to preview it</span>
+                  <span className={layoutStyles.caption}>
+                    {listed.length} {listed.length === 1 ? "asset" : "assets"} from {runCount}{" "}
+                    {runCount === 1 ? "run" : "runs"}. Large trajectories open only when you ask.
+                  </span>
+                </div>
+              ) : previewError ? (
                 <ErrorBar sentence="Could not preview the structure." detail={previewError} />
               ) : Preview && ready && active ? (
                 <Suspense

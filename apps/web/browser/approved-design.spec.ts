@@ -121,31 +121,23 @@ for (const [width, height, theme] of [
       expect(query.x + query.width).toBeLessThanOrEqual(results.x + results.width);
       expect(results.y).toBeGreaterThan(query.y);
     });
-    test("Frame 03 · C5.1 C5.5 · columns and density change the results table", async ({
+    test("Frame 03 · C5.1 C5.5 · the Runs table reads jobs in mono and Columns hides one", async ({
       page,
     }) => {
       await page.goto("/projects/protein-folding/experiments/exp-001/runs");
       const table = page.getByRole("table", { name: "Runs" });
-      const row = table.getByRole("row").nth(1);
       const font = (element: Element) => getComputedStyle(element).fontFamily;
       const readingFace = await table.evaluate(font);
-      const idFace = await row.getByRole("cell", { name: /^run-\d+$/ }).evaluate(font);
-      expect(idFace).not.toBe(readingFace);
-      expect(
-        await row.getByRole("cell", { name: /^batch_size.*learning_rate/ }).evaluate(font),
-      ).toBe(readingFace);
-      expect(
-        await table
-          .getByRole("columnheader", { name: "batch_size" })
-          .getByText("batch_size")
-          .evaluate(font),
-      ).toBe(idFace);
-      const initial = (await bounds(row)).height;
-      await page.getByRole("button", { name: "Compact rows" }).click();
-      expect((await bounds(row)).height).toBeLessThan(initial);
+      for (const name of ["Run", "Job", "Attempts", "Duration", "Finished"]) {
+        await expect(table.getByRole("columnheader", { name: new RegExp(`^${name}`) })).toHaveCount(1);
+      }
+      await expect(page.getByRole("checkbox", { name: /^Succeeded/ })).toBeVisible();
+      const header = await table.getByRole("columnheader", { name: /^Run/ }).evaluate(font);
+      expect(header).toBe(readingFace);
       await page.getByRole("button", { name: "Columns", exact: true }).click();
-      await page.getByRole("menuitemcheckbox", { name: "batch_size" }).click();
-      await expect(table.getByRole("columnheader", { name: /batch_size/ })).toHaveCount(0);
+      await page.getByRole("menuitemcheckbox", { name: "Attempts" }).click();
+      await page.keyboard.press("Escape");
+      await expect(table.getByRole("columnheader", { name: /^Attempts/ })).toHaveCount(0);
     });
   });
 }

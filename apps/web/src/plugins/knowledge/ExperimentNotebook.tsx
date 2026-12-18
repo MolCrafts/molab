@@ -101,6 +101,16 @@ const useLayoutStyles = makeStyles({
   },
 });
 
+/** The documents a level hosts (manuscripts excepted): the Knowledge tab's list and count. */
+export const useHostDocs = (hostPath: string) => {
+  const knowledge = useKnowledgeDocs();
+  const docs = knowledge.notes.filter(
+    (note) => (note.hostPath ?? "") === hostPath && !isTexDocument(note.relPath),
+  );
+  return { ...knowledge, docs };
+};
+
+/** Experiment · Knowledge: the experiment's documents, and a new one. */
 export const ExperimentNotebook = ({
   hostPath,
   runs,
@@ -112,14 +122,11 @@ export const ExperimentNotebook = ({
 }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
-  const { notes, loading, error, reload, createDoc, renameDoc } = useKnowledgeDocs();
+  const { docs, loading, error, reload, createDoc, renameDoc } = useHostDocs(hostPath);
   const { prompt, dialog } = usePrompt();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const docs = notes.filter(
-    (note) => (note.hostPath ?? "") === hostPath && !isTexDocument(note.relPath),
-  );
   const hostRuns = runsForHost(runs, hostPath);
 
   const submit = async (input: CreateDocInput): Promise<void> => {
@@ -162,28 +169,28 @@ export const ExperimentNotebook = ({
     <div className={layoutStyles.column}>
       <div className={layoutStyles.row}>
         {docs.length > 0 && newDocument}
-        <Tooltip content="Refresh notebook" relationship="label">
+        <Tooltip content="Refresh documents" relationship="label">
           <Button
-            aria-label="Refresh notebook"
+            aria-label="Refresh documents"
             appearance="subtle"
             size="small"
             icon={<ArrowClockwiseRegular />}
             onClick={reload}
           />
         </Tooltip>
-        <Tooltip content="Download notebook" relationship="label">
+        <Tooltip content="Download documents" relationship="label">
           <Button
             appearance="subtle"
             size="small"
             as="a"
             href={knowledgeApi.notebookExportUrl(hostPath)}
-            aria-label="Download notebook"
+            aria-label="Download documents"
             icon={<ArrowDownloadRegular aria-hidden />}
           />
         </Tooltip>
       </div>
       {error ? (
-        <ErrorBar sentence="Could not load notebook documents." detail={error} />
+        <ErrorBar sentence="Could not load the documents." detail={error} />
       ) : loading && docs.length === 0 ? (
         <p className={layoutStyles.experimentNotebookCaption}>Loading documents…</p>
       ) : docs.length === 0 ? (

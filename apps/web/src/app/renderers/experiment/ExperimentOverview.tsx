@@ -1,525 +1,469 @@
 /**
- * Experiment Overview: the shared Overview template with runs as its children.
- * Level 2 is one verdict line — the runs' worst latest status, "1 failed · 1
- * interrupted of 12 runs", what is still active — whose counts open Runs
- * filtered to them. Then the headline tiles, the three gauges (Success, In
- * flight, Duration) and two charts (the outcome by a swept parameter or by
- * task, and the key result on the swept axis); a two-parameter sweep adds its
- * status grid. Then when the runs ran, the latest runs beside what needs
- * attention and the experiment's definition. An experiment with no runs says
- * what is missing.
+ * Experiment · Overview (Figma 213:6999): four readouts (Runs, Now, Wall time,
+ * Last activity), the Outcome bar by status, Needs attention, then Run groups
+ * by kind beside Recent runs.
+ *
+ * Needs attention lists the open set (owner decision 4): a run whose latest
+ * attempt failed or was interrupted stays open until someone marks it
+ * resolved, even after a rerun superseded it. Superseded runs sit in their
+ * own group, each with its rerun's outcome, a secondary "Mark resolved", and
+ * a group checkbox with "Mark N resolved" for all of them at once. Resolving
+ * keeps the run's status glyph. No primary buttons in these lists.
  */
-import { Button, Link, makeStyles, tokens } from "@fluentui/react-components";
-import { type JSX, type ReactNode, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import {
-  ChoiceToggle,
-  DataTable,
-  type DataTableColumn,
-  GaugeSection,
-  MixChart,
-  OverviewTemplate,
-  Schedule,
-  StatusGlyphLegend,
-  SweepChart,
-} from "@/app/components/entity";
-import { EmptyState } from "@/app/components/entity/EmptyState";
-import { Gauges, Verdict } from "@/app/dashboard/scopeGauges";
-import type { PreviewTarget } from "@/app/preview/target";
-import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
-import {
-  attentionItems,
-  definitionOf,
-  overviewTiles,
-  type RunListRow,
-  runListRows,
-  scheduleItems,
-} from "@/app/renderers/experiment/experimentOverviewModel";
-import { varyingAxes } from "@/app/renderers/experiment/experimentRuns";
-import {
-  declaredCellCount,
-  experimentVerdict,
-  outcomeByParameter,
-} from "@/app/renderers/experiment/experimentStory";
-import { RunStatusHeatmap } from "@/app/renderers/experiment/RunStatusHeatmap";
-import { heatmapLayout } from "@/app/renderers/experiment/runHeatmap";
-import { useTaskOutcome } from "@/app/renderers/experiment/useTaskOutcome";
-import { experimentSweep, keyMetric } from "@/app/renderers/run/runCompare";
-import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
-import type { WorkspaceRunRow } from "@/app/runs/types";
-import { experimentWorkflowLabel } from "@/app/state/api";
-import { statusWord } from "@/app/status/vocabulary";
-import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { KeyValueTag } from "@/components/KeyValueTag";
-import { RelativeTime } from "@/components/RelativeTime";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatDuration } from "@/lib/format";
 
-const useLayoutStyles = makeStyles({
-  grid: {
-    display: "grid",
-    minWidth: "0",
-    columnGap: tokens.spacingHorizontalXXXL,
-    rowGap: tokens.spacingVerticalXXXL,
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 24rem), 1fr))",
+import {
+  Button,
+  Checkbox,
+  Link,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { ChevronRightRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo, useState } from "react";
+import { attentionCause, rerunOutcome } from "@/app/renderers/experiment/attentionCause";
+import { CommandBlock } from "@/app/renderers/experiment/CommandBlock";
+import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
+import { headlineKey } from "@/app/renderers/experiment/experimentMetricsModel";
+import {
+  type AttentionItem,
+  attentionModel,
+  outcomeSegments,
+  readouts,
+  recentRuns,
+  runGroups,
+} from "@/app/renderers/experiment/experimentOverviewModel";
+import type { RunFacts } from "@/app/renderers/experiment/runFacts";
+import { StatusCounts } from "@/app/renderers/experiment/StatusCounts";
+import { useResolveRuns } from "@/app/renderers/experiment/useResolveRuns";
+import { useRunSeries } from "@/app/renderers/experiment/useRunSeries";
+import { statusColor, statusWord } from "@/app/status/vocabulary";
+import type { RunSummary } from "@/app/types";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatDuration, formatRelative } from "@/lib/format";
+
+const useStyles = makeStyles({
+  readouts: { display: "flex", flexWrap: "wrap", rowGap: tokens.spacingVerticalM },
+  readout: {
+    display: "flex",
+    flexDirection: "column",
+    minWidth: "120px",
+    paddingInlineEnd: tokens.spacingHorizontalXXL,
+    marginInlineEnd: tokens.spacingHorizontalXL,
+    ...shorthands.borderRight("1px", "solid", tokens.colorNeutralStroke2),
+    ":last-child": { ...shorthands.borderRight("0", "none", "transparent") },
   },
-  statusGlyphLegend: {
-    paddingTop: tokens.spacingVerticalL,
-  },
-  dashboard: {
-    display: "grid",
-    minWidth: "0",
-    gap: tokens.spacingVerticalXXL,
-  },
-  schedule: {
-    maxHeight: "20rem",
-    overflow: "auto",
-  },
-  // The row is the whole line: the bar's track takes the width the label leaves.
-  scheduleRow: {
-    display: "block",
-    width: "100%",
-    textAlign: "start",
-  },
-  ellipsis: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  mono: {
-    fontFamily: tokens.fontFamilyMonospace,
-  },
-  quiet: {
-    color: tokens.colorNeutralForeground2,
-  },
-  number: {
+  readoutValue: {
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
     fontVariantNumeric: "tabular-nums",
   },
-  status: {
-    display: "inline-flex",
+  bar: { display: "flex", gap: "2px", width: "100%", marginBlockStart: tokens.spacingVerticalS },
+  segment: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+    minWidth: "24px",
+    paddingBlock: "0",
+    paddingInline: "0",
+    ...shorthands.border("0", "none", "transparent"),
+    backgroundColor: "transparent",
+    cursor: "pointer",
+    textAlign: "start",
+    color: tokens.colorNeutralForeground1,
+    fontSize: tokens.fontSizeBase300,
+    ":focus-visible": {
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      outlineColor: tokens.colorStrokeFocus2,
+    },
+  },
+  swatch: { display: "block", height: "8px", borderRadius: tokens.borderRadiusSmall },
+  attentionRow: {
+    display: "grid",
+    gridTemplateColumns: "24px minmax(0, 1fr) auto",
+    columnGap: tokens.spacingHorizontalS,
+    alignItems: "start",
+    paddingBlock: tokens.spacingVerticalS,
+    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+  },
+  groupRow: { alignItems: "center", minHeight: "40px" },
+  groupTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
+  attentionBody: { display: "flex", flexDirection: "column", gap: "2px", minWidth: "0" },
+  title: {
+    display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    minWidth: "0",
   },
-  more: {
-    paddingTop: tokens.spacingVerticalS,
+  runLink: { fontWeight: tokens.fontWeightSemibold, color: tokens.colorNeutralForeground1 },
+  cause: { fontSize: tokens.fontSizeBase200, lineHeight: tokens.lineHeightBase200 },
+  rerun: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
   },
+  chevron: { width: "12px", height: "12px" },
+  checkbox: { marginBlockStart: "-6px", marginInlineStart: "-8px" },
+  columns: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+    gap: tokens.spacingHorizontalXXL,
+  },
+  groupLine: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) auto auto",
+    columnGap: tokens.spacingHorizontalXL,
+  },
+  recentLine: {
+    display: "grid",
+    gridTemplateColumns: "16px minmax(0, 1fr) auto auto",
+    columnGap: tokens.spacingHorizontalS,
+  },
+  right: { textAlign: "end", whiteSpace: "nowrap" },
+  statusCol: { minWidth: "160px" },
+  empty: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    maxWidth: "80ch",
+  },
+  emptyTitle: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
+  emptyActions: { display: "flex", gap: tokens.spacingHorizontalS },
+  text: { margin: "0", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
 });
 
-const TASK_AXIS = "\u0000task";
-const RUN_WORDING = { unit: ["run", "runs"] } as const;
-const TASK_WORDING = { unit: ["task", "tasks"] } as const;
-/** Rows the Overview lists before it hands over to the Runs view. */
-const LISTED_RUNS = 7;
-/** Constant parameters named before the rest are counted. */
-const LISTED_CONSTANTS = 8;
-
 export interface ExperimentOverviewProps {
-  experiment: ExperimentSummary;
   runs: readonly RunSummary[];
-  /** The same runs as the workspace inventory has them (attempt rows), for the gauges. */
-  rows: readonly WorkspaceRunRow[];
-  /** The rows are a truncated page. */
-  partial: boolean;
-  hasWorkflow: boolean;
-  /** The workflow's tasks in order, when its graph is known. */
-  taskLabels?: readonly string[];
-  /** Switch to the Runs view, filtered (`status:failed`, `<parameter>:<value>`). */
-  onOpenRuns: (filter?: string) => void;
-  onPreviewRun: (runId: string) => void;
+  facts: readonly RunFacts[];
+  /** Open the Runs tab narrowed (`status`) or grouped (`group`). */
+  onOpenRuns: (narrow?: { status?: string; group?: string }) => void;
   onOpenRun: (runId: string) => void;
-  previewTargetOf: (runId: string) => PreviewTarget;
   onOpenWorkflow: () => void;
-  onNewRun: () => void;
+  onRecordJob: () => void;
+  onChanged: () => void;
 }
 
-const Quiet = ({ children }: { children: ReactNode }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <span className={layoutStyles.quiet}>{children}</span>;
-};
-
-/** A revision id short enough for a row; the whole id is in its title. */
-const shortId = (id: string): string => {
-  const body = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
-  return body.length > 12 ? body.slice(0, 12) : body;
-};
-
-const useListColumns = (): DataTableColumn<RunListRow>[] => {
-  const layoutStyles = useLayoutStyles();
-  return [
-    {
-      key: "run",
-      header: "Run",
-      cell: (row) => (
-        <span className={layoutStyles.ellipsis} title={row.title}>
-          {row.title}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (row) => (
-        <span className={layoutStyles.status}>
-          <StatusIcon status={row.status} />
-        </span>
-      ),
-    },
-    {
-      key: "attempt",
-      header: "Attempt",
-      cell: (row) =>
-        row.attempt === null ? (
-          <Quiet>—</Quiet>
-        ) : (
-          <span title={row.retried ? "Not the first attempt of this run" : undefined}>
-            {row.attempt}
-            {row.retried ? " · retried" : ""}
-          </span>
-        ),
-    },
-    {
-      key: "started",
-      header: "Started",
-      cell: (row) => (
-        <span className={layoutStyles.number}>
-          <RelativeTime iso={row.startedAt} />
-        </span>
-      ),
-    },
-    {
-      key: "duration",
-      header: "Duration",
-      align: "right",
-      cell: (row) => (
-        <span className={layoutStyles.number}>
-          {row.seconds === null ? "—" : formatDuration(row.seconds)}
-        </span>
-      ),
-    },
-  ];
-};
-
-/** Outcome by a swept parameter or by task, and the key result on the swept axis. */
-const Charts = ({
-  experiment,
-  runs,
-  onOpenRuns,
-  onPreviewRun,
-}: {
-  experiment: ExperimentSummary;
-  runs: readonly RunSummary[];
-  onOpenRuns: (filter?: string) => void;
-  onPreviewRun: (runId: string) => void;
-}): JSX.Element | null => {
-  const layoutStyles = useLayoutStyles();
-
-  // Numeric swept axes first (the one with most values leads), then words.
-  const axes = useMemo(() => {
-    const keys = varyingParameterKeys(runs.map((run) => ({ parameters: run.parameters ?? {} })));
-    const numeric = (key: string): number =>
-      runs.every((run) => typeof (run.parameters?.[key] ?? 0) === "number") ? 1 : 0;
-    const distinct = (key: string): number =>
-      new Set(runs.map((run) => JSON.stringify(run.parameters?.[key]))).size;
-    return [...keys].sort(
-      (left, right) =>
-        numeric(right) - numeric(left) ||
-        distinct(right) - distinct(left) ||
-        left.localeCompare(right),
-    );
-  }, [runs]);
-  // `?by=task` (a task Preview's “Outcome in runs”, L06) opens the outcome by task.
-  const [searchParams] = useSearchParams();
-  const asked = searchParams.get("by");
-  const [picked, setPicked] = useState<string | null>(asked === "task" ? TASK_AXIS : asked);
-  const axis =
-    picked && (picked === TASK_AXIS || axes.includes(picked)) ? picked : (axes[0] ?? TASK_AXIS);
-  const tasks = useTaskOutcome(runs, axis === TASK_AXIS);
-  const groups = useMemo(
-    () =>
-      axis === TASK_AXIS
-        ? tasks.groups
-        : outcomeByParameter(
-            runs.map((run) => ({ id: run.id, status: run.status, parameters: run.parameters })),
-            axis,
-          ),
-    [axis, runs, tasks.groups],
-  );
-  const { siblings } = useRunSiblings({ id: "", experimentId: experiment.id }, { results: true });
-  const sweep = useMemo(() => {
-    const metric = keyMetric({ results: null }, siblings);
-    return experimentSweep(siblings, metric);
-  }, [siblings]);
-  const choices = [
-    ...axes.map((key) => ({ value: key, label: key })),
-    { value: TASK_AXIS, label: "task" },
-  ];
-  // A chart with nothing to draw is not drawn (unless its toggle is the way back to one that has).
-  const outcome = groups.length > 0 || choices.length > 1;
-  if (!outcome && !sweep) return null;
+/** Experiment acle · no runs (States board). */
+const NoRuns = ({
+  onOpenWorkflow,
+  onRecordJob,
+}: Pick<ExperimentOverviewProps, "onOpenWorkflow" | "onRecordJob">): JSX.Element => {
+  const layout = useExperimentLayout();
+  const styles = useStyles();
   return (
-    <div className={layoutStyles.grid}>
-      {!outcome ? null : (
-        <GaugeSection
-          title="Outcome"
-          readout={
-            axis === TASK_AXIS
-              ? "latest attempt of each run, by task"
-              : "latest attempt of each run"
-          }
-          control={
-            choices.length > 1 ? (
-              <ChoiceToggle
-                label="Outcome by"
-                value={axis}
-                choices={choices}
-                onChange={setPicked}
-              />
-            ) : undefined
-          }
-        >
-          {groups.length === 0 ? null : (
-            <>
-              <MixChart
-                groups={groups}
-                label={axis === TASK_AXIS ? "Outcome by task" : `Outcome by ${axis}`}
-                wording={axis === TASK_AXIS ? TASK_WORDING : RUN_WORDING}
-                onPick={
-                  axis === TASK_AXIS
-                    ? undefined
-                    : (id) => {
-                        const value = (() => {
-                          try {
-                            return JSON.parse(id) as unknown;
-                          } catch {
-                            return undefined;
-                          }
-                        })();
-                        if (value !== undefined) onOpenRuns(`${axis}:${String(value)}`);
-                      }
-                }
-              />
-              <StatusGlyphLegend className={layoutStyles.statusGlyphLegend} />
-            </>
-          )}
-        </GaugeSection>
-      )}
-      {sweep ? (
-        <GaugeSection
-          title={`${sweep.metric} across ${sweep.axisKey}`}
-          readout={`${sweep.siblingsWithResult} runs with a result`}
-        >
-          <SweepChart
-            points={sweep.points}
-            selfSeries={null}
-            label={`${sweep.metric} of every run across ${sweep.axisKey}`}
-            onPick={onPreviewRun}
-          />
-        </GaugeSection>
-      ) : null}
+    <div className={styles.empty}>
+      <h2 className={mergeClasses(layout.heading, styles.emptyTitle)}>
+        <StatusIcon status="none" />
+        No runs
+      </h2>
+      <p className={styles.text}>
+        Nothing has run here yet. Run the workflow, or record a job that ran outside molab.
+      </p>
+      <CommandBlock code="molab run workflow.py" />
+      <div className={styles.emptyActions}>
+        <Button onClick={onOpenWorkflow}>Open workflow</Button>
+        <Button onClick={onRecordJob}>Record a finished job…</Button>
+      </div>
     </div>
   );
 };
 
 export const ExperimentOverview = ({
-  experiment,
   runs,
-  rows,
-  partial,
-  hasWorkflow,
-  taskLabels = [],
+  facts,
   onOpenRuns,
-  onPreviewRun,
   onOpenRun,
-  previewTargetOf,
   onOpenWorkflow,
-  onNewRun,
+  onRecordJob,
+  onChanged,
 }: ExperimentOverviewProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  const columns = useListColumns();
-  const verdict = useMemo(
-    () =>
-      experimentVerdict(
-        runs.map((run) => ({
-          id: run.id,
-          status: run.status,
-          parameters: run.parameters,
-          errorMessage: run.errorMessage,
-        })),
-        { declaredCells: declaredCellCount(experiment.parameterSpace) },
-      ),
-    [runs, experiment.parameterSpace],
-  );
-  const axes = useMemo(() => varyingAxes(runs), [runs]);
-  const tiles = useMemo(
-    () => overviewTiles(runs, axes, experiment.parameterSpace),
-    [runs, axes, experiment.parameterSpace],
-  );
-  const listRows = useMemo(() => runListRows(runs), [runs]);
-  const attention = useMemo(() => attentionItems(runs), [runs]);
-  const definition = useMemo(() => definitionOf(runs, axes), [runs, axes]);
-  const grid = useMemo(() => {
-    const [first, second] = axes;
-    return axes.length === 2 && first && second ? heatmapLayout(runs, first, second) : null;
-  }, [runs, axes]);
-  const timeline = useMemo(
-    () =>
-      scheduleItems(runs).map((item) => ({
-        ...item,
-        render: (children: ReactNode) => (
-          <Link
-            as="button"
-            appearance="subtle"
-            aria-label={`Open run ${item.label}`}
-            onClick={() => onOpenRun(item.id)}
-            className={layoutStyles.scheduleRow}
-          >
-            {children}
-          </Link>
-        ),
-      })),
-    [runs, onOpenRun, layoutStyles.scheduleRow],
-  );
+  const layout = useExperimentLayout();
+  const styles = useStyles();
+  const now = Date.now();
+  const tiles = useMemo(() => readouts(facts), [facts]);
+  const segments = useMemo(() => outcomeSegments(facts), [facts]);
+  const attention = useMemo(() => attentionModel(facts), [facts]);
+  const groups = useMemo(() => runGroups(facts), [facts]);
+  const recent = useMemo(() => recentRuns(facts), [facts]);
+  const resolve = useResolveRuns(onChanged);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const [showResolved, setShowResolved] = useState(false);
 
-  const listed = listRows.slice(0, LISTED_RUNS);
-  const constants = definition.constant.slice(0, LISTED_CONSTANTS);
-  const workflowName = experimentWorkflowLabel(experiment);
+  // The causes and reruns read the runs' metrics: the step they stopped at.
+  const factById = useMemo(() => new Map(facts.map((fact) => [fact.id, fact])), [facts]);
+  const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
+  const sources = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of [...attention.open, ...attention.superseded, ...attention.resolved]) {
+      ids.add(item.facts.id);
+      if (item.rerun) ids.add(item.rerun.runId);
+    }
+    return [...ids].flatMap((id) => {
+      const run = runById.get(id);
+      return run ? [{ run, label: id, color: "" }] : [];
+    });
+  }, [attention, runById]);
+  const series = useRunSeries(sources, sources.length > 0);
+  const seriesOf = useMemo(() => new Map(series.runs.map((run) => [run.id, run])), [series.runs]);
+  const headline = useMemo(() => headlineKey(series.runs), [series.runs]);
+
+  if (facts.length === 0) {
+    return (
+      <div className={layout.page}>
+        <NoRuns onOpenWorkflow={onOpenWorkflow} onRecordJob={onRecordJob} />
+      </div>
+    );
+  }
+
+  const markResolved = (items: readonly AttentionItem[], undo = false): void => {
+    resolve.mutate({ runs: items.map((item) => item.facts.run), undo });
+    setChecked(new Set());
+  };
+  const toggle = (id: string, on: boolean): void =>
+    setChecked((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const total = segments.reduce((sum, segment) => sum + segment.count, 0);
+
+  const attentionRow = (item: AttentionItem, mode: "open" | "resolved"): JSX.Element => {
+    const { facts: fact, rerun } = item;
+    const rerunFact = rerun ? factById.get(rerun.runId) : undefined;
+    return (
+      <li key={fact.id} className={styles.attentionRow}>
+        {mode === "open" ? (
+          <Checkbox
+            className={styles.checkbox}
+            aria-label={`Select ${fact.label}`}
+            checked={checked.has(fact.id)}
+            onChange={(_, data) => toggle(fact.id, Boolean(data.checked))}
+          />
+        ) : (
+          <span />
+        )}
+        <div className={styles.attentionBody}>
+          <span className={styles.title}>
+            <StatusIcon status={fact.status} />
+            <Link as="button" className={styles.runLink} onClick={() => onOpenRun(fact.id)}>
+              {fact.label}
+            </Link>
+            {fact.jobId ? <span className={layout.job}>{fact.jobId}</span> : null}
+          </span>
+          <span className={styles.cause}>{attentionCause(fact, seriesOf.get(fact.id))}</span>
+          {rerun ? (
+            <span className={styles.rerun}>
+              <StatusIcon status={rerun.status} />
+              <Link as="button" onClick={() => onOpenRun(rerun.runId)}>
+                Rerun {rerun.jobId}
+              </Link>
+              <ChevronRightRegular aria-hidden className={styles.chevron} />
+              {rerunOutcome(rerunFact, rerun.status, seriesOf.get(rerun.runId), headline)}
+            </span>
+          ) : null}
+          {mode === "resolved" && fact.run.resolution ? (
+            <span className={styles.rerun}>
+              Resolved by {fact.run.resolution.resolvedBy},{" "}
+              {formatRelative(fact.run.resolution.resolvedAt, now)}
+            </span>
+          ) : null}
+        </div>
+        <Button
+          size="small"
+          disabled={resolve.isPending}
+          onClick={() => markResolved([item], mode === "resolved")}
+        >
+          {mode === "resolved" ? "Reopen" : "Mark resolved"}
+        </Button>
+      </li>
+    );
+  };
+
+  const group = (title: string, items: readonly AttentionItem[]): JSX.Element | null => {
+    if (items.length === 0) return null;
+    const picked = items.filter((item) => checked.has(item.facts.id));
+    const all = picked.length === items.length;
+    const target = picked.length > 0 ? picked : items;
+    return (
+      <>
+        <li className={mergeClasses(styles.attentionRow, styles.groupRow)}>
+          <Checkbox
+            className={styles.checkbox}
+            aria-label={`Select all ${title}`}
+            checked={all ? true : picked.length > 0 ? "mixed" : false}
+            onChange={(_, data) =>
+              setChecked((current) => {
+                const next = new Set(current);
+                for (const item of items) {
+                  if (data.checked === true) next.add(item.facts.id);
+                  else next.delete(item.facts.id);
+                }
+                return next;
+              })
+            }
+          />
+          <span className={styles.groupTitle}>{title}</span>
+          {items.length > 1 ? (
+            <Button size="small" disabled={resolve.isPending} onClick={() => markResolved(target)}>
+              Mark {target.length} resolved
+            </Button>
+          ) : (
+            <span />
+          )}
+        </li>
+        {items.map((item) => attentionRow(item, "open"))}
+      </>
+    );
+  };
 
   return (
-    <OverviewTemplate
-      label="Experiment overview"
-      lead={runs.length > 0 ? <Verdict verdict={verdict} onOpenRuns={onOpenRuns} /> : undefined}
-      // The verdict line is the status; with runs, it is not a tile again.
-      tiles={tiles.filter((tile) => runs.length === 0 || tile.key !== "status")}
-      empty={
-        runs.length === 0 ? (
-          <EmptyState
-            title="No runs yet"
-            action={
-              <Button appearance="primary" onClick={hasWorkflow ? onNewRun : onOpenWorkflow}>
-                {hasWorkflow ? "New run" : "Open workflow"}
-              </Button>
-            }
-          />
-        ) : undefined
-      }
-      dashboard={
-        <div className={layoutStyles.dashboard}>
-          <Gauges
-            showRunDetails
-            runs={runs}
-            rows={rows}
-            partial={partial}
-            onOpenRuns={onOpenRuns}
-          />
-          <Charts
-            experiment={experiment}
-            runs={runs}
-            onOpenRuns={onOpenRuns}
-            onPreviewRun={onPreviewRun}
-          />
+    <div className={layout.page}>
+      <div className={layout.stack}>
+        <div className={styles.readouts}>
+          {tiles.map((tile) => (
+            <div key={tile.key} className={styles.readout}>
+              <span className={layout.caption}>{tile.label}</span>
+              <span className={styles.readoutValue}>
+                {tile.at !== undefined ? formatRelative(tile.at, now) : tile.value}
+              </span>
+              <span className={layout.caption}>{tile.caption}</span>
+            </div>
+          ))}
         </div>
-      }
-      structure={
-        grid
-          ? {
-              readout: `${grid.rowKey} × ${grid.columnKey}`,
-              children: <RunStatusHeatmap layout={grid} onOpen={onPreviewRun} />,
-            }
-          : undefined
-      }
-      timeline={{
-        readout: "latest attempt of each run",
-        children: (
-          <div className={layoutStyles.schedule}>
-            <Schedule items={timeline} />
+
+        <section className={layout.section} aria-label="Outcome">
+          <h2 className={layout.heading}>
+            Outcome
+            <span className={layout.caption}>
+              {total} {total === 1 ? "run" : "runs"}, by status
+            </span>
+          </h2>
+          <div className={styles.bar}>
+            {segments.map((segment) => (
+              <Tooltip
+                key={segment.status}
+                content={`${statusWord(segment.status)} · ${segment.count} ${segment.count === 1 ? "run" : "runs"}: open them in Runs`}
+                relationship="description"
+              >
+                <button
+                  type="button"
+                  className={styles.segment}
+                  style={{ flexGrow: segment.count, flexBasis: 0 }}
+                  onClick={() => onOpenRuns({ status: segment.status })}
+                >
+                  <span className={layout.glyphCount}>
+                    <StatusIcon status={segment.status} />
+                    {segment.count}
+                  </span>
+                  <span
+                    aria-hidden
+                    className={styles.swatch}
+                    style={{ backgroundColor: statusColor(segment.status) }}
+                  />
+                </button>
+              </Tooltip>
+            ))}
           </div>
-        ),
-      }}
-      list={{
-        title: "Runs",
-        readout: `${listRows.length} · latest first`,
-        action: (
-          <Link as="button" onClick={() => onOpenRuns()}>
-            Compare in Runs
-          </Link>
-        ),
-        children: (
-          <>
-            <DataTable
-              columns={columns}
-              data={listed}
-              getRowKey={(row) => row.id}
-              getRowLabel={(row) => `${row.title} · ${statusWord(row.status)}`}
-              getRowPreview={(row) => previewTargetOf(row.id)}
-              onRowActivate={(row) => onOpenRun(row.id)}
-              empty={<Quiet>No runs</Quiet>}
-            />
-            {listRows.length > listed.length ? (
-              <div className={layoutStyles.more}>
-                <Link as="button" onClick={() => onOpenRuns()}>
-                  Show all {listRows.length}
-                </Link>
-              </div>
-            ) : null}
-          </>
-        ),
-      }}
-      attention={attention.map((item) => ({
-        ...item,
-        onSelect: () => onOpenRun(item.key),
-      }))}
-      definition={{
-        rows: [
-          {
-            key: "varies",
-            label: "Varies",
-            value:
-              definition.varies.length === 0
-                ? null
-                : definition.varies.map((axis) => (
-                    <KeyValueTag key={axis.key} name={axis.key} title={`${axis.count} values`} />
-                  )),
-          },
-          {
-            key: "constant",
-            label: "Constant",
-            value:
-              constants.length === 0 ? null : (
-                <>
-                  {constants.map((parameter) => (
-                    <KeyValueTag key={parameter.key} name={parameter.key} value={parameter.value} />
-                  ))}
-                  {definition.constant.length > constants.length ? (
-                    <Quiet>+{definition.constant.length - constants.length}</Quiet>
-                  ) : null}
-                </>
-              ),
-          },
-          {
-            key: "workflow",
-            label: "Workflow",
-            value:
-              workflowName || taskLabels.length > 0 ? (
-                <span className={layoutStyles.ellipsis} title={taskLabels.join(" → ")}>
-                  {[workflowName, taskLabels.join(" → ")].filter(Boolean).join(" · ")}
-                </span>
-              ) : null,
-          },
-          {
-            key: "revision",
-            label: "Revision",
-            value:
-              definition.revisions.length === 0 ? null : definition.revisions.length === 1 ? (
-                <span className={layoutStyles.mono} title={definition.revisions[0]}>
-                  {shortId(definition.revisions[0] ?? "")}
-                </span>
-              ) : (
-                `${definition.revisions.length} revisions`
-              ),
-          },
-        ],
-      }}
-    />
+        </section>
+
+        <section className={layout.section} aria-label="Needs attention">
+          <div className={styles.groupLine}>
+            <h2 className={layout.heading}>
+              Needs attention
+              <span className={layout.caption}>
+                {attention.openCount} open
+                {attention.resolved.length > 0 ? ` · ${attention.resolved.length} resolved` : ""}
+              </span>
+            </h2>
+            <span />
+            {attention.resolved.length > 0 ? (
+              <Link as="button" onClick={() => setShowResolved((value) => !value)}>
+                {showResolved ? "Hide resolved" : "Show resolved"}
+              </Link>
+            ) : (
+              <span />
+            )}
+          </div>
+          {attention.openCount === 0 && !showResolved ? (
+            <span className={layout.caption}>Nothing needs attention.</span>
+          ) : (
+            <ul className={layout.list}>
+              {attention.open.map((item) => attentionRow(item, "open"))}
+              {group(`${attention.superseded.length} superseded by a rerun`, attention.superseded)}
+              {showResolved
+                ? attention.resolved.map((item) => attentionRow(item, "resolved"))
+                : null}
+            </ul>
+          )}
+        </section>
+
+        <div className={styles.columns}>
+          <section className={layout.section} aria-label="Run groups">
+            <div className={styles.groupLine}>
+              <h2 className={layout.heading}>
+                Run groups <span className={layout.caption}>by kind</span>
+              </h2>
+              <span />
+              <Link as="button" onClick={() => onOpenRuns({ group: "kind" })}>
+                Group Runs by kind
+              </Link>
+            </div>
+            <ul className={layout.list}>
+              {groups.map((entry) => (
+                <li key={entry.kind} className={mergeClasses(layout.row, styles.groupLine)}>
+                  <span className={layout.label}>
+                    {entry.kind} <span className={layout.caption}>{entry.count}</span>
+                  </span>
+                  <StatusCounts segments={entry.statuses} className={styles.statusCol} />
+                  <span className={mergeClasses(layout.caption, styles.right)}>
+                    {entry.at !== null ? formatRelative(entry.at, now) : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className={layout.section} aria-label="Recent runs">
+            <div className={styles.groupLine}>
+              <h2 className={layout.heading}>Recent runs</h2>
+              <span />
+              <Link as="button" onClick={() => onOpenRuns()}>
+                All {facts.length} in Runs
+              </Link>
+            </div>
+            <ul className={layout.list}>
+              {recent.map((fact) => (
+                <li key={fact.id} className={mergeClasses(layout.row, styles.recentLine)}>
+                  <StatusIcon status={fact.status} />
+                  <span className={layout.label}>
+                    <Link as="button" className={styles.runLink} onClick={() => onOpenRun(fact.id)}>
+                      <span className={layout.label}>{fact.label}</span>
+                    </Link>{" "}
+                    {fact.jobId ? <span className={layout.job}>{fact.jobId}</span> : null}
+                  </span>
+                  <span className={mergeClasses(layout.caption, styles.right)}>
+                    {formatDuration(fact.seconds)}
+                  </span>
+                  <span className={mergeClasses(layout.caption, styles.right)}>
+                    {fact.finished !== null ? formatRelative(fact.finished, now) : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
   );
 };

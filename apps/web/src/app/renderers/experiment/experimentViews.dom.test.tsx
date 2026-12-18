@@ -1,273 +1,329 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter, useLocation, useSearchParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
-import { AuthProvider } from "@/app/auth";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { attempt, grid, run } from "./__fixtures__/runs";
+import { attempt, run } from "./__fixtures__/runs";
+import { ExperimentMetrics } from "./ExperimentMetrics";
 import { ExperimentOverview } from "./ExperimentOverview";
-import { ExperimentRuns } from "./ExperimentRunsPanel";
+import { ExperimentParams } from "./ExperimentParams";
+import { ExperimentRuns, type RunsNarrowing } from "./ExperimentRunsPanel";
+import { factsOf } from "./experimentOverviewModel";
+import { UnboundWorkflow } from "./UnboundWorkflow";
 
 afterEach(cleanup);
 
+const NOW = Date.parse("2026-12-18T12:00:00Z");
+
 const experiment: ExperimentSummary = {
   id: "e",
-  name: "Sweep",
+  name: "peo-gen0",
   path: "projects/p/experiments/e",
   status: "succeeded" as ExperimentSummary["status"],
   summary: "",
-  workflowFile: "workflow.py",
-  updatedAt: "2026-03-01T12:00:00Z",
+  workflowFile: null,
+  updatedAt: "2026-12-18T10:00:00Z",
   projectId: "p",
-  parameterSpace: { alpha: [1, 2, 10], mode: ["a", "b"] },
+  parameterSpace: null,
   workflowSource: null,
-};
+} as unknown as ExperimentSummary;
+
+const monitor = (
+  job: string,
+  system: string,
+  status: string,
+  extra: Partial<RunSummary> = {},
+): RunSummary =>
+  run(
+    `job=${job}_kind=train-monitor_system=${system}`,
+    { job, kind: "train-monitor", system, min_step: 1000000, tol: 0.1 },
+    [attempt("e01", status, "2026-12-17T08:00:00Z", "2026-12-17T10:00:00Z")],
+    extra,
+  );
+
+const LAB: RunSummary[] = [
+  monitor("6852172", "peo_dp5_n4", "succeeded"),
+  monitor("6852861", "peo_dp25_n4", "succeeded"),
+  monitor("6853500", "peo_dp5_n4", "interrupted", {
+    attention: "open",
+    supersededBy: {
+      runId: "job=6852172_kind=train-monitor_system=peo_dp5_n4",
+      status: "succeeded",
+    },
+  }),
+  monitor("6853501", "peo_dp25_n4", "failed", {
+    attention: "open",
+    supersededBy: {
+      runId: "job=6852861_kind=train-monitor_system=peo_dp25_n4",
+      status: "succeeded",
+    },
+  }),
+  monitor("6843334", "peo_dp5_n4", "failed", {
+    attention: "resolved",
+    resolution: { executionId: "e01", resolvedAt: "2026-12-18T09:00:00Z", resolvedBy: "you" },
+  }),
+  run(
+    "job=6863741_kind=test-eval",
+    { job: "6863741", kind: "test-eval", models: "peo_dp5_n4", step: 500000 },
+    [attempt("e01", "succeeded", "2026-12-17T20:00:00Z", "2026-12-17T20:30:00Z")],
+  ),
+];
 
 const frame = (node: ReactNode, route = "/") =>
   renderWorkbench(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })}
     >
-      <AuthProvider>
-        <MemoryRouter initialEntries={[route]}>{node}</MemoryRouter>
-      </AuthProvider>
+      <MemoryRouter initialEntries={[route]}>{node}</MemoryRouter>
     </QueryClientProvider>,
   );
 
 const overview = (runs: RunSummary[], opened: string[] = []) =>
   frame(
     <ExperimentOverview
-      experiment={experiment}
       runs={runs}
-      rows={[]}
-      partial={false}
-      hasWorkflow
-      taskLabels={["build", "simulate"]}
-      onOpenRuns={(filter) => opened.push(`runs:${filter ?? ""}`)}
-      onPreviewRun={(runId) => opened.push(`preview:${runId}`)}
+      facts={factsOf(runs, NOW)}
+      onOpenRuns={(narrow) => opened.push(`runs:${JSON.stringify(narrow ?? {})}`)}
       onOpenRun={(runId) => opened.push(`open:${runId}`)}
-      previewTargetOf={(runId) => ({ kind: "run", runId, projectId: "p", experimentId: "e" })}
-      onOpenWorkflow={() => undefined}
-      onNewRun={() => undefined}
+      onOpenWorkflow={() => opened.push("workflow")}
+      onRecordJob={() => opened.push("record")}
+      onChanged={() => undefined}
     />,
   );
 
 describe("ExperimentOverview", () => {
-  it("draws the shared Overview with runs as its children", () => {
-    overview(grid());
-    const page = screen.getByRole("region", { name: "Experiment overview" });
-    const tiles = within(page).getByRole("list", { name: "Headline" }).textContent ?? "";
-    for (const part of ["Progress", "Wall time", "Last activity", "6 of 6"]) {
-      expect(tiles).toContain(part);
-    }
-    // The verdict line is the status: it is not a tile again.
-    expect(tiles).not.toContain("Status");
-    expect(tiles).toContain("3 × 2 parameter grid");
-    expect(within(page).getByRole("region", { name: "Runs" }).textContent).toContain(
-      "6 · latest first",
-    );
-    // Nothing needs attention: the section is not drawn at all.
-    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
+  it("reads Runs, Now, Wall time and Last activity", () => {
+    overview(LAB);
+    expect(screen.getByText("Runs")).toBeTruthy();
+    expect(screen.getByText("Now")).toBeTruthy();
+    expect(screen.getByText("Wall time")).toBeTruthy();
+    expect(screen.getByText("Last activity")).toBeTruthy();
   });
 
-  it("names the last run under Last activity in a caption the width of a timeline label", async () => {
-    overview(grid());
-    const tiles = within(screen.getByRole("region", { name: "Experiment overview" })).getByRole(
-      "list",
-      { name: "Headline" },
-    );
-    const item = within(tiles)
-      .getAllByRole("listitem")
-      .find((entry) => entry.textContent?.startsWith("Last activity"));
-    // The value is the relative time; the caption under it names the run.
-    const caption = [...(item?.querySelectorAll<HTMLElement>("[aria-describedby]") ?? [])].at(-1);
-    expect(caption?.textContent).toBe("1 · a · 100");
-    // The whole name is told on hover.
-    fireEvent.pointerEnter(caption as HTMLElement);
-    const tooltip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
-    expect(tooltip.textContent).toBe(caption?.textContent);
-  });
-
-  it("draws a two-parameter sweep as a status grid, one cell per run", () => {
+  it("counts the outcome by status and opens Runs narrowed to a status", () => {
     const opened: string[] = [];
-    overview(grid(), opened);
-    const table = screen.getByRole("table", { name: "Run status by mode and alpha" });
-    const cells = within(table).getAllByRole("button", {
-      name: /^mode [ab], alpha \d+ · Succeeded$/,
-    });
-    expect(cells).toHaveLength(6);
-    fireEvent.click(cells[0] as HTMLElement);
-    expect(opened[0]).toMatch(/^preview:r-/);
+    overview(LAB, opened);
+    const outcome = screen.getByRole("region", { name: "Outcome" });
+    expect(within(outcome).getByText("6 runs, by status")).toBeTruthy();
+    fireEvent.click(within(outcome).getAllByRole("button")[0] as HTMLElement);
+    expect(opened.at(-1)).toMatch(/^runs:\{"status":"/);
   });
 
-  it("outlines the cell of a run that needed another attempt and lists it for attention", () => {
-    const runs = grid().map((item) =>
-      item.id === "r-1-a"
-        ? run(item.id, item.parameters, [attempt("e01", "cancelled"), attempt("e02", "succeeded")])
-        : item,
-    );
-    overview(runs);
-    expect(
-      screen.getByRole("button", {
-        name: "mode a, alpha 1 · Succeeded · an earlier attempt stopped",
-      }),
-    ).toBeTruthy();
+  it("lists the open set, superseded runs grouped with their reruns, resolved hidden", () => {
+    overview(LAB);
     const attention = screen.getByRole("region", { name: "Needs attention" });
-    expect(attention.textContent).toContain("1 item");
-    expect(attention.textContent).toContain("e01 cancelled, e02 succeeded");
+    expect(within(attention).getByText("2 open · 1 resolved")).toBeTruthy();
+    expect(within(attention).getByText("2 superseded by a rerun")).toBeTruthy();
+    expect(within(attention).getByRole("button", { name: "Mark 2 resolved" })).toBeTruthy();
+    expect(within(attention).getAllByRole("button", { name: "Mark resolved" })).toHaveLength(2);
+    expect(within(attention).getByText("Rerun 6852172")).toBeTruthy();
+    expect(within(attention).queryByText("6843334")).toBeNull();
+    fireEvent.click(within(attention).getByRole("button", { name: "Show resolved" }));
+    expect(within(attention).getByText("6843334")).toBeTruthy();
+    expect(within(attention).getByRole("button", { name: "Reopen" })).toBeTruthy();
   });
 
-  it("has no status grid when one parameter varies", () => {
-    overview([run("a", { alpha: 1 }), run("b", { alpha: 2 })]);
-    expect(screen.queryByRole("table", { name: /^Run status by/ })).toBeNull();
-  });
-
-  it("names what varies, what is constant, the workflow and the revision", () => {
-    overview(grid());
-    const region = screen.getByRole("region", { name: "Definition" });
-    const definition = region.textContent ?? "";
-    expect(region.querySelector('[title="3 values"]')).not.toBeNull();
-    expect(definition).toContain("steps");
-    expect(definition).toContain("workflow.py · build → simulate");
-    expect(definition).toContain("rev-1");
-  });
-
-  it("lists the latest runs and hands the rest to the Runs view", () => {
-    const opened: string[] = [];
-    overview(
-      Array.from({ length: 9 }, (_unused, index) => run(`r${index}`, { alpha: index })),
-      opened,
+  it("marks only the ticked runs of a group", () => {
+    overview(LAB);
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    fireEvent.click(
+      within(attention).getAllByRole("checkbox", {
+        name: /^Select train-monitor/,
+      })[0] as HTMLElement,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show all 9" }));
-    expect(opened).toEqual(["runs:"]);
+    expect(within(attention).getByRole("button", { name: "Mark 1 resolved" })).toBeTruthy();
   });
 
-  it("asks for the first run when nothing has run", () => {
-    overview([]);
-    expect(screen.getByText("No runs yet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New run" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
+  it("has no primary button in its lists", () => {
+    const { container } = overview(LAB);
+    expect(container.querySelector(".fui-Button--primary, [data-appearance='primary']")).toBeNull();
+  });
+
+  it("groups runs by kind and hands the rest to Runs", () => {
+    const opened: string[] = [];
+    overview(LAB, opened);
+    const groups = screen.getByRole("region", { name: "Run groups" });
+    expect(within(groups).getByText("train-monitor")).toBeTruthy();
+    fireEvent.click(within(groups).getByRole("button", { name: "Group Runs by kind" }));
+    expect(opened.at(-1)).toBe('runs:{"group":"kind"}');
+    const recent = screen.getByRole("region", { name: "Recent runs" });
+    fireEvent.click(within(recent).getByRole("button", { name: "All 6 in Runs" }));
+    expect(opened.at(-1)).toBe("runs:{}");
+  });
+
+  it("says how to start when nothing has run", () => {
+    const opened: string[] = [];
+    overview([], opened);
+    expect(screen.getByRole("heading", { name: /No runs$/ })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Nothing has run here yet. Run the workflow, or record a job that ran outside molab.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("molab run workflow.py")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Record a finished job…" }));
+    expect(opened).toEqual(["record"]);
   });
 });
 
-/** The viewer's URL wiring, as ExperimentViewer has it: filter, param and value in the query. */
-const RunsHarness = ({ runs }: { runs: RunSummary[] }) => {
-  const [params, setParams] = useSearchParams();
+const NO_NARROWING: RunsNarrowing = {
+  filter: "",
+  statuses: [],
+  kind: null,
+  system: null,
+  group: null,
+};
+
+const Where = (): JSX.Element => {
   const location = useLocation();
-  const set = (entries: Record<string, string | null>) =>
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        for (const [key, value] of Object.entries(entries)) {
-          if (value === null || value === "") next.delete(key);
-          else next.set(key, value);
+  return <output data-testid="where">{`${location.pathname}${location.search}`}</output>;
+};
+
+const runsTable = (runs: RunSummary[], narrowing: Partial<RunsNarrowing> = {}) =>
+  frame(
+    <Routes>
+      <Route
+        path="*"
+        element={
+          <>
+            <ExperimentRuns
+              runs={runs}
+              facts={factsOf(runs, NOW)}
+              narrowing={{ ...NO_NARROWING, ...narrowing }}
+              onNarrowingChange={() => undefined}
+              experimentName={(id) => (id === "e" ? "peo-gen0" : "gen0")}
+              onPreview={() => undefined}
+              onOpen={() => undefined}
+              onOpenMetrics={() => undefined}
+            />
+            <Where />
+          </>
         }
-        return next;
-      },
-      { replace: true },
-    );
-  return (
-    <>
-      <output aria-label="Location">{location.search}</output>
-      <ExperimentRuns
-        runs={runs}
-        experimentId="e"
-        filter={params.get("filter") ?? ""}
-        onFilterChange={(filter) => set({ filter })}
-        parameter={params.get("param")}
-        value={params.get("value")}
-        onParameterChange={(param, value) => set({ param, value: param ? value : null })}
-        onNewRun={() => undefined}
-        onPreview={() => undefined}
-        onOpen={() => undefined}
-        compareDisabledReason={null}
-        onCompare={() => undefined}
-        onChanged={() => undefined}
       />
-    </>
+    </Routes>,
   );
-};
-
-const runsView = (runs: RunSummary[], route = "/") => frame(<RunsHarness runs={runs} />, route);
-
-const tableRows = (): string[] =>
-  within(screen.getByRole("table", { name: "Runs" }))
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => row.getAttribute("aria-label") ?? "");
-
-const pick = async (name: string, option: string) => {
-  await act(async () => {
-    fireEvent.click(screen.getByRole("combobox", { name }));
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("option", { name: option }));
-  });
-};
 
 describe("ExperimentRuns", () => {
-  it("draws the shared Explore panel beside the runs table", () => {
-    runsView(grid());
-    expect(screen.getByText("6 of 6 shown")).toBeTruthy();
-    expect(screen.getAllByRole("searchbox", { name: "Filter runs" })).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: "Plot alpha = 1" })).toBeTruthy();
-    expect(tableRows()).toHaveLength(6);
-    expect(screen.getByRole("button", { name: "Compact rows" })).toBeTruthy();
-  });
-
-  it("opens on the runs a link's filter names", () => {
-    const runs = grid().map((item) =>
-      item.id === "r-2-a" ? run(item.id, item.parameters, [attempt("e01", "failed")]) : item,
-    );
-    runsView(runs, "/?filter=status:failed");
-    expect(screen.getByText("1 of 6 shown")).toBeTruthy();
-    expect(tableRows()).toHaveLength(1);
-  });
-
-  it("narrows by a parameter and a value, with the text, and keeps both in the URL", async () => {
-    runsView(grid());
-    await pick("Parameter", "mode");
-    await pick("Value", "b");
-    expect(screen.getByRole("status", { name: "Location" }).textContent).toBe(
-      "?param=mode&value=b",
-    );
-    expect(tableRows()).toHaveLength(3);
-
-    fireEvent.change(screen.getByRole("searchbox", { name: "Filter runs" }), {
-      target: { value: "alpha:10" },
-    });
-    expect(tableRows()).toHaveLength(1);
-    const search = new URLSearchParams(
-      screen.getByRole("status", { name: "Location" }).textContent ?? "",
-    );
-    expect(search.get("param")).toBe("mode");
-    expect(search.get("value")).toBe("b");
-    expect(search.get("filter")).toBe("alpha:10");
-
-    await pick("Value", "All");
-    expect(tableRows()).toHaveLength(2);
+  it("lists every run with its job, attempts, duration and finish", () => {
+    runsTable(LAB);
+    const table = screen.getByRole("table", { name: "Runs" });
+    expect(within(table).getAllByRole("row")).toHaveLength(LAB.length + 1);
+    for (const name of ["Run", "Job", "Attempts", "Duration", "Finished"]) {
+      expect(within(table).getByRole("columnheader", { name: new RegExp(name) })).toBeTruthy();
+    }
     expect(
-      new URLSearchParams(screen.getByRole("status", { name: "Location" }).textContent ?? "").has(
-        "value",
-      ),
-    ).toBe(false);
+      screen.getByPlaceholderText("Filter runs, e.g. kind:train-monitor system:peo_dp25_n4"),
+    ).toBeTruthy();
   });
 
-  it("restores the parameter filter from a link", () => {
-    runsView(grid(), "/?param=alpha&value=2");
-    expect(tableRows()).toHaveLength(2);
-    expect(screen.getByText("alpha = 2")).toBeTruthy();
+  it("narrows by the status checkboxes", () => {
+    runsTable(LAB, { statuses: ["failed"] });
+    const table = screen.getByRole("table", { name: "Runs" });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
   });
 
-  it("offers the X axis, the colour and the series in Plots", () => {
-    runsView(grid());
-    fireEvent.click(screen.getByRole("button", { name: "Plots" }));
-    expect(screen.getByRole("group", { name: "X axis" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Color" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "6 ticked" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Read series" })).toBeTruthy();
-    expect(screen.queryByRole("table", { name: "Runs" })).toBeNull();
+  it("opens the ticked runs in Metrics, comparing them", () => {
+    runsTable(LAB);
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select train-monitor/ });
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compare 2 in Metrics" }));
+    expect(screen.getByTestId("where").textContent).toMatch(
+      /^\/projects\/p\/experiments\/e\/metrics\?compare=/,
+    );
+  });
+
+  it("refuses to compare runs from two experiments and says why", () => {
+    const other = run("x", { job: "6761217", kind: "train-monitor" }, undefined, {
+      experimentId: "g",
+    });
+    runsTable([...LAB, other]);
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select train-monitor/ });
+    // The first two of peo-gen0, and the run of the other experiment (finished first, so last).
+    for (const box of [boxes[0], boxes[1], boxes.at(-1)]) fireEvent.click(box as HTMLElement);
+    const compare = screen.getByRole("button", { name: /^Compare \d in Metrics/ });
+    expect(compare.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getAllByText(/The selection spans/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("ExperimentMetrics", () => {
+  it("compares the runs it names, with a removable chip each and Dismiss", () => {
+    const facts = factsOf(LAB, NOW);
+    const changes: (readonly string[])[] = [];
+    frame(
+      <ExperimentMetrics
+        runs={LAB}
+        facts={facts}
+        compared={[facts[0]?.id ?? "", facts[1]?.id ?? ""]}
+        onCompareChange={(ids) => changes.push(ids)}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Comparing 2 runs" })).toBeTruthy();
+    expect(screen.getByText(/^Parameters that differ: /)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Remove / })[0] as HTMLElement);
+    expect(changes.at(-1)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(changes.at(-1)).toEqual([]);
+  });
+
+  it("starts narrowed to the commonest kind", () => {
+    frame(
+      <ExperimentMetrics
+        runs={LAB}
+        facts={factsOf(LAB, NOW)}
+        compared={[]}
+        onCompareChange={() => undefined}
+      />,
+    );
+    expect(screen.getByText("kind = train-monitor")).toBeTruthy();
+    expect(screen.getByText("5 runs")).toBeTruthy();
+    expect(screen.queryByText(/^Comparing/)).toBeNull();
+  });
+});
+
+describe("ExperimentParams", () => {
+  it("splits parameters, identifiers and keys set on one run", () => {
+    const opened: string[] = [];
+    frame(
+      <ExperimentParams
+        experiment={experiment}
+        runs={LAB}
+        facts={factsOf(LAB, NOW)}
+        onGroupRuns={(key) => opened.push(`group:${key}`)}
+        onFilterRuns={(filter) => opened.push(`filter:${filter}`)}
+        onOpenRun={(id) => opened.push(`open:${id}`)}
+        onSweep={() => undefined}
+      />,
+    );
+    const parameters = screen.getByRole("region", { name: "Parameters" });
+    expect(within(parameters).getByText("kind")).toBeTruthy();
+    expect(within(parameters).getByText("system")).toBeTruthy();
+    expect(within(parameters).getAllByText("5 train-monitor runs").length).toBeGreaterThan(0);
+    fireEvent.click(within(parameters).getByRole("button", { name: "Group Runs by system" }));
+    expect(opened).toEqual(["group:system"]);
+    const identifier = screen.getByRole("region", { name: "Identifier" });
+    expect(within(identifier).getByText("job")).toBeTruthy();
+    expect(within(identifier).getByText("6 values across 6 runs")).toBeTruthy();
+    const single = screen.getByRole("region", { name: "Set on one run" });
+    expect(within(single).getByText("models")).toBeTruthy();
+    expect(within(single).getByText("500k")).toBeTruthy();
+  });
+});
+
+describe("UnboundWorkflow", () => {
+  it("says how the runs got here and gives the Python that binds one", () => {
+    frame(
+      <UnboundWorkflow projectName="distil-mace-les" experimentName="peo-gen0" runCount={14} />,
+    );
+    expect(screen.getByRole("heading", { name: "No workflow bound yet" })).toBeTruthy();
+    expect(
+      screen.getByText(/This experiment's 14 runs were recorded without a workflow/),
+    ).toBeTruthy();
+    expect(screen.getByText(/exp\.define\(wf\)/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Workflow guide" })).toBeTruthy();
   });
 });
