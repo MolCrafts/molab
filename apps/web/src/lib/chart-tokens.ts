@@ -15,6 +15,9 @@ export type ChartMode = "light" | "dark";
 /** The one colour of a single-series chart. */
 export const CHART_INK: Record<ChartMode, string> = { light: "#0C5DA5", dark: "#4F9BE0" };
 
+/** Neutral chart ink: a legend swatch that stands for every series ("eval ± sd"). */
+export const CHART_NEUTRAL: Record<ChartMode, string> = { light: "#616161", dark: "#ADADAD" };
+
 /**
  * Categories (systems, runs, files) in order. The first three are the
  * Foundations systems palette (dp5_n4, dp25_n4, dp25_n25); the rest extend it

@@ -6,8 +6,10 @@ import { expect, type Page, test } from "@playwright/test";
  * runs the mock carries from the real lab workspace.
  */
 
-const peo = "/projects/distil-mace-les/experiments/peo-gen0/runs";
-const states = "/projects/distil-mace-les/experiments/state-examples/runs";
+// distil-mace-les · peo-gen0 as the lab recorded it, and the state examples (mocks/db/distilMaceLes.ts).
+const peo =
+  "/projects/01a274ba-c39c-7ec2-9020-b6aaf6accf28/experiments/01a27e63-3823-7cfc-8432-cd1975d6f65e/runs";
+const states = "/projects/state-examples/experiments/state-examples-peo-gen0/runs";
 const STOPPED = `${peo}/01a283a3-fe59-75f7-b469-71646efab807`; // train-monitor 6852861
 const INTERRUPTED = `${peo}/01a28142-a3c6-7d8c-8312-2b00fb5b16b1`; // train-monitor 6843335
 const FAILED = `${peo}/01a27fef-794b-7ff4-924e-6624bd375b2a`; // teacher-md 6835190–95

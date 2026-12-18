@@ -11,7 +11,8 @@ async function expectContinuousRail(slider: Locator) {
   await expect(rail).toHaveCSS("background-image", "none", { pseudo: "before" });
 }
 
-for (const path of ["/runs", `${experiment}/runs`]) {
+// The experiment Runs table (glyph rows, Figma 211:5917) is covered in experiment.spec.ts.
+for (const path of ["/runs"]) {
   test(`C5.5 C7.1 C8.2 run rows keep names, badges and selection inside their cells at ${path}`, async ({
     page,
   }) => {
@@ -75,43 +76,6 @@ test("C5.1 C8.2 the palette shows multiple results below its labeled input", asy
   await expect(field).toHaveAttribute("aria-activedescendant", /.+/);
   await field.press("Escape");
   await expect(dialog).toHaveCount(0);
-});
-
-test("C3.7 C5.5 C8.2 C8.3 metric detail fills the dialog and smoothing steps along a continuous rail", async ({
-  page,
-}) => {
-  await page.goto("/projects/nve-drift/experiments/exp-nve/runs");
-  const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
-  for (const index of [1, 2, 7, 8]) await boxes.nth(index).press("Space");
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
-  await page.getByRole("tab", { name: "MolPlot", exact: true }).click();
-  const trigger = page.getByRole("button", { name: "Metrics", exact: true });
-  await trigger.click();
-  const popup = page
-    .getByRole("group")
-    .filter({ has: page.getByRole("checkbox", { name: "potential_energy" }) })
-    .last();
-  const button = await bounds(trigger);
-  await expect
-    .poll(async () => (await bounds(popup)).top)
-    .toBeGreaterThanOrEqual(button.bottom - 1);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Show identical columns" }).click();
-  const metric = page
-    .getByRole("columnheader", { name: /potential_energy/ })
-    .getByRole("button")
-    .first();
-  const font = await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily);
-  await metric.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Color by", { exact: true })).toHaveCSS("font-family", font);
-  const chart = dialog.getByLabel("Vega visualization", { exact: true });
-  expect((await bounds(chart)).width).toBeGreaterThan((await bounds(dialog)).width / 2);
-  const smoothing = dialog.getByRole("slider", { name: "EMA smoothing weight" });
-  await expectContinuousRail(smoothing);
-  await smoothing.press("Home");
-  await smoothing.press("ArrowRight");
-  await expect(smoothing).toHaveValue("0.01");
 });
 
 test("C5.1 registered run output opens with its own metadata before visiting Assets", async ({
@@ -271,7 +235,7 @@ for (const width of [1440, 2560]) {
       test("C4.2 C4.3 C7.1 run headers align with their values and explorer statuses fit", async ({
         page,
       }) => {
-        for (const path of ["/runs", `${experiment}/runs`]) {
+        for (const path of ["/runs"]) {
           await page.goto(path);
           const table = page.getByRole("table", { name: "Runs" });
           const cells = table.locator("tbody tr").first().getByRole("cell");
@@ -387,34 +351,6 @@ for (const width of [1440, 2560]) {
             .locator("div", { hasText: /\d{2}:\d{2}/ })
             .last(),
         ).toHaveCSS("font-variant-numeric", "tabular-nums");
-      });
-
-      test("C4.3 C8.2 comparison headers expose each complete run name and single-line ID", async ({
-        page,
-      }) => {
-        await page.goto("/projects/nve-drift/experiments/exp-nve/runs");
-        const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
-        for (const i of [1, 2, 7, 8]) await boxes.nth(i).press("Space");
-        await page.getByRole("button", { name: "Compare", exact: true }).press("Enter");
-        const table = page.getByRole("table", { name: "Compared runs" });
-        const heads = table.locator("thead th");
-        await expect(heads).toHaveCount(5);
-        for (let i = 1; i <= 4; i++) {
-          const head = heads.nth(i);
-          const open = head.getByRole("button").first();
-          const name = (await open.innerText()).trim();
-          await expect(open).toHaveAccessibleName(name);
-          await open.focus();
-          await expect(open).toBeFocused();
-          const rect = await bounds(open);
-          for (const line of await textBoxes(open, name)) {
-            expect(line.left).toBeGreaterThanOrEqual(rect.left - 1);
-            expect(line.right).toBeLessThanOrEqual(rect.right + 1);
-          }
-          await open.hover({ trial: true });
-          const id = `md-${["001", "002", "007", "008"][i - 1]}`;
-          expect(await textBoxes(head, id)).toHaveLength(1);
-        }
       });
     });
   }

@@ -233,6 +233,12 @@ export const executionHandlers = [
     );
     if (!run || !asset) return missing();
     const file = getFile(`/managed-assets/${asset.id}/payload`);
+    // A lab-recorded product is listed at its real size; most of their bytes are not bundled.
+    if (!file)
+      return HttpResponse.json(
+        { detail: "This mock lists the asset without its bytes." },
+        { status: 404 },
+      );
     // Binary payloads (a PNG product) are served as their bytes, not decoded text.
     return new HttpResponse(new Blob([file?.bytes ?? file?.content ?? ""]), {
       headers: {

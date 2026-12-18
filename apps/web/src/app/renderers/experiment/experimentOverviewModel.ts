@@ -1,289 +1,166 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The experiment's Overview as data for the shared template, derived without
-// React: the four tiles, the runs list, the timeline rows, what needs
-// attention, and the definition. Its children are runs; nothing here names a
-// particular experiment.
+// The experiment Overview as data, derived without React: the four readouts,
+// the outcome bar by status, Needs attention (the open set, split by whether a
+// rerun superseded the run), run groups by kind, and the recent runs.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { quantile, type ScheduleItem } from "@/app/components/entity";
 import {
-  attemptChain,
-  constantParameters,
-  hasEarlierTrouble,
-  latestAttempt,
-  type ParameterAxis,
-} from "@/app/renderers/experiment/experimentRuns";
-import {
-  declaredCellCount,
-  experimentVerdict,
-  firstLine,
-} from "@/app/renderers/experiment/experimentStory";
-import { runLabel } from "@/app/runs/runTitle";
-import {
-  attentionMark,
-  chartGroupOf,
-  isActiveStatus,
-  isNotStarted,
-  needsAttention,
-  normalizeStatus,
-  type StatusKey,
-} from "@/app/status/vocabulary";
-import type { RunSummary } from "@/app/types";
-import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
+  byFinishedDesc,
+  type FactRun,
+  naturalCompare,
+  type RunFacts,
+  runFacts,
+} from "@/app/renderers/experiment/runFacts";
+import { isActiveStatus, RUN_STATUSES, type RunStatus } from "@/app/status/vocabulary";
+import { formatDuration, formatJobRange, jobIdsOf } from "@/lib/format";
 
-export type OverviewRun = Pick<
-  RunSummary,
-  | "id"
-  | "name"
-  | "title"
-  | "status"
-  | "parameters"
-  | "executionHistory"
-  | "errorMessage"
-  | "experimentRevisionId"
->;
-
-/** A tile as plain data: the template's tile without its click. */
-export interface TileModel {
-  key: "status" | "progress" | "wall" | "activity";
-  label: string;
-  value: string;
-  status?: StatusKey;
-  unit?: string;
-  caption?: string;
-  /** The ISO instant a time tile is about; the page shows it relative. */
-  instant?: string;
-}
-
-const plural = (count: number, one: string, many: string): string =>
+const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
 
-/**
- * The sweep in words: "9 × 3 parameter grid", "5 values of seed". With cells
- * that have no run it says how many, so the grid is never claimed complete.
- */
-export const gridCaption = (
-  axes: readonly ParameterAxis[],
-  runCount: number,
-): string | undefined => {
-  if (axes.length === 0) return undefined;
-  if (axes.length === 1) {
-    const axis = axes[0] as ParameterAxis;
-    return `${axis.values.length} values of ${axis.key}`;
-  }
-  const sizes = axes.map((axis) => axis.values.length);
-  const cells = sizes.reduce((product, size) => product * size, 1);
-  const missing = cells - runCount;
-  return `${sizes.join(" × ")} parameter grid${missing > 0 ? ` · ${missing} without a run` : ""}`;
-};
+export interface Readout {
+  key: "runs" | "now" | "wall" | "activity";
+  label: string;
+  value: string;
+  caption: string;
+  /** A time readout's instant (epoch ms); the page prints it relative. */
+  at?: number;
+}
 
-const attemptSpan = (attempt: {
-  startedAt: string | null;
-  finishedAt: string | null;
-}): number | null => {
-  const start = parseInstant(attempt.startedAt);
-  const end = parseInstant(attempt.finishedAt);
-  return start === null || end === null ? null : Math.max(0, end - start) / 1000;
-};
-
-/** Seconds of every finished attempt, summed, and the median of each run's own sum. */
-export const wallTime = (
-  runs: readonly OverviewRun[],
-): { total: number; medianPerRun: number; runs: number } | null => {
-  const perRun = runs.flatMap((run) => {
-    const spans = run.executionHistory.flatMap((attempt) => {
-      const seconds = attemptSpan(attempt);
-      return seconds === null ? [] : [seconds];
-    });
-    return spans.length > 0 ? [spans.reduce((sum, seconds) => sum + seconds, 0)] : [];
-  });
-  if (perRun.length === 0) return null;
-  const sorted = [...perRun].sort((left, right) => left - right);
-  return {
-    total: perRun.reduce((sum, seconds) => sum + seconds, 0),
-    medianPerRun: quantile(sorted, 0.5),
-    runs: perRun.length,
-  };
-};
-
-/**
- * The latest instant any attempt moved, and whose it was: a live attempt's
- * newest task event or metric record (the run page's Last activity), else
- * when an attempt was created, started or finished.
- */
-export const lastActivity = (
-  runs: readonly OverviewRun[],
-): { at: string; runId: string; title: string } | null => {
-  let best: { at: string; ms: number; runId: string; title: string } | null = null;
-  for (const run of runs) {
-    for (const attempt of run.executionHistory) {
-      for (const at of [
-        attempt.lastActivityAt ?? null,
-        attempt.finishedAt,
-        attempt.startedAt,
-        attempt.createdAt,
-      ]) {
-        const ms = parseInstant(at);
-        if (at && ms !== null && (best === null || ms > best.ms)) {
-          best = { at, ms, runId: run.id, title: runLabel(run) };
-        }
-      }
-    }
-  }
-  return best ? { at: best.at, runId: best.runId, title: best.title } : null;
-};
-
-const isTerminal = (status: string): boolean => {
-  return !isNotStarted(status) && !isActiveStatus(status) && normalizeStatus(status) !== "problem";
-};
-
-/** Status · Progress · Wall time · Last activity. */
-export const overviewTiles = (
-  runs: readonly OverviewRun[],
-  axes: readonly ParameterAxis[],
-  parameterSpace: Record<string, unknown> | undefined,
-): TileModel[] => {
-  const declared = declaredCellCount(parameterSpace);
-  const verdict = experimentVerdict(
-    runs.map((run) => ({ id: run.id, status: run.status, parameters: run.parameters })),
-    { declaredCells: declared },
-  );
-  const finished = runs.filter((run) => isTerminal(run.status)).length;
-  const wall = wallTime(runs);
-  const activity = lastActivity(runs);
+/** Runs · Now · Wall time · Last activity. */
+export const readouts = (facts: readonly RunFacts[]): Readout[] => {
+  const kinds = new Set(facts.map((fact) => fact.kind).filter(Boolean));
+  const running = facts.filter((fact) => fact.status === "running").length;
+  const queued = facts.filter((fact) => fact.status === "queued").length;
+  const timed = facts.filter((fact) => fact.seconds !== null);
+  const wall = timed.reduce((sum, fact) => sum + (fact.seconds ?? 0), 0);
+  const latest = [...facts].sort(byFinishedDesc)[0];
   return [
     {
-      key: "status",
-      label: "Status",
-      value: verdict.word,
-      status: verdict.status,
-      caption:
-        verdict.state === "succeeded"
-          ? runs.length === 1
-            ? "the run finished"
-            : "all runs finished"
-          : verdict.subject,
+      key: "runs",
+      label: "Runs",
+      value: String(facts.length),
+      caption: kinds.size > 0 ? plural(kinds.size, "kind") : "",
     },
     {
-      key: "progress",
-      label: "Progress",
-      value: `${finished} of ${runs.length}`,
-      unit: "runs",
-      caption:
-        runs.length === 0
-          ? declared > 0
-            ? `${plural(declared, "combination", "combinations")} declared`
-            : undefined
-          : gridCaption(axes, runs.length),
+      key: "now",
+      label: "Now",
+      value: running > 0 ? "Running" : queued > 0 ? "Queued" : "Idle",
+      caption: `${running} running · ${queued} queued`,
     },
     {
       key: "wall",
       label: "Wall time",
-      value: wall ? formatDuration(wall.total) : "—",
-      caption: wall ? `median ${formatDuration(wall.medianPerRun)} per run` : undefined,
+      value: timed.length > 0 ? formatDuration(wall) : "",
+      caption: timed.length > 0 ? `sum of ${plural(timed.length, "run duration")}` : "",
     },
     {
       key: "activity",
       label: "Last activity",
-      value: activity ? formatRelative(activity.at) : "—",
-      ...(activity ? { instant: activity.at } : {}),
-      caption: activity?.title,
+      value: "",
+      caption: latest ? latest.label : "",
+      ...(latest?.finished != null ? { at: latest.finished } : {}),
     },
   ];
 };
 
-export interface RunListRow {
-  id: string;
-  title: string;
-  status: StatusKey;
-  /** The latest attempt's id; null when the run never started. */
-  attempt: string | null;
-  /** The latest attempt is not the first. */
-  retried: boolean;
-  startedAt: string | null;
-  /** Wall time of the latest attempt; null while it runs or before it starts. */
-  seconds: number | null;
+export interface OutcomeSegment {
+  status: RunStatus;
+  count: number;
 }
 
-/** One row per run, the one that started last first; runs that never started last. */
-export const runListRows = (runs: readonly OverviewRun[]): RunListRow[] =>
-  runs
-    .map((run): RunListRow => {
-      const latest = latestAttempt(run);
-      return {
-        id: run.id,
-        title: runLabel(run),
-        status: normalizeStatus(run.status),
-        attempt: latest?.executionId ?? null,
-        retried: run.executionHistory.length > 1,
-        startedAt: latest ? (latest.startedAt ?? latest.createdAt) : null,
-        seconds: latest ? attemptSpan(latest) : null,
-      };
-    })
-    .sort(
-      (left, right) =>
-        (parseInstant(right.startedAt) ?? Number.NEGATIVE_INFINITY) -
-          (parseInstant(left.startedAt) ?? Number.NEGATIVE_INFINITY) ||
-        left.title.localeCompare(right.title, undefined, { numeric: true }),
-    );
+/** The runs by the status they show, in canonical order; absent states left out. */
+export const outcomeSegments = (facts: readonly RunFacts[]): OutcomeSegment[] =>
+  RUN_STATUSES.map((status) => ({
+    status,
+    count: facts.filter((fact) => fact.status === status).length,
+  })).filter((segment) => segment.count > 0);
 
-/** One timeline row per run: when its latest attempt ran. */
-export const scheduleItems = (runs: readonly OverviewRun[]): ScheduleItem[] =>
-  runs.map((run) => {
-    const latest = latestAttempt(run);
-    return {
-      id: run.id,
-      label: runLabel(run),
-      detail: latest?.executionId,
-      start: parseInstant(latest?.startedAt),
-      end: parseInstant(latest?.finishedAt),
-      status: chartGroupOf(run.status),
-    };
-  });
+export interface RerunModel {
+  runId: string;
+  jobId: string;
+  status: string;
+  /** "succeeded, 5 h 8 m" or "stopped at step 100 000, eval F RMSE 348 meV/Å" (caller adds the result). */
+  duration: string;
+}
+
+export interface AttentionItem {
+  facts: RunFacts;
+  rerun: RerunModel | null;
+}
 
 export interface AttentionModel {
-  key: string;
-  title: string;
-  reason: string;
-  status: StatusKey;
+  /** Open and not superseded: someone has to look. */
+  open: AttentionItem[];
+  /** Open, but a rerun of the same system and kind has finished. */
+  superseded: AttentionItem[];
+  /** Marked resolved: listed only on "Show resolved". */
+  resolved: AttentionItem[];
+  /** Everything in the open set: what the header, tree badge and status bar count. */
+  openCount: number;
 }
 
-/**
- * Runs whose latest attempt stopped without the result, then runs that got
- * there only after an earlier attempt stopped. The reason is the attempts in
- * order, with the error's first line when the latest one failed.
- */
-export const attentionItems = (runs: readonly OverviewRun[]): AttentionModel[] =>
-  runs
-    .filter((run) => needsAttention(run.status, attentionMark(run)) || hasEarlierTrouble(run))
-    .map((run): AttentionModel => {
-      const stopped = needsAttention(run.status, attentionMark(run));
-      const error = stopped ? firstLine(run.errorMessage) : null;
-      return {
-        key: run.id,
-        title: runLabel(run),
-        reason: [attemptChain(run), error].filter(Boolean).join(" · "),
-        status: normalizeStatus(run.status),
-      };
-    })
+export const attentionModel = (facts: readonly RunFacts[]): AttentionModel => {
+  const byId = new Map(facts.map((fact) => [fact.id, fact]));
+  const item = (fact: RunFacts): AttentionItem => {
+    const by = fact.run.supersededBy;
+    if (!by) return { facts: fact, rerun: null };
+    const rerun = byId.get(by.runId);
+    return {
+      facts: fact,
+      rerun: {
+        runId: by.runId,
+        jobId: rerun?.jobId || formatJobRange(jobIdsOf(by.jobLabel)),
+        status: rerun?.status ?? by.status,
+        duration: rerun ? formatDuration(rerun.seconds) : "",
+      },
+    };
+  };
+  const ordered = [...facts].sort(byFinishedDesc);
+  const open = ordered.filter((fact) => fact.open).map(item);
+  const resolved = ordered
+    .filter((fact) => !fact.open && fact.run.attention === "resolved")
+    .map(item);
+  return {
+    open: open.filter((entry) => entry.rerun === null),
+    superseded: open.filter((entry) => entry.rerun !== null),
+    resolved,
+    openCount: open.length,
+  };
+};
+
+export interface RunGroup {
+  kind: string;
+  count: number;
+  statuses: OutcomeSegment[];
+  /** The group's newest activity, epoch ms. */
+  at: number | null;
+}
+
+/** Runs grouped by their `kind` parameter (or "other"), largest group first. */
+export const runGroups = (facts: readonly RunFacts[]): RunGroup[] => {
+  const groups = new Map<string, RunFacts[]>();
+  for (const fact of facts) {
+    const kind = fact.kind ?? "other";
+    groups.set(kind, [...(groups.get(kind) ?? []), fact]);
+  }
+  return [...groups]
+    .map(([kind, members]) => ({
+      kind,
+      count: members.length,
+      statuses: outcomeSegments(members),
+      at: [...members].sort(byFinishedDesc)[0]?.finished ?? null,
+    }))
+    .sort((a, b) => b.count - a.count || naturalCompare(a.kind, b.kind));
+};
+
+/** The newest `limit` runs, live ones first. */
+export const recentRuns = (facts: readonly RunFacts[], limit = 5): RunFacts[] =>
+  [...facts]
     .sort(
-      (left, right) =>
-        Number(needsAttention(right.status)) - Number(needsAttention(left.status)) ||
-        left.title.localeCompare(right.title, undefined, { numeric: true }),
-    );
+      (a, b) =>
+        Number(isActiveStatus(b.status)) - Number(isActiveStatus(a.status)) || byFinishedDesc(a, b),
+    )
+    .slice(0, limit);
 
-export interface DefinitionModel {
-  varies: { key: string; count: number }[];
-  constant: { key: string; value: string }[];
-  /** The experiment-revision ids its runs were made from. */
-  revisions: string[];
-}
-
-export const definitionOf = (
-  runs: readonly OverviewRun[],
-  axes: readonly ParameterAxis[],
-): DefinitionModel => ({
-  varies: axes.map((axis) => ({ key: axis.key, count: axis.values.length })),
-  constant: constantParameters(runs),
-  revisions: [...new Set(runs.map((run) => run.experimentRevisionId).filter(Boolean))],
-});
+export const factsOf = (runs: readonly FactRun[], now = Date.now()): RunFacts[] =>
+  runs.map((run) => runFacts(run, now));

@@ -4,7 +4,7 @@ import {
   type ClickModifiers,
   type MultiSelectState,
   nextSelection,
-} from "@/app/compare/nextSelection";
+} from "@/app/runs/nextSelection";
 
 export type { ClickModifiers, MultiSelectState };
 export { nextSelection };

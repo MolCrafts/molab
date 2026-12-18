@@ -1,7 +1,6 @@
 import {
   Button,
   Caption1Strong,
-  createFocusOutlineStyle,
   Divider,
   Menu,
   MenuDivider,
@@ -14,16 +13,7 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import {
-  type ComponentType,
-  Fragment,
-  type JSX,
-  type ReactNode,
-  type SVGProps,
-  useEffect,
-  useRef,
-} from "react";
-import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { type ComponentType, Fragment, type ReactNode, type SVGProps } from "react";
 import type { TreeNodeAction } from "@/app/panels/TreeView";
 
 const useStyles = makeStyles({
@@ -57,14 +47,6 @@ const useStyles = makeStyles({
   },
   actions: { display: "flex", alignItems: "center" },
   body: { minHeight: 0, flexGrow: 1, overflow: "auto" },
-  group: { minHeight: 0, flexGrow: 1 },
-  separator: {
-    height: tokens.strokeWidthThick,
-    position: "relative",
-    backgroundColor: tokens.colorNeutralStroke1,
-    ":focus-visible": { backgroundColor: tokens.colorBrandStroke1 },
-    ...createFocusOutlineStyle(),
-  },
 });
 export interface LeftIconRailItem {
   id: string;
@@ -180,83 +162,5 @@ export function LeftExplorer({
         </MenuList>
       </MenuPopover>
     </Menu>
-  );
-}
-export interface ExplorerDockProps {
-  /** The explorer column; takes whatever height the dock leaves it. */
-  children: ReactNode;
-  /** The surface pinned below it, resizable and persisted across sessions. */
-  dock: ReactNode;
-  /**
-   * Panel-group id. Products namespace it so two docks in one app — or two
-   * apps in one browser origin — do not share a persisted height.
-   */
-  id?: string;
-  /** Storage key for the persisted split. Defaults to `${id}.size`. */
-  autoSaveId?: string;
-  /**
-   * Fold the dock to its header (`collapsedSize`) without unmounting the
-   * explorer above it; the persisted split is left alone while folded.
-   */
-  collapsed?: boolean;
-  collapsedSize?: string;
-}
-
-export function ExplorerDock({
-  children,
-  dock,
-  id = "explorer-dock",
-  autoSaveId,
-  collapsed = false,
-  collapsedSize = "32px",
-}: ExplorerDockProps): JSX.Element {
-  const styles = useStyles();
-  const saved = useDefaultLayout({
-    id: `${autoSaveId ?? id}.v4`,
-    panelIds: ["explorer", "dock"],
-    onlySaveAfterUserInteractions: true,
-  });
-  const panel = usePanelRef();
-  const expandedSize = useRef<string>(
-    saved.defaultLayout?.dock ? `${saved.defaultLayout.dock}%` : "160px",
-  );
-  useEffect(() => {
-    // Constraints register with the group after the panel commits.
-    const frame = requestAnimationFrame(() =>
-      panel.current?.resize(collapsed ? collapsedSize : expandedSize.current),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [collapsed, collapsedSize, panel]);
-  return (
-    <Group
-      id={id}
-      orientation="vertical"
-      className={styles.group}
-      defaultLayout={collapsed ? undefined : saved.defaultLayout}
-      onLayoutChanged={(layout, meta) => {
-        if (!collapsed && meta.isUserInteraction) {
-          expandedSize.current = `${layout.dock}%`;
-          saved.onLayoutChanged(layout, meta);
-        }
-      }}
-    >
-      <Panel id="explorer" minSize="88px">
-        {children}
-      </Panel>
-      <Separator
-        aria-label="Resize pinned items"
-        disabled={collapsed}
-        className={styles.separator}
-      />
-      <Panel
-        id="dock"
-        panelRef={panel}
-        defaultSize={collapsed ? collapsedSize : "160px"}
-        minSize={collapsed ? collapsedSize : "88px"}
-        maxSize={collapsed ? collapsedSize : "70%"}
-      >
-        {dock}
-      </Panel>
-    </Group>
   );
 }

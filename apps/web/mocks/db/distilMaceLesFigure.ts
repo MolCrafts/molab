@@ -1,4 +1,4 @@
-// The figure train-monitor 6852861 registered (peo_dp25_n4-teacher-md-and-training.png),
+// The figure train-monitor 6852861 registered (asset 01a28420…, peo_dp25_n4-teacher-md-and-training.png),
 // downscaled from the lab workspace's 622 820-byte original so the mock serves real bytes.
 // biome-ignore-all format: generated data
 export const FIGURE_6852861_PNG_BASE64 =

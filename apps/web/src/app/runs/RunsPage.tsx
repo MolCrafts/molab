@@ -26,8 +26,6 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isSoftRemoteWait } from "@/api/errors";
-import { useCompareSet } from "@/app/compare";
-import { itemFromWorkspaceRunRow } from "@/app/compare/entries";
 import { EntityPage } from "@/app/components/entity";
 import { EmptyState } from "@/app/components/entity/EmptyState";
 import { usePreview } from "@/app/preview/PreviewContext";
@@ -226,7 +224,7 @@ const chipsOf = (
   ];
 };
 
-export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
+export const RunsPage = (_props: RunsPageProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -276,25 +274,8 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
   const commitDraft = (): void =>
     setFilters(absorbFacetTokens({ ...filters, q: undefined }, draft, projects));
 
-  const compare = useCompareSet();
   const [selection, setSelection] = useState<MultiSelectState>(EMPTY_SELECTION);
   const selectedRows = filteredRuns.filter((run) => selection.selected.has(workspaceRunKey(run)));
-  const workspaceLabels = useMemo(
-    () => new Map(snapshot.workspaces.map((ws) => [ws.key, ws.label])),
-    [snapshot.workspaces],
-  );
-  const compareSelected = (): void => {
-    compare.addMany(
-      selectedRows.map((run) =>
-        itemFromWorkspaceRunRow(run, {
-          key: run.workspaceKey,
-          label: workspaceLabels.get(run.workspaceKey) ?? run.workspaceKey,
-        }),
-      ),
-    );
-    setSelection(EMPTY_SELECTION);
-    navigate("/compare");
-  };
 
   // The highlighted row is the one the Preview shows (L12).
   const preview = usePreview();
@@ -359,13 +340,9 @@ export const RunsPage = ({ snapshot }: RunsPageProps): JSX.Element => {
           {selectedRows.length > 0 ? (
             <SelectionActions
               runs={selectedRows.map(runSummaryFromRow)}
-              compareDisabledReason={null}
-              onCompare={compareSelected}
+              experimentName={(id) => names.experiments.get(id) ?? id}
               onClear={() => setSelection(EMPTY_SELECTION)}
-              onChanged={() => {
-                setSelection(EMPTY_SELECTION);
-                refresh();
-              }}
+              showScope
             />
           ) : (
             <>

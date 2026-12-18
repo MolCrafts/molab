@@ -18,14 +18,6 @@ import { type ReactNode, useMemo, useState } from "react";
 import { experimentsApi, projectsApi, workspaceApi, workspacesApi } from "@/api";
 import { ApiError } from "@/api/generated";
 import { usePermissions } from "@/app/auth";
-import {
-  itemFromExperiment,
-  itemFromProject,
-  itemFromRunSummary,
-  useCompareSet,
-} from "@/app/compare";
-import { isSubtreeLoaded, siblingRunItems } from "@/app/compare/expandToRuns";
-import { itemKey, parseItemKey } from "@/app/compare/types";
 import { AddWorkspaceDialog } from "@/app/components/AddWorkspaceDialog";
 import { CreateExperimentDialog } from "@/app/components/CreateExperimentDialog";
 import { CreateProjectDialog } from "@/app/components/CreateProjectDialog";
@@ -105,47 +97,6 @@ const copyText = async (text: string): Promise<void> => {
   } catch (error) {
     console.warn("Failed to copy to clipboard:", error);
   }
-};
-
-const itemFromSelectionKey = (
-  snapshot: WorkspaceSnapshot,
-  key: string,
-  fallbackKey: string,
-  fallbackLabel: string,
-) => {
-  const ref = parseItemKey(key);
-  if (!ref) return null;
-  const workspace =
-    snapshot.workspaces.find((ws) => ws.key === ref.workspaceKey) ??
-    snapshot.workspaces.find((ws) => ws.active) ??
-    snapshot.workspaces[0];
-  const workspaceLabel = workspace?.label ?? fallbackLabel;
-  const workspaceKey = ref.workspaceKey || fallbackKey;
-  if (ref.kind === "project") {
-    const project = snapshot.projects.find((row) => row.id === ref.projectId);
-    if (!project) return null;
-    return itemFromProject(project, { key: workspaceKey, label: workspaceLabel });
-  }
-  if (ref.kind === "experiment") {
-    const experiment = snapshot.experiments.find((row) => row.id === ref.experimentId);
-    const project = snapshot.projects.find((row) => row.id === ref.projectId);
-    if (!experiment || !project) return null;
-    return itemFromExperiment(
-      experiment,
-      { key: workspaceKey, label: workspaceLabel },
-      project.name,
-    );
-  }
-  const run = snapshot.runs.find((row) => row.id === ref.runId);
-  const experiment = snapshot.experiments.find((row) => row.id === ref.experimentId);
-  const project = snapshot.projects.find((row) => row.id === ref.projectId);
-  if (!run || !experiment || !project) return null;
-  return itemFromRunSummary(run, {
-    workspaceKey,
-    workspaceLabel,
-    projectName: project.name,
-    experimentName: experiment.name,
-  });
 };
 
 export interface ProjectTreeActions {
@@ -251,7 +202,6 @@ export const buildProjectNodes = (
     const workspaceKey = project.workspaceKey ?? actions.workspaceKey;
     return {
       id: project.id,
-      selectionKey: itemKey({ kind: "project", workspaceKey, projectId: project.id }),
       label: project.name,
       preview: { kind: "project", projectId: project.id },
       hoverTitle:
@@ -327,12 +277,6 @@ export const buildProjectNodes = (
         const hasRunCount = dataLoaded || experiment.runCount != null;
         return {
           id: experiment.id,
-          selectionKey: itemKey({
-            kind: "experiment",
-            workspaceKey,
-            projectId: project.id,
-            experimentId: experiment.id,
-          }),
           label: experiment.name,
           preview: { kind: "experiment", projectId: project.id, experimentId: experiment.id },
           hoverTitle: experiment.runsError
@@ -421,13 +365,6 @@ export const buildProjectNodes = (
               : "Loading…",
           children: experiment.runs.map((run) => ({
             id: run.id,
-            selectionKey: itemKey({
-              kind: "run",
-              workspaceKey,
-              projectId: project.id,
-              experimentId: experiment.id,
-              runId: run.id,
-            }),
             label: runLabel(run),
             preview: {
               kind: "run",
@@ -622,13 +559,6 @@ export const buildServedRootNodes = (
     return [
       {
         id: run.id,
-        selectionKey: itemKey({
-          kind: "run",
-          workspaceKey: actions.workspaceKey,
-          projectId: run.projectId,
-          experimentId: run.experimentId,
-          runId: run.id,
-        }),
         label: runLabel(run),
         preview: {
           kind: "run",
@@ -729,7 +659,6 @@ export const ProjectsExplorer = ({
   const { confirm, dialog: confirmDialog } = useConfirm();
   const { writeDeniedReason } = usePermissions();
   const queryClient = useQueryClient();
-  const compare = useCompareSet();
   const activeId = selection?.objectId;
   const fallbackWorkspace = snapshot.workspaces.find((ws) => ws.active) ?? snapshot.workspaces[0];
   const fallbackWorkspaceKey = fallbackWorkspace?.key ?? "local";
@@ -959,32 +888,6 @@ export const ProjectsExplorer = ({
             activeId={activeId}
             expandPath={expandPath}
             dataEpoch={dataEpoch}
-            selectedIds={compare.keys}
-            onModifierSelect={(ids, modifiers) => {
-              const items = ids
-                .map((key) =>
-                  itemFromSelectionKey(snapshot, key, fallbackWorkspaceKey, fallbackWorkspaceLabel),
-                )
-                .filter((item): item is NonNullable<typeof item> => item !== null);
-              if (items.length === 0) return;
-              const ctx = {
-                isSubtreeLoaded: (ref: Parameters<typeof isSubtreeLoaded>[1]) =>
-                  isSubtreeLoaded(snapshot, ref),
-                siblingRuns: siblingRunItems.bind(null, snapshot),
-              };
-              if (modifiers.meta && ids.length === 1) {
-                const key = ids[0];
-                if (key && compare.has(key)) {
-                  compare.remove(key);
-                  return;
-                }
-              }
-              try {
-                compare.addMany(items, ctx);
-              } catch {
-                // Subtree not loaded: leave the bag unchanged (mergeIntoBag throws).
-              }
-            }}
             emptyTitle={searchQuery ? EMPTY_COPY.projectsFilter.title : EMPTY_COPY.entries.title}
             onExpand={(nodeId) => {
               if (snapshot.projects.some((project) => project.id === nodeId)) {

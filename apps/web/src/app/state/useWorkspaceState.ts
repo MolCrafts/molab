@@ -118,7 +118,7 @@ export const slicesForView = (view: LeftPanelView | undefined): readonly Snapsho
     case "settings":
       return ["workspaces"];
     default:
-      // projects, compare, and unknown rail ids
+      // projects and unknown rail ids
       return ["workspaces", "projectsList"];
   }
 };

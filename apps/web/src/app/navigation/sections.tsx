@@ -191,10 +191,6 @@ const PRODUCT_ROUTE_FALLBACK: ReadonlyArray<{
       pathname.startsWith("/run/"),
   },
   { id: "runs", matches: (pathname) => pathname.startsWith("/runs") },
-  {
-    id: "compare",
-    matches: (pathname) => pathname === "/compare" || pathname.startsWith("/compare/"),
-  },
   { id: "knowledge", matches: (pathname) => pathname.startsWith("/knowledge") },
   { id: "asset", matches: (pathname) => pathname.startsWith("/assets") },
   { id: "workspace", matches: (pathname) => pathname.startsWith("/workspace") },

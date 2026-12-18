@@ -2,8 +2,8 @@
  * Range/incremental multi-selection reducer.
  *
  * Shift-range / ctrl-meta-toggle is a pure function so it is testable under
- * the node environment, independent of React. The bag lives in `compareSet`;
- * this only answers "which visible keys did the click name".
+ * the node environment, independent of React. The selection itself lives with
+ * the table that owns it; this only answers "which visible keys did the click name".
  */
 
 export interface MultiSelectState {

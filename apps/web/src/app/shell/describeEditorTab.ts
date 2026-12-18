@@ -5,7 +5,6 @@
  */
 
 import type { ComponentType, SVGProps } from "react";
-import { compareSet } from "@/app/compare/useCompareSet";
 import { entityMeta } from "@/app/entities/kinds";
 import { listAllNavigationContributions } from "@/app/navigation/sections";
 import { listEntityTabs } from "@/app/registry";
@@ -38,21 +37,8 @@ export const describeEditorTab = (tab: EditorTab, snapshot: TabSnapshot): Editor
   const id = idOf(tab);
   if (tab.kind === "section") {
     const section = listAllNavigationContributions().find((candidate) => candidate.id === id);
-    // The Compare tab says how big the set is (L05): “Compare · 3 runs”.
-    const pinned = id === "compare" ? compareSet.entries() : [];
-    // Runs are counted as runs; a pinned project or experiment makes it “items”.
-    const noun = pinned.every((item) => item.ref.kind === "run")
-      ? pinned.length === 1
-        ? "run"
-        : "runs"
-      : pinned.length === 1
-        ? "item"
-        : "items";
     return {
-      label:
-        pinned.length > 0
-          ? `${section?.label ?? tab.label} · ${pinned.length} ${noun}`
-          : (section?.label ?? tab.label),
+      label: section?.label ?? tab.label,
       icon: section?.icon ?? entityMeta("project").icon,
     };
   }

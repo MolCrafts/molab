@@ -9,7 +9,6 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { EntityPage } from "@/app/components/entity";
 import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
@@ -186,7 +185,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
   const { compact } = props;
   const {
     run,
-    project,
     experiment,
     activeTab,
     setActiveTab,
@@ -234,21 +232,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
       next.set("new", "initial");
       return next;
     });
-
-  const compareWorkspace = activeWorkspace(props.snapshot.workspaces);
-  // From the run page, Compare pins the attempt on screen rather than "latest".
-  const compareEntry = useMemo(() => {
-    if (!run || !compareWorkspace) return null;
-    return {
-      ...itemFromRunSummary(run, {
-        workspaceKey: compareWorkspace.key,
-        workspaceLabel: compareWorkspace.label,
-        projectName: project?.name ?? run.projectId,
-        experimentName: experiment?.name ?? run.experimentId,
-      }),
-      executionId: selectedExecutionId,
-    };
-  }, [run, compareWorkspace, project?.name, experiment?.name, selectedExecutionId]);
 
   const history = run?.executionHistory ?? [];
   const attempt = history.find((item) => item.executionId === selectedExecutionId) ?? null;
@@ -431,7 +414,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
             <RunEditorActions
               run={run}
               pageExecutionId={selectedExecutionId}
-              compareEntry={compareEntry}
               onCreated={() => {
                 props.onRefresh();
                 // The new attempt is the latest: the page follows it on Overview.

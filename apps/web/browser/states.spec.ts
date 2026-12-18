@@ -217,7 +217,6 @@ for (const { theme, viewport } of acceptance) {
     });
 
     for (const [path, title] of [
-      ["/compare", "Nothing to compare"],
       ["/settings?q=zzz", "No setting matches “zzz”."],
       ["/runs?q=zzz", "No run matches “zzz”."],
     ]) {

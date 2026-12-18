@@ -1,8 +1,8 @@
 /**
  * A run's editor actions: ⋯ at the right of the editor tab row. The state's
  * own actions (Continue training, Resume, Cancel, Mark resolved) live on the
- * Overview; ⋯ holds New attempt…, Rerun from scratch, Harvest…, Compare
- * with…, Export, Copy run link, Copy run id, Copy definition hash.
+ * Overview; ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export,
+ * Copy run link, Copy run id, Copy definition hash.
  * ⌥R New attempt · ⌥⇧R Rerun from scratch · ⌥L the attempt's log.
  */
 import {
@@ -18,11 +18,9 @@ import {
 } from "@fluentui/react-components";
 import { MoreHorizontalRegular } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
-import { useHref, useNavigate, useSearchParams } from "react-router-dom";
+import { useHref, useSearchParams } from "react-router-dom";
 import { runsApi } from "@/api";
 import { usePermissions } from "@/app/auth";
-import { itemKey } from "@/app/compare/types";
-import { useCompareSet } from "@/app/compare/useCompareSet";
 import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
@@ -48,14 +46,10 @@ const useLayoutStyles = makeStyles({
   },
 });
 
-type CompareEntry = Parameters<ReturnType<typeof useCompareSet>["add"]>[0];
-
 export interface RunEditorActionsProps {
   run: RunSummary;
   /** The attempt the page shows: the default base of a new attempt. */
   pageExecutionId: string | null;
-  /** This run as a compare-set entry; null when it cannot be compared here. */
-  compareEntry: CompareEntry | null;
   /** A new attempt was created: the page follows it. */
   onCreated: (executionId: string) => void;
   onOpenLogs: () => void;
@@ -81,7 +75,6 @@ const altKey = (event: KeyboardEvent, key: string, shift = false): boolean => {
 export function RunEditorActions({
   run,
   pageExecutionId,
-  compareEntry,
   onCreated,
   onOpenLogs,
   onHarvested,
@@ -91,8 +84,6 @@ export function RunEditorActions({
   const layoutStyles = useLayoutStyles();
 
   const { writeDeniedReason } = usePermissions();
-  const compare = useCompareSet();
-  const navigate = useNavigate();
   // The page's own link: the attempt it shows when the URL names one.
   const [searchParams] = useSearchParams();
   const runHref = useHref(
@@ -114,7 +105,6 @@ export function RunEditorActions({
   const history = run.executionHistory;
   const latest = history.at(-1) ?? null;
   const status = latest?.status ?? "";
-  const pinned = compareEntry ? compare.has(itemKey(compareEntry.ref)) : false;
   const canWrite = !writeDeniedReason;
 
   const openDialog = (next: NewAttemptRequest): void => {
@@ -179,16 +169,6 @@ export function RunEditorActions({
               </MenuItem>
             ) : null}
             <MenuDivider />
-            {compareEntry ? (
-              <MenuItem
-                onClick={() => {
-                  if (!pinned) compare.add(compareEntry);
-                  navigate("/compare");
-                }}
-              >
-                Compare with…
-              </MenuItem>
-            ) : null}
             <MenuItem>
               <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
                 Export

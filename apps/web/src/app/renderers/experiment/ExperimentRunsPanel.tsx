@@ -1,568 +1,625 @@
 /**
- * Experiment Runs: the shared Explore template with one item per run. The
- * panel narrows the runs — the filter text (`status:failed`, `alpha:2`, words)
- * and a chosen parameter with one of its values, both kept in the URL — then
- * by status, and ticks the runs the plots draw. The right side is the runs
- * table (sort, columns, selection, preview) or the plots: each scalar result
- * against a chosen parameter and, on request, the runs' metric series. The
- * lifecycle verbs and Compare apply to the runs left ticked.
+ * Experiment · Runs (Figma 211:5917): a filter (`kind:train-monitor
+ * system:peo_dp25_n4`), status checkboxes with counts, Kind and System menus,
+ * then one row per run — Run · Job · Attempts · Duration · the headline metric
+ * · Finished — with a ⋯ menu. Ticking rows swaps in the selection bar, whose
+ * "Compare N in Metrics" opens the Metrics tab comparing them. A row click
+ * previews the run; a double click opens it. Filters live in the URL.
  */
 
 import {
   Button,
+  Checkbox,
   Dropdown,
-  Field,
+  Input,
   Menu,
   MenuButton,
-  MenuDivider,
   MenuItem,
+  MenuItemCheckbox,
   MenuList,
   MenuPopover,
   MenuTrigger,
   makeStyles,
+  mergeClasses,
   Option,
+  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import { type JSX, useMemo, useState } from "react";
-import { usePermissions } from "@/app/auth";
-import {
-  ChoiceToggle,
-  EmptyState,
-  type ExploreState,
-  ExploreTemplate,
-  emptyExploreState,
-  TemplateCard,
-} from "@/app/components/entity";
-import { ExperimentRunsTable } from "@/app/renderers/experiment/ExperimentRunsTable";
-import {
-  exploreFacets,
-  exploreItems,
-  groupLabelOf,
-  type RunExploreItem,
-  runColors,
-  STATUS_FACET,
-  scalarMetrics,
-  scalarPlot,
-} from "@/app/renderers/experiment/experimentExploreModel";
-import {
-  axesLedBy,
-  matchesParameter,
-  parameterFilterOf,
-  varyingAxes,
-} from "@/app/renderers/experiment/experimentRuns";
-import { RunScalarChart } from "@/app/renderers/experiment/RunScalarChart";
-import { RunSeriesChart } from "@/app/renderers/experiment/RunSeriesChart";
-import { seriesKeys } from "@/app/renderers/experiment/runSeriesModel";
-import { MAX_SERIES_RUNS, useRunSeries } from "@/app/renderers/experiment/useRunSeries";
-import { keyMetric } from "@/app/renderers/run/runCompare";
-import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
+import { MoreHorizontalRegular, SearchRegular } from "@fluentui/react-icons";
+import { type JSX, type MouseEvent, useMemo, useState } from "react";
+import { EmptyState } from "@/app/components/entity";
+import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
+import { headlineKey, latestValue } from "@/app/renderers/experiment/experimentMetricsModel";
+import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFacts";
+import { useRunSeries } from "@/app/renderers/experiment/useRunSeries";
+import { type MultiSelectState, nextSelection } from "@/app/runs/nextSelection";
 import { filterRuns } from "@/app/runs/runsFilter";
-import { runLabel } from "@/app/runs/runTitle";
-import { applyPlanned } from "@/app/runs/SelectionActions";
-import { planSelection, type SelectionPlan } from "@/app/runs/selectionVerbs";
-import { STATUS } from "@/app/status/vocabulary";
+import { SelectionActions } from "@/app/runs/SelectionActions";
+import { RUN_STATUSES, statusWord } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { useConfirm } from "@/components/ConfirmDialog";
-import { formatNumber } from "@/lib/format";
+import { toast } from "@/components/ui/toast";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+import {
+  formatDuration,
+  formatMetricName,
+  formatQuantity,
+  formatRelative,
+  formatValue,
+} from "@/lib/format";
 
-const useLayoutStyles = makeStyles({
-  pick: {
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-    gap: tokens.spacingHorizontalS,
-  },
-  dropdown: {
-    minWidth: "0",
-  },
-  toggle: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  note: {
-    margin: "0",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
-  },
-  row: {
+const useStyles = makeStyles({
+  controls: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  filterLine: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
+  filter: { width: "min(520px, 100%)" },
+  facets: {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: tokens.spacingHorizontalM,
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalXS,
+  },
+  facetLabel: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
+  facet: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
+  divider: {
+    width: "1px",
+    height: "20px",
+    backgroundColor: tokens.colorNeutralStroke2,
+    marginInline: tokens.spacingHorizontalS,
+  },
+  menu: { minWidth: "88px" },
+  selection: {
+    paddingBlock: tokens.spacingVerticalS,
+    paddingInline: tokens.spacingHorizontalM,
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorBrandBackground2,
+  },
+  table: { tableLayout: "auto", width: "100%" },
+  head: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
+  check: { width: "32px", paddingInline: "0" },
+  glyph: { width: "24px", paddingInline: "0" },
+  number: { textAlign: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  numberHead: { "& > button, & > div": { justifyContent: "flex-end" } },
+  actions: { width: "40px", paddingInline: "0" },
+  row: {
+    cursor: "default",
+    ":focus": {
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      outlineOffset: "-2px",
+      outlineColor: tokens.colorStrokeFocus2,
+    },
+  },
+  picked: { backgroundColor: tokens.colorNeutralBackground1Selected },
+  groupRow: {
+    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    fontWeight: tokens.fontWeightSemibold,
   },
 });
 
-/** The Color choice that is no parameter: every run in its own colour. */
-const BY_RUN = "\u0000run";
-/** The Value choice that clears it. */
-const ALL = "\u0000all";
-/** Series cards shown before the rest are asked for. */
-const SERIES_PAGE = 4;
+type SortKey = "run" | "job" | "attempts" | "duration" | "metric" | "finished";
 
-type View = "table" | "plots";
-
-const VERBS: readonly { key: keyof SelectionPlan; label: string; past: string }[] = [
-  { key: "resume", label: "Resume", past: "resumed" },
-  { key: "start", label: "Start", past: "started" },
-  { key: "rerun", label: "Rerun", past: "rerun" },
-  { key: "cancel", label: "Cancel", past: "cancelled" },
-];
+export interface RunsNarrowing {
+  filter: string;
+  statuses: readonly string[];
+  kind: string | null;
+  system: string | null;
+  group: string | null;
+}
 
 export interface ExperimentRunsProps {
   runs: readonly RunSummary[];
-  experimentId: string;
-  /** The filter text in the URL (`status:failed,interrupted`). */
-  filter: string;
-  onFilterChange: (next: string) => void;
-  /** The chosen parameter and value in the URL; null value is All. */
-  parameter: string | null;
-  value: string | null;
-  onParameterChange: (parameter: string | null, value: string | null) => void;
-  onNewRun: () => void;
+  facts: readonly RunFacts[];
+  narrowing: RunsNarrowing;
+  onNarrowingChange: (next: Partial<RunsNarrowing>) => void;
+  experimentName: (experimentId: string) => string;
   onPreview: (run: RunSummary) => void;
-  onOpen: (run: RunSummary, background?: boolean) => void;
-  compareDisabledReason: string | null;
-  onCompare: (runs: readonly RunSummary[]) => void;
-  onChanged: () => void;
+  onOpen: (run: RunSummary) => void;
+  /** The run's own Metrics tab. */
+  onOpenMetrics: (run: RunSummary) => void;
 }
 
-const Note = ({ children }: { children: string }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <p className={layoutStyles.note}>{children}</p>;
+const BASE_COLUMNS = ["job", "attempts", "duration", "metric", "finished"] as const;
+type BaseColumn = (typeof BASE_COLUMNS)[number];
+const COLUMN_LABEL: Record<BaseColumn, string> = {
+  job: "Job",
+  attempts: "Attempts",
+  duration: "Duration",
+  metric: "Headline metric",
+  finished: "Finished",
 };
 
-/** Compare and the lifecycle verbs, for the runs left ticked in the list. */
-const TickedRunActions = ({
-  runs,
-  compareDisabledReason,
-  onCompare,
-  onChanged,
-}: {
-  runs: readonly RunSummary[];
-  compareDisabledReason: string | null;
-  onCompare: (runs: readonly RunSummary[]) => void;
-  onChanged: () => void;
-}): JSX.Element => {
-  const { writeDeniedReason } = usePermissions();
-  const { confirm, dialog } = useConfirm();
-  const [busy, setBusy] = useState(false);
-  const plan = useMemo(() => planSelection([...runs]), [runs]);
-  const verbs = VERBS.filter((verb) => plan[verb.key].length > 0);
-  const apply = async (verb: (typeof VERBS)[number]): Promise<void> => {
-    const count = plan[verb.key].length;
-    const ok = await confirm({
-      title: `${verb.label} ${count} ${count === 1 ? "run" : "runs"}?`,
-      description: `Applies to the ${count === 1 ? "run" : "runs"} ticked in the list that can be ${verb.past}.`,
-      confirmLabel: `${verb.label} ${count}`,
-      destructive: verb.key === "cancel",
-    });
-    if (!ok) return;
-    setBusy(true);
-    await applyPlanned(plan[verb.key], `${count} ${verb.past}`);
-    setBusy(false);
-    onChanged();
-  };
-  return (
-    <>
-      <Menu>
-        <MenuTrigger disableButtonEnhancement>
-          <MenuButton size="small" disabled={runs.length === 0}>
-            {runs.length} ticked
-          </MenuButton>
-        </MenuTrigger>
-        <MenuPopover>
-          <MenuList>
-            <MenuItem
-              disabled={compareDisabledReason !== null}
-              title={compareDisabledReason ?? undefined}
-              onClick={() => onCompare(runs)}
-            >
-              Compare {runs.length}
-            </MenuItem>
-            {verbs.length > 0 ? <MenuDivider /> : null}
-            {verbs.map((verb) => (
-              <MenuItem
-                key={verb.key}
-                disabled={busy || Boolean(writeDeniedReason)}
-                title={writeDeniedReason ?? undefined}
-                onClick={() => void apply(verb)}
-              >
-                {verb.label} {plan[verb.key].length}…
-              </MenuItem>
-            ))}
-          </MenuList>
-        </MenuPopover>
-      </Menu>
-      {dialog}
-    </>
-  );
-};
-
-/** The plotted runs' metric series, read from their files once asked for. */
-const SeriesCards = ({
-  runs,
-  plotted,
-  colors,
-}: {
-  runs: readonly RunSummary[];
-  plotted: readonly RunExploreItem[];
-  colors: ReadonlyMap<string, string>;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  const [asked, setAsked] = useState(false);
-  const [shown, setShown] = useState(SERIES_PAGE);
-  const sources = useMemo(() => {
-    const byId = new Map(runs.map((run) => [run.id, run]));
-    return plotted.flatMap((item) => {
-      const run = byId.get(item.id);
-      return run ? [{ run, label: item.label, color: colors.get(item.id) ?? "" }] : [];
-    });
-  }, [runs, plotted, colors]);
-  const series = useRunSeries(sources, asked);
-  const keys = useMemo(() => seriesKeys(series.runs), [series.runs]);
-  const reading = Math.min(sources.length, MAX_SERIES_RUNS);
-
-  if (!asked) {
-    return (
-      <TemplateCard title="Series" readout="from each run's metric files">
-        <div className={layoutStyles.row}>
-          <Note>
-            {`Overlaying series reads the files of ${reading} ${reading === 1 ? "run" : "runs"} in the browser.`}
-          </Note>
-          <Button size="small" disabled={sources.length === 0} onClick={() => setAsked(true)}>
-            Read series
-          </Button>
-        </div>
-      </TemplateCard>
-    );
+const copy = async (text: string, what: string): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied ${what}`);
+  } catch {
+    toast.error("Could not copy.", "The browser refused the clipboard.");
   }
-  const caveats = [
-    series.pending > 0 ? `reading ${series.pending}` : null,
-    series.failed > 0 ? `${series.failed} unreadable` : null,
-    series.skipped > 0 ? `${series.skipped} not read` : null,
-  ].filter(Boolean);
-  if (keys.length === 0) {
-    return (
-      <TemplateCard title="Series" readout={caveats.join(" · ") || undefined}>
-        <Note>
-          {series.pending > 0
-            ? "Reading the runs' metric files…"
-            : "No metric reader claims a file with a series in these runs."}
-        </Note>
-      </TemplateCard>
-    );
-  }
-  return (
-    <>
-      {keys.slice(0, shown).map((entry) => (
-        <TemplateCard
-          key={entry.key}
-          title={entry.key}
-          readout={[
-            `by step · ${entry.runs} ${entry.runs === 1 ? "run" : "runs"}`,
-            ...caveats,
-          ].join(" · ")}
-        >
-          <RunSeriesChart runs={series.runs} seriesKey={entry.key} />
-        </TemplateCard>
-      ))}
-      {keys.length > shown ? (
-        <TemplateCard title="More series" readout={`${keys.length - shown} not shown`}>
-          <Button size="small" onClick={() => setShown(shown + SERIES_PAGE)}>
-            Show {Math.min(SERIES_PAGE, keys.length - shown)} more
-          </Button>
-        </TemplateCard>
-      ) : null}
-    </>
-  );
 };
+
+const paramText = (value: unknown): string =>
+  value === null || value === undefined ? "" : typeof value === "string" ? value : String(value);
 
 export const ExperimentRuns = ({
   runs,
-  experimentId,
-  filter,
-  onFilterChange,
-  parameter,
-  value,
-  onParameterChange,
-  onNewRun,
+  facts,
+  narrowing,
+  onNarrowingChange,
+  experimentName,
   onPreview,
   onOpen,
-  compareDisabledReason,
-  onCompare,
-  onChanged,
+  onOpenMetrics,
 }: ExperimentRunsProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  const axes = useMemo(() => varyingAxes(runs), [runs]);
-  const chosen = useMemo(() => parameterFilterOf(axes, parameter, value), [axes, parameter, value]);
-  const narrowed = useMemo(
-    () => runs.filter((run) => matchesParameter(run, chosen)),
-    [runs, chosen],
-  );
-  const grouping = useMemo(() => axesLedBy(axes, chosen.axis), [axes, chosen.axis]);
-  const items = useMemo(() => exploreItems(narrowed, grouping), [narrowed, grouping]);
-  const facets = useMemo(
-    () => exploreFacets(items, []).filter((facet) => facet.key === STATUS_FACET),
-    [items],
-  );
-  const byId = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
-  // The filter text is read the way every Runs filter is (`status:`, `key:value`, `key>n`, words).
-  const match = useMemo(
-    () =>
-      (item: RunExploreItem, query: string): boolean => {
-        const run = byId.get(item.id);
-        return run
-          ? filterRuns(
-              [
-                {
-                  id: run.id,
-                  title: runLabel(run),
-                  status: run.status,
-                  parameters: run.parameters ?? {},
-                },
-              ],
-              query,
-            ).length > 0
-          : false;
-      },
-    [byId],
-  );
-
-  // The URL holds the text; facets, ticks and folds are the panel's own until a new link.
-  const [held, setHeld] = useState<{ filter: string; state: ExploreState }>({
-    filter,
-    state: emptyExploreState(),
+  const layout = useExperimentLayout();
+  const styles = useStyles();
+  const now = Date.now();
+  const [draft, setDraft] = useState(narrowing.filter);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
+    key: "finished",
+    desc: true,
   });
-  const own = held.filter === filter ? held.state : emptyExploreState();
-  const state: ExploreState = { ...own, query: filter };
-  const changeState = (next: ExploreState): void => {
-    setHeld({ filter: next.query, state: { ...next, query: next.query } });
-    if (next.query !== filter) onFilterChange(next.query);
-  };
+  const [selection, setSelection] = useState<MultiSelectState>({
+    selected: new Set(),
+    anchor: null,
+  });
+  const [columns, setColumns] = useState<readonly string[]>(BASE_COLUMNS);
 
-  const [view, setView] = useState<View>("table");
-  const [xPick, setXPick] = useState<string | null>(null);
-  const [colorPick, setColorPick] = useState<string | null>(null);
-  const xAxis = axes.find((axis) => axis.key === xPick) ?? grouping[0] ?? null;
-  const colorKey = colorPick ?? grouping[1]?.key ?? BY_RUN;
-  const colorAxis = axes.find((axis) => axis.key === colorKey) ?? null;
-  const colors = useMemo(() => runColors(items, colorAxis), [items, colorAxis]);
+  const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
+  const sources = useMemo(() => runs.map((run) => ({ run, label: run.id, color: "" })), [runs]);
+  const series = useRunSeries(sources, runs.length > 0);
+  const seriesOf = useMemo(() => new Map(series.runs.map((run) => [run.id, run])), [series.runs]);
+  const metric = useMemo(() => headlineKey(series.runs), [series.runs]);
+  const metricUnit = metric
+    ? (series.runs.map((run) => run.units?.get(metric)).find(Boolean) ?? null)
+    : null;
 
-  const { siblings, loading } = useRunSiblings(
-    { id: "", experimentId },
-    { results: runs.length > 0 && view === "plots" },
+  const kinds = useMemo(
+    () =>
+      [...new Set(facts.map((fact) => fact.kind).filter((k): k is string => Boolean(k)))].sort(
+        naturalCompare,
+      ),
+    [facts],
   );
-  const results = useMemo(
-    () => new Map(siblings.map((sibling) => [sibling.id, sibling.results ?? null])),
-    [siblings],
+  const systems = useMemo(
+    () =>
+      [...new Set(facts.map((fact) => fact.system).filter((s): s is string => Boolean(s)))].sort(
+        naturalCompare,
+      ),
+    [facts],
   );
-  const metric = useMemo(() => keyMetric({ results: null }, siblings), [siblings]);
+  const paramKeys = useMemo(
+    () =>
+      [...new Set(facts.flatMap((fact) => Object.keys(fact.run.parameters ?? {})))].sort(
+        naturalCompare,
+      ),
+    [facts],
+  );
 
-  const axisChoices = axes.map((axis) => ({ value: axis.key, label: axis.key }));
+  // Text first, then the menus; the status counts are of what the rest leaves.
+  const narrowed = useMemo(() => {
+    const byText = new Set(
+      filterRuns(
+        facts.map((fact) => ({
+          id: fact.id,
+          title: `${fact.label} ${fact.jobId}`,
+          status: fact.status,
+          parameters: fact.run.parameters ?? {},
+        })),
+        narrowing.filter,
+      ).map((row) => row.id),
+    );
+    return facts.filter(
+      (fact) =>
+        byText.has(fact.id) &&
+        (!narrowing.kind || fact.kind === narrowing.kind) &&
+        (!narrowing.system || fact.system === narrowing.system),
+    );
+  }, [facts, narrowing.filter, narrowing.kind, narrowing.system]);
+  const statusCounts = RUN_STATUSES.map((status) => ({
+    status,
+    count: narrowed.filter((fact) => fact.status === status).length,
+  })).filter((entry) => entry.count > 0 || narrowing.statuses.includes(entry.status));
+  const shown = narrowed.filter(
+    (fact) => narrowing.statuses.length === 0 || narrowing.statuses.includes(fact.status),
+  );
 
-  const parameterPick =
-    axes.length > 0 ? (
-      <div className={layoutStyles.pick}>
-        <Field label="Parameter" size="small">
-          <Dropdown
-            appearance="underline"
-            size="small"
-            className={layoutStyles.dropdown}
-            placeholder="Choose"
-            value={chosen.axis?.key ?? ""}
-            selectedOptions={chosen.axis ? [chosen.axis.key] : []}
-            onOptionSelect={(_, data) => {
-              if (data.optionValue) onParameterChange(data.optionValue, null);
-            }}
-          >
-            {axes.map((axis) => (
-              <Option key={axis.key} value={axis.key}>
-                {axis.key}
-              </Option>
-            ))}
-          </Dropdown>
-        </Field>
-        <Field label="Value" size="small">
-          <Dropdown
-            appearance="underline"
-            size="small"
-            className={layoutStyles.dropdown}
-            disabled={chosen.axis === null}
-            value={chosen.value ?? "All"}
-            selectedOptions={[chosen.value ?? ALL]}
-            onOptionSelect={(_, data) => {
-              if (!chosen.axis || !data.optionValue) return;
-              onParameterChange(
-                chosen.axis.key,
-                data.optionValue === ALL ? null : data.optionValue,
-              );
-            }}
-          >
-            <Option value={ALL}>All</Option>
-            {(chosen.axis?.values ?? []).map((entry) => (
-              <Option key={entry.token} value={entry.token}>
-                {entry.token}
-              </Option>
-            ))}
-          </Dropdown>
-        </Field>
-      </div>
-    ) : undefined;
+  const metricOf = (fact: RunFacts): number | null =>
+    metric ? latestValue(seriesOf.get(fact.id), metric) : null;
+  const sorted = useMemo(() => {
+    const value = (fact: RunFacts): number | string | null => {
+      switch (sort.key) {
+        case "run":
+          return fact.label;
+        case "job":
+          return fact.jobId;
+        case "attempts":
+          return fact.attempts;
+        case "duration":
+          return fact.seconds;
+        case "metric":
+          return metric ? latestValue(seriesOf.get(fact.id), metric) : null;
+        default:
+          return fact.finished;
+      }
+    };
+    return [...shown].sort((a, b) => {
+      const left = value(a);
+      const right = value(b);
+      if (left === null || left === "") return 1;
+      if (right === null || right === "") return -1;
+      const order =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : naturalCompare(String(left), String(right));
+      return sort.desc ? -order : order;
+    });
+  }, [shown, sort, metric, seriesOf]);
 
-  return (
-    <ExploreTemplate
-      noun={["run", "runs"]}
-      items={items}
-      facets={facets}
-      state={state}
-      onStateChange={changeState}
-      match={match}
-      filters={parameterPick}
-      groupLabel={groupLabelOf(grouping)}
-      valueLabel={view === "plots" ? (metric ?? "status") : "status"}
-      renderValue={(item) => {
-        const result = view === "plots" && metric ? results.get(item.id)?.[metric] : undefined;
-        return typeof result === "number" ? formatNumber(result) : STATUS[item.status].word;
-      }}
-      swatchOf={view === "plots" ? (item) => colors.get(item.id) : undefined}
-      onOpen={(item) => {
-        const run = byId.get(item.id);
-        if (run) onOpen(run);
-      }}
-      stageTitle={view === "table" ? "Table" : "Compare"}
-      single={view === "table"}
-      toolbar={
-        <>
-          {view === "plots" && xAxis && axes.length > 1 ? (
-            <span className={layoutStyles.toggle}>
-              X axis
-              <ChoiceToggle
-                label="X axis"
-                value={xAxis.key}
-                choices={axisChoices}
-                onChange={setXPick}
-              />
-            </span>
-          ) : null}
-          {view === "plots" && axes.length > 0 ? (
-            <span className={layoutStyles.toggle}>
-              Color
-              <ChoiceToggle
-                label="Color"
-                value={colorAxis?.key ?? BY_RUN}
-                choices={[...axisChoices, { value: BY_RUN, label: "each run" }]}
-                onChange={setColorPick}
-              />
-            </span>
-          ) : null}
-          <ChoiceToggle
-            label="Show runs as"
-            value={view}
-            choices={[
-              { value: "table", label: "Table" },
-              { value: "plots", label: "Plots" },
-            ]}
-            onChange={setView}
-          />
-        </>
+  const grouped = useMemo(() => {
+    if (!narrowing.group) return [{ value: null as string | null, rows: sorted }];
+    const groups = new Map<string, RunFacts[]>();
+    for (const fact of sorted) {
+      const value = paramText(fact.run.parameters?.[narrowing.group]) || "not set";
+      groups.set(value, [...(groups.get(value) ?? []), fact]);
+    }
+    return [...groups.keys()]
+      .sort(naturalCompare)
+      .map((value) => ({ value: value as string | null, rows: groups.get(value) ?? [] }));
+  }, [sorted, narrowing.group]);
+  const orderedIds = grouped.flatMap((entry) => entry.rows.map((fact) => fact.id));
+
+  const picked = facts.filter((fact) => selection.selected.has(fact.id));
+  const allShownPicked = shown.length > 0 && shown.every((fact) => selection.selected.has(fact.id));
+  const someShownPicked = shown.some((fact) => selection.selected.has(fact.id));
+
+  const headerCell = (key: SortKey, label: string, numeric = false): JSX.Element => (
+    <TableHeaderCell
+      className={mergeClasses(styles.head, numeric && styles.numberHead)}
+      sortDirection={sort.key === key ? (sort.desc ? "descending" : "ascending") : undefined}
+      onClick={() =>
+        setSort((current) => ({
+          key,
+          desc: current.key === key ? !current.desc : key === "finished" || numeric,
+        }))
       }
     >
-      {(plotted, shown) => {
-        if (view === "table") {
-          const shownRuns = shown.flatMap((item) => byId.get(item.id) ?? []);
-          if (runs.length > 0 && shownRuns.length === 0) {
-            return (
-              <EmptyState
-                title="No run matches these filters."
-                action={
-                  <Button
-                    onClick={() => {
-                      changeState(emptyExploreState());
-                      onParameterChange(null, null);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
+      {label}
+    </TableHeaderCell>
+  );
+
+  const shows = (column: string): boolean => columns.includes(column);
+  const extraParams = columns.filter((column) => !BASE_COLUMNS.includes(column as BaseColumn));
+  const metricTitle = metric ? formatQuantity(formatMetricName(metric), metricUnit) : "";
+
+  const clickRow = (fact: RunFacts, event: MouseEvent): void => {
+    const run = runById.get(fact.id);
+    if (event.shiftKey || event.metaKey || event.ctrlKey) {
+      setSelection((current) =>
+        nextSelection(current, orderedIds.indexOf(fact.id), orderedIds, {
+          shift: event.shiftKey,
+          meta: event.metaKey || event.ctrlKey,
+        }),
+      );
+      return;
+    }
+    if (run) onPreview(run);
+  };
+
+  if (facts.length === 0) {
+    return (
+      <div className={layout.page}>
+        <EmptyState title="No runs" density="compact" />
+      </div>
+    );
+  }
+
+  return (
+    <div className={layout.page}>
+      <div className={layout.stack}>
+        <div className={styles.controls}>
+          <div className={styles.filterLine}>
+            <Input
+              appearance="underline"
+              type="search"
+              className={styles.filter}
+              contentBefore={<SearchRegular aria-hidden />}
+              placeholder="Filter runs, e.g. kind:train-monitor system:peo_dp25_n4"
+              aria-label="Filter runs"
+              value={draft}
+              onChange={(_, data) => setDraft(data.value)}
+              onBlur={() => onNarrowingChange({ filter: draft.trim() })}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") onNarrowingChange({ filter: draft.trim() });
+              }}
+            />
+            <span className={layout.spacer} />
+            <Menu
+              checkedValues={{ columns: [...columns] }}
+              onCheckedValueChange={(_, data) => setColumns(data.checkedItems)}
+            >
+              <MenuTrigger disableButtonEnhancement>
+                <Button size="small">Columns</Button>
+              </MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  {BASE_COLUMNS.map((column) => (
+                    <MenuItemCheckbox key={column} name="columns" value={column}>
+                      {column === "metric" && metricTitle ? metricTitle : COLUMN_LABEL[column]}
+                    </MenuItemCheckbox>
+                  ))}
+                  {paramKeys.map((key) => (
+                    <MenuItemCheckbox key={key} name="columns" value={key}>
+                      {key}
+                    </MenuItemCheckbox>
+                  ))}
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+          </div>
+          <div className={styles.facets}>
+            <span className={styles.facetLabel}>Status</span>
+            {statusCounts.map(({ status, count }) => (
+              <Checkbox
+                key={status}
+                checked={narrowing.statuses.includes(status)}
+                onChange={(_, data) =>
+                  onNarrowingChange({
+                    statuses: data.checked
+                      ? [...narrowing.statuses, status]
+                      : narrowing.statuses.filter((item) => item !== status),
+                  })
+                }
+                label={
+                  <span className={styles.facet}>
+                    <StatusIcon status={status} count={count} />
+                    {statusWord(status)}
+                    <span className={layout.caption}>{count}</span>
+                  </span>
                 }
               />
-            );
-          }
-          return (
-            <ExperimentRunsTable
-              runs={shownRuns}
-              experimentId={experimentId}
-              filter=""
-              showFilter={false}
-              onFilterChange={onFilterChange}
-              onNewRun={onNewRun}
-              onPreview={onPreview}
-              onOpen={onOpen}
-              compareDisabledReason={compareDisabledReason}
-              onCompare={onCompare}
-              onChanged={onChanged}
+            ))}
+            <span aria-hidden className={styles.divider} />
+            {kinds.length > 1 ? (
+              <Dropdown
+                appearance="underline"
+                size="small"
+                className={styles.menu}
+                aria-label="Kind"
+                value={`Kind: ${narrowing.kind ?? "all"}`}
+                selectedOptions={[narrowing.kind ?? ""]}
+                onOptionSelect={(_, data) => onNarrowingChange({ kind: data.optionValue || null })}
+              >
+                <Option value="" text="Kind: all">
+                  all
+                </Option>
+                {kinds.map((kind) => (
+                  <Option key={kind} value={kind}>
+                    {kind}
+                  </Option>
+                ))}
+              </Dropdown>
+            ) : null}
+            {systems.length > 1 ? (
+              <Dropdown
+                appearance="underline"
+                size="small"
+                className={styles.menu}
+                aria-label="System"
+                value={`System: ${narrowing.system ?? "all"}`}
+                selectedOptions={[narrowing.system ?? ""]}
+                onOptionSelect={(_, data) =>
+                  onNarrowingChange({ system: data.optionValue || null })
+                }
+              >
+                <Option value="" text="System: all">
+                  all
+                </Option>
+                {systems.map((system) => (
+                  <Option key={system} value={system}>
+                    {system}
+                  </Option>
+                ))}
+              </Dropdown>
+            ) : null}
+          </div>
+        </div>
+
+        {picked.length > 0 ? (
+          <div className={styles.selection}>
+            <SelectionActions
+              runs={picked.map((fact) => fact.run)}
+              experimentName={experimentName}
+              onClear={() => setSelection({ selected: new Set(), anchor: null })}
             />
-          );
-        }
-        const ticked = plotted.flatMap((item) => byId.get(item.id) ?? []);
-        if (runs.length === 0) {
-          return (
-            <TemplateCard title="Results">
-              <Note>No runs yet. New run or Sweep from the editor actions.</Note>
-            </TemplateCard>
-          );
-        }
-        const metrics = scalarMetrics(plotted, results);
-        return (
-          <>
-            <TemplateCard title="Ticked runs" readout="Compare, resume, rerun or cancel them">
-              <TickedRunActions
-                runs={ticked}
-                compareDisabledReason={compareDisabledReason}
-                onCompare={onCompare}
-                onChanged={onChanged}
-              />
-            </TemplateCard>
-            {metrics.length === 0 ? (
-              <TemplateCard title="Results">
-                <Note>
-                  {loading
-                    ? "Reading the runs' results…"
-                    : plotted.length === 0
-                      ? "No run is ticked."
-                      : "None of the plotted runs reported a scalar result."}
-                </Note>
-              </TemplateCard>
-            ) : (
-              metrics.map((name) => {
-                const plot = scalarPlot(plotted, results, name, xAxis, axes, colors);
-                const across = xAxis ? `across ${xAxis.key}` : "by run";
-                return (
-                  <TemplateCard
-                    key={name}
-                    title={name}
-                    readout={`${across}${colorAxis ? ` · colour ${colorAxis.key}` : ""}${
-                      plot.missing > 0 ? ` · ${plot.missing} without a value` : ""
-                    }`}
-                  >
-                    <RunScalarChart
-                      plot={plot}
-                      label={`${name} ${across}`}
-                      onPick={(runId) => {
-                        const run = byId.get(runId);
-                        if (run) onPreview(run);
-                      }}
-                    />
-                  </TemplateCard>
-                );
-              })
-            )}
-            <SeriesCards runs={runs} plotted={plotted} colors={colors} />
-          </>
-        );
-      }}
-    </ExploreTemplate>
+          </div>
+        ) : null}
+
+        {shown.length === 0 ? (
+          <EmptyState title="No run matches these filters" density="compact" />
+        ) : (
+          <Table size="small" className={styles.table} aria-label="Runs">
+            <TableHeader>
+              <TableRow>
+                <TableHeaderCell className={styles.check}>
+                  <Checkbox
+                    aria-label="Select every run shown"
+                    checked={allShownPicked ? true : someShownPicked ? "mixed" : false}
+                    onChange={(_, data) =>
+                      setSelection({
+                        selected:
+                          data.checked === true ? new Set(shown.map((fact) => fact.id)) : new Set(),
+                        anchor: null,
+                      })
+                    }
+                  />
+                </TableHeaderCell>
+                <TableHeaderCell className={styles.glyph} aria-label="Status" />
+                {headerCell("run", "Run")}
+                {shows("job") ? headerCell("job", "Job") : null}
+                {extraParams.map((key) => (
+                  <TableHeaderCell key={key} className={styles.head}>
+                    {key}
+                  </TableHeaderCell>
+                ))}
+                {shows("attempts") ? headerCell("attempts", "Attempts", true) : null}
+                {shows("duration") ? headerCell("duration", "Duration", true) : null}
+                {shows("metric") && metric ? headerCell("metric", metricTitle, true) : null}
+                {shows("finished") ? headerCell("finished", "Finished", true) : null}
+                <TableHeaderCell className={styles.actions} aria-label="Actions" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {grouped.map((entry) => (
+                <Group
+                  key={entry.value ?? "all"}
+                  title={
+                    entry.value !== null && narrowing.group
+                      ? `${narrowing.group} = ${entry.value} · ${entry.rows.length}`
+                      : null
+                  }
+                  span={7 + extraParams.length}
+                >
+                  {entry.rows.map((fact) => {
+                    const run = runById.get(fact.id);
+                    const value = metricOf(fact);
+                    const isPicked = selection.selected.has(fact.id);
+                    return (
+                      <TableRow
+                        key={fact.id}
+                        className={mergeClasses(styles.row, isPicked && styles.picked)}
+                        aria-selected={isPicked}
+                        tabIndex={0}
+                        onClick={(event) => clickRow(fact, event)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget || !run) return;
+                          if (event.key === "Enter") onPreview(run);
+                        }}
+                        onDoubleClick={() => run && onOpen(run)}
+                      >
+                        <TableCell
+                          className={styles.check}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <Checkbox
+                            aria-label={`Select ${fact.label}${fact.jobId ? ` ${fact.jobId}` : ""}`}
+                            checked={isPicked}
+                            onChange={(_, data) =>
+                              setSelection((current) => {
+                                const selected = new Set(current.selected);
+                                if (data.checked) selected.add(fact.id);
+                                else selected.delete(fact.id);
+                                return { selected, anchor: orderedIds.indexOf(fact.id) };
+                              })
+                            }
+                          />
+                        </TableCell>
+                        <TableCell className={styles.glyph}>
+                          <StatusIcon status={fact.status} />
+                        </TableCell>
+                        <TableCell>{fact.label}</TableCell>
+                        {shows("job") ? (
+                          <TableCell>
+                            <span className={layout.job}>{fact.jobId}</span>
+                          </TableCell>
+                        ) : null}
+                        {extraParams.map((key) => (
+                          <TableCell key={key} className={layout.mono}>
+                            {paramText(fact.run.parameters?.[key])}
+                          </TableCell>
+                        ))}
+                        {shows("attempts") ? (
+                          <TableCell className={styles.number}>{fact.attempts}</TableCell>
+                        ) : null}
+                        {shows("duration") ? (
+                          <TableCell className={styles.number}>
+                            {formatDuration(fact.seconds)}
+                          </TableCell>
+                        ) : null}
+                        {shows("metric") && metric ? (
+                          <TableCell className={styles.number}>
+                            {value === null ? "" : formatValue(value)}
+                          </TableCell>
+                        ) : null}
+                        {shows("finished") ? (
+                          <TableCell className={styles.number}>
+                            {fact.finished !== null ? formatRelative(fact.finished, now) : ""}
+                          </TableCell>
+                        ) : null}
+                        <TableCell
+                          className={styles.actions}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <Menu>
+                            <Tooltip content={`Actions for ${fact.label}`} relationship="label">
+                              <MenuTrigger disableButtonEnhancement>
+                                <MenuButton
+                                  appearance="subtle"
+                                  size="small"
+                                  icon={<MoreHorizontalRegular />}
+                                  menuIcon={null}
+                                />
+                              </MenuTrigger>
+                            </Tooltip>
+                            <MenuPopover>
+                              <MenuList>
+                                <MenuItem onClick={() => run && onOpen(run)}>Open run</MenuItem>
+                                <MenuItem onClick={() => run && onOpenMetrics(run)}>
+                                  Open in Metrics
+                                </MenuItem>
+                                <MenuItem
+                                  disabled={!fact.jobId}
+                                  onClick={() => void copy(fact.jobId, "job id")}
+                                >
+                                  Copy job id
+                                </MenuItem>
+                                <MenuItem
+                                  disabled={!run?.path}
+                                  onClick={() => run && void copy(run.path, "run path")}
+                                >
+                                  Copy run path
+                                </MenuItem>
+                              </MenuList>
+                            </MenuPopover>
+                          </Menu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </Group>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const Group = ({
+  title,
+  span,
+  children,
+}: {
+  title: string | null;
+  span: number;
+  children: JSX.Element[];
+}): JSX.Element => {
+  const styles = useStyles();
+  return (
+    <>
+      {title ? (
+        <TableRow className={styles.groupRow}>
+          <TableCell colSpan={span}>{title}</TableCell>
+        </TableRow>
+      ) : null}
+      {children}
+    </>
   );
 };

@@ -16,16 +16,15 @@ import {
   shorthands,
   tokens,
 } from "@fluentui/react-components";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect, useMemo, useState } from "react";
-import { runsApi } from "@/api";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { resolvedByLine, useResolveRuns } from "@/app/runs/useResolveRuns";
 import { runFileTextQueryOptions } from "@/app/state/entityQueries";
 import { attemptStatus, type StatusKey, statusMeaning } from "@/app/status/vocabulary";
-import type { ExecutionRecordSummary, RunResolution, RunSummary } from "@/app/types";
-import { toast } from "@/components/ui/toast";
+import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatRelative, formatStep } from "@/lib/format";
+import { formatStep } from "@/lib/format";
 import { AttemptRows, useAttemptFacts } from "./RunAttemptList";
 import {
   causeSentence,
@@ -38,6 +37,7 @@ import {
   queuedSentence,
   type Readout,
   readouts,
+  rerunJobLabel,
   supersededSentence,
 } from "./runOps";
 import { useAttemptMetrics } from "./useAttemptMetrics";
@@ -232,13 +232,6 @@ const LogTail = ({
   );
 };
 
-const resolvedBy = (resolution: RunResolution, now: number): string => {
-  // Without sign-in every resolve is the person at this UI.
-  const who =
-    !resolution.resolvedBy || resolution.resolvedBy === "Molab UI" ? "you" : resolution.resolvedBy;
-  return `Resolved by ${who}, ${formatRelative(resolution.resolvedAt, now)}`;
-};
-
 export const RunOverview = ({
   run: given,
   attempt,
@@ -268,24 +261,26 @@ export const RunOverview = ({
   const attemptFacts = useAttemptFacts(run, newestFirst);
   const [message, setMessage] = useState(false);
 
-  const resolve = useMutation({
-    mutationFn: (undo: boolean) =>
-      undo
-        ? runsApi.reopenRun(run.projectId, run.experimentId, run.id)
-        : runsApi.resolveRun(run.projectId, run.experimentId, run.id),
-    onSuccess: (response) => {
-      setAnswered({
-        of: given,
-        value: { attention: response.attention ?? null, resolution: response.resolution ?? null },
-      });
-      onChanged();
-    },
-    onError: (error, undo) =>
-      toast.error(
-        undo ? "Could not reopen the run." : "Could not mark the run resolved.",
-        error instanceof Error ? error.message : String(error),
+  const resolveRuns = useResolveRuns(onChanged);
+  const resolve = {
+    isPending: resolveRuns.isPending,
+    mutate: (undo: boolean) =>
+      resolveRuns.mutate(
+        { runs: [run], undo },
+        {
+          onSuccess: ({ answers: [response] }) => {
+            if (!response) return;
+            setAnswered({
+              of: given,
+              value: {
+                attention: response.attention ?? null,
+                resolution: response.resolution ?? null,
+              },
+            });
+          },
+        },
       ),
-  });
+  };
 
   if (!attempt) {
     return (
@@ -313,7 +308,7 @@ export const RunOverview = ({
   });
   const attention = key === "failed" || key === "interrupted";
   const checkpoint = facts.lastEvalStep ?? facts.lastStep;
-  const rerunLabel = run.supersededBy?.jobLabel || "";
+  const rerunLabel = rerunJobLabel(run.supersededBy);
 
   const button = (action: OverviewAction): JSX.Element | null => {
     switch (action) {
@@ -410,7 +405,7 @@ export const RunOverview = ({
           ) : null}
           {run.attention === "resolved" && run.resolution ? (
             <p className={styles.resolved}>
-              {resolvedBy(run.resolution, now)}
+              {resolvedByLine(run.resolution, now)}
               <Link
                 className={styles.small}
                 disabled={resolve.isPending}

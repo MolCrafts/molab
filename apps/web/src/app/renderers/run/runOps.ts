@@ -301,7 +301,10 @@ export const causeSentence = (input: OverviewInput): string => {
     : `${after} without recording why. The log may say why.`;
 };
 
-/** The rerun that superseded this run, as the banner's second line. */
+/** The rerun's job ids as people read them: "6835667,…,6835671" → "6835667–71". */
+export const rerunJobLabel = (superseded: RunSummary["supersededBy"]): string =>
+  formatJobRange(jobIdsOf(superseded?.jobLabel));
+
 /** What the rerun reached: "stopped at step 500 000", "succeeded in 5 h 37 m". */
 const rerunOutcome = (
   superseded: NonNullable<RunSummary["supersededBy"]>,
@@ -329,7 +332,7 @@ export const supersededSentence = (
   rerun: Pick<RunSummary, "parameters" | "executionHistory"> | null,
   now: number,
 ): string =>
-  `Superseded: rerun ${superseded.jobLabel || "a later run"} with the same parameters ${rerunOutcome(superseded, rerun, now).outcome}.`;
+  `Superseded: rerun ${rerunJobLabel(superseded) || "a later run"} with the same parameters ${rerunOutcome(superseded, rerun, now).outcome}.`;
 
 /** The Resume dialog's note: resuming would redo what the rerun already did. */
 export const rerunNote = (
@@ -337,7 +340,7 @@ export const rerunNote = (
   rerun: Pick<RunSummary, "parameters" | "executionHistory"> | null,
   now: number,
 ): string => {
-  const label = superseded.jobLabel || "a later run";
+  const label = rerunJobLabel(superseded) || "a later run";
   const { step, outcome } = rerunOutcome(superseded, rerun, now);
   const did =
     step !== null

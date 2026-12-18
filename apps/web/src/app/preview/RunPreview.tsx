@@ -7,17 +7,15 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
-import { itemKey } from "@/app/compare/types";
-import { useCompareSet } from "@/app/compare/useCompareSet";
 import { runPath } from "@/app/entities/paths";
 import { runVerdict, taskClock } from "@/app/renderers/run/runStory";
 import { TaskClock } from "@/app/renderers/run/TaskClock";
 import { runSummaryFromRow } from "@/app/runs/projections";
-import { canCancel, canResume, isTerminalStatus } from "@/app/runs/runLifecycle";
+import { canCancel, canResume } from "@/app/runs/runLifecycle";
 import { runLabel } from "@/app/runs/runTitle";
 import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { workspaceRunsQueryOptions } from "@/app/runs/useWorkspaceRuns";
+import { activeWorkspace } from "@/app/state/activeWorkspace";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import type { ExecutionRecordSummary, RunSummary, WorkspaceSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -134,7 +132,6 @@ export const RunPreview = ({
   );
   const now = useMemo(() => Date.now(), []);
   const tasks = useMemo(() => taskClock(graph, attempt ?? null, now), [graph, attempt, now]);
-  const compare = useCompareSet();
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const label = run ? runLabel(run) : ("label" in target && target.label) || target.runId;
@@ -174,16 +171,6 @@ export const RunPreview = ({
     .filter(Boolean)
     .join(" · ");
 
-  const workspace = activeWorkspace(snapshot.workspaces);
-  const project = snapshot.projects.find((item) => item.id === run.projectId);
-  const experiment = snapshot.experiments.find((item) => item.id === run.experimentId);
-  const compareItem = itemFromRunSummary(run, {
-    workspaceKey: target.workspaceKey ?? workspace?.key ?? "",
-    workspaceLabel: workspace?.label ?? "",
-    projectName: project?.name ?? run.projectId,
-    experimentName: experiment?.name ?? run.experimentId,
-  });
-  const pinned = compare.has(itemKey(compareItem.ref));
   const logsTarget = runPath(run.projectId, run.experimentId, run.id, "files");
 
   const latest = attempt === history.at(-1);
@@ -222,16 +209,6 @@ export const RunPreview = ({
       size="small"
     >
       Stop {attempt.executionId}
-    </Button>
-  ) : isTerminalStatus(attempt.status) ? (
-    <Button
-      className={layoutStyles.runPreviewButton}
-      aria-pressed={pinned}
-      onClick={() => (pinned ? compare.remove(itemKey(compareItem.ref)) : compare.add(compareItem))}
-      appearance="secondary"
-      size="small"
-    >
-      {pinned ? "Unpin" : "Compare"}
     </Button>
   ) : null;
 

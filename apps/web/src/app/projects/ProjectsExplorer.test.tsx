@@ -46,7 +46,6 @@ describe("Projects explorer", () => {
       "",
     );
 
-    expect(node?.selectionKey).toBe("lab-v3/project-1");
     expect(node?.emptyChildLabel).toBe("Loading…");
     expect(node?.actions?.find((action) => action.id === "delete")).toMatchObject({
       disabled: true,
