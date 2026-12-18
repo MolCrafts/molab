@@ -310,6 +310,11 @@ for (const width of [1440, 2560]) {
             }
           }
         }
+        // The Runs side bar is its filter view; the explorer tree is the Projects one.
+        // Open the running state example so its run row (and glyph) is in the tree.
+        await page.goto(
+          "/projects/state-examples/experiments/state-examples-peo-gen0/runs/01a283a3-fe59-75f7-b469-71646efab807-running",
+        );
         const tree = page.getByRole("tree", { name: "Explorer", exact: true });
         const badge = tree.getByRole("img", { name: "Running", exact: true }).last();
         await expect(badge).toBeVisible();

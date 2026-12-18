@@ -187,9 +187,7 @@ test("C5.1 C8.2 open a knowledge document, edit a paragraph and save it", async 
   await expect(doc.getByText(/Reviewed at 300 K\./).first()).toBeVisible();
 });
 
-test("C9.1 C9.2 Monaco and chart axes follow the active theme while the scientific series keeps its color", async ({
-  page,
-}) => {
+test("C9.1 C9.2 Monaco, chart axes and the chart ink follow the active theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto(workflow);
   await page.getByRole("button", { name: "Source", exact: true }).press("Enter");
@@ -210,11 +208,11 @@ test("C9.1 C9.2 Monaco and chart axes follow the active theme while the scientif
   const axis = chart.locator(".role-axis-label text").first();
   await expect(series).toBeVisible();
   const darkAxis = await axis.getAttribute("fill");
-  const dataColor = await series.getAttribute("stroke");
-  if (!dataColor) throw new Error("The chart has no series stroke");
+  // Foundations · Dark: a single series is drawn in the ink of the theme, lightened on dark.
+  await expect(series).toHaveAttribute("stroke", "#4F9BE0");
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(() => axis.getAttribute("fill")).not.toBe(darkAxis);
-  await expect(series).toHaveAttribute("stroke", dataColor);
+  await expect(series).toHaveAttribute("stroke", "#0C5DA5");
 });
 
 for (const theme of ["light", "dark"] as const) {
