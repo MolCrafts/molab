@@ -359,7 +359,7 @@ export interface WorkspaceSnapshot {
   consoleEntries: ConsoleEntry[];
 }
 
-export type CoreObjectView = "overview" | "executions" | "logs" | "metrics" | "scheduler";
+export type CoreObjectView = "overview" | "metrics" | "parameters" | "files" | "attempts";
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 

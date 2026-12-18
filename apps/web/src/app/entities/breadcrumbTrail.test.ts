@@ -46,7 +46,7 @@ describe("buildTrail", () => {
     // Every ancestor navigates; the attempt opens the run's attempts view.
     expect(trail[0]?.to).toBeTruthy();
     expect(trail[1]?.to).toBeTruthy();
-    expect(trail[3]?.to).toContain("tab=executions");
+    expect(trail[3]?.to).toContain("tab=attempts");
   });
 
   it("names a run that has no attempt yet without an attempt segment", () => {

@@ -1,1160 +1,459 @@
-import {
-  Button,
-  makeStyles,
-  mergeClasses,
-  shorthands,
-  Tooltip,
-  tokens,
-  typographyStyles,
-} from "@fluentui/react-components";
-import { ArrowDownloadRegular, OpenRegular } from "@fluentui/react-icons";
-import { assetsApi } from "@/api";
-import { EmptyState } from "@/app/components/entity/EmptyState";
-import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
-import { KeyValueTag } from "@/components/KeyValueTag";
-import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
-import { roleLabels } from "@/plugins/knowledge/research-ui";
-import { METRICS_PLOT_VIEW } from "./runTabs";
-
 /**
- * Run Overview: the shared `OverviewTemplate` with the run's workflow tasks as
- * its children. The lead is one verdict line — the status word in its colour,
- * what it is about, the elapsed time — and one line of evidence that expands
- * in place to the error and "Open in Logs at line N". The headline tiles, the
- * tasks by status, in dependency order and on the attempt's clock follow; the
- * dashboard holds this run among its siblings on the swept axis and, for a
- * success, what it registered. Then the task list, what needs attention and
- * the run's definition. Everything reads the attempt the page shows.
+ * Run Overview (owner decision 2: operational, no charts, no hero number).
+ * A readout strip — status, duration, started, ended, attempts, last heard,
+ * steps per second — then one verdict: the stopped attempt's reason, a
+ * running attempt's progress, a queued attempt's wait, or for a failed or
+ * interrupted one its cause and the rerun that superseded it. The actions the
+ * status offers follow (secondary buttons; a dialog holds the one primary),
+ * then the attempts, newest first, and for a failure the log's last lines.
  */
 
 import {
-  ArrowSyncRegular,
-  ChevronDownRegular,
-  ChevronRightRegular,
-  DocumentTextRegular,
-  WindowConsoleRegular,
-} from "@fluentui/react-icons";
-import { useQuery } from "@tanstack/react-query";
+  Button,
+  Link,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+} from "@fluentui/react-components";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { type JSX, useEffect, useMemo, useState } from "react";
+import { runsApi } from "@/api";
+import { EmptyState } from "@/app/components/entity/EmptyState";
+import { runFileTextQueryOptions } from "@/app/state/entityQueries";
+import { attemptStatus, type StatusKey, statusMeaning } from "@/app/status/vocabulary";
+import type { ExecutionRecordSummary, RunResolution, RunSummary } from "@/app/types";
+import { toast } from "@/components/ui/toast";
+import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatRelative, formatStep } from "@/lib/format";
+import { AttemptRows, useAttemptFacts } from "./RunAttemptList";
 import {
-  type ComponentType,
-  type JSX,
-  type ReactNode,
-  type SVGProps,
-  useMemo,
-  useState,
-} from "react";
-import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
-import {
-  CopyButton,
-  DataTable,
-  type DataTableColumn,
-  DialLegend,
-  type OverviewAttentionItem,
-  type OverviewDefinitionRow,
-  OverviewTemplate,
-  SuccessDial,
-  SweepChart,
-} from "@/app/components/entity";
-import {
-  metricsLastActivity,
-  metricsLastStep,
-  RunMetricsOverview,
-} from "@/app/renderers/run/RunMetricsOverview";
-import { type ComparedRun, keyMetric, sweepOf } from "@/app/renderers/run/runCompare";
-import { clockWindow, errorLine, resultFigures, runVerdict } from "@/app/renderers/run/runStory";
-import {
-  overviewTiles,
-  type RunTask,
-  runAttention,
-  runDefinition,
-  runTasks,
-  structureReadout,
-  taskClockRows,
-  taskCounts,
-} from "@/app/renderers/run/runTasks";
-import { TaskClock } from "@/app/renderers/run/TaskClock";
-import { useAttemptMetrics } from "@/app/renderers/run/useAttemptMetrics";
-import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
-import { formatParameterValue, runLabel } from "@/app/runs/runTitle";
-import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
-import { useExecutionLog } from "@/app/state/executionLog";
-import { hasResult, isActiveStatus, STATUS } from "@/app/status/vocabulary";
-import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { formatClock, formatDuration, shortHash } from "@/lib/format";
-import { formatBytes } from "@/lib/format-bytes";
-import { entityCitationsQueryOptions } from "@/plugins/knowledge/queries";
-import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
+  causeSentence,
+  errorMessage,
+  metricFacts,
+  type OverviewAction,
+  type OverviewInput,
+  overviewActions,
+  progressSentence,
+  queuedSentence,
+  type Readout,
+  readouts,
+  supersededSentence,
+} from "./runOps";
+import { useAttemptMetrics } from "./useAttemptMetrics";
 
-const useLayoutStyles = makeStyles({
-  line: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    minHeight: "26px",
+const useStyles = makeStyles({
+  root: {
+    display: "grid",
+    alignContent: "start",
+    gap: tokens.spacingVerticalL,
+    maxWidth: "1120px",
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalXL,
+    boxSizing: "border-box",
     minWidth: 0,
-    "& > :last-child": { marginLeft: "auto", flexShrink: 0 },
-    "& > :nth-child(2)": { minWidth: 0, overflowWrap: "anywhere" },
   },
-  menu: { marginInlineStart: "auto" },
-  busy: {
-    animationName: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } },
-    animationDuration: "2s",
-    animationIterationCount: "infinite",
-    animationTimingFunction: "linear",
-    "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
+  strip: { display: "flex", flexWrap: "wrap", rowGap: tokens.spacingVerticalM, margin: 0 },
+  cell: {
+    display: "grid",
+    alignContent: "start",
+    gap: "2px",
+    minWidth: "64px",
+    paddingInline: tokens.spacingHorizontalL,
+    ...shorthands.borderLeft(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+    ":first-child": { paddingLeft: 0, borderLeftStyle: "none" },
   },
-  section: {
-    minWidth: "0",
-    "& > :not(:last-child)": {
-      marginBlockEnd: tokens.spacingVerticalM,
-    },
-  },
-  header: {
+  label: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
+  value: {
     display: "flex",
-    minWidth: "0",
-    alignItems: "baseline",
-    gap: tokens.spacingHorizontalM,
-  },
-  h2: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground1,
-  },
-  identifier: {
-    marginLeft: "auto",
-    flexShrink: "0",
-    color: tokens.colorNeutralForeground2,
-    fontVariantNumeric: "tabular-nums",
-  },
-  icon: {
-    width: "1rem",
-    height: "1rem",
-    color: tokens.colorNeutralForeground2,
-  },
-  verdictSection: {
-    minWidth: "0",
-    "& > :not(:last-child)": {
-      marginBlockEnd: tokens.spacingVerticalXS,
-    },
-  },
-  row: {
-    display: "flex",
-    minWidth: "0",
     alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-  },
-  verdictH2: {
-    margin: "0",
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    ...typographyStyles.subtitle1,
-  },
-  text: {
+    gap: tokens.spacingHorizontalXS,
+    minHeight: "22px",
+    margin: 0,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
     fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
-  },
-  verdictRow: {
-    marginLeft: tokens.spacingHorizontalXXL,
-    display: "flex",
-    maxWidth: "100%",
-    alignItems: "center",
-    gap: "4px",
-    borderRadius: tokens.borderRadiusMedium,
-    textAlign: "left",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
-    "&:hover": {
-      color: tokens.colorNeutralForeground1,
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-  },
-  label: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+    fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },
-  chevron: {
-    width: "0.875rem",
-    height: "0.875rem",
-    flexShrink: "0",
-  },
-  verdictLabel: {
-    marginLeft: tokens.spacingHorizontalXXL,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+  sub: {
+    minHeight: "16px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
   },
-  content: {
-    marginTop: tokens.spacingVerticalM,
-    marginLeft: tokens.spacingHorizontalXXL,
-    "& > :not(:last-child)": {
-      marginBlockEnd: tokens.spacingVerticalS,
-    },
+  verdict: { margin: 0, maxWidth: "880px" },
+  banner: {
+    display: "grid",
+    gap: tokens.spacingVerticalXS,
+    margin: 0,
+  },
+  tinted: {
+    paddingInline: tokens.spacingHorizontalL,
+    paddingBlock: tokens.spacingVerticalM,
     borderRadius: tokens.borderRadiusMedium,
-    paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: tokens.spacingVerticalS,
-  },
-  verdictContent: {
     backgroundColor: tokens.colorStatusWarningBackground1,
   },
-  verdictContent2: {
-    backgroundColor: tokens.colorStatusDangerBackground1,
-  },
-  verdictRow2: {
+  bannerHead: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
+  bannerWord: { fontWeight: tokens.fontWeightSemibold },
+  bannerAttempt: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
+  line: { margin: 0 },
+  muted: { margin: 0, color: tokens.colorNeutralForeground2 },
+  resolved: {
     display: "flex",
-    alignItems: "flex-start",
+    fontSize: tokens.fontSizeBase200,
+    alignItems: "baseline",
     gap: tokens.spacingHorizontalS,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground1,
-  },
-  detail: {
-    minWidth: "0",
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
-  },
-  verdictRow3: {
-    marginLeft: tokens.spacingHorizontalXXL,
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorBrandForeground1,
-    "&:hover": {
-      textDecorationLine: "underline",
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-  },
-  verdictIcon: workbenchLayout.compactIcon,
-  compactOutputs: { margin: 0, padding: 0, listStyleType: "none" },
-  ul: {
     margin: 0,
-    padding: 0,
-    listStyleType: "none",
-    maxWidth: "72rem",
-    "& > :not(:last-child)": {
-      borderBottomStyle: "solid",
-      borderBottomWidth: "1px",
-      ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    },
-    borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-  },
-  li: {
-    display: "flex",
-    height: "1.75rem",
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-  },
-  outputsIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
-    flexShrink: "0",
     color: tokens.colorNeutralForeground2,
   },
-  outputsIdentifier: {
-    justifyContent: "flex-start",
-    flex: "0 1 36%",
-    maxWidth: "16rem",
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    textAlign: "left",
-    color: tokens.colorNeutralForeground1,
-    "&:hover": {
-      textDecorationLine: "underline",
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-    fontVariantNumeric: "tabular-nums",
-  },
-  outputsIdentifier2: {
-    flex: "0 1 36%",
-    maxWidth: "16rem",
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    color: tokens.colorNeutralForeground1,
-    fontVariantNumeric: "tabular-nums",
-  },
-  caption: {
-    minWidth: "0",
-    flex: "1",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  outputsRow: {
-    minWidth: 0,
+  actions: {
     display: "flex",
-    flexShrink: "0",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: "4px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorBrandForeground1,
-    "&:hover": {
-      textDecorationLine: "underline",
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
+    gap: tokens.spacingHorizontalS,
   },
-  siblingsContent: {
-    maxWidth: "44rem",
-  },
-  citedByText: {
-    color: tokens.colorBrandForeground1,
-    "&:hover": {
-      textDecorationLine: "underline",
-    },
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-  },
-  dial: {
+  links: {
+    marginInlineStart: tokens.spacingHorizontalS,
     display: "flex",
-    minWidth: "0",
-    alignItems: "center",
     gap: tokens.spacingHorizontalL,
   },
-  structure: {
-    margin: "0",
-    padding: "0",
-    listStyleType: "none",
-  },
-  structureRow: {
-    display: "flex",
-    height: "24px",
-    width: "100%",
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
+  small: { fontSize: tokens.fontSizeBase200 },
+  message: {
+    margin: 0,
+    padding: tokens.spacingHorizontalM,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-  },
-  structureButton: {
-    justifyContent: "flex-start",
-    paddingInline: "0",
-    textAlign: "left",
-    fontWeight: tokens.fontWeightRegular,
+    backgroundColor: tokens.colorNeutralBackground3,
     borderRadius: tokens.borderRadiusMedium,
-    "&:hover": {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-    },
   },
-  structureStep: {
-    width: "1rem",
-    flexShrink: "0",
-    textAlign: "right",
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
-  },
-  structureName: {
-    minWidth: "0",
-    flex: "1",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    color: tokens.colorNeutralForeground1,
-  },
-  structureQuiet: {
-    flexShrink: "0",
-    color: tokens.colorNeutralForeground2,
-  },
-  structureDuration: {
-    width: "2.5rem",
-    flexShrink: "0",
-    textAlign: "right",
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
-  },
-  mono: {
-    fontFamily: tokens.fontFamilyMonospace,
-  },
-  ellipsis: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  quiet: {
-    color: tokens.colorNeutralForeground2,
-  },
-  taskStatus: {
-    display: "inline-flex",
-    alignItems: "center",
+  section: { display: "grid", gap: tokens.spacingVerticalS, minWidth: 0 },
+  sectionHead: {
+    display: "flex",
+    alignItems: "baseline",
     gap: tokens.spacingHorizontalS,
+    margin: 0,
   },
-  figure: {
-    fontVariantNumeric: "tabular-nums",
+  sectionTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  sectionNote: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
+  tail: {
+    margin: 0,
+    padding: tokens.spacingHorizontalM,
+    overflowX: "auto",
+    whiteSpace: "pre",
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    backgroundColor: tokens.colorNeutralBackground3,
+    borderRadius: tokens.borderRadiusMedium,
   },
 });
 
-/** A run view a file opens in: a plugin's tab, or Logs. */
-export interface OpenInView {
-  value: string;
-  label: string;
-  Icon?: ComponentType<SVGProps<SVGSVGElement>>;
-}
-
 export interface RunOverviewProps {
-  compact?: boolean;
-  figures?: readonly { name: string; relPath: string }[];
-  onStart: () => void;
-  attemptMenu: ReactNode;
   run: RunSummary;
   /** The attempt the page shows; null when the run has none. */
   attempt: ExecutionRecordSummary | null;
-  /** That attempt's outputs (results, registered files, evidence). */
-  outputs: ExecutionOutputsResponse | null;
-  /** The view a file of this attempt opens in, if any claims it. */
-  openIn?: (file: { name: string; relPath: string }) => OpenInView | null;
-  onOpenView?: (view: string, focus?: { line?: number }) => void;
-  onPreviewTask?: (taskId: string) => void;
-  onPreviewRun?: (runId: string) => void;
-  onPreviewAsset?: (assetId: string) => void;
-  onOpenKnowledge?: (path: string) => void;
+  /** Every run the page knows: the rerun that superseded this one is among them. */
+  runs: readonly RunSummary[];
+  onOpenTab: (tab: "metrics" | "files" | "attempts") => void;
+  onOpenLog: (executionId: string) => void;
+  onOpenRun: (runId: string) => void;
+  onCancel: (attempt: ExecutionRecordSummary) => void;
+  /** Open the Resume / Continue training dialog for the page's attempt. */
+  onResume: () => void;
+  onStart: () => void;
+  /** Re-read the workspace after a change (resolve, undo). */
+  onChanged: () => void;
 }
 
-/** A section: its name, the one readout it exists for, then the body. No hairline, no box. */
-const Section = ({
-  title,
-  readout,
-  children,
-}: {
-  title: string;
-  readout?: ReactNode;
-  children: ReactNode;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+/** A clock that ticks while the attempt is live, so "3 s ago" stays true. */
+const useNow = (live: boolean): number => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, [live]);
+  return now;
+};
+
+const ReadoutStrip = ({ items, status }: { items: Readout[]; status: StatusKey }): JSX.Element => {
+  const styles = useStyles();
   return (
-    <section aria-label={title} className={layoutStyles.section}>
-      <header className={layoutStyles.header}>
-        <h2 className={layoutStyles.h2}>{title}</h2>
-        {readout ? <span className={layoutStyles.identifier}>{readout}</span> : null}
-      </header>
-      {children}
-    </section>
+    <dl className={styles.strip} aria-label="Run readouts">
+      {items.map((item) => (
+        <div key={item.key} className={styles.cell}>
+          <dt className={styles.label}>{item.label}</dt>
+          <dd className={styles.value}>
+            {item.key === "status" ? <StatusIcon status={status} /> : null}
+            {item.value}
+          </dd>
+          <dd className={styles.sub}>{item.sub}</dd>
+        </div>
+      ))}
+    </dl>
   );
 };
 
-const Pending = ({ label }: { label: string }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <span role="status" aria-label={label}>
-      <ArrowSyncRegular
-        aria-hidden
-        className={mergeClasses(layoutStyles.icon, layoutStyles.busy)}
-      />
-    </span>
-  );
-};
-
-/** Level 2 and 3: the verdict line and its one line of evidence. */
-const Verdict = ({
+/** The last lines of the attempt's stdout and run logs: what a failure left. */
+const LogTail = ({
   run,
   attempt,
-  attemptMenu,
-  verdict,
-  onOpenView,
 }: {
   run: RunSummary;
   attempt: ExecutionRecordSummary;
-  attemptMenu: ReactNode;
-  verdict: ReturnType<typeof runVerdict>;
-  onOpenView?: RunOverviewProps["onOpenView"];
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const [open, setOpen] = useState(false);
-  const expandable = Boolean(verdict.error);
-  // The run log is read only once the evidence is opened, to find the error's line.
-  const log = useExecutionLog(run.projectId, run.experimentId, run.id, attempt.executionId, "run", {
-    live: false,
-    enabled: open && expandable,
-  });
-  const line = open ? errorLine(log.data?.text, verdict.error) : null;
-  const tone = verdict.status === "none" ? null : STATUS[verdict.status].tone;
-  const Chevron = open ? ChevronDownRegular : ChevronRightRegular;
+}): JSX.Element | null => {
+  const styles = useStyles();
+  const coords = [run.projectId, run.experimentId, run.id, attempt.executionId] as const;
+  const stdout = useQuery({ ...runFileTextQueryOptions(...coords, "stdout.log"), retry: false });
+  const runLog = useQuery({ ...runFileTextQueryOptions(...coords, "run.log"), retry: false });
+  const lines = [stdout.data, runLog.data]
+    .filter((text): text is string => Boolean(text))
+    .flatMap((text) => text.replace(/\n+$/, "").split("\n").slice(-6));
+  if (lines.length === 0) return null;
+  const names = [stdout.data ? "stdout.log" : "", runLog.data ? "run.log" : ""].filter(Boolean);
   return (
-    <section aria-label={verdict.headline} className={layoutStyles.verdictSection}>
-      <div className={layoutStyles.row}>
-        {verdict.status !== "none" ? <StatusBadge status={verdict.status} /> : null}
-        <h2 className={layoutStyles.verdictH2}>
-          {/* Icon OR text (retrofit R3): the glyph is the status; the label what it is about. */}
-          <span className={layoutStyles.text}>
-            {verdict.label ?? (verdict.status === "none" ? verdict.word : "")}
-          </span>
-        </h2>
-        <span className={layoutStyles.menu}>{attemptMenu}</span>
-      </div>
-      {verdict.evidence ? (
-        expandable ? (
-          <Button
-            appearance="transparent"
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-            className={layoutStyles.verdictRow}
-          >
-            <span className={layoutStyles.label}>{verdict.evidence}</span>
-            <Chevron aria-hidden className={layoutStyles.chevron} />
-          </Button>
-        ) : (
-          <p className={layoutStyles.verdictLabel}>{verdict.evidence}</p>
-        )
-      ) : null}
-      {open && verdict.error ? (
-        <div
-          className={mergeClasses(
-            layoutStyles.content,
-            tone === "interrupted" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
-          )}
-        >
-          <p className={layoutStyles.verdictRow2}>
-            <StatusIcon status={verdict.status === "none" ? "failed" : verdict.status} />
-            <span className={layoutStyles.detail}>{verdict.error}</span>
-          </p>
-          {onOpenView ? (
-            <Button
-              appearance="transparent"
-              type="button"
-              onClick={() => onOpenView("logs", line ? { line } : undefined)}
-              className={layoutStyles.verdictRow3}
-            >
-              <WindowConsoleRegular aria-hidden className={layoutStyles.verdictIcon} />
-              {line ? `Open in Logs at line ${line}` : "Open in Logs"}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+    <section className={styles.section} aria-label="Log tail">
+      <p className={styles.sectionHead}>
+        <span className={styles.sectionTitle}>Log tail</span>
+        <span className={styles.sectionNote}>{names.join(" and ")}, last lines</span>
+      </p>
+      <pre className={styles.tail}>{lines.join("\n")}</pre>
     </section>
   );
 };
 
-interface OutputRow {
-  key: string;
-  name: string;
-  size: string;
-  meta: string;
-  assetId: string | null;
-  view: OpenInView | null;
-}
-
-const basename = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
-
-/** What a success registered and the evidence it left, each with where it opens. */
-const outputRows = (
-  outputs: ExecutionOutputsResponse | null,
-  openIn: RunOverviewProps["openIn"],
-): OutputRow[] => {
-  const viewOf = (path: string): OpenInView | null =>
-    /(^|\/)(run|stdout|stderr)\.log$/.test(path)
-      ? { value: "logs", label: "Logs", Icon: WindowConsoleRegular }
-      : (openIn?.({ name: basename(path), relPath: path }) ?? null);
-  return [
-    ...(outputs?.assets ?? []).map((asset) => ({
-      key: `asset:${asset.id}`,
-      name: asset.file ? basename(asset.file) : asset.title,
-      size: formatBytes(asset.size),
-      meta: asset.mediaType ?? "",
-      assetId: asset.id,
-      view: asset.file ? viewOf(asset.file) : null,
-    })),
-    // Records (execution.json, workflow.json) are molab's bookkeeping, not what the run produced.
-    ...(outputs?.evidence ?? [])
-      .filter((item) => item.kind !== "record")
-      .map((item) => ({
-        key: `evidence:${item.path}`,
-        name: basename(item.path),
-        size: formatBytes(item.size),
-        meta: item.kind,
-        assetId: null,
-        view: viewOf(item.path),
-      })),
-  ];
+const resolvedBy = (resolution: RunResolution, now: number): string => {
+  // Without sign-in every resolve is the person at this UI.
+  const who =
+    !resolution.resolvedBy || resolution.resolvedBy === "Molab UI" ? "you" : resolution.resolvedBy;
+  return `Resolved by ${who}, ${formatRelative(resolution.resolvedAt, now)}`;
 };
-
-const Outputs = ({
-  compact,
-  rows,
-  onPreviewAsset,
-  onOpenView,
-}: {
-  compact: boolean;
-  rows: readonly OutputRow[];
-  onPreviewAsset?: (assetId: string) => void;
-  onOpenView?: RunOverviewProps["onOpenView"];
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <ul className={compact ? layoutStyles.compactOutputs : layoutStyles.ul}>
-      {rows.map((row) => {
-        const Icon = row.view?.Icon;
-        return (
-          <li key={row.key} className={compact ? layoutStyles.line : layoutStyles.li}>
-            <DocumentTextRegular aria-hidden className={layoutStyles.outputsIcon} />
-            {!compact && row.assetId && onPreviewAsset ? (
-              <Button
-                appearance="transparent"
-                type="button"
-                onClick={() => row.assetId && onPreviewAsset(row.assetId)}
-                className={layoutStyles.outputsIdentifier}
-              >
-                {row.name}
-              </Button>
-            ) : (
-              <span className={compact ? undefined : layoutStyles.outputsIdentifier2}>
-                {row.name}
-              </span>
-            )}
-            <span className={compact ? undefined : layoutStyles.caption}>
-              {compact ? row.size : [row.meta, row.size].filter(Boolean).join(" · ")}
-            </span>
-            {!compact && row.view && onOpenView ? (
-              <Tooltip content={`Open in ${row.view.label}`} relationship="label">
-                <Button
-                  appearance="transparent"
-                  type="button"
-                  onClick={() => row.view && onOpenView(row.view.value)}
-                  className={layoutStyles.outputsRow}
-                >
-                  {Icon ? <Icon aria-hidden /> : <OpenRegular aria-hidden />}
-                </Button>
-              </Tooltip>
-            ) : null}
-            {!compact && row.assetId && (
-              <Tooltip content={`Download ${row.name}`} relationship="label">
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  as="a"
-                  download
-                  href={assetsApi.downloadUrl(row.assetId)}
-                  icon={<ArrowDownloadRegular />}
-                />
-              </Tooltip>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-};
-
-/** This run among its siblings, on the experiment's swept axis, by its key result. */
-const Siblings = ({
-  run,
-  results,
-  onPreviewRun,
-}: {
-  run: RunSummary;
-  results: Record<string, unknown> | undefined;
-  onPreviewRun?: (runId: string) => void;
-}): JSX.Element | null => {
-  const layoutStyles = useLayoutStyles();
-
-  const { siblings, loading } = useRunSiblings(run, { results: true });
-  const sweep = useMemo(() => {
-    const self: ComparedRun = {
-      id: run.id,
-      title: runLabel(run),
-      parameters: run.parameters ?? {},
-      status: run.executionHistory.at(-1)?.status ?? "pending",
-      results: results ?? siblings.find((sibling) => sibling.id === run.id)?.results ?? null,
-    };
-    const others = siblings.filter((sibling) => sibling.id !== run.id);
-    return sweepOf(self, others, keyMetric(self, others));
-  }, [run, results, siblings]);
-  if (!sweep) return loading ? <Pending label="Reading the sibling runs" /> : null;
-  return (
-    <Section
-      title={`${sweep.metric} across ${sweep.axisKey}`}
-      readout={`from ${sweep.siblingsWithResult} sibling ${sweep.siblingsWithResult === 1 ? "run" : "runs"}`}
-    >
-      <div className={layoutStyles.siblingsContent}>
-        <SweepChart
-          points={sweep.points}
-          selfSeries={sweep.selfSeries}
-          label={`This run's ${sweep.metric} among its siblings across ${sweep.axisKey}`}
-          onPick={onPreviewRun}
-        />
-      </div>
-    </Section>
-  );
-};
-
-const durationOf = (task: RunTask): string => formatDuration(task.seconds);
-
-const startedOf = (task: RunTask): string => formatClock(task.start);
-
-/** The workflow as a list in dependency order; a number opens each step, its parallel tasks follow. */
-const Structure = ({
-  tasks,
-  onPreviewTask,
-}: {
-  tasks: readonly RunTask[];
-  onPreviewTask?: (taskId: string) => void;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <ol aria-label="Tasks in dependency order" className={layoutStyles.structure}>
-      {tasks.map((task, index) => {
-        const opensStep = tasks[index - 1]?.level !== task.level;
-        const row = (
-          <>
-            <span className={layoutStyles.structureStep}>{opensStep ? task.level + 1 : ""}</span>
-            <StatusIcon status={task.status} />
-            <span className={layoutStyles.structureName}>{task.label}</span>
-            {task.executor ? (
-              <span className={layoutStyles.structureQuiet}>{task.executor}</span>
-            ) : null}
-            <span className={layoutStyles.structureDuration}>{durationOf(task)}</span>
-          </>
-        );
-        const title =
-          task.upstream.length > 0
-            ? `${task.label} · after ${task.upstream.join(", ")}`
-            : task.label;
-        return (
-          <li key={task.id}>
-            {onPreviewTask ? (
-              <Button
-                appearance="transparent"
-                type="button"
-                title={title}
-                onClick={() => onPreviewTask(task.id)}
-                className={mergeClasses(layoutStyles.structureRow, layoutStyles.structureButton)}
-              >
-                {row}
-              </Button>
-            ) : (
-              <div title={title} className={layoutStyles.structureRow}>
-                {row}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-};
-
-const TaskName = ({ task }: { task: RunTask }): JSX.Element => <span>{task.label}</span>;
-
-/** A table cell: the icon is the status (its word is the tooltip). */
-const TaskStatus = ({ task }: { task: RunTask }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <span className={layoutStyles.taskStatus}>
-      <StatusIcon status={task.status} />
-      {task.reusedFrom ? <span className={layoutStyles.quiet}>from {task.reusedFrom}</span> : null}
-    </span>
-  );
-};
-
-const Figure = ({ children }: { children: string }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <span className={layoutStyles.figure}>{children}</span>;
-};
-
-const TASK_COLUMNS: DataTableColumn<RunTask>[] = [
-  { key: "task", header: "Task", cell: (task) => <TaskName task={task} /> },
-  { key: "status", header: "Status", cell: (task) => <TaskStatus task={task} /> },
-  { key: "executor", header: "Executor", cell: (task) => task.executor ?? "—" },
-  { key: "started", header: "Started", cell: (task) => <Figure>{startedOf(task)}</Figure> },
-  {
-    key: "duration",
-    header: "Duration",
-    align: "right",
-    cell: (task) => <Figure>{durationOf(task)}</Figure>,
-  },
-];
-
-/** A definition row of parameters; null (the row is left out) when there are none. */
-const chips = (entries: readonly { key: string; value: string }[]): ReactNode =>
-  entries.length === 0
-    ? null
-    : entries.map((entry) => <KeyValueTag key={entry.key} name={entry.key} value={entry.value} />);
-
-export function useRunFacts(run: RunSummary, attempt: ExecutionRecordSummary | null) {
-  const history = run.executionHistory;
-  const journal = useQuery({
-    ...executionJournalQueryOptions(
-      run.projectId,
-      run.experimentId,
-      run.id,
-      attempt?.executionId ?? "",
-    ),
-    enabled: attempt !== null,
-    refetchInterval: journalRefetchInterval(attempt?.status),
-  });
-  // Before an attempt journals anything (queued), its tasks are the workflow's, all waiting.
-  const graph = useMemo(() => {
-    const journalled = journal.data ? normalizeTaskGraph(journal.data) : null;
-    if (journalled && journalled.task_configs.length > 0) return journalled;
-    if (!attempt || !isActiveStatus(attempt.status)) return journalled;
-    try {
-      const definition = run.workflowSource
-        ? normalizeTaskGraph(JSON.parse(run.workflowSource))
-        : null;
-      return definition && definition.task_configs.length > 0
-        ? {
-            ...definition,
-            task_configs: definition.task_configs.map(
-              ({ status: _s, startedAt: _a, finishedAt: _b, ...task }) => task,
-            ),
-          }
-        : journalled;
-    } catch {
-      return journalled;
-    }
-  }, [journal.data, run.workflowSource, attempt]);
-  const now = useMemo(() => Date.now(), []);
-  const tasks = useMemo(
-    () => runTasks(graph, journal.data, attempt, now),
-    [graph, journal.data, attempt, now],
-  );
-  const { siblings } = useRunSiblings(run);
-  const definition = useMemo(() => {
-    const self: ComparedRun = {
-      id: run.id,
-      title: runLabel(run),
-      parameters: run.parameters ?? {},
-      status: run.status,
-    };
-    return runDefinition(
-      self,
-      siblings.filter((sibling) => sibling.id !== run.id),
-      tasks,
-      history,
-    );
-  }, [run, siblings, tasks, history]);
-  return { history, graph, now, tasks, definition };
-}
 
 export const RunOverview = ({
-  compact = false,
-  figures: figureFiles = [],
-  attemptMenu,
-  onStart,
-  run,
+  run: given,
   attempt,
-  outputs,
-  openIn,
-  onOpenView,
-  onPreviewTask,
-  onPreviewRun,
-  onPreviewAsset,
-  onOpenKnowledge,
+  runs,
+  onOpenTab,
+  onOpenLog,
+  onOpenRun,
+  onCancel,
+  onResume,
+  onStart,
+  onChanged,
 }: RunOverviewProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const { history, graph, now, tasks, definition } = useRunFacts(run, attempt);
-  const results = outputs?.results as Record<string, unknown> | undefined;
-  const figures = useMemo(() => resultFigures(results), [results]);
-  const scoped = useMemo(
-    () => ({
-      ...run,
-      executionHistory: attempt ? history.slice(0, history.indexOf(attempt) + 1) : [],
-    }),
-    [run, history, attempt],
-  );
-  const verdict = runVerdict(scoped, graph, now, figures);
-  const counts = useMemo(() => taskCounts(tasks), [tasks]);
-  const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
-  const succeeded = hasResult(verdict.status);
-  const outputsList = succeeded || compact ? outputRows(outputs, openIn) : [];
+  const styles = useStyles();
+  // A resolve answers with the run; it shows at once, until the workspace's next read replaces it.
+  const [answered, setAnswered] = useState<{
+    of: RunSummary;
+    value: Pick<RunSummary, "attention" | "resolution">;
+  } | null>(null);
+  const run = answered?.of === given ? { ...given, ...answered.value } : given;
+  const key = attemptStatus(attempt);
+  const live = key === "running" || key === "queued";
+  const now = useNow(live);
   const metrics = useAttemptMetrics(run, attempt);
-  const metricsActivity = useMemo(() => {
-    const at = metricsLastActivity(metrics.data);
-    if (!at) return null;
-    const step = metricsLastStep(metrics.data);
-    return {
-      at,
-      caption: step === null ? "metrics" : `step ${formatParameterValue("step", step)}`,
-    };
-  }, [metrics.data]);
+  const facts = useMemo(() => metricFacts(metrics.data?.records), [metrics.data]);
+  const history = run.executionHistory;
+  const newestFirst = useMemo(() => [...history].reverse(), [history]);
+  const attemptFacts = useAttemptFacts(run, newestFirst);
+  const [message, setMessage] = useState(false);
 
-  const citations = useQuery(
-    entityCitationsQueryOptions("run", run.projectId, run.experimentId, run.id),
-  );
-  const citedBy = citations.data ?? [];
-
-  // The attempt's own error is the lead's verdict, expandable there; it is not repeated here.
-  const attention: OverviewAttentionItem[] = runAttention(tasks, attempt, history)
-    .filter((item) => compact || !attempt || item.key !== `attempt:${attempt.executionId}`)
-    .map((item) => {
-      const target = item.target;
-      return {
-        key: item.key,
-        title: item.title,
-        reason: item.reason,
-        status: item.status,
-        onSelect:
-          target.kind === "task"
-            ? onPreviewTask && (() => onPreviewTask(target.taskId))
-            : onOpenView && (() => onOpenView("executions")),
-      };
-    });
-
-  const rows: (Omit<OverviewDefinitionRow, "value"> & { value: ReactNode | null })[] = [
-    { key: "varies", label: "Varies", value: chips(definition.varies) },
-    { key: "constant", label: "Constant", value: chips(definition.constant) },
-    {
-      key: "workflow",
-      label: "Workflow",
-      value: definition.workflow ? (
-        <span className={layoutStyles.ellipsis} title={definition.workflow}>
-          {definition.workflow}
-        </span>
-      ) : null,
+  const resolve = useMutation({
+    mutationFn: (undo: boolean) =>
+      undo
+        ? runsApi.reopenRun(run.projectId, run.experimentId, run.id)
+        : runsApi.resolveRun(run.projectId, run.experimentId, run.id),
+    onSuccess: (response) => {
+      setAnswered({
+        of: given,
+        value: { attention: response.attention ?? null, resolution: response.resolution ?? null },
+      });
+      onChanged();
     },
-    {
-      // One attempt is the one the verdict shows; the list matters once there are more.
-      key: "attempts",
-      label: "Attempts",
-      value: definition.attempts.length > 1 ? definition.attempts.join(", ") : null,
-    },
-    ...(run.definitionHash
-      ? [
-          {
-            key: "hash",
-            label: "Definition hash",
-            value: (
-              <>
-                <span className={layoutStyles.mono} title={run.definitionHash}>
-                  {shortHash(run.definitionHash)}
-                </span>
-                <CopyButton value={run.definitionHash} label="definition hash" />
-              </>
-            ),
-          },
-        ]
-      : []),
-    ...(citedBy.length > 0
-      ? [
-          {
-            key: "cited",
-            label: "Cited by",
-            value: citedBy.map((row) => (
-              <Button
-                key={row.path}
-                appearance="transparent"
-                size="small"
-                type="button"
-                title={`${row.role} · ${row.path}`}
-                onClick={() => onOpenKnowledge?.(row.path)}
-                className={layoutStyles.citedByText}
-              >
-                {row.title}
-              </Button>
-            )),
-          },
-        ]
-      : []),
-  ];
+    onError: (error, undo) =>
+      toast.error(
+        undo ? "Could not reopen the run." : "Could not mark the run resolved.",
+        error instanceof Error ? error.message : String(error),
+      ),
+  });
 
-  const hasTasks = tasks.length > 0;
-  const taskWord = `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`;
+  if (!attempt) {
+    return (
+      <div className={styles.root}>
+        <EmptyState
+          title="No attempts yet"
+          action={
+            <Button size="small" appearance="primary" onClick={onStart}>
+              Start run
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const input: OverviewInput = { run, attempt, facts, now };
+  const rerun = run.supersededBy
+    ? (runs.find((candidate) => candidate.id === run.supersededBy?.runId) ?? null)
+    : null;
+  const rawMessage = errorMessage(attempt);
+  const actions = overviewActions(key, run, {
+    metrics: (metrics.data?.records.length ?? 0) > 0,
+    message: Boolean(rawMessage),
+  });
+  const attention = key === "failed" || key === "interrupted";
+  const checkpoint = facts.lastEvalStep ?? facts.lastStep;
+  const rerunLabel = run.supersededBy?.jobLabel || "";
+
+  const button = (action: OverviewAction): JSX.Element | null => {
+    switch (action) {
+      case "continue":
+        return (
+          <Button size="small" key={action} onClick={onResume}>
+            Continue training…
+          </Button>
+        );
+      case "resume":
+        return (
+          <Button size="small" key={action} onClick={onResume}>
+            {checkpoint !== null ? `Resume from step ${formatStep(checkpoint)}…` : "Resume…"}
+          </Button>
+        );
+      case "cancel":
+        return (
+          <Button size="small" key={action} onClick={() => onCancel(attempt)}>
+            Cancel run…
+          </Button>
+        );
+      case "resolve":
+        return (
+          <Button
+            size="small"
+            key={action}
+            disabled={resolve.isPending}
+            onClick={() => resolve.mutate(false)}
+          >
+            Mark resolved
+          </Button>
+        );
+      case "openLog":
+        return (
+          <Button size="small" key={action} onClick={() => onOpenLog(attempt.executionId)}>
+            Open log
+          </Button>
+        );
+      default:
+        return null;
+    }
+  };
+  const link = (action: OverviewAction): JSX.Element | null => {
+    switch (action) {
+      case "openRerun":
+        return run.supersededBy ? (
+          <Link
+            key={action}
+            className={styles.small}
+            onClick={() => run.supersededBy && onOpenRun(run.supersededBy.runId)}
+          >
+            Open rerun{rerunLabel ? ` ${rerunLabel}` : ""}
+          </Link>
+        ) : null;
+      case "schedulerMessage":
+        return (
+          <Link
+            key={action}
+            className={styles.small}
+            aria-expanded={message}
+            onClick={() => setMessage((shown) => !shown)}
+          >
+            {message ? "Hide scheduler message" : "Show scheduler message"}
+          </Link>
+        );
+      case "openMetrics":
+        return (
+          <Link key={action} className={styles.small} onClick={() => onOpenTab("metrics")}>
+            Open Metrics
+          </Link>
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
-    <OverviewTemplate
-      compact={compact}
-      label="Run overview"
-      lead={
-        attempt ? (
-          <Verdict
-            attemptMenu={attemptMenu}
-            run={run}
-            attempt={attempt}
-            verdict={verdict}
-            onOpenView={onOpenView}
-          />
-        ) : null
-      }
-      tiles={overviewTiles(attempt, tasks, now, metricsActivity)}
-      dashboard={
-        <>
-          {!compact && (
-            <RunMetricsOverview
-              read={metrics.data}
-              onOpenMetrics={onOpenView ? () => onOpenView("metrics") : undefined}
-            />
-          )}
-          {!compact && <Siblings run={run} results={results} onPreviewRun={onPreviewRun} />}
-          {compact && (
-            <Section title="Figures" readout={String(figureFiles.length)}>
-              {figureFiles.map(({ name, relPath }) => (
-                <div className={layoutStyles.line} key={relPath}>
-                  <DocumentTextRegular />
-                  <Button
-                    size="small"
-                    appearance="transparent"
-                    onClick={() => onOpenView?.(METRICS_PLOT_VIEW)}
-                  >
-                    {name}
-                  </Button>
-                  <span />
-                </div>
-              ))}
-            </Section>
-          )}
-          {(compact || outputsList.length > 0) && (
-            <Section title="Outputs" readout={compact ? String(outputsList.length) : undefined}>
-              <Outputs
-                compact={compact}
-                rows={outputsList}
-                onPreviewAsset={onPreviewAsset}
-                onOpenView={onOpenView}
-              />
-            </Section>
-          )}
-          {compact && (
-            <Section title="Knowledge" readout={String(citedBy.length)}>
-              {citedBy.map((row) => (
-                <div className={layoutStyles.line} key={row.path + row.role}>
-                  <DocumentTextRegular />
-                  <Button
-                    appearance="transparent"
-                    size="small"
-                    onClick={() => onOpenKnowledge?.(row.path)}
-                  >
-                    {row.title}
-                  </Button>
-                  <span>{roleLabels[row.role]}</span>
-                </div>
-              ))}
-            </Section>
-          )}
-        </>
-      }
-      // An attempt with no workflow tasks (a tracked run) has no task readings at all.
-      status={
-        hasTasks
-          ? {
-              readout: taskWord,
-              children: (
-                <div className={layoutStyles.dial}>
-                  <SuccessDial counts={counts} />
-                  <DialLegend counts={counts} unit={["task", "tasks"]} />
-                </div>
-              ),
-            }
-          : undefined
-      }
-      structure={
-        hasTasks
-          ? {
-              readout: structureReadout(tasks) ?? undefined,
-              children: <Structure tasks={tasks} onPreviewTask={onPreviewTask} />,
-            }
-          : undefined
-      }
-      timeline={
-        hasTasks
-          ? {
-              readout: clockWindow(clock) ?? undefined,
-              children: <TaskClock rows={clock} onPreviewTask={onPreviewTask} />,
-            }
-          : undefined
-      }
-      list={
-        hasTasks
-          ? {
-              title: "Tasks",
-              readout: compact ? String(tasks.length) : taskWord,
-              action:
-                !compact && onOpenView ? (
-                  <Button
-                    appearance="transparent"
-                    size="small"
-                    onClick={() => onOpenView("artifacts")}
-                  >
-                    Open Artifacts
-                  </Button>
-                ) : undefined,
-              children: compact ? (
-                tasks.map((task) => (
-                  <div key={task.id} className={layoutStyles.line}>
-                    <StatusIcon status={task.status} />
-                    <span>{task.label}</span>
-                    <span>{durationOf(task)}</span>
-                  </div>
-                ))
-              ) : (
-                <DataTable
-                  columns={TASK_COLUMNS}
-                  data={tasks}
-                  getRowKey={(task) => task.id}
-                  getRowLabel={(task) => `Open task ${task.label} · ${STATUS[task.status].word}`}
-                  getRowPreview={(task) => ({
-                    kind: "task",
-                    taskId: task.id,
-                    runId: run.id,
-                    projectId: run.projectId,
-                    experimentId: run.experimentId,
-                    ...(attempt ? { executionId: attempt.executionId } : {}),
-                  })}
-                  onRowActivate={onPreviewTask ? (task) => onPreviewTask(task.id) : undefined}
-                  empty={null}
-                />
-              ),
-            }
-          : undefined
-      }
-      attention={attention}
-      definition={{
-        readout: run.experimentRevisionId
-          ? `revision ${shortHash(run.experimentRevisionId)}`
-          : undefined,
-        rows,
-      }}
-      empty={
-        attempt ? undefined : (
-          <EmptyState
-            title="No attempts yet"
-            action={
-              <Button appearance="primary" onClick={onStart}>
-                Start run
-              </Button>
-            }
-          />
-        )
-      }
-    />
+    <div className={styles.root}>
+      <ReadoutStrip items={readouts(input)} status={key} />
+
+      {attention ? (
+        <section
+          aria-label={`${key === "failed" ? "Failed" : "Interrupted"}, attempt ${attempt.executionId}`}
+          className={mergeClasses(styles.banner, key === "interrupted" && styles.tinted)}
+        >
+          <p className={styles.bannerHead}>
+            <StatusIcon status={key} />
+            <span className={styles.bannerWord}>{key === "failed" ? "Failed" : "Interrupted"}</span>
+            <span className={styles.bannerAttempt}>attempt {attempt.executionId}</span>
+          </p>
+          <p className={styles.line}>{causeSentence(input)}</p>
+          {run.supersededBy ? (
+            <p className={styles.muted}>{supersededSentence(run.supersededBy, rerun, now)}</p>
+          ) : null}
+          {run.attention === "resolved" && run.resolution ? (
+            <p className={styles.resolved}>
+              {resolvedBy(run.resolution, now)}
+              <Link
+                className={styles.small}
+                disabled={resolve.isPending}
+                onClick={() => resolve.mutate(true)}
+              >
+                Undo
+              </Link>
+            </p>
+          ) : null}
+        </section>
+      ) : (
+        <p className={styles.verdict}>
+          {key === "running"
+            ? progressSentence(input)
+            : key === "queued"
+              ? queuedSentence(input)
+              : (attempt.outcomeReason ?? statusMeaning(key))}
+        </p>
+      )}
+
+      <div className={styles.actions}>
+        {actions.map(button)}
+        <span className={styles.links}>{actions.map(link)}</span>
+      </div>
+      {message && rawMessage ? <pre className={styles.message}>{rawMessage}</pre> : null}
+
+      {key === "failed" ? <LogTail run={run} attempt={attempt} /> : null}
+
+      <section className={styles.section} aria-label="Attempts">
+        <p className={styles.sectionHead}>
+          <span className={styles.sectionTitle}>Attempts</span>
+          <span className={styles.sectionNote}>
+            {history.length > 1 ? `${history.length} · newest first` : String(history.length)}
+          </span>
+        </p>
+        <AttemptRows
+          run={run}
+          attempts={newestFirst}
+          facts={attemptFacts}
+          now={now}
+          onOpenLog={onOpenLog}
+        />
+      </section>
+    </div>
   );
 };

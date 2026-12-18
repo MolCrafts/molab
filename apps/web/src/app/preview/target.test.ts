@@ -39,7 +39,7 @@ describe("previewPath", () => {
         experimentId: "exp",
         executionId: "e01",
       }),
-    ).toBe("/projects/nve/experiments/exp/runs/md-009?tab=executions&attempt=e01");
+    ).toBe("/projects/nve/experiments/exp/runs/md-009?tab=attempts&attempt=e01");
     expect(
       previewPath({
         kind: "task",

@@ -60,7 +60,7 @@ const shownAttempt = (
     item(
       "attempt",
       attemptLabel(history, shown),
-      runPath(run.projectId, run.experimentId, run.id, "executions", {
+      runPath(run.projectId, run.experimentId, run.id, "attempts", {
         attempt: attemptId ? shown.executionId : null,
       }),
     ),
