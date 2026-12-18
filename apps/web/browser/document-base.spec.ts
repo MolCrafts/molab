@@ -92,7 +92,9 @@ test("C3.7 Markdown keeps its heading hierarchy and list markers in the file pre
   await page.goto("/workspace?file=%2FREADME.md&fileKind=markdown");
   const source = page.getByRole("textbox", { name: "Editor content" });
   await source.focus();
-  await source.press("Control+End");
+  // Monaco binds "end of document" to Cmd+Down on Apple keyboards and Ctrl+End elsewhere.
+  const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform));
+  await source.press(apple ? "Meta+ArrowDown" : "Control+End");
   await page.keyboard.insertText("\n\n- Spectrometer\n\n1. Calibrate");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const heading = page.getByRole("heading", { name: "Molab Workspace" });
