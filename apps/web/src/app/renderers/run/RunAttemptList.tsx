@@ -21,17 +21,12 @@ import {
 import { CheckmarkRegular } from "@fluentui/react-icons";
 import { useQueries } from "@tanstack/react-query";
 import type { JSX } from "react";
-import {
-  executionOutputsQueryOptions,
-  metricsRefetchInterval,
-  runKeys,
-} from "@/app/state/entityQueries";
+import { attemptMetricsQueryOptions, useMetricReaderIds } from "@/app/state/attemptMetricsQuery";
+import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
 import { attemptStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDateTime, formatDuration } from "@/lib/format";
-import { readExecutionMetrics } from "@/plugins/molplot/read-metrics";
-import { STEP_INTERVAL } from "@/plugins/molplot/resolution";
 import {
   attemptHost,
   attemptOrigin,
@@ -178,22 +173,20 @@ export const useAttemptFacts = (
   run: Pick<RunSummary, "projectId" | "experimentId" | "id">,
   attempts: readonly ExecutionRecordSummary[],
 ): Map<string, { facts: MetricFacts; products: number }> => {
+  const readerIds = useMetricReaderIds();
   const metrics = useQueries({
-    queries: attempts.map((attempt) => ({
-      queryKey: runKeys.metrics(run.projectId, run.experimentId, run.id, attempt.executionId),
-      queryFn: () =>
-        readExecutionMetrics(
-          {
-            projectId: run.projectId,
-            experimentId: run.experimentId,
-            runId: run.id,
-            executionId: attempt.executionId,
-          },
-          { stepInterval: STEP_INTERVAL },
-        ),
-      refetchInterval: metricsRefetchInterval(attempt.status),
-      refetchIntervalInBackground: false,
-    })),
+    queries: attempts.map((attempt) =>
+      attemptMetricsQueryOptions(
+        {
+          projectId: run.projectId,
+          experimentId: run.experimentId,
+          runId: run.id,
+          executionId: attempt.executionId,
+        },
+        readerIds,
+        attempt.status,
+      ),
+    ),
   });
   const outputs = useQueries({
     queries: attempts.map((attempt) =>

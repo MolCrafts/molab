@@ -10,7 +10,7 @@
 import type { AttemptFile, RunAttempt } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { metricsRefetchInterval, runKeys } from "@/app/state/entityQueries";
+import { attemptMetricsQueryOptions, useMetricReaderIds } from "@/app/state/attemptMetricsQuery";
 import type { RunViewStateSpec } from "@/components/run/RunOutputView";
 import {
   type FigureSeries,
@@ -25,8 +25,7 @@ import {
 } from "./figure-model";
 import { isFigureFile } from "./molplot-files";
 import type { MolplotStyle } from "./panel-data";
-import { type MetricsRead, readExecutionMetrics } from "./read-metrics";
-import { STEP_INTERVAL } from "./resolution";
+import type { MetricsRead } from "./read-metrics";
 import { listTasks } from "./scalar-series";
 
 /** One file of the view's list. */
@@ -120,18 +119,10 @@ export interface MolplotFigure {
   drawn: MolplotStyle;
 }
 
-const useAttemptMetrics = (attempt: RunAttempt) =>
-  useQuery({
-    queryKey: runKeys.metrics(
-      attempt.projectId,
-      attempt.experimentId,
-      attempt.runId,
-      attempt.executionId,
-    ),
-    queryFn: () => readExecutionMetrics(attempt, { stepInterval: STEP_INTERVAL }),
-    refetchInterval: metricsRefetchInterval(attempt.status),
-    refetchIntervalInBackground: false,
-  });
+const useAttemptMetrics = (attempt: RunAttempt) => {
+  const readerIds = useMetricReaderIds();
+  return useQuery(attemptMetricsQueryOptions(attempt, readerIds, attempt.status));
+};
 
 const drawable = (
   series: readonly FigureSeries[],
