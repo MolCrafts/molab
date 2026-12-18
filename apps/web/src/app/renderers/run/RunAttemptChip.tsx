@@ -101,7 +101,7 @@ export const RunAttemptChip = ({
                 className={on ? undefined : undefined}
                 onClick={() => onSelect(attempt.executionId)}
               >
-                <StatusIcon status={attempt.status} />
+                <StatusIcon of={attempt} />
                 <span className={layoutStyles.runAttemptChipIdentifier}>{attempt.executionId}</span>
                 <span className={layoutStyles.label}>
                   {[

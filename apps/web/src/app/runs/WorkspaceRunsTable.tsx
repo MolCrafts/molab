@@ -22,7 +22,7 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 import { type JSX, type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
-import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
+import { normalizeStatus, STATUS, statusRank } from "@/app/status/vocabulary";
 import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 import { runExecutorFacet, runPresentationStatus, runStartedAt } from "./projections";
 import { runLabel } from "./runTitle";
@@ -192,17 +192,6 @@ interface Row {
   target: string | null;
 }
 
-const STATUS_ORDER = [
-  "failed",
-  "interrupted",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "succeeded",
-];
-
 const latestOf = (run: WorkspaceRunRow) =>
   [...run.executions]
     .sort(
@@ -239,7 +228,7 @@ export const DEFAULT_RUNS_SORT: RunsSort = { column: "age", dir: 1 };
 const sortValue = (row: Row, column: Column): unknown => {
   switch (column) {
     case "status":
-      return STATUS_ORDER.indexOf(normalizeStatus(row.status));
+      return statusRank(row.status);
     case "run":
       return row.title;
     case "experiment":

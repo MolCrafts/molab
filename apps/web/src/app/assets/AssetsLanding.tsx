@@ -352,7 +352,7 @@ const BlockHead = ({ block }: { block: AssetBlock }): JSX.Element | null => {
     const attempt = latestExecution(block.run);
     return (
       <div className={layoutStyles.blockHeadRow}>
-        <StatusIcon status={attempt?.status ?? null} />
+        <StatusIcon of={attempt ?? null} />
         <span className={layoutStyles.identifier}>{runLabel(block.run)}</span>
         <span className={layoutStyles.blockHeadCaption}>
           {[attempt?.executionId, formatRelative(attempt?.createdAt ?? block.run.createdAt)]

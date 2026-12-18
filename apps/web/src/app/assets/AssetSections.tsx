@@ -454,7 +454,7 @@ export const RunDetails = ({
       <Group title="Attempt">
         <Fact label="Status">
           <span className={layoutStyles.runDetailsRow}>
-            <StatusBadge status={attempt?.status ?? "pending"} />
+            <StatusBadge of={attempt ?? null} />
           </span>
         </Fact>
         {attempt ? (

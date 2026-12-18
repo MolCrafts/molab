@@ -38,6 +38,7 @@ export type SemanticStatus =
   | "succeeded"
   | "failed"
   | "interrupted"
+  | "stopped"
   | "cancelled"
   | "skipped"
   | "waiting_for_review"

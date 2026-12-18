@@ -284,7 +284,7 @@ export const AssetViewer = (
       return (
         <DetailsPanel
           title={runLabel(run)}
-          icon={<StatusIcon status={latestExecution(run)?.status ?? null} />}
+          icon={<StatusIcon of={latestExecution(run) ?? null} />}
           openLabel="Open run"
           onOpen={() => openRun(run)}
           onClose={close}

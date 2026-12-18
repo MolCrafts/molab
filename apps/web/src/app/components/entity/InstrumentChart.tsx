@@ -1,26 +1,12 @@
 import { VegaLiteView } from "@molcrafts/ui-vega-lite";
 import { type JSX, useMemo } from "react";
+import { useStatusColors } from "@/app/status/useStatusColors";
 import { CHART_GROUPS, type ChartGroupId, type StatusCounts } from "@/app/status/vocabulary";
-import { useWorkbenchTheme } from "@/lib/ui-theme";
-
 import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
-
 import { type BarDatum, barSpec, statusBarSpec } from "./instruments";
 
-export function useStatusColors(): Record<ChartGroupId, string> {
-  const theme = useWorkbenchTheme();
-  return useMemo(
-    () => ({
-      running: theme.colorBrandForeground1,
-      queued: theme.colorNeutralForeground2,
-      succeeded: theme.colorStatusSuccessForeground1,
-      failed: theme.colorStatusDangerForeground1,
-      interrupted: theme.colorStatusWarningForeground1,
-      cancelled: theme.colorNeutralForeground3,
-    }),
-    [theme],
-  );
-}
+export { useStatusColors };
+
 /** One horizontal bar per occupied status. Height tracks the row count. */
 export const StatusBarChart = ({
   counts,

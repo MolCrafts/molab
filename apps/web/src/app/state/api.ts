@@ -1,7 +1,7 @@
 import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetResponse";
 import type { WorkspaceFileNode, WorkspaceFilesResponse } from "@/api/workspace";
 import { withRunTitles } from "@/app/runs/runTitle";
-import { EXECUTION_STATUSES, isActiveStatus, latestStatus } from "@/app/status/vocabulary";
+import { isActiveStatus, latestStatus, type StatusBearer } from "@/app/status/vocabulary";
 import type {
   ApiAssetResponse,
   ApiExperimentResponse,
@@ -147,11 +147,10 @@ export const mapRuns = (
 ): RunSummary[] => {
   // A run reads as its latest attempt (the server's `status_label`): a later
   // failure is not hidden by an earlier success, and no attempt is "pending".
-  const mapStatus = (attempts: readonly { status: string }[]): RunSummary["status"] => {
+  // The vocabulary's word wins (a ZombieRun failure reads interrupted).
+  const mapStatus = (attempts: readonly StatusBearer[]): RunSummary["status"] => {
     const key = latestStatus(attempts);
-    return (EXECUTION_STATUSES as readonly string[]).includes(key) && key !== "cached"
-      ? (key as RunSummary["status"])
-      : "pending";
+    return key === "none" || key === "problem" ? "pending" : (key as RunSummary["status"]);
   };
 
   const mapped = runs.map((run): RunSummary => {

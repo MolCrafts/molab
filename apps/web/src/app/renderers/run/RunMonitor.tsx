@@ -327,8 +327,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
   const reported = useMemo(() => new Set(records?.map(taskOf)), [records]);
   // Until a node is picked, follow the running task, else the first that reported.
   const suggested =
-    tasks.find((task) => task.status === "running" || task.status === "finalizing") ??
-    tasks.find((task) => reported.has(task.id));
+    tasks.find((task) => task.status === "running") ?? tasks.find((task) => reported.has(task.id));
   const selected =
     !graphEnabled || choice === null
       ? null
@@ -474,7 +473,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
             className={layoutStyles.fact}
             title={active ? "Running; updates every 5 seconds" : (attempt?.status ?? "Loading")}
           >
-            {attempt ? <StatusIcon status={attempt.status} /> : null}
+            {attempt ? <StatusIcon of={attempt} /> : null}
             {executionId}
           </span>
         </div>

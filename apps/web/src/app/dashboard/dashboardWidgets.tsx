@@ -33,6 +33,7 @@ import {
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import {
+  attentionMark,
   chartGroupOf,
   countStatuses,
   FINISHED_GROUPS,
@@ -144,7 +145,9 @@ export const EmptyLine = ({ children }: { children: string }): JSX.Element => {
 
 /** Runs whose latest attempt failed or was interrupted, newest first. */
 export const attentionRuns = (rows: readonly WorkspaceRunRow[]): WorkspaceRunRow[] =>
-  rows.filter((run) => needsAttention(runPresentationStatus(run))).sort(newestFirst);
+  rows
+    .filter((run) => needsAttention(runPresentationStatus(run), attentionMark(run)))
+    .sort(newestFirst);
 
 /**
  * One mark per active execution. A running mark fills with its elapsed time

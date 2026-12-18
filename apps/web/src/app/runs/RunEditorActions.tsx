@@ -35,10 +35,9 @@ import { useCompareSet } from "@/app/compare/useCompareSet";
 import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
-import { canCancel, canHarvest, canResume } from "@/app/runs/runLifecycle";
+import { canCancel, canHarvest, canResume, runPhase } from "@/app/runs/runLifecycle";
 import { shortcut } from "@/app/shell/keys";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
-import { normalizeStatus } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 
 import { toast } from "@/components/ui/toast";
@@ -126,7 +125,8 @@ export function RunEditorActions({
   const [harvesting, setHarvesting] = useState(false);
   const history = run.executionHistory;
   const latest = history.at(-1) ?? null;
-  const status = latest ? normalizeStatus(latest.status) : "pending";
+  const status = latest?.status ?? "";
+  const phase = runPhase(status);
   const active = [...history].reverse().find((execution) => canCancel(execution.status)) ?? null;
   const pinned = compareEntry ? compare.has(itemKey(compareEntry.ref)) : false;
   const canWrite = !writeDeniedReason;
@@ -165,7 +165,7 @@ export function RunEditorActions({
   };
 
   const primary =
-    status === "pending" ? (
+    phase === "pending" ? (
       <Tooltip content="Start" relationship="label">
         <Button
           icon={<PlayRegular />}
@@ -195,7 +195,7 @@ export function RunEditorActions({
           size="small"
         />
       </Tooltip>
-    ) : status === "succeeded" && compareEntry ? (
+    ) : phase === "succeeded" && compareEntry ? (
       <Tooltip content={pinned ? "Unpin" : "Compare"} relationship="label">
         <Button
           icon={<BranchCompareRegular />}

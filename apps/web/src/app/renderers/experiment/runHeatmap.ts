@@ -8,7 +8,7 @@ import {
   type ParameterAxis,
 } from "@/app/renderers/experiment/experimentRuns";
 import { runLabel } from "@/app/runs/runTitle";
-import { normalizeStatus, type StatusKey } from "@/app/status/vocabulary";
+import { normalizeStatus, SEVERITY_ORDER, type StatusKey } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 
 export type HeatmapRun = Pick<
@@ -41,20 +41,7 @@ export interface HeatmapLayout {
 }
 
 /** Which status a cell holding several runs shows: the one that most needs a look. */
-const SEVERITY: readonly StatusKey[] = [
-  "failed",
-  "interrupted",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "succeeded",
-  "cached",
-  "attention",
-  "draft",
-  "unknown",
-];
+const SEVERITY = SEVERITY_ORDER;
 
 /**
  * Columns take the axis with more values (a sweep is usually wider than it is

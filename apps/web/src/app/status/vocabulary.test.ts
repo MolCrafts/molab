@@ -1,131 +1,167 @@
 import { describe, expect, it } from "@rstest/core";
 import {
+  ATTENTION_GROUPS,
+  attemptStatus,
   CHART_GROUPS,
-  chartGroupOf,
-  EXECUTION_STATUSES,
+  countOpenAttention,
+  countStatuses,
+  FINISHED_GROUPS,
+  isActiveStatus,
+  isNotStarted,
+  isReused,
   latestStatus,
+  needsAttention,
   normalizeStatus,
+  RUN_STATUSES,
+  rollupStatus,
   STATUS,
+  STATUS_INK,
+  STATUS_ORDER,
+  statusColor,
+  statusCssVariables,
+  statusRank,
+  treeRollup,
 } from "./vocabulary";
 
-describe("the status vocabulary (DS v1.4 §3)", () => {
-  it("names nine execution states, each with one glyph, word and chart group", () => {
-    expect(EXECUTION_STATUSES).toEqual([
-      "succeeded",
-      "failed",
-      "interrupted",
-      "running",
-      "finalizing",
-      "queued",
-      "pending",
-      "cancelled",
-      "cached",
+describe("the status vocabulary (Foundations · Status)", () => {
+  it("names seven run states and No runs, in the one canonical order", () => {
+    expect(STATUS_ORDER.map((key) => STATUS[key].word)).toEqual([
+      "Running",
+      "Queued",
+      "Interrupted",
+      "Failed",
+      "Stopped",
+      "Cancelled",
+      "Succeeded",
+      "No runs",
     ]);
-    const table = EXECUTION_STATUSES.map((s) => [s, STATUS[s].word, chartGroupOf(s)]);
-    expect(table).toEqual([
-      ["succeeded", "Succeeded", "succeeded"],
-      ["failed", "Failed", "failed"],
-      ["interrupted", "Interrupted", "interrupted"],
-      ["running", "Running", "running"],
-      ["finalizing", "Finalizing", "running"],
-      ["queued", "Queued", "queued"],
-      ["pending", "Pending", "queued"],
-      ["cancelled", "Cancelled", "cancelled"],
-      ["cached", "Cached", null],
-    ]);
+    expect(CHART_GROUPS.map((group) => group.id)).toEqual([...RUN_STATUSES]);
   });
 
-  it("C7.1 C7.2 maps every domain state to a readable word and badge color", () => {
-    const expected = {
-      succeeded: ["Succeeded", "success"],
-      failed: ["Failed", "danger"],
-      interrupted: ["Interrupted", "warning"],
-      running: ["Running", "brand"],
-      finalizing: ["Finalizing", "brand"],
-      queued: ["Queued", "informative"],
-      pending: ["Pending", "informative"],
-      cancelled: ["Cancelled", "informative"],
-      cached: ["Cached", "informative"],
-      draft: ["Draft", "informative"],
-      attention: ["Needs review", "warning"],
-      unavailable: ["Unavailable", "warning"],
-      unknown: ["Unknown", "informative"],
-    };
-    expect(
-      Object.fromEntries(
-        Object.keys(STATUS).map((raw) => {
-          const state = STATUS[normalizeStatus(raw)];
-          return [raw, [state.word, state.badgeColor]];
-        }),
-      ),
-    ).toEqual(expected);
+  it("gives every state its meaning, word for word, as the tooltip", () => {
+    expect(Object.fromEntries(STATUS_ORDER.map((key) => [key, STATUS[key].meaning]))).toEqual({
+      running: "Working now.",
+      queued: "Waiting for the scheduler.",
+      interrupted: "molab lost contact (no heartbeat). The code may have been fine.",
+      failed: "The job ended with an error or without an exit status.",
+      stopped: "Reached its step limit before the stop rule was met: not converged.",
+      cancelled: "Stopped on purpose.",
+      succeeded: "Finished and met its goal.",
+      none: "Nothing has run here yet.",
+    });
   });
-  it("gives interrupted its own colour and keeps queued / not started apart", () => {
-    expect(STATUS.interrupted.tone).not.toBe(STATUS.cancelled.tone);
-    expect(STATUS.queued.glyph).not.toBe(STATUS.pending.glyph);
-    expect(STATUS.finalizing.tone).toBe(STATUS.running.tone);
+
+  it("keeps Problem apart: a neutral outline triangle, never the Interrupted one", () => {
+    expect(STATUS.problem.word).toBe("Problem");
+    expect(STATUS.problem.glyph).not.toBe(STATUS.interrupted.glyph);
+    expect(STATUS.problem.group).toBeNull();
+    expect(STATUS_INK.light.problem).not.toBe(STATUS_INK.light.interrupted);
+  });
+
+  it("colours glyphs by theme from Foundations and Foundations · Dark", () => {
+    expect(STATUS_INK.light.stopped).toBe("#424242");
+    expect(STATUS_INK.dark.stopped).toBe("#D6D6D6");
+    expect(STATUS_INK.light.failed).toBe("#C50F1F");
+    expect(STATUS_INK.dark.failed).toBe("#DC626D");
+    expect(statusColor("stopped")).toBe(
+      "var(--molabStatusStopped, var(--colorNeutralForeground2))",
+    );
+    expect(statusCssVariables("dark")["--molabStatusRunning"]).toBe("#3DB0B5");
   });
 
   it("normalises wire spellings and never invents a state", () => {
     expect(normalizeStatus("completed")).toBe("succeeded");
     expect(normalizeStatus("SUCCESS")).toBe("succeeded");
-    expect(normalizeStatus("interrupted")).toBe("interrupted");
-    expect(normalizeStatus("finalizing")).toBe("finalizing");
-    expect(normalizeStatus("not_started")).toBe("pending");
+    expect(normalizeStatus("cached")).toBe("succeeded");
+    expect(normalizeStatus("finalizing")).toBe("running");
+    expect(normalizeStatus("not_started")).toBe("none");
     expect(normalizeStatus("submitted")).toBe("queued");
+    expect(normalizeStatus("stopped")).toBe("stopped");
     expect(normalizeStatus("canceled")).toBe("cancelled");
     expect(normalizeStatus("timed_out")).toBe("failed");
-    expect(normalizeStatus("waiting_for_review")).toBe("attention");
-    expect(normalizeStatus("draft")).toBe("draft");
-    expect(normalizeStatus("something-new")).toBe("unknown");
-    expect(normalizeStatus(null)).toBe("unknown");
+    expect(normalizeStatus("unavailable")).toBe("problem");
+    expect(normalizeStatus("something-new")).toBe("problem");
+    expect(normalizeStatus(null)).toBe("none");
   });
 
-  it("orders the chart groups once, for every chart and legend", () => {
-    expect(CHART_GROUPS.map((group) => group.id)).toEqual([
-      "running",
-      "queued",
-      "succeeded",
-      "failed",
-      "interrupted",
-      "cancelled",
+  it("keeps the folded distinctions as predicates", () => {
+    expect(["queued", "running", "finalizing", "pending", "succeeded"].map(isActiveStatus)).toEqual(
+      [true, true, true, false, false],
+    );
+    expect([null, "pending", "not_started", "queued"].map(isNotStarted)).toEqual([
+      true,
+      true,
+      true,
+      false,
     ]);
-  });
-
-  it("reads a run by its latest attempt, not by any past success", () => {
-    expect(latestStatus([{ status: "succeeded" }, { status: "failed" }])).toBe("failed");
-    expect(latestStatus([])).toBe("pending");
+    expect(["cached", "reused", "succeeded"].map(isReused)).toEqual([true, true, false]);
   });
 });
 
-describe("status counts", () => {
-  it("counts every status in the total and each in its group", async () => {
-    const { countStatuses } = await import("./vocabulary");
+describe("attempts and runs", () => {
+  it("reads a run by its latest attempt, not by any past success", () => {
+    expect(latestStatus([{ status: "succeeded" }, { status: "failed" }])).toBe("failed");
+    expect(latestStatus([])).toBe("none");
+  });
+
+  it("shows a ZombieRun failure as Interrupted, and prefers the server's displayStatus", () => {
+    const zombie = { status: "failed", error: { type: "ZombieRun", message: "owner gone" } };
+    expect(attemptStatus(zombie)).toBe("interrupted");
+    expect(attemptStatus({ status: "failed", error: { type: "ValueError" } })).toBe("failed");
+    expect(attemptStatus({ ...zombie, displayStatus: "failed" })).toBe("failed");
+    expect(attemptStatus({ status: "succeeded", displayStatus: "stopped" })).toBe("stopped");
+  });
+});
+
+describe("counts, rollups and attention", () => {
+  it("counts every status in the total and each in its state", () => {
     expect(
-      countStatuses(["succeeded", "interrupted", "finalizing", "not_started", "cached", null]),
+      countStatuses(["succeeded", "interrupted", "finalizing", "not_started", "stopped", null]),
     ).toEqual({
       total: 6,
       running: 1,
-      queued: 1,
-      succeeded: 1,
-      failed: 0,
+      queued: 0,
       interrupted: 1,
+      failed: 0,
+      stopped: 1,
       cancelled: 0,
+      succeeded: 1,
     });
   });
-});
 
-describe("finished and attention", () => {
-  it("counts interrupted as finished and as needing a person; cancelled only as finished", async () => {
-    const { ATTENTION_GROUPS, FINISHED_GROUPS, needsAttention } = await import("./vocabulary");
-    expect(FINISHED_GROUPS).toEqual(["succeeded", "failed", "interrupted", "cancelled"]);
-    expect(ATTENTION_GROUPS).toEqual(["failed", "interrupted"]);
-    expect(["failed", "interrupted", "cancelled", "succeeded", null].map(needsAttention)).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+  it("counts the open set: failed or interrupted, until marked resolved", () => {
+    expect(FINISHED_GROUPS).toEqual(["interrupted", "failed", "stopped", "cancelled", "succeeded"]);
+    expect(ATTENTION_GROUPS).toEqual(["interrupted", "failed"]);
+    expect(
+      ["failed", "interrupted", "stopped", "cancelled", "succeeded", null].map((status) =>
+        needsAttention(status),
+      ),
+    ).toEqual([true, true, false, false, false, false]);
+    expect(needsAttention("failed", "resolved")).toBe(false);
+    expect(needsAttention("failed", "open")).toBe(true);
+    expect(needsAttention("failed", null)).toBe(true);
+    expect(
+      countOpenAttention([
+        { status: "interrupted" },
+        { status: "failed", attention: "resolved" },
+        { status: "failed", error: { type: "ZombieRun" } },
+        { status: "stopped" },
+      ]),
+    ).toBe(2);
+  });
+
+  it("rolls a collapsed tree node up to Failed > Interrupted > Running > Queued only", () => {
+    expect(treeRollup(["succeeded", "queued", "running"])).toBe("running");
+    expect(treeRollup(["interrupted", "failed"])).toBe("failed");
+    expect(treeRollup(["queued", "interrupted"])).toBe("interrupted");
+    expect(treeRollup(["succeeded", "stopped", "cancelled"])).toBeNull();
+    expect(treeRollup(["pending"])).toBeNull();
+  });
+
+  it("rolls a summary up with settled states after the live ones", () => {
+    expect(rollupStatus(["succeeded", "stopped"])).toBe("stopped");
+    expect(rollupStatus(["succeeded", "cancelled"])).toBe("succeeded");
+    expect(rollupStatus([])).toBe("none");
+    expect(statusRank("failed")).toBeLessThan(statusRank("succeeded"));
   });
 });

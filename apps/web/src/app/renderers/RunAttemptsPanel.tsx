@@ -37,7 +37,7 @@ import {
 import { attemptSeconds, attemptTarget, clockOf } from "@/app/renderers/run/runStory";
 import { PruneDialog } from "@/app/runs/PruneDialog";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
-import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
+import { isReused, normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary, WorkflowSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
@@ -221,9 +221,10 @@ const executionRow = (execution: ExecutionRecordSummary, runId: string): Executi
 export const attemptTasksText = (graph: TaskGraphJson | null | undefined): string => {
   const tasks = graph?.task_configs ?? [];
   if (tasks.length === 0) return "—";
-  const statuses = tasks.map((task) => normalizeStatus(task.status ?? "pending"));
-  const reused = statuses.filter((status) => status === "cached").length;
-  const done = statuses.filter((status) => status === "succeeded").length;
+  const reused = tasks.filter((task) => isReused(task.status)).length;
+  const done = tasks.filter(
+    (task) => !isReused(task.status) && normalizeStatus(task.status) === "succeeded",
+  ).length;
   if (reused > 0) return `${reused} reused · ${done} run`;
   return done === tasks.length ? `${done} run` : `${done} of ${tasks.length}`;
 };
@@ -392,7 +393,7 @@ export const RunAttemptsPanel = ({
                 )}
               >
                 <TableCell className={layoutStyles.tableHeaderCell}>
-                  <StatusIcon status={execution.status} />
+                  <StatusIcon of={execution} />
                 </TableCell>
                 <TableCell
                   className={mergeClasses(

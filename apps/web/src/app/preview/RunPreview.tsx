@@ -148,7 +148,7 @@ export const RunPreview = ({
   if (loading) return <PreviewLoading {...frame} kindLabel="run" />;
   if (!run || !attempt) {
     return run && !attempt && target.kind === "run" ? (
-      <PreviewFrame {...frame} lead={<StatusBadge status="pending" />} context={`run · ${run.id}`}>
+      <PreviewFrame {...frame} lead={<StatusBadge status="none" />} context={`run · ${run.id}`}>
         <PreviewVerdict status="none" subject="Not run yet" />
       </PreviewFrame>
     ) : (

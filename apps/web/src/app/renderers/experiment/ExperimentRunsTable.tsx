@@ -42,7 +42,7 @@ import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { filterRuns } from "@/app/runs/runsFilter";
 import { formatParameterValue, parameterUnit, runLabel } from "@/app/runs/runTitle";
 import { SelectionActions } from "@/app/runs/SelectionActions";
-import { normalizeStatus, STATUS } from "@/app/status/vocabulary";
+import { normalizeStatus, STATUS, statusRank } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDuration, formatNumber } from "@/lib/format";
@@ -201,17 +201,6 @@ interface Row {
 
 type SortKey = { column: string; dir: 1 | -1 };
 
-const STATUS_ORDER = [
-  "failed",
-  "interrupted",
-  "running",
-  "finalizing",
-  "queued",
-  "pending",
-  "cancelled",
-  "succeeded",
-] as const;
-
 const compare = (left: unknown, right: unknown): number => {
   if (left === right) return 0;
   if (left === null || left === undefined) return 1;
@@ -223,7 +212,7 @@ const compare = (left: unknown, right: unknown): number => {
 /** The value a column sorts by. */
 const cellValue = (row: Row, column: string): unknown => {
   if (column === "run") return row.title;
-  if (column === "status") return STATUS_ORDER.indexOf(normalizeStatus(row.run.status) as never);
+  if (column === "status") return statusRank(row.run.status);
   if (column === "time") return row.seconds;
   if (column === "target") return row.target;
   if (column === "id") return row.run.id;

@@ -20,8 +20,10 @@ import {
 } from "@/app/renderers/experiment/experimentStory";
 import { runLabel } from "@/app/runs/runTitle";
 import {
+  attentionMark,
   chartGroupOf,
   isActiveStatus,
+  isNotStarted,
   needsAttention,
   normalizeStatus,
   type StatusKey,
@@ -132,8 +134,7 @@ export const lastActivity = (
 };
 
 const isTerminal = (status: string): boolean => {
-  const key = normalizeStatus(status);
-  return key !== "pending" && key !== "unknown" && !isActiveStatus(key);
+  return !isNotStarted(status) && !isActiveStatus(status) && normalizeStatus(status) !== "problem";
 };
 
 /** Status · Progress · Wall time · Last activity. */
@@ -254,9 +255,9 @@ export interface AttentionModel {
  */
 export const attentionItems = (runs: readonly OverviewRun[]): AttentionModel[] =>
   runs
-    .filter((run) => needsAttention(run.status) || hasEarlierTrouble(run))
+    .filter((run) => needsAttention(run.status, attentionMark(run)) || hasEarlierTrouble(run))
     .map((run): AttentionModel => {
-      const stopped = needsAttention(run.status);
+      const stopped = needsAttention(run.status, attentionMark(run));
       const error = stopped ? firstLine(run.errorMessage) : null;
       return {
         key: run.id,

@@ -6,10 +6,15 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { applyFilters } from "@/app/runs/aggregates";
+import { runPresentationStatus } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { workspaceRunsQueryOptions } from "@/app/runs/useWorkspaceRuns";
-import { ATTENTION_GROUPS } from "@/app/status/vocabulary";
+import {
+  ATTENTION_GROUPS,
+  attentionMark,
+  type ChartGroupId,
+  needsAttention,
+} from "@/app/status/vocabulary";
 
 const STATUS_BAR_POLL_MS = 30_000;
 
@@ -17,11 +22,24 @@ const STATUS_BAR_POLL_MS = 30_000;
 export const ATTENTION_STATUSES = ATTENTION_GROUPS;
 
 /**
- * Runs, not attempts: the same predicate the Runs table applies to
- * `?status=failed,interrupted`, so the number is the number of rows it opens.
+ * Runs, not attempts, in the open-attention set: failed or interrupted and
+ * not marked resolved. Needs attention and the tree badge count the same set.
  */
 export const attentionCount = (runs: readonly WorkspaceRunRow[] | undefined): number =>
-  runs ? applyFilters([...runs], { status: [...ATTENTION_STATUSES] }).length : 0;
+  runs
+    ? runs.filter((run) => needsAttention(runPresentationStatus(run), attentionMark(run))).length
+    : 0;
+
+/** The open set by state, in canonical order: what the status bar prints ("2 interrupted"). */
+export const attentionBreakdown = (
+  runs: readonly WorkspaceRunRow[] | undefined,
+): { status: ChartGroupId; count: number }[] =>
+  ATTENTION_STATUSES.map((status) => ({
+    status,
+    count: (runs ?? []).filter(
+      (run) => runPresentationStatus(run) === status && needsAttention(status, attentionMark(run)),
+    ).length,
+  })).filter((item) => item.count > 0);
 
 export interface ShellSignals {
   runsUnavailable: boolean;

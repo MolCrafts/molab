@@ -8,32 +8,32 @@
   --g-playground-selectBox-outline: var(--colorBrandStroke1);
   --g-selection-background: var(--colorBrandBackground2);
 }
-.molab-edge-completed stop {
-  stop-color: var(--colorStatusSuccessForeground1);
-}
-.molab-edge-failed stop {
-  stop-color: var(--colorStatusDangerForeground1);
-}
-.molab-edge-warning stop {
-  stop-color: var(--colorStatusWarningForeground1);
-}
 .molab-edge-running stop {
-  stop-color: var(--colorBrandForeground1);
+  stop-color: var(--molabStatusRunning, var(--colorNeutralForeground3));
 }
 .molab-edge-queued stop {
-  stop-color: var(--colorNeutralForeground2);
+  stop-color: var(--molabStatusQueued, var(--colorNeutralForeground3));
 }
-.molab-edge-ready stop {
-  stop-color: var(--colorNeutralForeground3);
+.molab-edge-interrupted stop {
+  stop-color: var(--molabStatusInterrupted, var(--colorNeutralForeground3));
+}
+.molab-edge-failed stop {
+  stop-color: var(--molabStatusFailed, var(--colorNeutralForeground3));
+}
+.molab-edge-stopped stop {
+  stop-color: var(--molabStatusStopped, var(--colorNeutralForeground3));
 }
 .molab-edge-cancelled stop {
-  stop-color: var(--colorNeutralForeground3);
+  stop-color: var(--molabStatusCancelled, var(--colorNeutralForeground3));
 }
-.molab-edge-cached stop {
-  stop-color: var(--colorBrandForeground2);
+.molab-edge-succeeded stop {
+  stop-color: var(--molabStatusSucceeded, var(--colorNeutralForeground3));
 }
-.molab-edge-draft stop {
-  stop-color: var(--colorNeutralForeground3);
+.molab-edge-none stop {
+  stop-color: var(--molabStatusNone, var(--colorNeutralForeground3));
+}
+.molab-edge-problem stop {
+  stop-color: var(--molabStatusProblem, var(--colorNeutralForeground3));
 }
 
 .molab-edge-running .flowing-line {

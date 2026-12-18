@@ -18,12 +18,14 @@ import { runPresentationStatus } from "@/app/runs/projections";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import {
+  attentionMark,
   type ChartGroupId,
   chartGroupOf,
   countStatuses,
   isActiveStatus,
   needsAttention,
   normalizeStatus,
+  rollupStatus,
   type StatusCounts,
   type StatusKey,
   statusSpec,
@@ -78,21 +80,7 @@ export interface ProjectFacts {
   lastActivity: { at: number; experimentName: string } | null;
 }
 
-/**
- * The one status a set of runs reads as: work that stopped without its result
- * first, then work in flight, then what is settled. No run is "not started".
- */
-export const rollupStatus = (statuses: readonly string[]): StatusKey => {
-  const keys = statuses.map((status) => normalizeStatus(status));
-  const has = (key: StatusKey): boolean => keys.includes(key);
-  if (has("failed")) return "failed";
-  if (has("interrupted")) return "interrupted";
-  if (has("running") || has("finalizing")) return "running";
-  if (has("queued")) return "queued";
-  if (has("succeeded")) return "succeeded";
-  if (has("cancelled")) return "cancelled";
-  return "pending";
-};
+export { rollupStatus };
 
 const instants = (
   rows: readonly WorkspaceRunRow[],
@@ -311,7 +299,7 @@ export const attentionOf = (
     .flatMap((run) => {
       const attempts = inOrder(run);
       const latest = runPresentationStatus(run);
-      const urgent = needsAttention(latest);
+      const urgent = needsAttention(latest, attentionMark(run));
       const earlier = attempts
         .slice(0, -1)
         .find((attempt) => STOPPED.includes(chartGroupOf(attempt.status)));

@@ -78,7 +78,7 @@ import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { formatParameterValue, runLabel } from "@/app/runs/runTitle";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { useExecutionLog } from "@/app/state/executionLog";
-import { isActiveStatus, STATUS } from "@/app/status/vocabulary";
+import { hasResult, isActiveStatus, STATUS } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { formatClock, formatDuration, shortHash } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
@@ -541,7 +541,7 @@ const Verdict = ({
         <div
           className={mergeClasses(
             layoutStyles.content,
-            tone === "warning" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
+            tone === "interrupted" ? layoutStyles.verdictContent : layoutStyles.verdictContent2,
           )}
         >
           <p className={layoutStyles.verdictRow2}>
@@ -896,7 +896,7 @@ export const RunOverview = ({
   const verdict = runVerdict(scoped, graph, now, figures);
   const counts = useMemo(() => taskCounts(tasks), [tasks]);
   const clock = useMemo(() => taskClockRows(tasks, attempt), [tasks, attempt]);
-  const succeeded = verdict.status === "succeeded";
+  const succeeded = hasResult(verdict.status);
   const outputsList = succeeded || compact ? outputRows(outputs, openIn) : [];
   const metrics = useAttemptMetrics(run, attempt);
   const metricsActivity = useMemo(() => {

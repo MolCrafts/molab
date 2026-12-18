@@ -15,11 +15,11 @@ import {
 import { axisToken, type ParameterAxis } from "@/app/renderers/experiment/experimentRuns";
 import { runLabel } from "@/app/runs/runTitle";
 import {
-  EXECUTION_STATUSES,
   normalizeStatus,
   STATUS,
+  STATUS_ORDER,
   type StatusKey,
-  toneColor,
+  statusColor,
 } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
@@ -84,7 +84,7 @@ export const exploreFacets = (
   axes: readonly ParameterAxis[],
 ): ExploreFacet[] => {
   const present = new Set(items.map((item) => item.status));
-  const order: readonly StatusKey[] = [...EXECUTION_STATUSES, "attention", "draft", "unknown"];
+  const order: readonly StatusKey[] = [...STATUS_ORDER, "problem"];
   return [
     {
       key: STATUS_FACET,
@@ -94,7 +94,7 @@ export const exploreFacets = (
         .map((status) => ({
           value: status,
           label: STATUS[status].word,
-          swatch: toneColor(STATUS[status].tone),
+          swatch: statusColor(status),
         })),
     },
     ...axes.map(
