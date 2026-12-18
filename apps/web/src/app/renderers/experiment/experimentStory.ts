@@ -25,12 +25,7 @@ export interface StoryRun {
 }
 
 export type ExperimentState =
-  | "attention"
-  | "active"
-  | "succeeded"
-  | "planned"
-  | "empty"
-  | "settled";
+  "attention" | "active" | "succeeded" | "planned" | "empty" | "settled";
 
 export interface ExperimentVerdict {
   state: ExperimentState;

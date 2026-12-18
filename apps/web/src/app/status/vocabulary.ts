@@ -38,12 +38,7 @@ export type StatusKey = ExecutionStatus | "draft" | "attention" | "unavailable" 
 
 /** Chart / filter groups — the colours a chart or a legend may use. */
 export type ChartGroupId =
-  | "running"
-  | "queued"
-  | "succeeded"
-  | "failed"
-  | "interrupted"
-  | "cancelled";
+  "running" | "queued" | "succeeded" | "failed" | "interrupted" | "cancelled";
 
 /** Semantic tone shared by badges, chart legends and workflow edges. */
 export type StatusTone =
