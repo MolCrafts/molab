@@ -30,10 +30,10 @@ describe("thermoRecords", () => {
     }
   });
 
-  it("thins by simulation step, keeping every curve", () => {
+  it("thins by simulation step, keeping every curve and each curve's newest point", () => {
     const records = thermoRecords([table], { stepInterval: 2000 }, "x");
     expect(new Set(records.map((r) => r.k)).size).toBe(2);
-    expect(records.filter((r) => r.k === "lammps/Temp").map((r) => r.s)).toEqual([0, 2000]);
+    expect(records.filter((r) => r.k === "lammps/Temp").map((r) => r.s)).toEqual([0, 2000, 3000]);
   });
 
   it("samples uniformly in step even when the write frequency changes", () => {
@@ -113,6 +113,22 @@ describe("walRecords", () => {
     expect(stepsOf("image_ref")).toEqual([0, 500, 1000]);
     expect(stepsOf("text")).toEqual([0, 500, 1000]);
     expect(stepsOf("json")).toEqual([0, 500, 1000]);
+  });
+
+  it("keeps each series' newest record, so the last step and reading survive thinning", () => {
+    // A monitor writes every 5000 steps; viewed every 10 000 steps, the run that
+    // lost contact after step 75 001 must still read 75 001, not 70 001.
+    const lines = [1, 5001, 10001, 15001, 70001, 75001]
+      .flatMap((s) => [
+        JSON.stringify({ t: "scalar", k: "train/F_RMSE", s, v: s }),
+        JSON.stringify({ t: "scalar", k: "speed/steps_per_s", s, v: 2 }),
+      ])
+      .join("\n");
+    const records = walRecords(lines, { stepInterval: 10_000 }, "x");
+    expect(records.filter((r) => r.k === "train/F_RMSE").map((r) => r.s)).toEqual([
+      1, 10001, 70001, 75001,
+    ]);
+    expect(records.filter((r) => r.k === "speed/steps_per_s").at(-1)?.s).toBe(75001);
   });
 
   it("always keeps a record that has no step", () => {
