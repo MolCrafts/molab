@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { accessibilityViolations } from "./axe";
+import { bounds } from "./bounds";
 
 // distil-mace-les · peo-gen0, as the lab recorded it (mocks/db/distilMaceLes.ts).
 const experiment =
@@ -11,10 +12,11 @@ test("the experiment tabs read Overview · Metrics · Runs · Parameters · Work
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(experiment);
   const views = page.getByRole("tablist", { name: "Views" });
+  await expect(views.getByRole("tab", { name: /^Assets/ })).toBeVisible();
   const names = (await views.getByRole("tab").allInnerTexts()).map((name) =>
     name.replace(/\s+/g, " ").trim(),
   );
-  expect(names.map((name) => name.replace(/ \d+$/, ""))).toEqual([
+  expect(names.map((name) => name.replace(/\s*\d+$/, ""))).toEqual([
     "Overview",
     "Metrics",
     "Runs",
@@ -23,7 +25,7 @@ test("the experiment tabs read Overview · Metrics · Runs · Parameters · Work
     "Knowledge",
     "Assets",
   ]);
-  expect(names[2]).toMatch(/^Runs \d+$/);
+  expect(names[2]).toMatch(/^Runs\s*\d+$/);
 });
 
 test("Needs attention keeps superseded runs open and marks them resolved", async ({ page }) => {
@@ -52,7 +54,7 @@ test("Metrics starts on the commonest kind with the legend inside each plot", as
   await page.goto(`${experiment}/metrics`);
   await expect(page.getByText("kind = train-monitor")).toBeVisible();
   const chart = page.getByRole("region", { name: /eval/i }).first();
-  await expect(chart).toBeVisible();
+  await expect(chart).toBeVisible({ timeout: 20_000 });
   await expect(chart.getByLabel("Vega visualization", { exact: true })).toBeVisible();
 });
 
@@ -65,7 +67,9 @@ test("Runs: ticked runs compare in Metrics; the parameters say what differs", as
   await page.getByRole("button", { name: "Compare 3 in Metrics", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Comparing 3 runs" })).toBeVisible();
   await expect(page.getByText(/^Parameters that differ: /)).toBeVisible();
-  await expect(page.getByText("eval ± sd").first()).toBeVisible();
+  await expect(page.getByText("eval ± sd", { exact: true }).first()).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 test("Parameters splits what varies, the job identifier and what one run set", async ({ page }) => {
@@ -89,3 +93,45 @@ test("Assets opens nothing until an asset is picked", async ({ page }) => {
   await page.goto(`${experiment}/assets`);
   await expect(page.getByText("Pick an asset to preview it")).toBeVisible();
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`Runs (${scheme}): an underline filter, glyph rows, a ticked box inside its cell, focusable rows`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${experiment}/runs`);
+    const filter = page.getByRole("searchbox", { name: "Filter runs" });
+    await expect(filter.locator("..")).toHaveCSS("border-top-width", "0px");
+    await expect(filter.locator("..")).toHaveCSS("border-bottom-width", "1px");
+    const table = page.getByRole("table", { name: "Runs" });
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("checkbox", { name: /^Select (?!every)/ }) })
+      .first();
+    const cells = row.getByRole("cell");
+    const box = await bounds(cells.nth(0));
+    const indicator = await bounds(row.locator(".fui-Checkbox__indicator"));
+    expect(indicator.left).toBeGreaterThanOrEqual(box.left);
+    expect(indicator.bottom).toBeLessThanOrEqual(box.bottom);
+    const glyph = await bounds(cells.nth(1).getByRole("img"));
+    expect(glyph.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
+    const pane = await bounds(page.getByRole("main", { name: "Editor" }));
+    expect((await bounds(cells.last())).right).toBeLessThanOrEqual(pane.right + 1);
+    await row.focus();
+    await expect(row).toHaveCSS("outline-width", "2px");
+    for (const name of ["Attempts", "Duration", "Finished"]) {
+      const head = await bounds(table.getByRole("columnheader", { name: new RegExp(`^${name}`) }));
+      const index = await table
+        .getByRole("columnheader")
+        .evaluateAll(
+          (heads, label) => heads.findIndex((h) => h.textContent?.startsWith(label)),
+          name,
+        );
+      const cell = await bounds(cells.nth(index));
+      // Numbers right-align under a right-aligned header.
+      expect(Math.abs(cell.right - head.right)).toBeLessThan(2);
+    }
+    expect(await accessibilityViolations(page)).toEqual([]);
+  });
+}

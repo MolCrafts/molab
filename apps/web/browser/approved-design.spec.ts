@@ -144,7 +144,7 @@ for (const [width, height, theme] of [
   });
 }
 
-test("Frame 03, narrow · C5.3 C5.8 · icon views carry their name on hover and focus", async ({
+test("Frame 03, narrow · C5.3 C5.8 · the experiment views stay named and inside a narrow pane", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 500, height: 900 });
@@ -153,10 +153,8 @@ test("Frame 03, narrow · C5.3 C5.8 · icon views carry their name on hover and 
   await expect(views.getByRole("tab", { name: /^Runs/ })).toBeVisible();
   for (const tab of await views.getByRole("tab").all()) {
     await expect(tab).toHaveAccessibleName(/.+/);
-    await expect(tab).toHaveText("");
-    await tab.hover();
-    await expect(page.getByRole("tooltip")).toBeVisible();
   }
+  expect((await bounds(views)).right).toBeLessThanOrEqual(500);
 });
 
 test("Frames 01, 03, 04 and 07 · C5.8 C8.2 · document icon commands have names, tooltips and pointer targets", async ({

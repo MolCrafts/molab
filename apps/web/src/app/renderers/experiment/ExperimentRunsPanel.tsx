@@ -87,7 +87,15 @@ const useStyles = makeStyles({
   number: { textAlign: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   numberHead: { "& > button, & > div": { justifyContent: "flex-end" } },
   actions: { width: "40px", paddingInline: "0" },
-  row: { cursor: "default" },
+  row: {
+    cursor: "default",
+    ":focus": {
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      outlineOffset: "-2px",
+      outlineColor: tokens.colorStrokeFocus2,
+    },
+  },
   picked: { backgroundColor: tokens.colorNeutralBackground1Selected },
   groupRow: {
     ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
@@ -319,6 +327,7 @@ export const ExperimentRuns = ({
           <div className={styles.filterLine}>
             <Input
               appearance="underline"
+              type="search"
               className={styles.filter}
               contentBefore={<SearchRegular aria-hidden />}
               placeholder="Filter runs, e.g. kind:train-monitor system:peo_dp25_n4"
@@ -486,7 +495,12 @@ export const ExperimentRuns = ({
                         key={fact.id}
                         className={mergeClasses(styles.row, isPicked && styles.picked)}
                         aria-selected={isPicked}
+                        tabIndex={0}
                         onClick={(event) => clickRow(fact, event)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget || !run) return;
+                          if (event.key === "Enter") onPreview(run);
+                        }}
                         onDoubleClick={() => run && onOpen(run)}
                       >
                         <TableCell

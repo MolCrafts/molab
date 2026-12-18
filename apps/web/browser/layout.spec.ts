@@ -11,7 +11,8 @@ async function expectContinuousRail(slider: Locator) {
   await expect(rail).toHaveCSS("background-image", "none", { pseudo: "before" });
 }
 
-for (const path of ["/runs", `${experiment}/runs`]) {
+// The experiment Runs table (glyph rows, Figma 211:5917) is covered in experiment.spec.ts.
+for (const path of ["/runs"]) {
   test(`C5.5 C7.1 C8.2 run rows keep names, badges and selection inside their cells at ${path}`, async ({
     page,
   }) => {
@@ -245,7 +246,7 @@ for (const width of [1440, 2560]) {
       test("C4.2 C4.3 C7.1 run headers align with their values and explorer statuses fit", async ({
         page,
       }) => {
-        for (const path of ["/runs", `${experiment}/runs`]) {
+        for (const path of ["/runs"]) {
           await page.goto(path);
           const table = page.getByRole("table", { name: "Runs" });
           const cells = table.locator("tbody tr").first().getByRole("cell");
