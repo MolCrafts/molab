@@ -37,8 +37,14 @@ import { type JSX, type MouseEvent, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
 import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
 import { headlineKey, latestValue } from "@/app/renderers/experiment/experimentMetricsModel";
-import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFacts";
-import { useRunSeries } from "@/app/renderers/experiment/useRunSeries";
+import {
+  naturalCompare,
+  orderFacts,
+  type RunFacts,
+  runsToRead,
+  type SortKey,
+} from "@/app/renderers/experiment/runFacts";
+import { MAX_SERIES_RUNS, useRunSeries } from "@/app/renderers/experiment/useRunSeries";
 import { type MultiSelectState, nextSelection } from "@/app/runs/nextSelection";
 import { filterRuns } from "@/app/runs/runsFilter";
 import { SelectionActions } from "@/app/runs/SelectionActions";
@@ -96,8 +102,6 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
   },
 });
-
-type SortKey = "run" | "job" | "attempts" | "duration" | "metric" | "finished";
 
 export interface RunsNarrowing {
   filter: string;
@@ -166,13 +170,6 @@ export const ExperimentRuns = ({
   const [columns, setColumns] = useState<readonly string[]>(BASE_COLUMNS);
 
   const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
-  const sources = useMemo(() => runs.map((run) => ({ run, label: run.id, color: "" })), [runs]);
-  const series = useRunSeries(sources, runs.length > 0);
-  const seriesOf = useMemo(() => new Map(series.runs.map((run) => [run.id, run])), [series.runs]);
-  const metric = useMemo(() => headlineKey(series.runs), [series.runs]);
-  const metricUnit = metric
-    ? (series.runs.map((run) => run.units?.get(metric)).find(Boolean) ?? null)
-    : null;
 
   const kinds = useMemo(
     () =>
@@ -224,37 +221,34 @@ export const ExperimentRuns = ({
     (fact) => narrowing.statuses.length === 0 || narrowing.statuses.includes(fact.status),
   );
 
+  // The headline column reads what is on screen first: a run filtered out,
+  // or past the read limit, costs no download.
+  const readIds = useMemo(() => runsToRead(shown, sort, MAX_SERIES_RUNS), [shown, sort]);
+  const readSet = useMemo(() => new Set(readIds), [readIds]);
+  const sources = useMemo(
+    () =>
+      readIds.flatMap((id) => {
+        const run = runById.get(id);
+        return run ? [{ run, label: run.id, color: "" }] : [];
+      }),
+    [readIds, runById],
+  );
+  const series = useRunSeries(sources, sources.length > 0);
+  const seriesOf = useMemo(() => new Map(series.runs.map((run) => [run.id, run])), [series.runs]);
+  const metric = useMemo(() => headlineKey(series.runs), [series.runs]);
+  const metricUnit = metric
+    ? (series.runs.map((run) => run.units?.get(metric)).find(Boolean) ?? null)
+    : null;
+
   const metricOf = (fact: RunFacts): number | null =>
     metric ? latestValue(seriesOf.get(fact.id), metric) : null;
-  const sorted = useMemo(() => {
-    const value = (fact: RunFacts): number | string | null => {
-      switch (sort.key) {
-        case "run":
-          return fact.label;
-        case "job":
-          return fact.jobId;
-        case "attempts":
-          return fact.attempts;
-        case "duration":
-          return fact.seconds;
-        case "metric":
-          return metric ? latestValue(seriesOf.get(fact.id), metric) : null;
-        default:
-          return fact.finished;
-      }
-    };
-    return [...shown].sort((a, b) => {
-      const left = value(a);
-      const right = value(b);
-      if (left === null || left === "") return 1;
-      if (right === null || right === "") return -1;
-      const order =
-        typeof left === "number" && typeof right === "number"
-          ? left - right
-          : naturalCompare(String(left), String(right));
-      return sort.desc ? -order : order;
-    });
-  }, [shown, sort, metric, seriesOf]);
+  const sorted = useMemo(
+    () =>
+      orderFacts(shown, sort.key, sort.desc, (fact) =>
+        metric ? latestValue(seriesOf.get(fact.id), metric) : null,
+      ),
+    [shown, sort, metric, seriesOf],
+  );
 
   const grouped = useMemo(() => {
     if (!narrowing.group) return [{ value: null as string | null, rows: sorted }];
@@ -537,8 +531,15 @@ export const ExperimentRuns = ({
                           </TableCell>
                         ) : null}
                         {shows("metric") && metric ? (
-                          <TableCell className={styles.number}>
-                            {value === null ? "" : formatValue(value)}
+                          <TableCell
+                            className={styles.number}
+                            title={
+                              readSet.has(fact.id)
+                                ? undefined
+                                : `Not read: the first ${MAX_SERIES_RUNS} runs shown are. Filter or sort to bring this run up.`
+                            }
+                          >
+                            {value !== null ? formatValue(value) : readSet.has(fact.id) ? "" : "–"}
                           </TableCell>
                         ) : null}
                         {shows("finished") ? (

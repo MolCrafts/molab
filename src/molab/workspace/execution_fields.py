@@ -46,6 +46,15 @@ _ALLOWED_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
 _POST_SEAL_FIELDS: frozenset[str] = frozenset({"pruned_at", "pruned_dirs"})
 
 
+#: The one correction a sealed record takes: an *adopted* attempt's job times.
+#: ``adopt`` reads them from file mtimes, and a wrong rule (a directory's own
+#: mtime, a script edited after the job) left adopted attempts ending at the
+#: moment of adoption. ``ExecutionRepository.retime_adopted`` rewrites these two
+#: fields, and only on an attempt whose evidence says ``adopt`` moved it in; an
+#: attempt molab ran itself keeps the times it observed.
+_ADOPTED_TIME_FIELDS: frozenset[str] = frozenset({"started_at", "finished_at"})
+
+
 _IDENTITY_FIELDS: frozenset[str] = frozenset(
     {"id", "seq", "run_id", "project_id", "mode", "created_at", "created_by"}
 )

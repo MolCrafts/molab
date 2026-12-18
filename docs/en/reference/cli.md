@@ -190,6 +190,7 @@ This table is checked against the CLI by a test, so it lists every command.
 | Command | `--json` | What it does |
 |---|---|---|
 | `molab runs adopt RUN_ID` | yes | Record a finished job that ran outside molab as a sealed attempt, moving its files in |
+| `molab runs retime [RUN_IDS]` | yes | Correct adopted attempts whose end is the moment of adoption, from the newest file the job wrote (`-e E --all`, `--dry-run`); ends given with `--finished` and attempts molab ran are never changed |
 | `molab runs cancel [RUN_IDS...]` |  | Cancel runs' active attempts: the runs named, or -e with --all / --status |
 | `molab runs compare [RUNS...]` | yes | Compare runs by their parameters and metrics; filter and sort like MLflow |
 | `molab runs create` | yes | Create a run in an experiment, without executing it (`molab run` executes) |

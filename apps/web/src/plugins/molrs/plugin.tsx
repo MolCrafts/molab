@@ -3,11 +3,10 @@ import { registerMetricReaderContribution } from "@/lib/contribution-runtime";
 import type {
   MetricReaderContribution,
   MetricReadRequest,
-  MetricRecordSample,
   MetricSourceInput,
 } from "@/lib/contribution-types";
-import { molrsCapabilities, readLammpsLogThermo, type ThermoTable } from "@/lib/molrs";
-import { thermoRecords, walRecords } from "./formats";
+import { molrsCapabilities } from "@/lib/molrs";
+import { parseOffThread } from "./parse-pool";
 
 /**
  * The formats molrs owns, contributed to whoever is drawing.
@@ -23,33 +22,15 @@ import { thermoRecords, walRecords } from "./formats";
  * offering it at all.
  */
 
-/**
- * Parsed tables, kept so a stride change re-slices instead of re-parsing.
- *
- * A 3 MB log costs ~800 ms to parse but nothing to slice, and a chart re-reads
- * on every zoom. Keyed by path plus revision so a live file that grew is
- * re-parsed while a finished one is not.
- */
-const parsed = new Map<string, ThermoTable[]>();
-
-const cacheKey = (source: MetricSourceInput): string =>
-  `${source.path}@${source.revision ?? source.text.length}`;
-
-const readLammpsLog = async (
-  source: MetricSourceInput,
-  request: MetricReadRequest,
-): Promise<MetricRecordSample[]> => {
-  const key = cacheKey(source);
-  let tables = parsed.get(key);
-  if (!tables) {
-    tables = await readLammpsLogThermo(source.text);
-    // One log at a time: these tables are megabytes, and a viewer looks at
-    // one attempt at a time.
-    parsed.clear();
-    parsed.set(key, tables);
-  }
-  return thermoRecords(tables, request, source.path);
-};
+/** LAMMPS logs parse in WASM, off the page (`parse-pool.ts`). */
+const readLammpsLog = (source: MetricSourceInput, request: MetricReadRequest) =>
+  parseOffThread({
+    kind: "lammps_log",
+    path: source.path,
+    text: source.text,
+    revision: source.revision,
+    request,
+  });
 
 /**
  * molab's own WAL: plain JSONL, no WASM needed, and no privilege for being
@@ -63,7 +44,15 @@ export const MLP_JSONL_READER: MetricReaderContribution = {
   patterns: ["**/*.mlp.jsonl"],
   tailable: true,
   claims: (text) => text.trimStart().startsWith("{"),
-  read: async (source, request) => walRecords(source.text, request, source.path),
+  // Off the page too: a long WAL is a JSON.parse per line.
+  read: (source, request) =>
+    parseOffThread({
+      kind: "mlp_jsonl",
+      path: source.path,
+      text: source.text,
+      revision: source.revision,
+      request,
+    }),
 };
 
 export const LAMMPS_LOG_READER: MetricReaderContribution = {

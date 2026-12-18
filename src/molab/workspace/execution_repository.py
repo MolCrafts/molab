@@ -18,7 +18,8 @@ Sealed records are immutable. *Sealing* is how a finished attempt is frozen:
 ``seal`` sets ``sealed_at`` and the terminal fields in one write, then history
 commits the record together with the run's asset slots, so a sealed attempt
 leaves a clean tree. After that there is one exception, ``_POST_SEAL_FIELDS``: the
-prune stamp ``pruned_at`` / ``pruned_dirs``, written only by ``mark_pruned``.
+prune stamp ``pruned_at`` / ``pruned_dirs``, written only by ``mark_pruned``,
+and an adopted attempt's job times, corrected only by ``retime_adopted``.
 Every other field is never rewritten after ``sealed_at``. *Pruning* deletes a
 sealed attempt's bulk directories (reproducible bytes such as ``out/``) to
 free disk space while keeping its record. The stamp is how the record says
@@ -1128,6 +1129,56 @@ class ExecutionRepository:
             state = current.model_copy(update=update)
             self._write_state(state)
         self._record("ExecutionPruned", state, when=state.pruned_at)
+        return state
+
+    def retime_adopted(
+        self, execution_id: str, *, started_at: datetime, finished_at: datetime
+    ) -> Execution | None:
+        """Correct the job times of a sealed attempt ``adopt`` recorded.
+
+        ``adopt`` takes an attempt's times from file mtimes; this rewrites
+        them when that reading was wrong. It writes only ``started_at`` and
+        ``finished_at`` (``_ADOPTED_TIME_FIELDS``), under the state lock, then
+        records an ``ExecutionRetimed`` fact. ``created_at`` and ``sealed_at``
+        stay: they are when molab made and froze the record.
+
+        Args:
+            execution_id: The sealed, adopted attempt (``e01``).
+            started_at: When the job started (timezone-aware).
+            finished_at: When the job ended; not before *started_at*.
+
+        Returns:
+            The record as written, or ``None`` when it already held these times
+            (nothing is written or recorded).
+
+        Raises:
+            ValueError: A time is naive, the end is before the start, the
+                attempt is not sealed, or ``adopt`` did not record it (molab's
+                own times are observed, never corrected).
+            KeyError: No attempt ``execution_id`` exists under this Run.
+        """
+        if started_at.tzinfo is None or finished_at.tzinfo is None:
+            raise ValueError("retime_adopted takes timezone-aware times")
+        if finished_at < started_at:
+            raise ValueError(
+                f"an attempt cannot end ({finished_at.isoformat()}) before it starts "
+                f"({started_at.isoformat()})"
+            )
+        with file_lock(self._state_lock(execution_id)):
+            current = self.get(execution_id)
+            if not current.sealed:
+                raise ValueError(f"Execution {execution_id!r} is not sealed")
+            if not any(ref.kind == ADOPTED_EVIDENCE_KIND for ref in current.evidence):
+                raise ValueError(
+                    f"Execution {execution_id!r} was not adopted: molab observed its times, "
+                    "and observed times are never rewritten"
+                )
+            start, end = started_at.astimezone(UTC), finished_at.astimezone(UTC)
+            if current.started_at == start and current.finished_at == end:
+                return None
+            state = current.model_copy(update={"started_at": start, "finished_at": end})
+            self._write_state(state)
+        self._record("ExecutionRetimed", state, when=datetime.now(UTC))
         return state
 
     # ── internals ────────────────────────────────────────────────────────

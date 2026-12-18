@@ -322,3 +322,153 @@ def run_adopt(
     rprint(f"[green]OK[/green] adopted {payload['path']} ({payload['status']})")
     if created:
         rprint(f"  created run {run_rel}")
+
+
+#: How close to the seal an end must be to count as "the moment of adoption".
+_ADOPTION_WINDOW_S = 600.0
+
+
+def _adopted_job_times(attempt_dir: Path, execution: Execution) -> tuple[float, float] | None:
+    """The job times an adopted attempt's own files give, by ``adopt``'s rule.
+
+    The files are those ``adopt`` moved in (its ``adopted`` evidence) plus the
+    ``source/`` snapshot: the start is the earliest of them all, the end the
+    latest of what the job wrote (everything but ``source/``). A file changed
+    after the attempt was sealed is not the job's and is left out.
+    """
+    from molab.workspace.domain import ADOPTED_EVIDENCE_KIND
+
+    adopted = [
+        attempt_dir / ref.rel_path
+        for ref in execution.evidence
+        if ref.kind == ADOPTED_EVIDENCE_KIND
+    ]
+    written = [path for path in adopted if Path(path).relative_to(attempt_dir).parts[0] != "source"]
+    sealed = execution.sealed_at.timestamp() if execution.sealed_at else float("inf")
+
+    def stamps(paths: list[Path]) -> list[float]:
+        return [stamp for stamp in _file_mtimes(paths) if stamp <= sealed]
+
+    every = stamps([*adopted, attempt_dir / "source"])
+    ends = stamps(written)
+    if not every or not ends:
+        return None
+    start = min(every)
+    return start, max(start, max(ends))
+
+
+@run_app.command("retime")
+def run_retime(
+    run_ids: Annotated[
+        list[str] | None,
+        typer.Argument(help="Runs whose adopted attempts to retime. Omit to use -e with --all."),
+    ] = None,
+    project_id: ProjectOption = None,
+    experiment_id: ExperimentOption = None,
+    all_runs: Annotated[
+        bool, typer.Option("--all", help="Every run of the experiment (-e).")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show the corrected times; write nothing.")
+    ] = False,
+    json_out: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
+    target_spec: TargetOption = ".",
+) -> None:
+    """Correct adopted attempts that end at the moment they were adopted.
+
+    An attempt ``molab runs adopt`` recorded takes its times from file mtimes.
+    Before the rule was fixed, a product directory's own mtime and the
+    ``--source`` scripts set the end, so an adopted job seemed to run until it
+    was adopted. An attempt with that mark (an end within ten minutes of its
+    seal, after the newest file the job wrote) gets the end its files give;
+    nothing else of the sealed record changes. An end given with
+    ``--finished`` is kept, and attempts molab ran itself are skipped.
+    """
+    from datetime import UTC, datetime
+
+    from molab.cli.workspace.runs_cancel import _find
+    from molab.workspace.domain import ADOPTED_EVIDENCE_KIND
+
+    ws = open_ws(target_spec)
+    if run_ids:
+        scope = experiment_of(ws, project_id, experiment_id) if experiment_id else None
+        runs = []
+        for spec in run_ids:
+            found = _find(ws, spec, scope)
+            if found is None:
+                err_console.print(f"[red]Error:[/red] run {spec!r} not found")
+                raise typer.Exit(1)
+            runs.append(found)
+    elif experiment_id and all_runs:
+        runs = experiment_of(ws, project_id, experiment_id).list_runs()
+    else:
+        err_console.print("[red]Error:[/red] name runs, or an experiment with -e and --all")
+        raise typer.Exit(2)
+
+    rows: list[dict[str, object]] = []
+    for run in runs:
+        repo = run._execution_repository()
+        for execution in run.executions:
+            if not execution.sealed or not any(
+                ref.kind == ADOPTED_EVIDENCE_KIND for ref in execution.evidence
+            ):
+                continue
+            row: dict[str, object] = {
+                "run_id": run.id,
+                "run": Path(str(run.resolve())).name,
+                "execution_id": execution.id,
+                "started_at": execution.started_at.isoformat() if execution.started_at else None,
+                "finished_at": execution.finished_at.isoformat() if execution.finished_at else None,
+            }
+            times = _adopted_job_times(Path(repo.execution_dir(execution.id)), execution)
+            if times is None:
+                row["outcome"] = "no files to read"
+                rows.append(row)
+                continue
+            end = datetime.fromtimestamp(times[1], UTC)
+            start = execution.started_at or datetime.fromtimestamp(times[0], UTC)
+            recorded = execution.finished_at
+            # Only the old rule's mark is corrected: an end at the moment of
+            # adoption, after the job's last file. An end given with
+            # --finished (or read from a log) is the caller's and stays, even
+            # where file mtimes disagree (files copied, not moved, carry the
+            # copy's time).
+            stamped = (
+                recorded is not None
+                and execution.sealed_at is not None
+                and abs((execution.sealed_at - recorded).total_seconds()) <= _ADOPTION_WINDOW_S
+                and (recorded - end).total_seconds() > _ADOPTION_WINDOW_S
+            )
+            row["new_started_at"] = start.isoformat()
+            row["new_finished_at"] = end.isoformat()
+            if execution.finished_at == end:
+                row["outcome"] = "unchanged"
+            elif not stamped:
+                row["outcome"] = "kept"
+            elif dry_run:
+                row["outcome"] = "would retime"
+            else:
+                try:
+                    repo.retime_adopted(execution.id, started_at=start, finished_at=end)
+                except ValueError as exc:
+                    row["outcome"] = f"refused: {exc}"
+                else:
+                    row["outcome"] = "retimed"
+            rows.append(row)
+
+    if json_out:
+        emit_json({"dry_run": dry_run, "attempts": rows})
+        return
+    if not rows:
+        rprint("No adopted attempts in these runs.")
+        return
+    for row in rows:
+        new = (
+            f" → {row['new_started_at']} … {row['new_finished_at']}"
+            if "new_finished_at" in row
+            else ""
+        )
+        rprint(
+            f"{row['outcome']:>14}  {row['run']} {row['execution_id']}  "
+            f"{row['started_at']} … {row['finished_at']}{new}"
+        )

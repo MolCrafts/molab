@@ -86,3 +86,59 @@ export const byFinishedDesc = (a: RunFacts, b: RunFacts): number =>
 /** Values in reading order: numbers inside names compare as numbers (dp5 < dp25). */
 export const naturalCompare = (a: string, b: string): number =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+/** A column of the experiment's Runs table. */
+export type SortKey = "run" | "job" | "attempts" | "duration" | "metric" | "finished";
+
+/** Rows in a column's order; empty values sort last whichever way. */
+export const orderFacts = (
+  facts: readonly RunFacts[],
+  key: SortKey,
+  desc: boolean,
+  metricValue: (fact: RunFacts) => number | null,
+): RunFacts[] => {
+  const value = (fact: RunFacts): number | string | null => {
+    switch (key) {
+      case "run":
+        return fact.label;
+      case "job":
+        return fact.jobId;
+      case "attempts":
+        return fact.attempts;
+      case "duration":
+        return fact.seconds;
+      case "metric":
+        return metricValue(fact);
+      default:
+        return fact.finished;
+    }
+  };
+  return [...facts].sort((a, b) => {
+    const left = value(a);
+    const right = value(b);
+    if (left === null || left === "") return right === null || right === "" ? 0 : 1;
+    if (right === null || right === "") return -1;
+    const order =
+      typeof left === "number" && typeof right === "number"
+        ? left - right
+        : naturalCompare(String(left), String(right));
+    return desc ? -order : order;
+  });
+};
+
+/**
+ * The runs whose metrics the table reads: the first rows in the order shown,
+ * up to the read limit. Sorting by the metric itself cannot decide what to
+ * read (its values come from the read), so that order reads by Finished.
+ */
+export const runsToRead = (
+  shown: readonly RunFacts[],
+  sort: { key: SortKey; desc: boolean },
+  limit: number,
+): string[] =>
+  (sort.key === "metric"
+    ? orderFacts(shown, "finished", true, () => null)
+    : orderFacts(shown, sort.key, sort.desc, () => null)
+  )
+    .slice(0, limit)
+    .map((fact) => fact.id);
