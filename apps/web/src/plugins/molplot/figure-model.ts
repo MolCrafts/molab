@@ -308,3 +308,73 @@ export const legendOf = (
   }
   return [...seen.values()];
 };
+
+/** Each key once, in the order the records first name it. */
+export const writtenKeys = (
+  sources: readonly { records: readonly { k: string }[] }[],
+): string[] => [...new Set(sources.flatMap((source) => source.records.map((record) => record.k)))];
+
+/** Dataset splits a key may be prefixed with: `train/F_RMSE`, `eval/F_RMSE`. */
+const SPLIT = /^(train|eval|val|valid|validation|test)\/(.+)$/i;
+const SPLIT_ORDER = ["", "train", "val", "valid", "validation", "eval", "test"];
+
+/** A key's split and quantity: `eval/F_RMSE` → ["eval", "F_RMSE"]; no split → [null, key]. */
+export const splitOf = (key: string): [string | null, string] => {
+  const match = SPLIT.exec(key);
+  return match ? [match[1] as string, match[2] as string] : [null, key];
+};
+
+/**
+ * One panel per quantity with its splits overlaid (a run's Metrics tab): train
+ * as a line on its ± sd band, eval as dots with error bars, in the file's colour
+ * (one file: the single-series ink). A key with no split keeps a panel of its own.
+ */
+export const splitPanels = (
+  drawn: readonly FigureSeries[],
+  colors: ReadonlyMap<string, string>,
+  labels: ReadonlyMap<string, string> = fileLabels([...new Set(drawn.map((s) => s.file))]),
+  /** Keys in the order the files wrote them: panels follow it (F RMSE before E RMSE). */
+  written: readonly string[] = [],
+): PanelModel[] => {
+  const series = foldSpreads(drawn);
+  const files = new Set(series.map((item) => item.file));
+  const first = (key: string): number => {
+    const index = written.indexOf(key);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const buckets = bucket(series, (item) => splitOf(item.key)[1])
+    .map(([quantity, items], index) => ({
+      quantity,
+      items,
+      index,
+      at: Math.min(...items.map((item) => first(item.key))),
+    }))
+    .sort((a, b) => a.at - b.at || a.index - b.index);
+  return buckets.map(({ quantity, items }) => {
+    const split = items.some((item) => splitOf(item.key)[0] !== null);
+    // Training first, then what it is measured against: the legend reads in that order.
+    const rank = (item: FigureSeries): number =>
+      SPLIT_ORDER.indexOf((splitOf(item.key)[0] ?? "").toLowerCase());
+    return {
+      id: `split:${quantity}`,
+      title: split ? quantity : (items[0]?.key ?? quantity),
+      unit: sharedUnit(items),
+      note: replayNote(items),
+      normalised: false,
+      lines: [...items]
+        .sort((a, b) => rank(a) - rank(b))
+        .map((item) => {
+          const name = splitOf(item.key)[0] ?? item.key;
+          return {
+            id: item.id,
+            label:
+              files.size > 1 ? `${name} · ${labels.get(item.file) ?? baseName(item.file)}` : name,
+            color: colors.get(item.file) ?? PALETTE[0],
+            dash: 0,
+            series: item,
+            mark: markOf(item.key),
+          };
+        }),
+    };
+  });
+};

@@ -7,6 +7,9 @@ import {
   fileLabels,
   groupPanels,
   legendOf,
+  splitOf,
+  splitPanels,
+  writtenKeys,
 } from "./figure-model";
 import type { SourceRead } from "./read-metrics";
 import { PALETTE } from "./scalar-series";
@@ -155,5 +158,50 @@ describe("spreads and marks", () => {
       "line",
       "line",
     ]);
+  });
+});
+
+describe("split panels (a run's Metrics tab)", () => {
+  const read = source("metrics.mlp.jsonl", [
+    scalar("train/F_RMSE", 1, 1378, "meV/Å"),
+    scalar("train/F_RMSE_sd", 1, 200, "meV/Å"),
+    scalar("eval/F_RMSE", 50000, 450, "meV/Å"),
+    scalar("eval/F_RMSE_sd", 50000, 3.8, "meV/Å"),
+    scalar("speed/steps_per_s_per_seed", 1, 10.9, "steps/s"),
+  ]);
+  const colors = fileColors(["metrics.mlp.jsonl"]);
+
+  it("reads a key's split and quantity", () => {
+    expect(splitOf("eval/F_RMSE")).toEqual(["eval", "F_RMSE"]);
+    expect(splitOf("speed/steps_per_s_per_seed")).toEqual([null, "speed/steps_per_s_per_seed"]);
+  });
+
+  it("overlays train and eval of one quantity, each with its ± sd, in the ink", () => {
+    const panels = splitPanels(figureSeries([read], null), colors);
+    expect(panels.map((panel) => [panel.title, panel.unit])).toEqual([
+      ["F_RMSE", "meV/Å"],
+      ["speed/steps_per_s_per_seed", "steps/s"],
+    ]);
+    const lines = panels[0]?.lines ?? [];
+    expect(lines.map((line) => [line.label, line.mark, line.color])).toEqual([
+      ["train", "line", PALETTE[0]],
+      ["eval", "errdot", PALETTE[0]],
+    ]);
+    expect(lines.every((line) => (line.series.spread?.length ?? 0) === 1)).toBe(true);
+  });
+
+  it("orders panels as the file first wrote their keys", () => {
+    const later = source("metrics.mlp.jsonl", [
+      scalar("train/F_RMSE", 1, 1378),
+      scalar("train/E_RMSE_per_atom", 1, 19),
+      scalar("eval/E_RMSE_per_atom", 50000, 3),
+    ]);
+    const panels = splitPanels(
+      figureSeries([later], null),
+      colors,
+      undefined,
+      writtenKeys([later]),
+    );
+    expect(panels.map((panel) => panel.title)).toEqual(["F_RMSE", "E_RMSE_per_atom"]);
   });
 });
