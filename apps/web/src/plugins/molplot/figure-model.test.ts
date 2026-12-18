@@ -2,6 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 import type { MetricRecordSample as MetricRecord } from "@/lib/contribution-types";
 import {
   coloursBySeries,
+  curvePanels,
   figureSeries,
   fileColors,
   fileLabels,
@@ -203,5 +204,22 @@ describe("split panels (a run's Metrics tab)", () => {
       writtenKeys([later]),
     );
     expect(panels.map((panel) => panel.title)).toEqual(["F_RMSE", "E_RMSE_per_atom"]);
+  });
+
+  it("drops a one-point summary beside curves, keeps single values when that is all", async () => {
+    const { panelTitleOf } = await import("./MolplotPanels");
+    const monitor = source("metrics.mlp.jsonl", [
+      scalar("train/F_RMSE", 1, 1378, "meV/Å"),
+      scalar("train/F_RMSE", 5001, 1006, "meV/Å"),
+      scalar("eval/F_RMSE_drop_over_window", 500000, 0.44),
+      scalar("speed/steps_per_s_per_seed", 1, 10.9, "steps/s"),
+      scalar("speed/steps_per_s_per_seed", 5001, 10.8, "steps/s"),
+    ]);
+    const panels = curvePanels(
+      splitPanels(figureSeries([monitor], null), colors, undefined, writtenKeys([monitor])),
+    );
+    expect(panels.map(panelTitleOf)).toEqual(["F RMSE (meV/Å)", "train speed (steps/s per seed)"]);
+    const once = source("metrics.mlp.jsonl", [scalar("test/F_RMSE", 0, 132, "meV/Å")]);
+    expect(curvePanels(splitPanels(figureSeries([once], null), colors))).toHaveLength(1);
   });
 });

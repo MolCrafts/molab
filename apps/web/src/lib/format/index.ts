@@ -6,7 +6,7 @@
 
 export { attemptsSeconds, formatDuration, formatElapsed } from "./duration";
 export { formatJobRange, jobIdsOf } from "./jobs";
-export { formatMetricName, formatQuantity, isLogByDefault } from "./metric";
+export { formatMetricName, formatMetricTitle, formatQuantity, isLogByDefault } from "./metric";
 export {
   formatInteger,
   formatNumber,

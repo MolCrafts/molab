@@ -18,7 +18,13 @@ import type { MetricsPanel, MetricsView } from "@/api/projects";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { hasResult, normalizeStatus, type StatusKey } from "@/app/status/vocabulary";
 import { TEMPERATURE_RAMP } from "@/lib/chart-tokens";
-import { buildRunLabel, formatMetricName, formatQuantity, formatValue } from "@/lib/format";
+import {
+  buildRunLabel,
+  formatMetricName,
+  formatMetricTitle,
+  formatQuantity,
+  formatValue,
+} from "@/lib/format";
 import type { PanelRow } from "@/plugins/molplot/panel-data";
 import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 
@@ -294,7 +300,9 @@ export const legendOf = (line: ChartLine) => ({
 
 /** A panel's title: quantity and unit, "F RMSE (meV/Å)", "density (g/cm³)". */
 export const panelTitle = (panel: MetricsPanel): string =>
-  formatQuantity(panel.title ?? formatMetricName(panel.metric), panel.unit);
+  panel.title
+    ? formatQuantity(panel.title, panel.unit)
+    : formatMetricTitle(panel.metric, panel.unit);
 
 /** x extent of rows, for Shared x. */
 export const xExtent = (rows: readonly PanelRow[]): [number, number] | null => {

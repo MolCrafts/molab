@@ -329,6 +329,18 @@ export const splitOf = (key: string): [string | null, string] => {
  * as a line on its ± sd band, eval as dots with error bars, in the file's colour
  * (one file: the single-series ink). A key with no split keeps a panel of its own.
  */
+/**
+ * The panels that draw a curve. A series of one point beside curves is a
+ * summary the run derived (`eval/F_RMSE_drop_over_window`, written once at
+ * the end), not a trace: it is no panel of its own. A run that wrote only
+ * single values keeps them, so its page is not empty.
+ */
+export const curvePanels = (panels: readonly PanelModel[]): PanelModel[] => {
+  const curve = (panel: PanelModel): boolean =>
+    panel.lines.some((line) => line.series.points.length > 1);
+  return panels.some(curve) ? panels.filter(curve) : [...panels];
+};
+
 export const splitPanels = (
   drawn: readonly FigureSeries[],
   colors: ReadonlyMap<string, string>,

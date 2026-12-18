@@ -7,6 +7,7 @@ import {
   formatDuration,
   formatJobRange,
   formatMetricName,
+  formatMetricTitle,
   formatNumber,
   formatQuantity,
   formatRelative,
@@ -198,6 +199,16 @@ describe("metric names", () => {
     expect(formatQuantity(formatMetricName("eval/F_RMSE"), "meV/Å")).toBe("eval F RMSE (meV/Å)");
     expect(formatMetricName("eval/E_RMSE_per_atom")).toBe("eval E RMSE per atom");
     expect(formatQuantity("step")).toBe("step");
+  });
+
+  it("titles a rate by what it measures, the per in its unit", () => {
+    expect(formatMetricTitle("speed/steps_per_s_per_seed", "steps/s")).toBe(
+      "train speed (steps/s per seed)",
+    );
+    expect(formatMetricTitle("speed/steps_per_s")).toBe("train speed (steps/s)");
+    expect(formatMetricTitle("md/steps_per_s", "steps/s")).toBe("md speed (steps/s)");
+    expect(formatMetricTitle("F_RMSE", "meV/Å")).toBe("F RMSE (meV/Å)");
+    expect(formatMetricTitle("ms_per_step/T250", "ms")).toBe("ms per step T250 (ms)");
   });
 
   it("puts RMSE-like quantities on a log axis by default", () => {

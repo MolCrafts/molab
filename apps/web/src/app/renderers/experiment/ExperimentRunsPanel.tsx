@@ -46,13 +46,7 @@ import { RUN_STATUSES, statusWord } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import {
-  formatDuration,
-  formatMetricName,
-  formatQuantity,
-  formatRelative,
-  formatValue,
-} from "@/lib/format";
+import { formatDuration, formatMetricTitle, formatRelative, formatValue } from "@/lib/format";
 
 const useStyles = makeStyles({
   controls: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
@@ -296,7 +290,7 @@ export const ExperimentRuns = ({
 
   const shows = (column: string): boolean => columns.includes(column);
   const extraParams = columns.filter((column) => !BASE_COLUMNS.includes(column as BaseColumn));
-  const metricTitle = metric ? formatQuantity(formatMetricName(metric), metricUnit) : "";
+  const metricTitle = metric ? formatMetricTitle(metric, metricUnit) : "";
 
   const clickRow = (fact: RunFacts, event: MouseEvent): void => {
     const run = runById.get(fact.id);

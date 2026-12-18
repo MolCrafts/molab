@@ -17,7 +17,7 @@ import { type JSX, type ReactNode, useContext, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { CompactRun } from "@/components/run/RunOutputView";
 import { dataColorFor } from "@/lib/chart-tokens";
-import { formatMetricName, formatQuantity } from "@/lib/format";
+import { formatMetricTitle } from "@/lib/format";
 import { useUiTheme } from "@/lib/ui-theme";
 import { ChartLegend } from "./ChartLegend";
 import { molplotDisplayName } from "./display-name";
@@ -153,7 +153,7 @@ export const SeriesChart = ({
 
 /** A panel's title: quantity and unit, "eval F RMSE (meV/Å)". */
 export const panelTitleOf = (panel: PanelModel): string =>
-  formatQuantity(formatMetricName(panel.title), panel.unit);
+  formatMetricTitle(panel.title, panel.unit);
 
 export const SeriesPanel = ({
   panel,

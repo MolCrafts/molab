@@ -14,15 +14,15 @@ import { type JSX, useMemo, useState } from "react";
 import { runFilesQueryOptions } from "@/app/state/entityQueries";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { flattenFileNodes } from "@/lib/file-type-discovery";
-import { formatMetricName, formatQuantity } from "@/lib/format";
 import {
+  curvePanels,
   figureSeries,
   fileColors,
   fileLabels,
   splitPanels,
   writtenKeys,
 } from "@/plugins/molplot/figure-model";
-import { FigurePanel, SeriesChart } from "@/plugins/molplot/MolplotPanels";
+import { FigurePanel, panelTitleOf, SeriesChart } from "@/plugins/molplot/MolplotPanels";
 import { isFigureFile } from "@/plugins/molplot/molplot-files";
 import { DEFAULT_STYLE, type MolplotStyle, wantsLog } from "@/plugins/molplot/panel-data";
 import { PANEL_HEIGHT } from "@/plugins/molplot/panel-spec";
@@ -166,11 +166,8 @@ export const RunMetrics = ({
   const panels = useMemo(() => {
     const paths = (read?.sources ?? []).map((source) => source.path);
     const shown = style.x === "time" ? series.filter((item) => item.timed) : series;
-    return splitPanels(
-      shown,
-      fileColors(paths),
-      fileLabels(paths),
-      writtenKeys(read?.sources ?? []),
+    return curvePanels(
+      splitPanels(shown, fileColors(paths), fileLabels(paths), writtenKeys(read?.sources ?? [])),
     );
   }, [read, series, style.x]);
   const figures = useMemo(
@@ -255,7 +252,7 @@ export const RunMetrics = ({
       ) : null}
       <div className={styles.grid}>
         {panels.map((panel) => {
-          const title = formatQuantity(formatMetricName(panel.title), panel.unit);
+          const title = panelTitleOf(panel);
           return (
             <section key={panel.id} aria-label={title} className={styles.panel}>
               <h2 className={styles.title}>{title}</h2>
