@@ -1003,3 +1003,33 @@ class TestResolveAndRunStates:
         assert one["supersededBy"] == expected
         assert rows[lost.id]["supersededBy"] == expected
         assert rows[rerun.id]["executions"][0]["outcomeReason"] == "step limit"
+
+
+class TestDeleteRun:
+    """``DELETE …/runs/{id}``: the Runs table's "Delete run…", the same core as ``molab runs delete``."""
+
+    def test_deletes_a_finished_run(self, served: ServedFactory, terminal_run: RunFixture) -> None:
+        ws, exp, run = terminal_run
+        run_dir = run.resolve()
+        with served(ws) as client:
+            response = client.delete(_run_url(exp, run))
+            listed = client.get(f"/api/projects/{exp.project.id}/experiments/{exp.id}/runs")
+            missing = client.get(_run_url(exp, run))
+
+        assert response.status_code == 200, response.text
+        assert listed.json() == []
+        assert missing.status_code == 404
+        assert not ws.fs.exists(str(run_dir))
+
+    def test_an_active_run_is_refused_and_kept(self, served: ServedFactory, tmp_path: Path) -> None:
+        ws = Workspace(tmp_path / "ws", name="lab")
+        ws.materialize()
+        exp = ws.add_project("p").add_experiment("e")
+        run = exp.add_run(params={"job": 1})
+        with served(ws) as client, run.start() as ctx:
+            response = client.delete(_run_url(exp, run))
+            still = client.get(_run_url(exp, run))
+            ctx.mark_succeeded()
+
+        assert response.status_code == 409
+        assert still.status_code == 200

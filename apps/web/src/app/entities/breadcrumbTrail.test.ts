@@ -102,4 +102,21 @@ describe("buildTrail", () => {
     ]);
     expect(buildTrail(null, "missing", snapshot)).toEqual([]);
   });
+
+  it("starts a workspace page at Workspace and a project page at the project", () => {
+    expect(buildTrail(null, "runs", snapshot).map((item) => item.label)).toEqual([
+      "Workspace",
+      "Runs",
+    ]);
+    expect(buildTrail(null, "settings", snapshot).map((item) => item.label)).toEqual([
+      "Workspace",
+      "Settings",
+    ]);
+    expect(buildTrail(null, "assets", snapshot).map((item) => item.label)[0]).toBe("Workspace");
+    expect(
+      buildTrail({ objectType: "project", objectId: "p1" }, "runs", snapshot).map(
+        (item) => item.label,
+      ),
+    ).toEqual(["NVE Drift"]);
+  });
 });

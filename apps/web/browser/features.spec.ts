@@ -100,28 +100,26 @@ test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", asy
   ).toBeVisible();
 });
 
-test("C8.1 C5.5 C8.2 select runs and read comparison headings and values by keyboard", async ({
+test("C8.1 C5.5 C8.2 select runs of one experiment by keyboard and compare them in Metrics", async ({
   page,
 }) => {
   await page.goto("/runs");
+  await page
+    .getByRole("region", { name: "Experiment" })
+    .getByRole("checkbox", { name: "AlphaFold Baseline" })
+    .check();
   const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
   await boxes.nth(1).press("Space");
   await boxes.nth(2).press("Space");
-  await page.getByRole("button", { name: "Compare", exact: true }).press("Enter");
-  const table = page.getByRole("table", { name: "Compared runs" });
-  await expect(table.getByRole("columnheader")).toHaveCount(5);
+  const compare = page.getByRole("button", { name: "Compare 2 in Metrics" });
+  await expect(compare).toBeEnabled();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
   }
-  const first = table.getByRole("button").first();
-  await first.focus();
-  await first.press("Tab");
-  await expect(table.getByRole("button", { name: /actions/ }).first()).toBeFocused();
-  const row = table.getByRole("row", { name: /^replicas / });
-  await expect(row.getByRole("rowheader")).toHaveText("replicas");
-  await expect(row.getByRole("cell").first()).toHaveText("4");
+  await compare.press("Enter");
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics\?compare=/);
 });
 
 test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys", async ({
@@ -231,7 +229,7 @@ for (const theme of ["light", "dark"] as const) {
           ? content.getByRole("table", { name: "Runs" }).getByRole("row").nth(1)
           : name === "Assets"
             ? content.getByRole("button", { name: /alphafold\.pt/ }).first()
-            : content.getByRole("heading", { name: "No document selected" });
+            : content.getByRole("heading", { name: "No document open" });
       await expect(loaded).toBeVisible();
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
       await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -262,7 +260,7 @@ test("C4.3 the workbench keeps navigation and the active editor usable at 150% t
   await sizes.press("Enter");
   await sizes.press("End");
   await sizes.press("Enter");
-  await expect(sizes).toContainText("150%");
+  await expect(sizes).toContainText("150\u202f%");
   // Chromium reflows a 1280x850 window at 200% zoom into 640x425 CSS pixels.
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setDeviceMetricsOverride", {

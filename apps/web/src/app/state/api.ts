@@ -17,6 +17,7 @@ import type {
   WorkspaceSnapshot,
   WorkspaceTreeNode,
 } from "@/app/types";
+import { WORKSPACE_ROOT_NODE_ID } from "@/lib/workspace-fs";
 import { parseTaskGraphIr } from "@/plugins/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
@@ -351,7 +352,7 @@ export const mapWorkspaceTree = (
   response: WorkspaceFilesResponse,
 ): WorkspaceTreeNode => {
   return {
-    id: "workspace-root",
+    id: WORKSPACE_ROOT_NODE_ID,
     name: response.path ?? rootPath,
     path: response.path ?? rootPath,
     kind: "directory",

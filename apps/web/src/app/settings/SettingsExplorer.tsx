@@ -1,7 +1,32 @@
-import { Field, Input, makeStyles, Nav, NavItem, tokens } from "@fluentui/react-components";
+import { Input, makeStyles, Nav, NavItem, tokens } from "@fluentui/react-components";
 import { SearchRegular } from "@fluentui/react-icons";
 
-const useStyles = makeStyles({ search: { padding: tokens.spacingHorizontalM } });
+const useStyles = makeStyles({
+  search: {
+    display: "flex",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: tokens.spacingVerticalS,
+    "& > span": { flex: "1", minWidth: "0" },
+  },
+  nav: { backgroundColor: "transparent", paddingInline: 0, rowGap: 0 },
+  item: {
+    minHeight: "32px",
+    paddingBlock: 0,
+    paddingInlineStart: "36px",
+    paddingInlineEnd: tokens.spacingHorizontalM,
+    borderRadius: 0,
+    backgroundColor: "transparent",
+    "&:hover": { backgroundColor: tokens.colorSubtleBackgroundHover },
+    "&[aria-current='page']": { backgroundColor: tokens.colorNeutralBackground1Selected },
+  },
+  label: { flex: "1", minWidth: "0" },
+  count: {
+    marginInlineStart: "auto",
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+    fontVariantNumeric: "tabular-nums",
+  },
+});
 
 import type { JSX } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -27,30 +52,33 @@ export const SettingsExplorer = (): JSX.Element => {
   const styles = useStyles();
   return (
     <LeftExplorer title="Settings">
-      <Field className={styles.search} label="Search settings">
+      <div className={styles.search}>
         <Input
           appearance="underline"
           type="search"
           value={query}
+          placeholder="Search settings"
+          aria-label="Search settings"
           contentBefore={<SearchRegular />}
           onChange={(_, { value }) => {
             if (!pathname.startsWith(SETTINGS_ROOT)) navigate(SETTINGS_ROOT);
             setParams(value ? { [SETTINGS_QUERY_PARAM]: value } : {}, { replace: true });
           }}
         />
-      </Field>
+      </div>
       {!query && (
         <Nav
           aria-label="Settings categories"
+          className={styles.nav}
           selectedValue={active ?? undefined}
           onNavItemSelect={(_, data) => {
             if (data.value) navigate(settingsPath(data.value));
           }}
         >
-          {nav.map(({ id, label, count, icon: Icon }) => (
-            <NavItem key={id} value={id} icon={<Icon />}>
-              {label}
-              {count != null && ` (${count})`}
+          {nav.map(({ id, label, count }) => (
+            <NavItem key={id} value={id} className={styles.item}>
+              <span className={styles.label}>{label}</span>
+              {count != null && <span className={styles.count}>{count}</span>}
             </NavItem>
           ))}
         </Nav>

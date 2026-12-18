@@ -93,9 +93,6 @@ interface AppShellProps {
   onActiveRefresh: () => void;
 }
 
-/** Breadcrumb kinds that name an entity: their trail needs no workspace segment. */
-const ENTITY_CRUMBS: ReadonlySet<string> = new Set(["project", "experiment", "run"]);
-
 const SIDE_BAR_SIZE = { min: "200px", max: "384px" };
 const PANEL_SIZE = { default: "220px", min: "120px", max: "60%" };
 /** Below this width (and above phones) the side bar opens as a drawer. */
@@ -460,17 +457,8 @@ export const AppShell = ({
           actionsRef={setActionsSlot}
         />
       ) : null}
-      {trail.length > 0 && activeTab && (
-        // Entity pages start at their project ("distil-mace-les › peo-gen0");
-        // workspace pages start at "Workspace" ("Workspace › Runs").
-        <Breadcrumb
-          items={
-            ENTITY_CRUMBS.has(trail[0]?.kind ?? "")
-              ? trail
-              : [{ kind: "section", label: "Workspace", to: "/projects" }, ...trail]
-          }
-        />
-      )}
+      {/* Project pages start at the project; workspace pages at "Workspace" (buildTrail). */}
+      {trail.length > 0 && activeTab && <Breadcrumb items={trail} />}
       {isMobile ? (
         <>
           {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}

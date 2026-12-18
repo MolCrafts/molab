@@ -225,6 +225,11 @@ interface EntityPageProps {
 
   /** Body rendered when ``tabs`` is omitted. */
   children?: ReactNode;
+  /**
+   * No title row: the breadcrumb already names the page (workspace pages such
+   * as Runs). The title still names the region for assistive technology.
+   */
+  headerless?: boolean;
 }
 
 export const EntityPage = ({
@@ -240,6 +245,7 @@ export const EntityPage = ({
   onActiveTabChange,
   tabsTrailing,
   children,
+  headerless = false,
 }: EntityPageProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
@@ -247,7 +253,7 @@ export const EntityPage = ({
   return (
     <section aria-label={titleTooltip ?? title} className={layoutStyles.entityPageColumn}>
       <EditorActions>{actions}</EditorActions>
-      {tabs?.length ? (
+      {tabs?.length || headerless ? (
         afterTitle
       ) : (
         <EntityHeader

@@ -1,8 +1,8 @@
 import { filterRuns } from "@/app/runs/runsFilter";
 import { CHART_GROUPS, chartGroupOf, normalizeStatus } from "@/app/status/vocabulary";
-import { runExecutorFacet, runPresentationStatus, runStartedAt } from "./projections";
+import { runExecutorFacet, runLatestFinishedAt, runPresentationStatus } from "./projections";
 import { runLabel } from "./runTitle";
-import type { RunsStartedWindow, WorkspaceRunRow, WorkspaceRunsFilters } from "./types";
+import type { RunsFinishedWindow, WorkspaceRunRow, WorkspaceRunsFilters } from "./types";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -18,14 +18,14 @@ const includesValue = (filter: string[] | undefined, value: string | null): bool
   return filter.includes(value);
 };
 
-const WINDOW_MS: Record<RunsStartedWindow, number> = {
+const WINDOW_MS: Record<RunsFinishedWindow, number> = {
   "24h": 24 * HOUR_MS,
   "7d": 7 * 24 * HOUR_MS,
 };
 
-/** The run started (or, never started, was created) within the window. */
-const startedWithin = (run: WorkspaceRunRow, window: RunsStartedWindow, now: number): boolean => {
-  const at = safeDate(runStartedAt(run) ?? run.createdAt);
+/** The run's latest attempt finished within the window. */
+const finishedWithin = (run: WorkspaceRunRow, window: RunsFinishedWindow, now: number): boolean => {
+  const at = safeDate(runLatestFinishedAt(run));
   return at !== null && now - at.getTime() <= WINDOW_MS[window];
 };
 
@@ -51,7 +51,7 @@ interface FilterPredicates {
   backend: (run: WorkspaceRunRow) => boolean;
   cluster: (run: WorkspaceRunRow) => boolean;
   target: (run: WorkspaceRunRow) => boolean;
-  started: (run: WorkspaceRunRow) => boolean;
+  finished: (run: WorkspaceRunRow) => boolean;
   q: (run: WorkspaceRunRow) => boolean;
 }
 
@@ -91,8 +91,7 @@ const buildPredicates = (filters: WorkspaceRunsFilters, now: number): FilterPred
     ];
     return filters.target.some((value) => values.includes(value));
   },
-  started: (run) =>
-    !filters.started?.length || filters.started.some((window) => startedWithin(run, window, now)),
+  finished: (run) => !filters.finished || finishedWithin(run, filters.finished, now),
   q: (run) => matchesTokens(run, filters.q),
 });
 
@@ -110,7 +109,7 @@ export const applyFilters = (
       predicates.backend(run) &&
       predicates.cluster(run) &&
       predicates.target(run) &&
-      predicates.started(run) &&
+      predicates.finished(run) &&
       predicates.q(run),
   );
 };
@@ -128,7 +127,8 @@ export interface FacetSnapshot {
   target: FacetCount[];
   projectId: FacetCount[];
   experimentId: FacetCount[];
-  started: Record<RunsStartedWindow, number>;
+  /** Runs each Finished choice would show; `any` is the unfiltered count. */
+  finished: Record<RunsFinishedWindow | "any", number>;
 }
 
 const tally = (
@@ -150,12 +150,20 @@ const tally = (
   });
 };
 
-/** Status facets in the vocabulary's chart order, not by count. */
-const sortByGroup = (counts: FacetCount[]): FacetCount[] =>
-  [...counts].sort(
-    (left, right) =>
-      CHART_GROUPS.findIndex((group) => group.id === left.value) -
-      CHART_GROUPS.findIndex((group) => group.id === right.value),
+const byName = (counts: FacetCount[]): FacetCount[] =>
+  [...counts].sort((left, right) =>
+    left.label.localeCompare(right.label, undefined, { numeric: true }),
+  );
+
+/** Every run state in the vocabulary's order, each with its count (0 included). */
+const everyGroup = (counts: FacetCount[]): FacetCount[] =>
+  CHART_GROUPS.map(
+    (group) =>
+      counts.find((count) => count.value === group.id) ?? {
+        value: group.id,
+        label: group.label,
+        count: 0,
+      },
   );
 
 const omit = <K extends keyof FilterPredicates>(
@@ -187,11 +195,11 @@ export const computeFacetCounts = (
   const targetRuns = filterFor("target");
   const projectRuns = filterFor("projectId");
   const experimentRuns = filterFor("experimentId");
-  const startedRuns = filterFor("started");
+  const finishedRuns = filterFor("finished");
 
   return {
     // One count per run, by its latest attempt's chart group — what a pick shows.
-    status: sortByGroup(
+    status: everyGroup(
       tally(statusRuns, (run) => {
         const group = chartGroupOf(runPresentationStatus(run));
         if (!group) return [];
@@ -213,13 +221,17 @@ export const computeFacetCounts = (
         ]),
       ].map((value) => ({ value, label: value })),
     ),
-    projectId: tally(projectRuns, (run) => [{ value: run.projectId, label: run.projectName }]),
-    experimentId: tally(experimentRuns, (run) => [
-      { value: run.experimentId, label: run.experimentName },
-    ]),
-    started: {
-      "24h": startedRuns.filter((run) => startedWithin(run, "24h", now)).length,
-      "7d": startedRuns.filter((run) => startedWithin(run, "7d", now)).length,
+    // Names, not counts, order the scopes: a list a person scans for a name.
+    projectId: byName(
+      tally(projectRuns, (run) => [{ value: run.projectId, label: run.projectName }]),
+    ),
+    experimentId: byName(
+      tally(experimentRuns, (run) => [{ value: run.experimentId, label: run.experimentName }]),
+    ),
+    finished: {
+      any: finishedRuns.length,
+      "24h": finishedRuns.filter((run) => finishedWithin(run, "24h", now)).length,
+      "7d": finishedRuns.filter((run) => finishedWithin(run, "7d", now)).length,
     },
   };
 };

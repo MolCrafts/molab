@@ -1,17 +1,17 @@
 /**
  * The workspace Runs filter in the URL (L05): facet picks (`status`, `projectId`,
- * `experimentId`, `target`, `backend`, `cluster`, `started`) and the filter
+ * `experimentId`, `target`, `backend`, `cluster`, `finished`) and the filter
  * bar's free tokens (`q`). Facets and tokens are one filter: a `status:` /
- * `project:` / `target:` / `started:` token typed in the bar becomes a facet
+ * `project:` / `target:` / `finished:` token typed in the bar becomes a facet
  * pick (`absorbFacetTokens`).
  */
 
-import type { RunsStartedWindow, WorkspaceRunsFilters } from "./types";
+import type { RunsFinishedWindow, WorkspaceRunsFilters } from "./types";
 
 const ARRAY_KEYS = ["projectId", "experimentId", "backend", "cluster", "target", "status"] as const;
 type ArrayKey = (typeof ARRAY_KEYS)[number];
 
-const STARTED_VALUES: ReadonlySet<RunsStartedWindow> = new Set(["24h", "7d"]);
+const FINISHED_VALUES: ReadonlySet<RunsFinishedWindow> = new Set(["24h", "7d"]);
 
 const splitCsv = (value: string): string[] =>
   value
@@ -27,10 +27,9 @@ export const parseFilterParams = (params: URLSearchParams): WorkspaceRunsFilters
     const values = splitCsv(raw);
     if (values.length > 0) out[key] = values;
   }
-  const started = splitCsv(params.get("started") ?? "").filter(
-    (value): value is RunsStartedWindow => STARTED_VALUES.has(value as RunsStartedWindow),
-  );
-  if (started.length > 0) out.started = started;
+  const finished = params.get("finished");
+  if (finished && FINISHED_VALUES.has(finished as RunsFinishedWindow))
+    out.finished = finished as RunsFinishedWindow;
   const q = params.get("q")?.trim();
   if (q) out.q = q;
   const limit = params.get("limit");
@@ -51,8 +50,8 @@ export const writeFilterParams = (
     if (values && values.length > 0) merged.set(key, values.join(","));
     else merged.delete(key);
   }
-  if (next.started && next.started.length > 0) merged.set("started", next.started.join(","));
-  else merged.delete("started");
+  if (next.finished) merged.set("finished", next.finished);
+  else merged.delete("finished");
   if (next.q) merged.set("q", next.q);
   else merged.delete("q");
   if (next.limit !== undefined) merged.set("limit", String(next.limit));
@@ -75,27 +74,24 @@ export const toggleArrayFilter = (
   return next;
 };
 
-export const toggleStarted = (
+/** Pick the Finished window; null is Any time. */
+export const setFinished = (
   filters: WorkspaceRunsFilters,
-  window: RunsStartedWindow,
+  window: RunsFinishedWindow | null,
 ): WorkspaceRunsFilters => {
-  const current = filters.started ?? [];
-  const nextValues = current.includes(window)
-    ? current.filter((value) => value !== window)
-    : [...current, window];
   const next: WorkspaceRunsFilters = { ...filters };
-  if (nextValues.length > 0) next.started = nextValues;
-  else delete next.started;
+  if (window) next.finished = window;
+  else delete next.finished;
   return next;
 };
 
 export const hasActiveFilters = (filters: WorkspaceRunsFilters): boolean =>
   ARRAY_KEYS.some((key) => (filters[key]?.length ?? 0) > 0) ||
-  (filters.started?.length ?? 0) > 0 ||
+  Boolean(filters.finished) ||
   Boolean(filters.q);
 
 /**
- * Move `status:` `project:` `target:` `started:` tokens out of the bar's text
+ * Move `status:` `project:` `target:` `finished:` tokens out of the bar's text
  * into facet picks; everything else stays as free tokens. A project token
  * names a project by id or by name (case-insensitive).
  */
@@ -107,7 +103,7 @@ export const absorbFacetTokens = (
   let next: WorkspaceRunsFilters = { ...filters };
   const rest: string[] = [];
   for (const token of text.trim().split(/\s+/).filter(Boolean)) {
-    const match = /^(status|project|target|started):(.+)$/i.exec(token);
+    const match = /^(status|project|target|finished):(.+)$/i.exec(token);
     if (!match) {
       rest.push(token);
       continue;
@@ -126,10 +122,8 @@ export const absorbFacetTokens = (
         if (project && !(next.projectId ?? []).includes(project.id)) {
           next = toggleArrayFilter(next, "projectId", project.id);
         } else if (!project) rest.push(token);
-      } else if (key === "started" && STARTED_VALUES.has(value as RunsStartedWindow)) {
-        if (!(next.started ?? []).includes(value as RunsStartedWindow)) {
-          next = toggleStarted(next, value as RunsStartedWindow);
-        }
+      } else if (key === "finished" && FINISHED_VALUES.has(value as RunsFinishedWindow)) {
+        next = setFinished(next, value as RunsFinishedWindow);
       }
     }
   }

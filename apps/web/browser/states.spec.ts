@@ -29,14 +29,10 @@ for (const { theme, viewport } of acceptance) {
       await skip.focus();
       await skip.press("Enter");
       await expect(row).toBeFocused();
-      const badge = row.locator(".fui-Badge");
-      expect(
-        await badge.evaluate(
-          (el) =>
-            parseFloat(getComputedStyle(el).fontSize) /
-            parseFloat(getComputedStyle(el).getPropertyValue("--fontSizeBase200")),
-        ),
-      ).toBeGreaterThanOrEqual(1);
+      // The row names its state by its glyph.
+      await expect(row.getByRole("img").first()).toHaveAccessibleName(
+        /^(Running|Queued|Interrupted|Failed|Stopped|Cancelled|Succeeded)$/,
+      );
     });
 
     test("C7.4 a failed project inventory reports the server detail and recovers from Refresh projects", async ({
@@ -161,19 +157,15 @@ for (const { theme, viewport } of acceptance) {
       page,
     }) => {
       await page.goto("/knowledge");
-      const trigger = page.getByRole("button", { name: "Search knowledge", exact: true });
-      await trigger.click();
-      const input = page.getByRole("textbox", { name: "Search knowledge" });
+      const input = page.getByRole("searchbox", { name: "Find a document" });
       await input.fill("zzznomatch");
       await expect(page.getByText("No document matches “zzznomatch”.")).toBeVisible();
-      const anchor = await bounds(trigger);
       const field = await bounds(input);
-      expect(field.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
-      const sidebar = await bounds(trigger.locator("xpath=ancestor::aside[1]"));
+      const sidebar = await bounds(input.locator("xpath=ancestor::aside[1]"));
       expect(field.x).toBeGreaterThanOrEqual(sidebar.x);
       expect(field.x + field.width).toBeLessThanOrEqual(sidebar.x + sidebar.width);
-      await input.press("Escape");
       await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+      await expect(input).toHaveValue("");
       await expect(page.getByRole("heading", { name: "No matching documents" })).toHaveCount(0);
     });
 
