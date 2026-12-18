@@ -11,6 +11,7 @@ import {
   formatQuantity,
   formatRelative,
   formatSignificant,
+  formatSize,
   formatSpread,
   formatStep,
   formatStepShort,
@@ -208,5 +209,16 @@ describe("metric names", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("formatSize", () => {
+  it("prints decimal units at three significant figures", () => {
+    expect(formatSize(879)).toBe("879 B");
+    expect(formatSize(1547)).toBe("1.55 kB");
+    expect(formatSize(62_265)).toBe("62.3 kB");
+    expect(formatSize(622_820)).toBe("623 kB");
+    expect(formatSize(999_999)).toBe("1 MB");
+    expect(formatSize(null)).toBe("");
   });
 });
