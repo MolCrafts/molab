@@ -43,6 +43,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-query": "^5.102.8",
     "ajv": "^8.20.0",
+    "dockview-react": "8.11.1",
     "katex": "^0.18.7",
     "monaco-editor": "^0.56.0",
     "react": "^19.3.0",
