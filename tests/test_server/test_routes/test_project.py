@@ -251,3 +251,37 @@ class TestProjectReaders:
         assert unknown.status_code == 404
         assert removed.status_code == 204
         assert gone.status_code == 404
+
+
+class TestProjectMetricsViews:
+    """``/projects/{id}/metrics-views``: the views live in ``config.metrics_views``."""
+
+    def test_put_list_and_refuse_duplicates(self, served, fresh_run) -> None:
+        ws, exp, _run = fresh_run
+        project = _project_of(exp)
+        base = f"/api/projects/{project.id}/metrics-views"
+        view = {
+            "name": "PEO size scan",
+            "rowsBy": "system",
+            "overlay": "eval/F_RMSE",
+            "panels": [
+                {"metric": "density", "source": "teacher-md"},
+                {"metric": "train/F_RMSE", "title": "F RMSE", "source": "train-monitor"},
+            ],
+            "sharedX": False,
+            "planned": ["peo_dp25_n10"],
+        }
+        with served(ws) as client:
+            empty = client.get(base)
+            put = client.put(base, json={"views": [view]})
+            listed = client.get(base)
+            dup = client.put(base, json={"views": [view, view]})
+            cleared = client.put(base, json={"views": []})
+
+        assert empty.json() == {"views": []}
+        assert put.status_code == 200, put.text
+        assert listed.json()["views"][0]["panels"][1]["title"] == "F RMSE"
+        assert listed.json()["views"][0]["planned"] == ["peo_dp25_n10"]
+        assert dup.status_code == 422
+        assert cleared.json() == {"views": []}
+        assert "metrics_views" not in ws.get_project(project.id).config

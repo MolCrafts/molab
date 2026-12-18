@@ -338,3 +338,94 @@ def remove_project_reader(
         remove_reader(project, name, agent=_reader_agent(user))
     except ReaderError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+# ── Project Metrics views (config.metrics_views) ────────────────────────────
+
+
+class MetricsPanel(ApiModel):
+    metric: str = Field(..., min_length=1)
+    title: str | None = None
+    source: str | None = Field(None, description="The run kind the series comes from.")
+
+
+class MetricsView(ApiModel):
+    """One saved project Metrics view: rows by a parameter, a panel per metric."""
+
+    name: str = Field(..., min_length=1)
+    rowsBy: str = Field(..., min_length=1)
+    overlay: str | None = None
+    panels: list[MetricsPanel] = Field(default_factory=list)
+    sharedX: bool = False
+    planned: list[str] = Field(default_factory=list)
+
+
+class MetricsViewsResponse(ApiModel):
+    views: list[MetricsView]
+
+
+def _view_out(view) -> MetricsView:  # noqa: ANN001
+    return MetricsView(
+        name=view.name,
+        rowsBy=view.rows_by,
+        overlay=view.overlay,
+        panels=[MetricsPanel(metric=p.metric, title=p.title, source=p.source) for p in view.panels],
+        sharedX=view.shared_x,
+        planned=list(view.planned),
+    )
+
+
+@router.get("/{project_id}/metrics-views", response_model=MetricsViewsResponse)
+def list_project_metrics_views(
+    project_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricsViewsResponse:
+    """The project's saved Metrics views (``config.metrics_views``), in stored order."""
+    from molab.plugins.metrics.views import list_views
+
+    project = workspace.get_project(project_id)
+    return MetricsViewsResponse(views=[_view_out(v) for v in list_views(project)])
+
+
+@router.put(
+    "/{project_id}/metrics-views",
+    response_model=MetricsViewsResponse,
+    dependencies=[Depends(_require_writable)],
+)
+def put_project_metrics_views(
+    project_id: str,
+    body: MetricsViewsResponse,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> MetricsViewsResponse:
+    """Replace the saved views (one ``ProjectConfigured`` commit); 422 on a duplicate name."""
+    from pydantic import ValidationError
+
+    from molab.plugins.metrics.views import (
+        MetricsPanelSpec,
+        MetricsViewSpec,
+        write_views,
+    )
+
+    project = workspace.get_project(project_id)
+    try:
+        specs = [
+            MetricsViewSpec(
+                name=v.name,
+                rows_by=v.rowsBy,
+                overlay=v.overlay,
+                panels=tuple(
+                    MetricsPanelSpec(metric=p.metric, title=p.title, source=p.source)
+                    for p in v.panels
+                ),
+                shared_x=v.sharedX,
+                planned=tuple(v.planned),
+            )
+            for v in body.views
+        ]
+        written = write_views(project, specs, agent=_reader_agent(user))
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"] for e in exc.errors())) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return MetricsViewsResponse(views=[_view_out(v) for v in written])

@@ -10,6 +10,7 @@ import type { MetricReaderAddRequest } from '../models/MetricReaderAddRequest';
 import type { MetricReaderRow } from '../models/MetricReaderRow';
 import type { MetricReadersResponse } from '../models/MetricReadersResponse';
 import type { MetricReaderTestResponse } from '../models/MetricReaderTestResponse';
+import type { MetricsViewsResponse } from '../models/MetricsViewsResponse';
 import type { ProjectCreateRequest } from '../models/ProjectCreateRequest';
 import type { ProjectResponse } from '../models/ProjectResponse';
 import type { CancelablePromise } from '../core/CancelablePromise';
@@ -371,6 +372,62 @@ export class ProjectsService {
             cookies: {
                 'molab_session': molabSession,
             },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * List Project Metrics Views
+     * The project's saved Metrics views (``config.metrics_views``), in stored order.
+     * @param projectId
+     * @param molabSession
+     * @returns MetricsViewsResponse Successful Response
+     * @throws ApiError
+     */
+    public static listProjectMetricsViews(
+        projectId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricsViewsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/projects/{project_id}/metrics-views',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Put Project Metrics Views
+     * Replace the saved views (one ``ProjectConfigured`` commit); 422 on a duplicate name.
+     * @param projectId
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricsViewsResponse Successful Response
+     * @throws ApiError
+     */
+    public static putProjectMetricsViews(
+        projectId: string,
+        requestBody: MetricsViewsResponse,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricsViewsResponse> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/api/projects/{project_id}/metrics-views',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
             errors: {
                 422: `Validation Error`,
             },
@@ -774,6 +831,68 @@ export class ProjectsService {
             cookies: {
                 'molab_session': molabSession,
             },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * List Project Metrics Views
+     * The project's saved Metrics views (``config.metrics_views``), in stored order.
+     * @param projectId
+     * @param ws
+     * @param molabSession
+     * @returns MetricsViewsResponse Successful Response
+     * @throws ApiError
+     */
+    public static listProjectMetricsViewsWs(
+        projectId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricsViewsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/workspaces/{ws}/projects/{project_id}/metrics-views',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Put Project Metrics Views
+     * Replace the saved views (one ``ProjectConfigured`` commit); 422 on a duplicate name.
+     * @param projectId
+     * @param ws
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricsViewsResponse Successful Response
+     * @throws ApiError
+     */
+    public static putProjectMetricsViewsWs(
+        projectId: string,
+        ws: string,
+        requestBody: MetricsViewsResponse,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricsViewsResponse> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/api/workspaces/{ws}/projects/{project_id}/metrics-views',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
             errors: {
                 422: `Validation Error`,
             },
