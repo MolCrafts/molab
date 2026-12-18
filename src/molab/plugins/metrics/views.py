@@ -10,10 +10,12 @@ commit, written by the owner (workspace) like ``config.metric_readers``::
       metrics_views:
         - name: PEO size scan
           rows_by: system
-          overlay: eval/F_RMSE
+          experiments: [peo-gen0]
+          overlay: {metric: eval/F_RMSE, unit: meV/Å, source: train-monitor}
           panels:
-            - {metric: density, source: teacher-md}
-            - {metric: train/F_RMSE, source: train-monitor}
+            - {metric: rho, title: density, unit: g/cm³, source: teacher-md,
+               x_title: time (ps), x_per_step: 0.001}
+            - {metric: F_RMSE, unit: meV/Å, source: train-monitor}
           shared_x: false
 """
 
@@ -42,8 +44,14 @@ class MetricsPanelSpec(BaseModel):
     """The series key as readers name it, e.g. ``train/F_RMSE`` or ``density``."""
     title: str | None = None
     """What the panel header says instead of the metric's own name."""
+    unit: str | None = None
+    """The quantity's unit for the title, ``meV/Å`` (readers often record none)."""
     source: str | None = None
     """The run ``kind`` the series comes from (``teacher-md``); None is any run."""
+    x_title: str | None = None
+    """The x axis title when it is not ``step`` (``time (ps)``)."""
+    x_per_step: float | None = Field(None, gt=0)
+    """x per step on that axis (``0.001`` ps per 1 fs step); None keeps steps."""
 
 
 class MetricsViewSpec(BaseModel):
@@ -54,8 +62,10 @@ class MetricsViewSpec(BaseModel):
     name: str = Field(min_length=1)
     rows_by: str = Field(min_length=1)
     """The run parameter whose values are the rows (``system``)."""
-    overlay: str | None = None
-    """A metric drawn once above the rows, one line per row value."""
+    experiments: tuple[str, ...] = ()
+    """Experiment names whose runs make the rows; empty is every experiment."""
+    overlay: MetricsPanelSpec | None = None
+    """A panel drawn once above the rows, one line per row value."""
     panels: tuple[MetricsPanelSpec, ...] = ()
     shared_x: bool = False
     """Every panel of a column on one x range; off, each curve fills its plot."""

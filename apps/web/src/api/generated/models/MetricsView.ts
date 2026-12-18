@@ -9,7 +9,8 @@ import type { MetricsPanel } from './MetricsPanel';
 export type MetricsView = {
     name: string;
     rowsBy: string;
-    overlay?: (string | null);
+    experiments?: Array<string>;
+    overlay?: (MetricsPanel | null);
     panels?: Array<MetricsPanel>;
     sharedX?: boolean;
     planned?: Array<string>;

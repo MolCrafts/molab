@@ -5,9 +5,12 @@
 export type MetricsPanel = {
     metric: string;
     title?: (string | null);
+    unit?: (string | null);
     /**
      * The run kind the series comes from.
      */
     source?: (string | null);
+    xTitle?: (string | null);
+    xPerStep?: (number | null);
 };
 

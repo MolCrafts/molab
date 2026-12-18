@@ -346,7 +346,10 @@ def remove_project_reader(
 class MetricsPanel(ApiModel):
     metric: str = Field(..., min_length=1)
     title: str | None = None
+    unit: str | None = None
     source: str | None = Field(None, description="The run kind the series comes from.")
+    xTitle: str | None = None
+    xPerStep: float | None = Field(None, gt=0)
 
 
 class MetricsView(ApiModel):
@@ -354,7 +357,8 @@ class MetricsView(ApiModel):
 
     name: str = Field(..., min_length=1)
     rowsBy: str = Field(..., min_length=1)
-    overlay: str | None = None
+    experiments: list[str] = Field(default_factory=list)
+    overlay: MetricsPanel | None = None
     panels: list[MetricsPanel] = Field(default_factory=list)
     sharedX: bool = False
     planned: list[str] = Field(default_factory=list)
@@ -364,12 +368,37 @@ class MetricsViewsResponse(ApiModel):
     views: list[MetricsView]
 
 
+def _panel_out(panel) -> MetricsPanel:  # noqa: ANN001
+    return MetricsPanel(
+        metric=panel.metric,
+        title=panel.title,
+        unit=panel.unit,
+        source=panel.source,
+        xTitle=panel.x_title,
+        xPerStep=panel.x_per_step,
+    )
+
+
+def _panel_in(panel: MetricsPanel):  # noqa: ANN202
+    from molab.plugins.metrics.views import MetricsPanelSpec
+
+    return MetricsPanelSpec(
+        metric=panel.metric,
+        title=panel.title,
+        unit=panel.unit,
+        source=panel.source,
+        x_title=panel.xTitle,
+        x_per_step=panel.xPerStep,
+    )
+
+
 def _view_out(view) -> MetricsView:  # noqa: ANN001
     return MetricsView(
         name=view.name,
         rowsBy=view.rows_by,
-        overlay=view.overlay,
-        panels=[MetricsPanel(metric=p.metric, title=p.title, source=p.source) for p in view.panels],
+        experiments=list(view.experiments),
+        overlay=None if view.overlay is None else _panel_out(view.overlay),
+        panels=[_panel_out(p) for p in view.panels],
         sharedX=view.shared_x,
         planned=list(view.planned),
     )
@@ -401,11 +430,7 @@ def put_project_metrics_views(
     """Replace the saved views (one ``ProjectConfigured`` commit); 422 on a duplicate name."""
     from pydantic import ValidationError
 
-    from molab.plugins.metrics.views import (
-        MetricsPanelSpec,
-        MetricsViewSpec,
-        write_views,
-    )
+    from molab.plugins.metrics.views import MetricsViewSpec, write_views
 
     project = workspace.get_project(project_id)
     try:
@@ -413,11 +438,9 @@ def put_project_metrics_views(
             MetricsViewSpec(
                 name=v.name,
                 rows_by=v.rowsBy,
-                overlay=v.overlay,
-                panels=tuple(
-                    MetricsPanelSpec(metric=p.metric, title=p.title, source=p.source)
-                    for p in v.panels
-                ),
+                experiments=tuple(v.experiments),
+                overlay=None if v.overlay is None else _panel_in(v.overlay),
+                panels=tuple(_panel_in(p) for p in v.panels),
                 shared_x=v.sharedX,
                 planned=tuple(v.planned),
             )

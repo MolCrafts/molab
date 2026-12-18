@@ -263,10 +263,18 @@ class TestProjectMetricsViews:
         view = {
             "name": "PEO size scan",
             "rowsBy": "system",
-            "overlay": "eval/F_RMSE",
+            "experiments": ["peo-gen0"],
+            "overlay": {"metric": "eval/F_RMSE", "unit": "meV/Å"},
             "panels": [
-                {"metric": "density", "source": "teacher-md"},
-                {"metric": "train/F_RMSE", "title": "F RMSE", "source": "train-monitor"},
+                {
+                    "metric": "rho",
+                    "title": "density",
+                    "unit": "g/cm³",
+                    "source": "teacher-md",
+                    "xTitle": "time (ps)",
+                    "xPerStep": 0.001,
+                },
+                {"metric": "F_RMSE", "title": "F RMSE", "source": "train-monitor"},
             ],
             "sharedX": False,
             "planned": ["peo_dp25_n10"],
@@ -282,6 +290,8 @@ class TestProjectMetricsViews:
         assert put.status_code == 200, put.text
         assert listed.json()["views"][0]["panels"][1]["title"] == "F RMSE"
         assert listed.json()["views"][0]["planned"] == ["peo_dp25_n10"]
+        assert listed.json()["views"][0]["panels"][0]["xPerStep"] == 0.001
+        assert listed.json()["views"][0]["overlay"]["unit"] == "meV/Å"
         assert dup.status_code == 422
         assert cleared.json() == {"views": []}
         assert "metrics_views" not in ws.get_project(project.id).config
