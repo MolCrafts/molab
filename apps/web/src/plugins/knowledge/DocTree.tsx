@@ -20,6 +20,7 @@ import {
   CubeMultipleRegular,
   FilterRegular,
   LockClosedRegular,
+  PinRegular,
   PlayCircleRegular,
   SearchRegular,
 } from "@fluentui/react-icons";
@@ -158,6 +159,32 @@ const useLayoutStyles = makeStyles({
     fontStyle: "italic",
     color: tokens.colorNeutralForeground2,
   },
+  toolbar: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    paddingInline: tokens.spacingHorizontalS,
+  },
+  find: { flex: "1", minWidth: "0" },
+  newButton: { minWidth: "auto", flexShrink: 0 },
+  allLabel: {
+    display: "block",
+    paddingInline: tokens.spacingHorizontalM,
+    paddingBlockStart: tokens.spacingVerticalXS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+  },
+  classTag: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  pin: { width: "16px", height: "16px" },
   docTreeCaption2: {
     paddingInline: tokens.spacingHorizontalS,
     fontSize: tokens.fontSizeBase200,
@@ -265,9 +292,18 @@ const groupPresentation = (
   if (experiment) return { label: experiment.name, icon: BeakerRegular };
   const run = snapshot.runs.find((row) => row.path === hostPath);
   if (run) return { label: runLabel(run), icon: PlayCircleRegular };
+  // A host the snapshot has not loaded yet still reads as what its path says it is.
+  const parent = hostPath.split("/").at(-2);
   return {
     label: hostPath.split("/").pop() || hostLabel(snapshot, hostPath),
-    icon: BookOpenRegular,
+    icon:
+      parent === "experiments"
+        ? BeakerRegular
+        : parent === "runs"
+          ? PlayCircleRegular
+          : parent === "projects"
+            ? CubeMultipleRegular
+            : BookOpenRegular,
   };
 };
 
@@ -304,7 +340,6 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
   const filtering = tag !== null || status !== null;
   // Body-aware search (vision-loop-08): a non-empty query switches the tree to
   // a flat hit list served by GET /knowledge/search (Knowledge.search).
-  const [searchAnchor, setSearchAnchor] = useState<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
   const [searchHits, setSearchHits] = useState<KnowledgeSearchRow[]>([]);
   const [searchTruncated, setSearchTruncated] = useState(false);
@@ -485,17 +520,34 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
     ];
   };
 
+  const classOfNode = (node: DocTreeNode) =>
+    node.kind === "doc" && node.relPath
+      ? knowledgeClassOf(notes.find((note) => note.relPath === node.relPath) ?? { cls: "" })
+      : null;
+  // A host's Goal is pinned first: it says what the work must deliver.
+  const pinnedFirst = (children: DocTreeNode[]): DocTreeNode[] =>
+    [...children].sort(
+      (left, right) => Number(classOfNode(right) === "Goal") - Number(classOfNode(left) === "Goal"),
+    );
   const toTreeNode = (node: DocTreeNode): TreeNode => {
     if (node.kind === "doc" && node.relPath) {
       const path = node.relPath;
+      const cls = classOfNode(node);
       return {
         id: node.id,
         label: node.name,
-        icon: knowledgeClassIcon(
-          knowledgeClassOf(notes.find((note) => note.relPath === path) ?? { cls: "" }),
-        ),
+        icon: knowledgeClassIcon(cls),
         iconClassName: layoutStyles.text,
-        ...(node.readOnly ? { right: <ReadOnlyMark /> } : {}),
+        right: node.readOnly ? (
+          <ReadOnlyMark />
+        ) : cls ? (
+          <span className={layoutStyles.classTag}>
+            {cls === "Goal" ? (
+              <PinRegular aria-label="Pinned" className={layoutStyles.pin} />
+            ) : null}
+            {cls}
+          </span>
+        ) : undefined,
         onPrefetch: () => {
           void import("./KnowledgeViewer");
           void queryClient.prefetchQuery(knowledgeNoteQueryOptions(path));
@@ -514,7 +566,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
         icon: LockClosedRegular,
         iconClassName: layoutStyles.text,
         labelClassName: layoutStyles.docTreeDetail,
-        children: node.children.map(toTreeNode),
+        children: pinnedFirst(node.children).map(toTreeNode),
       };
     }
     const presented =
@@ -560,11 +612,18 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
           onSelect: () => void handleCreate(node.hostPath),
         },
       ],
-      children: node.children.map(toTreeNode),
+      children: pinnedFirst(node.children).map(toTreeNode),
     };
   };
 
-  const nodes = tree.map(toTreeNode);
+  // The workspace group is a row only when the workspace holds documents of
+  // its own; otherwise its projects stand at the root ("All documents").
+  const root = tree[0];
+  const shown =
+    root?.id === KB_GROUP_ID && !root.children.some((child) => child.kind === "doc")
+      ? [...root.children, ...tree.slice(1)]
+      : tree;
+  const nodes = shown.map(toTreeNode);
   const expandPath = collectExpandIds(tree, []);
   const emptyTitle = filtering
     ? `No documents match ${[tag, status].filter(Boolean).join(" and ")}.`
@@ -599,73 +658,55 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
       className={layoutStyles.content}
       aria-busy={loading || searchLoading || operationLabel !== null}
     >
-      {/* Same action density as LeftExplorer title actions (gap-hairline, compact icons). */}
-      <div ref={setSearchAnchor} className={layoutStyles.row}>
-        <div className={layoutStyles.docTreeRow}>
-          <Tooltip content="Refresh documents" relationship="label">
-            <Button
-              icon={<ArrowClockwiseRegular />}
-              appearance="subtle"
-              aria-label="Refresh documents"
-              onClick={() => {
-                void reload();
-                if (filtering) void reloadFacets();
-                setSearchRequestVersion((version) => version + 1);
-              }}
+      <div className={layoutStyles.toolbar}>
+        <Input
+          className={layoutStyles.find}
+          type="search"
+          value={search}
+          disabled={operationLabel !== null}
+          onChange={(event) => handleSearchChange(event.target.value)}
+          contentBefore={<SearchRegular aria-hidden className={layoutStyles.docTreeIcon} />}
+          placeholder="Find a document"
+          aria-label="Find a document"
+        />
+        <Button
+          disabled={operationLabel !== null}
+          onClick={() => void handleCreate("")}
+          icon={<AddRegular />}
+          className={layoutStyles.newButton}
+        >
+          New
+        </Button>
+      </div>
+      {searching ? null : (
+        <div className={layoutStyles.row}>
+          <span className={layoutStyles.allLabel}>All documents</span>
+          <div className={layoutStyles.docTreeRow}>
+            <KnowledgeFilter
+              tags={tags}
+              statuses={statuses}
+              tag={tag}
+              status={status}
+              disabled={operationLabel !== null}
+              onTagChange={setTag}
+              onStatusChange={setStatus}
             />
-          </Tooltip>
-          <KnowledgeFilter
-            tags={tags}
-            statuses={statuses}
-            tag={tag}
-            status={status}
-            disabled={operationLabel !== null}
-            onTagChange={setTag}
-            onStatusChange={setStatus}
-          />
-          <Popover
-            positioning={{
-              target: searchAnchor,
-              position: "below",
-              align: "start",
-              matchTargetSize: "width",
-            }}
-          >
-            <PopoverTrigger disableButtonEnhancement>
+            <Tooltip content="Refresh documents" relationship="label">
               <Button
-                disabled={operationLabel !== null}
+                icon={<ArrowClockwiseRegular className={layoutStyles.icon} />}
                 appearance="subtle"
                 size="small"
-                aria-label="Search knowledge"
-                title="Search knowledge"
-              >
-                <SearchRegular className={layoutStyles.icon} />
-                {searching ? <span className={layoutStyles.docTreeDetail2} /> : null}
-              </Button>
-            </PopoverTrigger>
-            <PopoverSurface className={layoutStyles.docTreePopoverSurface}>
-              <Input
-                appearance="underline"
-                value={search}
-                onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder="Search notes…"
-                aria-label="Search knowledge"
-                autoFocus
+                aria-label="Refresh documents"
+                onClick={() => {
+                  void reload();
+                  if (filtering) void reloadFacets();
+                  setSearchRequestVersion((version) => version + 1);
+                }}
               />
-            </PopoverSurface>
-          </Popover>
+            </Tooltip>
+          </div>
         </div>
-        <Tooltip content="New document" relationship="label">
-          <Button
-            disabled={operationLabel !== null}
-            onClick={() => void handleCreate("")}
-            appearance="subtle"
-            size="small"
-            aria-label="New document"
-            icon={<AddRegular className={layoutStyles.docTreeIcon} />}
-          />
-        </Tooltip>
-      </div>
+      )}
       {filtering && facetsLoading && tags.length === 0 && statuses.length === 0 && (
         <WorkbenchOperationState
           kind="loading"

@@ -150,7 +150,8 @@ const sectionTrail = (
       return [root, item("asset", asset?.name ?? selection.objectId)];
     }
     case "knowledge": {
-      if (!selection.objectId) return [];
+      // Nothing open: the trail is the section ("Workspace › Knowledge").
+      if (!selection.objectId) return section ? [item("section", section.breadcrumbLabel)] : [];
       // The tab names the document; the trail says where it lives (L10), by name.
       const at = selection.objectId.lastIndexOf("/knowledges/");
       const hostPath = at >= 0 ? selection.objectId.slice(0, at) : "";
