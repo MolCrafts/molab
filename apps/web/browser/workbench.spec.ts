@@ -76,9 +76,7 @@ test("C4.3 C5.1 C8.2 C8.3 Appearance values can be chosen by keyboard at every t
   await expect(size).toBeFocused();
 });
 
-test("C8.2 the nested split resizes by keyboard, folds, reopens and restores after reload", async ({
-  page,
-}) => {
+test("C8.2 the side bar resizes by keyboard and restores after reload", async ({ page }) => {
   await page.goto(appearance);
   const sidebar = page.getByRole("separator", { name: "Resize side bar" });
   const width = () => sidebar.getAttribute("aria-valuenow");
@@ -87,21 +85,10 @@ test("C8.2 the nested split resizes by keyboard, folds, reopens and restores aft
   await sidebar.press("ArrowRight");
   await expect.poll(width).not.toBe(initialWidth);
   const resizedWidth = await width();
-  const pinned = page.getByRole("button", { name: "Pinned", exact: true });
-  await pinned.press("Enter");
-  const divider = page.getByRole("separator", { name: "Resize pinned items" });
-  const height = () => divider.getAttribute("aria-valuenow");
-  const initialHeight = await height();
-  await divider.press("ArrowUp");
-  await expect.poll(height).not.toBe(initialHeight);
-  const resizedHeight = await height();
-  await pinned.press("Enter");
-  await expect(divider).toBeDisabled();
-  await pinned.press("Enter");
-  await expect.poll(height).toBe(resizedHeight);
+  // The side bar is one explorer; there is no Pinned section (frames).
+  await expect(page.getByRole("button", { name: "Pinned", exact: true })).toHaveCount(0);
   await page.reload();
   await expect.poll(width).toBe(resizedWidth);
-  await expect.poll(height).toBe(resizedHeight);
 });
 
 test("C8.3 cancelling a destructive confirmation returns focus to Stop", async ({ page }) => {

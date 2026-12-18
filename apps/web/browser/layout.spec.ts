@@ -189,7 +189,7 @@ test("C5.1 the publication project select and its indicator share one field", as
 test("C4.3 narrow workbench titles and primary actions occupy separate rows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   for (const [path, name] of [
-    ["/projects/protein-folding", "New experiment"],
+    ["/projects/protein-folding", "More actions"],
     [`${experiment}/runs/run-001`, "Compare"],
   ]) {
     await page.goto(path);

@@ -72,14 +72,13 @@ for (const { colorScheme, width, height } of [
     await dialog.getByRole("textbox", { name: "Name" }).fill("Spectroscopy");
     await dialog.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("treeitem", { name: "Spectroscopy", exact: true }).press("Enter");
-    const heading = page.getByRole("heading", { name: "No experiments" });
+    // States board, "Project · no experiments": what to do, the command, one action.
+    const heading = page.getByRole("heading", { name: "No experiments yet" });
     await expect(heading).toBeVisible();
     const empty = heading.locator("..");
     await expect(empty.getByRole("button", { name: "New experiment" })).toBeVisible();
+    await expect(empty.getByText("molab experiment create NAME -p Spectroscopy")).toBeVisible();
     await expect(empty.locator(".fui-Badge")).toHaveCount(0);
-    const steps = page.getByRole("list", { name: "First steps" }).getByRole("listitem");
-    await expect(steps).toHaveText(["Create an experiment", "Add a workflow", "Start a run"]);
-    await expect(steps.first()).toHaveAttribute("aria-current", "step");
   });
 }
 

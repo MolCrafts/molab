@@ -217,28 +217,35 @@ export interface InFlightItem {
   status: StatusKey;
   label: string;
   jobId: string;
-  /** Last heartbeat (newest task event or metric record), else the attempt start; epoch ms. */
+  /** Last heartbeat (newest task event or metric record), else the attempt start; epoch ms. Null while queued. */
   lastHeard: number | null;
 }
 
-/** Running and queued runs, oldest heartbeat first (the one most likely lost leads). */
-export const inFlightOf = (rows: readonly WorkspaceRunRow[]): InFlightItem[] =>
-  rows
-    .flatMap((run): InFlightItem[] => {
-      const status = runPresentationStatus(run);
-      if (status !== "running" && status !== "queued") return [];
-      const last = attemptsOf(run).at(-1);
-      const lastHeard =
-        parseInstant(last?.lastActivityAt) ??
-        parseInstant(last?.startedAt) ??
-        parseInstant(last?.createdAt);
-      return [{ run, status, ...labelOf(run), lastHeard }];
-    })
+/**
+ * Running runs, oldest heartbeat first (the one most likely lost leads), then
+ * queued runs, which have not been heard from yet, oldest first.
+ */
+export const inFlightOf = (rows: readonly WorkspaceRunRow[]): InFlightItem[] => {
+  const items = rows.flatMap((run): (InFlightItem & { since: number })[] => {
+    const status = runPresentationStatus(run);
+    if (status !== "running" && status !== "queued") return [];
+    const last = attemptsOf(run).at(-1);
+    const lastHeard =
+      status === "running"
+        ? (parseInstant(last?.lastActivityAt) ?? parseInstant(last?.startedAt))
+        : null;
+    const since = parseInstant(last?.createdAt) ?? parseInstant(run.createdAt) ?? 0;
+    return [{ run, status, ...labelOf(run), lastHeard, since }];
+  });
+  const order = (item: { status: StatusKey }): number => (item.status === "running" ? 0 : 1);
+  return items
     .sort(
       (left, right) =>
-        (left.lastHeard ?? Number.POSITIVE_INFINITY) -
-        (right.lastHeard ?? Number.POSITIVE_INFINITY),
-    );
+        order(left) - order(right) ||
+        (left.lastHeard ?? left.since) - (right.lastHeard ?? right.since),
+    )
+    .map(({ since: _since, ...item }) => item);
+};
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 

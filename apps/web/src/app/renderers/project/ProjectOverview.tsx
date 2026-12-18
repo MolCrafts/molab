@@ -262,7 +262,8 @@ export const ProjectOverview = ({
   }
 
   const idle = readouts.running === 0 && readouts.queued === 0;
-  const oldest = inFlight[0]?.run.id;
+  const running = inFlight.filter((item) => item.status === "running");
+  const oldest = running.length > 1 ? running[0]?.run.id : undefined;
 
   return (
     <div className={styles.page}>
@@ -375,10 +376,10 @@ export const ProjectOverview = ({
                     className={mergeClasses(
                       styles.td,
                       styles.right,
-                      item.run.id === oldest && inFlight.length > 1 && styles.oldest,
+                      item.run.id === oldest && styles.oldest,
                     )}
                   >
-                    {item.lastHeard === null ? "" : formatRelative(item.lastHeard, now)}
+                    {item.lastHeard === null ? "Not started" : formatRelative(item.lastHeard, now)}
                   </td>
                 </tr>
               ))}

@@ -66,7 +66,10 @@ test("C5.1 C8.3 create a project and experiment after correcting invalid fields"
   await submit.press("Enter");
   expect((await response).ok()).toBe(true);
   await expect(form).toBeHidden();
-  await expect(createExperiment).toBeFocused();
+  // The empty state gives way to the overview, which lists the new experiment.
+  await expect(
+    page.getByRole("region", { name: /Timeline/ }).getByText("Infrared spectrum"),
+  ).toBeVisible();
 });
 
 test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", async ({ page }) => {
@@ -126,21 +129,21 @@ test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys",
 }) => {
   await page.goto("/projects");
   const tree = page.getByRole("tree", { name: "Explorer" });
-  const root = tree.getByRole("treeitem", { name: "Feature showcase", exact: true });
-  await root.focus();
-  await root.press("ArrowLeft");
-  await expect(root).toHaveAttribute("aria-expanded", "false");
-  await root.press("ArrowRight");
-  await expect(root).toHaveAttribute("aria-expanded", "true");
+  // One served folder lists its projects at the root.
   const project = tree.getByRole("treeitem", { name: "Protein Folding", exact: true });
-  await expect(project).toBeVisible();
-  await root.press("ArrowRight");
+  await project.focus();
+  await project.press("ArrowRight");
+  await expect(project).toHaveAttribute("aria-expanded", "true");
+  const experiment = project.getByRole("treeitem").first();
+  await expect(experiment).toBeVisible();
+  await project.press("ArrowRight");
+  await expect(experiment).toBeFocused();
+  await experiment.press("ArrowLeft");
   await expect(project).toBeFocused();
+  await project.press("ArrowLeft");
+  await expect(project).toHaveAttribute("aria-expanded", "false");
   await project.press("ArrowDown");
-  const sibling = tree.getByRole("treeitem", { name: "Catalyst Search", exact: true });
-  await expect(sibling).toBeFocused();
-  await sibling.press("ArrowLeft");
-  await expect(root).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: "Catalyst Search", exact: true })).toBeFocused();
 });
 
 test("C5.1 C8.2 open a knowledge document, edit a paragraph and save it", async ({ page }) => {
@@ -202,11 +205,12 @@ for (const theme of ["light", "dark"] as const) {
     );
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/projects/protein-folding");
-    await expect(page.getByRole("region", { name: "Project gauges", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Project readouts")).toBeVisible();
+    await expect(page.getByRole("region", { name: /Timeline/ })).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
   });
+  // Dashboard is present but disabled in this version (rail, frames).
   for (const [name, route] of [
-    ["Dashboard", "/"],
     ["Runs", "/runs"],
     ["Assets", "/assets"],
     ["Knowledge", "/knowledge"],
@@ -223,13 +227,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(destination).toHaveAttribute("aria-pressed", "true");
       const content = page.getByRole("main");
       const loaded =
-        name === "Dashboard"
-          ? content.getByRole("region", { name: "Workspace gauges" })
-          : name === "Runs"
-            ? content.getByRole("table", { name: "Runs" }).getByRole("row").nth(1)
-            : name === "Assets"
-              ? content.getByRole("button", { name: /alphafold\.pt/ }).first()
-              : content.getByRole("heading", { name: "No document selected" });
+        name === "Runs"
+          ? content.getByRole("table", { name: "Runs" }).getByRole("row").nth(1)
+          : name === "Assets"
+            ? content.getByRole("button", { name: /alphafold\.pt/ }).first()
+            : content.getByRole("heading", { name: "No document selected" });
       await expect(loaded).toBeVisible();
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
       await expect(page.getByRole("tooltip")).toHaveCount(0);

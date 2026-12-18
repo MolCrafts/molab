@@ -95,7 +95,8 @@ for (const { theme, viewport } of acceptance) {
       await page.goto("/");
       const message = page.getByRole("region", { name: "Workspace problems" }).getByRole("alert");
       await expect(message.getByText("Runs are unavailable.", { exact: true })).toBeVisible();
-      await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
+      // States board, "Status bar · offline": the bar says Offline and keeps retrying.
+      await expect(page.getByText("Offline", { exact: true })).toBeVisible();
       await expect(page.getByText(/Synced just now/i)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "No runs yet" })).toHaveCount(0);
       await expect(message.getByRole("button", { name: "Dismiss" })).toHaveCount(0);

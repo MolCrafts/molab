@@ -90,13 +90,15 @@ describe("attentionItemsOf", () => {
 });
 
 describe("inFlightOf", () => {
-  it("puts the oldest heartbeat first", () => {
+  it("puts the oldest heartbeat first and queued runs after the running ones", () => {
     const items = inFlightOf([
+      run("waiting", "x", "queued", { startedAt: null, finishedAt: null }),
       run("new", "x", "running", { lastActivityAt: "2026-12-18T09:00:00Z", finishedAt: null }),
       run("old", "x", "running", { lastActivityAt: "2026-12-18T07:00:00Z", finishedAt: null }),
       run("done", "x", "succeeded"),
     ]);
-    expect(items.map((item) => item.run.id)).toEqual(["old", "new"]);
+    expect(items.map((item) => item.run.id)).toEqual(["old", "new", "waiting"]);
+    expect(items[2]?.lastHeard).toBeNull();
   });
 });
 
