@@ -16,12 +16,17 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, type ReactNode, useContext, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { CompactRun } from "@/components/run/RunOutputView";
+import { dataColorFor } from "@/lib/chart-tokens";
+import { formatMetricName, formatQuantity } from "@/lib/format";
+import { useUiTheme } from "@/lib/ui-theme";
+import { ChartLegend } from "./ChartLegend";
 import { molplotDisplayName } from "./display-name";
-import type { LegendEntry, PanelModel } from "./figure-model";
+import type { PanelModel } from "./figure-model";
 import {
   axisLabelExpr,
   logAxis,
   type MolplotStyle,
+  panelLegend,
   panelNote,
   panelRows,
   panelValue,
@@ -37,6 +42,8 @@ import {
 } from "./panel-spec";
 
 const useLayoutStyles = makeStyles({
+  /** The plot's own box: the legend overlays its top-right corner. */
+  plot: { position: "relative" },
   composition: {
     "& svg.marks": { width: "100%", height: "auto", display: "block" },
   },
@@ -64,35 +71,6 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
-  },
-  legend: {
-    margin: 0,
-    padding: 0,
-    display: "flex",
-    minWidth: "0",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
-  },
-  li: {
-    display: "flex",
-    minWidth: "0",
-    alignItems: "center",
-    gap: "4px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-  },
-  detail: {
-    width: "8px",
-    height: "8px",
-    flex: "none",
-    borderRadius: tokens.borderRadiusCircular,
-  },
-  label: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
   },
 });
 
@@ -132,8 +110,22 @@ const SeriesChart = ({
   style: MolplotStyle;
   height: number;
 }): JSX.Element => {
-  const rows = useMemo(() => panelRows(panel, style), [panel, style]);
+  const styles = useLayoutStyles();
+  const mode = useUiTheme();
+  // Palette colours arrive in their light form; the theme picks each job's counterpart.
+  const rows = useMemo(
+    () => panelRows(panel, style).map((row) => ({ ...row, color: dataColorFor(row.color, mode) })),
+    [panel, style, mode],
+  );
   const data = useMemo(() => ({ rows }), [rows]);
+  const legend = useMemo(
+    () =>
+      panelLegend(panel, rows).map((entry) => ({
+        ...entry,
+        color: dataColorFor(entry.color, mode),
+      })),
+    [panel, rows, mode],
+  );
   const options = {
     height,
     time: style.x === "time",
@@ -142,15 +134,26 @@ const SeriesChart = ({
     raw: showsRaw(style),
   };
   return (
-    <OverviewChart
-      label={`${panel.title}${panel.unit ? ` (${panel.unit})` : ""}`}
-      spec={(palette) => seriesSpec(palette, options)}
-      specKey={JSON.stringify(options)}
-      data={data}
-      height={height}
-    />
+    <div className={styles.plot}>
+      <OverviewChart
+        label={panelTitleOf(panel)}
+        spec={(palette) => seriesSpec(palette, options)}
+        specKey={JSON.stringify(options)}
+        data={data}
+        height={height}
+      />
+      {/* Inside the plot, top-right; one entry is kept when it names a mark (± sd). */}
+      <ChartLegend
+        series={legend}
+        minEntries={legend.some((entry) => entry.mark !== "line") ? 1 : 2}
+      />
+    </div>
   );
 };
+
+/** A panel's title: quantity and unit, "eval F RMSE (meV/Å)". */
+export const panelTitleOf = (panel: PanelModel): string =>
+  formatQuantity(formatMetricName(panel.title), panel.unit);
 
 export const SeriesPanel = ({
   panel,
@@ -165,14 +168,13 @@ export const SeriesPanel = ({
   const [enlarged, setEnlarged] = useState(false);
   return (
     <FigurePanelFrame
-      title={panel.title}
-      unit={panel.unit ?? undefined}
+      title={panelTitleOf(panel)}
       note={panelNote(style, panel)}
       value={panelValue(panel, style)}
       onEnlarge={() => setEnlarged(true)}
     >
       <SeriesChart panel={panel} style={style} height={wide ? PANEL_HEIGHT_WIDE : PANEL_HEIGHT} />
-      <Enlarged title={panel.title} open={enlarged} onOpenChange={setEnlarged}>
+      <Enlarged title={panelTitleOf(panel)} open={enlarged} onOpenChange={setEnlarged}>
         <SeriesChart panel={panel} style={style} height={PANEL_HEIGHT_WIDE + PANEL_HEIGHT} />
       </Enlarged>
     </FigurePanelFrame>
@@ -257,31 +259,14 @@ export const FigurePanel = ({
   );
 };
 
-/** The figure's legend (RunView `header`): a dot in each colour and its name. */
-export const Legend = ({ entries }: { entries: readonly LegendEntry[] }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <ul aria-label="Legend" className={layoutStyles.legend}>
-      {entries.map((entry) => (
-        <li key={entry.id} className={layoutStyles.li}>
-          <span aria-hidden className={layoutStyles.detail} style={{ background: entry.color }} />
-          <span className={layoutStyles.label}>{entry.label}</span>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
 function FigurePanelFrame({
   title,
-  unit,
   value,
   note,
   onEnlarge,
   children,
 }: {
   title: string;
-  unit?: string;
   value?: string;
   note?: string;
   onEnlarge?: () => void;
@@ -290,7 +275,7 @@ function FigurePanelFrame({
   return (
     <section aria-label={title}>
       <header>
-        <strong>{title}</strong> {unit} {value} {note}{" "}
+        <strong>{title}</strong> {value} {note}{" "}
         {onEnlarge && (
           <Tooltip content={`Enlarge ${title}`} relationship="label">
             <Button

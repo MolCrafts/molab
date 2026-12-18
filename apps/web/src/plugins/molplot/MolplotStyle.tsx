@@ -37,6 +37,8 @@ const X_OPTIONS: readonly { value: XAxis; label: string }[] = [
   { value: "time", label: "Time" },
 ];
 const Y_OPTIONS: readonly { value: YAxis; label: string }[] = [
+  // Log for RMSE, MAE and loss; linear for the rest.
+  { value: "auto", label: "Auto" },
   { value: "linear", label: "Linear" },
   { value: "log", label: "Log" },
 ];

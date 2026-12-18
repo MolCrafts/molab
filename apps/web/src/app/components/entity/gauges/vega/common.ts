@@ -64,7 +64,7 @@ export const baseConfig = (p: OverviewPalette) => ({
   view: { stroke: "transparent" },
   axis: {
     labelFont: MONO,
-    labelFontSize: 10,
+    labelFontSize: 12,
     labelColor: p.muted,
     domainColor: p.rule,
     tickColor: p.rule,

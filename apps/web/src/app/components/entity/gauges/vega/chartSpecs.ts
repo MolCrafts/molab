@@ -91,7 +91,7 @@ export const activitySpec = (
               // Which side is which: starts rise, finishes hang (L01 decision 4).
               title: "finished ↓   started ↑",
               titleFont: p.font,
-              titleFontSize: 11,
+              titleFontSize: 12,
               titleFontWeight: "normal",
               titleColor: p.muted,
               titlePadding: 8,
@@ -466,7 +466,7 @@ export const taskClockSpec = (
       },
       {
         transform: [{ filter: "!datum.bar" }],
-        mark: { type: "text", align: "left", baseline: "middle", dx: 6, fontSize: 11 },
+        mark: { type: "text", align: "left", baseline: "middle", dx: 6, fontSize: 12 },
         encoding: {
           y,
           x: { ...x, field: "anchor" },
@@ -576,7 +576,7 @@ export const sweepSpec = (
           align: "left",
           baseline: "middle",
           dx: 8,
-          fontSize: 10,
+          fontSize: 12,
           font: MONO_FONT,
         },
         encoding: {
@@ -610,7 +610,7 @@ export const compareBarsSpec = (
     field: "label",
     type: "nominal",
     sort: { field: "order", op: "min" },
-    axis: { ...groupAxis(p, 240), labelFont: MONO_FONT, labelFontSize: 11 },
+    axis: { ...groupAxis(p, 240), labelFont: MONO_FONT, labelFontSize: 12 },
   } as const;
   const x = {
     type: "quantitative",
@@ -653,7 +653,7 @@ export const compareBarsSpec = (
           align: "left",
           baseline: "middle",
           dx: 6,
-          fontSize: 10,
+          fontSize: 12,
           font: MONO_FONT,
           color: p.ink,
         },
@@ -661,7 +661,7 @@ export const compareBarsSpec = (
       },
       {
         transform: [{ filter: "datum.value == null" }],
-        mark: { type: "text", align: "left", baseline: "middle", dx: 4, fontSize: 11 },
+        mark: { type: "text", align: "left", baseline: "middle", dx: 4, fontSize: 12 },
         encoding: {
           y,
           x: { ...x, datum: axis.domain[0] },

@@ -6,13 +6,16 @@ import {
   formatDateTime,
   formatDuration,
   formatJobRange,
+  formatMetricName,
   formatNumber,
+  formatQuantity,
   formatRelative,
   formatSignificant,
   formatSpread,
   formatStep,
   formatStepShort,
   formatValue,
+  isLogByDefault,
   jobIdsOf,
   sharedSystemPrefix,
   shortHash,
@@ -186,5 +189,24 @@ describe("hashes", () => {
   it("keeps enough of a digest to tell two apart", () => {
     expect(shortHash("sha256:1a2b3c4d5e6f7a8b9c0d")).toBe("sha256:1a2b…9c0d");
     expect(shortHash("abc")).toBe("abc");
+  });
+});
+
+describe("metric names", () => {
+  it("titles a panel with quantity and unit", () => {
+    expect(formatQuantity(formatMetricName("eval/F_RMSE"), "meV/Å")).toBe("eval F RMSE (meV/Å)");
+    expect(formatMetricName("eval/E_RMSE_per_atom")).toBe("eval E RMSE per atom");
+    expect(formatQuantity("step")).toBe("step");
+  });
+
+  it("puts RMSE-like quantities on a log axis by default", () => {
+    expect(["eval/F_RMSE", "train/E_RMSE_per_atom", "loss", "val_mae"].map(isLogByDefault)).toEqual(
+      [true, true, true, true],
+    );
+    expect(["speed/steps_per_s", "temperature", "rmsel"].map(isLogByDefault)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

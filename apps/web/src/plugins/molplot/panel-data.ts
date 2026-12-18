@@ -7,7 +7,7 @@
  * processed ones so the raw trace can sit faded behind the smoothed line.
  */
 
-import { formatDateTime, formatStep } from "@/lib/format";
+import { formatDateTime, formatSpread, formatStep, isLogByDefault } from "@/lib/format";
 import { normalizeSeries } from "./aggregateSeries";
 import type { PanelLine, PanelModel } from "./figure-model";
 import {
@@ -19,7 +19,8 @@ import {
 import { filterSpikes, smoothEma } from "./smoothing";
 
 export type XAxis = "step" | "time";
-export type YAxis = "linear" | "log";
+/** `auto`: log for RMSE-like quantities (RMSE, MAE, loss), linear for the rest. */
+export type YAxis = "auto" | "linear" | "log";
 
 export interface MolplotStyle {
   /** EMA weight, 0 (raw) … 0.99. */
@@ -43,7 +44,7 @@ export const DEFAULT_STYLE: MolplotStyle = {
   spikeFilter: false,
   spikeSigma: 4,
   x: "step",
-  y: "linear",
+  y: "auto",
   notation: DEFAULT_SCALAR_FORMAT.notation,
   digits: DEFAULT_SCALAR_FORMAT.significantDigits,
   task: null,
@@ -83,7 +84,13 @@ const allPositive = (panel: PanelModel): boolean =>
  * panel spans [0, 1] and stays linear too.
  */
 export const logAxis = (style: MolplotStyle, panel: PanelModel): boolean =>
-  style.y === "log" && !panel.normalised && allPositive(panel);
+  wantsLog(style, panel) && !panel.normalised && allPositive(panel);
+
+/** Log asked for: explicitly, or by default for an RMSE-like quantity. */
+export const wantsLog = (style: MolplotStyle, panel: PanelModel): boolean =>
+  style.y === "log" ||
+  (style.y === "auto" &&
+    (isLogByDefault(panel.title) || panel.lines.some((line) => isLogByDefault(line.series.key))));
 
 /** The panel's note, saying when Log was asked for but could not be drawn. */
 export const panelNote = (style: MolplotStyle, panel: PanelModel): string | undefined => {
@@ -110,6 +117,11 @@ export type PanelRow = {
   color: string;
   dash: string;
   tip: string;
+  /** y − sd and y + sd when the line has a spread (band, or error bar); else null. */
+  lo: number | null;
+  hi: number | null;
+  /** Drawn as a dot with an error bar (an evaluation), not only as a line. */
+  dot: boolean;
 };
 
 /** Raw and processed values of one line, in point order. */
@@ -136,17 +148,29 @@ const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): Pa
     style,
   );
   const format = scalarFormatOf(style);
+  // A spread is an absolute sd at the same step; a normalised panel has none.
+  const spread = normalised
+    ? new Map<number, number>()
+    : new Map((line.series.spread ?? []).map((point) => [point.step, point.y]));
+  const dot = line.mark === "errdot";
   return points.map((point, index) => {
     const x = style.x === "time" ? point.wall : point.step;
+    const sd = spread.get(point.step);
+    const value = dot ? raw[index] : y[index];
+    const shown = sd === undefined ? formatScalar(point.y, format) : formatSpread(point.y, sd);
     return {
       key: line.id,
       label: line.label,
       x,
       raw: raw[index],
-      y: y[index],
+      // Measurements are drawn as measured: no smoothing through dots.
+      y: value,
       color: line.color,
       dash: String(line.dash % DASH_PATTERNS.length),
-      tip: `${line.label} · ${xLabel(x, style.x)} · ${formatScalar(point.y, format)}`,
+      tip: `${line.label} · ${xLabel(x, style.x)} · ${shown}`,
+      lo: sd === undefined ? null : value - sd,
+      hi: sd === undefined ? null : value + sd,
+      dot,
     };
   });
 };
@@ -154,6 +178,32 @@ const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): Pa
 /** Every row of a panel's chart. */
 export const panelRows = (panel: PanelModel, style: MolplotStyle): PanelRow[] =>
   panel.lines.flatMap((line) => lineRows(line, panel.normalised, style));
+
+/** One legend entry per line that draws something: a series absent from the plot is never listed. */
+export const panelLegend = (
+  panel: PanelModel,
+  rows: readonly PanelRow[],
+): {
+  id: string;
+  label: string;
+  color: string;
+  mark: "line" | "band" | "errdot";
+  dash: number;
+}[] => {
+  const drawn = new Set(rows.map((row) => row.key));
+  return panel.lines
+    .filter((line) => drawn.has(line.id))
+    .map((line) => {
+      const spread = !panel.normalised && (line.series.spread?.length ?? 0) > 0;
+      return {
+        id: line.id,
+        label: spread ? `${line.label} ± sd` : line.label,
+        color: line.color,
+        mark: line.mark === "errdot" ? "errdot" : spread ? "band" : "line",
+        dash: line.dash % DASH_PATTERNS.length,
+      };
+    });
+};
 
 /** The latest value a panel shows in its header, when its values are its own. */
 export const panelValue = (panel: PanelModel, style: MolplotStyle): string | undefined => {

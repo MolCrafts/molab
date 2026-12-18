@@ -45,7 +45,12 @@ export interface FigureSeries {
   /** Every point has a measured wall clock. */
   timed: boolean;
   replayedFrom: readonly string[];
+  /** The `<key>_sd` companion of the same file, drawn as this series' ± sd. */
+  spread?: readonly ScalarPoint[];
 }
+
+/** How a line is drawn: a line (train), or dots with error bars on a thin line (eval). */
+export type LineMark = "line" | "errdot";
 
 export interface PanelLine {
   id: string;
@@ -55,7 +60,38 @@ export interface PanelLine {
   /** Dash pattern index; 0 is solid. */
   dash: number;
   series: FigureSeries;
+  /** Defaults to "line"; `eval/…` series are "errdot". */
+  mark?: LineMark;
 }
+
+/** An evaluation is a set of measurements: dots with error bars, not a trace. */
+export const markOf = (key: string): LineMark =>
+  /(^|\/)eval(\/|_|$)/i.test(key) ? "errdot" : "line";
+
+const SPREAD_SUFFIX = /_(sd|std)$/;
+
+/**
+ * Fold each `<key>_sd` series into `<key>` of the same file (its ± sd band or
+ * error bars). An `_sd` series without its base stays a series of its own.
+ */
+export const foldSpreads = (series: readonly FigureSeries[]): FigureSeries[] => {
+  const byId = new Map(series.map((item) => [`${item.file}\u0000${item.key}`, item]));
+  const folded = new Set<string>();
+  const spreads = new Map<string, readonly ScalarPoint[]>();
+  for (const item of series) {
+    if (!SPREAD_SUFFIX.test(item.key)) continue;
+    const base = `${item.file}\u0000${item.key.replace(SPREAD_SUFFIX, "")}`;
+    if (!byId.has(base)) continue;
+    spreads.set(base, item.points);
+    folded.add(item.id);
+  }
+  return series
+    .filter((item) => !folded.has(item.id))
+    .map((item) => {
+      const spread = spreads.get(`${item.file}\u0000${item.key}`);
+      return spread ? { ...item, spread } : item;
+    });
+};
 
 export interface PanelModel {
   id: string;
@@ -154,21 +190,27 @@ interface Paint {
   seriesColor: (id: string) => string;
 }
 
-const byFile = (paint: Paint) => (series: FigureSeries, dash: number) => ({
-  id: series.id,
-  label: paint.labels.get(series.id) ?? series.key,
-  color: paint.fileColor(series.file),
-  dash,
-  series,
-});
+const byFile =
+  (paint: Paint) =>
+  (series: FigureSeries, dash: number): PanelLine => ({
+    id: series.id,
+    label: paint.labels.get(series.id) ?? series.key,
+    color: paint.fileColor(series.file),
+    dash,
+    series,
+    mark: markOf(series.key),
+  });
 
-const bySeries = (paint: Paint) => (series: FigureSeries) => ({
-  id: series.id,
-  label: paint.labels.get(series.id) ?? series.key,
-  color: paint.seriesColor(series.id),
-  dash: 0,
-  series,
-});
+const bySeries =
+  (paint: Paint) =>
+  (series: FigureSeries): PanelLine => ({
+    id: series.id,
+    label: paint.labels.get(series.id) ?? series.key,
+    color: paint.seriesColor(series.id),
+    dash: 0,
+    series,
+    mark: markOf(series.key),
+  });
 
 const quantityPanels = (series: readonly FigureSeries[], paint: Paint): PanelModel[] =>
   bucket(series, (item) => item.key).map(([key, items]) => ({
@@ -230,11 +272,12 @@ const nonePanel = (series: readonly FigureSeries[], paint: Paint): PanelModel[] 
 
 /** The series of the checked files, as panels for one Group by choice. */
 export const groupPanels = (
-  series: readonly FigureSeries[],
+  drawn: readonly FigureSeries[],
   groupBy: GroupBy,
   colors: ReadonlyMap<string, string>,
-  labels: ReadonlyMap<string, string> = fileLabels([...new Set(series.map((s) => s.file))]),
+  labels: ReadonlyMap<string, string> = fileLabels([...new Set(drawn.map((s) => s.file))]),
 ): PanelModel[] => {
+  const series = foldSpreads(drawn);
   const order = new Map(series.map((item, index) => [item.id, index]));
   const paint: Paint = {
     labels: seriesLabels(series),
