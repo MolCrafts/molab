@@ -4,17 +4,9 @@
 // grammar in `common.ts`. Pure: no React, no DOM.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { durationExpr } from "@/lib/format";
 import type { VegaLiteSpec } from "@/plugins/molplot";
-
-import {
-  asSpec,
-  baseConfig,
-  emphasis,
-  hoverParam,
-  type OverviewPalette,
-  SPAN_EXPR,
-  tooltip,
-} from "./common";
+import { asSpec, baseConfig, emphasis, hoverParam, type OverviewPalette, tooltip } from "./common";
 
 // ── Dial ─────────────────────────────────────────────────────────────────────
 
@@ -201,7 +193,7 @@ export const rangeSpec = (p: OverviewPalette, axis: DurationAxis): VegaLiteSpec 
     scale: { type: axis.log ? "log" : "linear", domain: axis.domain, nice: false, zero: false },
     axis: {
       values: axis.ticks,
-      labelExpr: SPAN_EXPR("datum.value"),
+      labelExpr: durationExpr("datum.value"),
       grid: false,
       domain: false,
       ticks: false,

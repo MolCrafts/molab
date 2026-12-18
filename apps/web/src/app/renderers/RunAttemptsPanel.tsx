@@ -24,7 +24,7 @@ import {
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type JSX, type KeyboardEvent, useMemo } from "react";
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
-import { EmptyState, formatSpan, PropertyList } from "@/app/components/entity";
+import { EmptyState, PropertyList } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { listExecutionColumns, listExecutionDetails } from "@/app/registry";
@@ -45,6 +45,7 @@ import { normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
 import type { ExecutionRowData } from "@/lib/contribution-types";
+import { formatDuration } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   artifactsLink: {
@@ -427,7 +428,7 @@ export const RunAttemptsPanel = ({
                     layoutStyles.runAttemptsPanelTableCell3,
                   )}
                 >
-                  {seconds === null ? "—" : formatSpan(seconds)}
+                  {seconds === null ? "—" : formatDuration(seconds)}
                 </TableCell>
                 <TableCell
                   className={mergeClasses(

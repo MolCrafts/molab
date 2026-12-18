@@ -4,11 +4,10 @@
 // a clock, and the run result. Comparison with siblings lives in `runCompare`.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan } from "@/app/components/entity";
 import { executionErrorText } from "@/app/renderers/run/executionFailure";
 import { normalizeStatus, STATUS, type StatusKey } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { parseInstant } from "@/lib/format-time";
+import { formatClock, formatDuration, formatNumber, parseInstant } from "@/lib/format";
 import type { TaskGraphJson, TaskNodeJson } from "@/plugins/workflow/task-graph-ir";
 
 /** A journal status (`completed`, `skipped`, none yet) in the vocabulary. */
@@ -23,15 +22,8 @@ const stringOf = (value: unknown): string | null =>
 export const attemptTarget = (execution: ExecutionRecordSummary | undefined): string | null =>
   stringOf(execution?.executor?.target) ?? stringOf(execution?.executor?.backend);
 
-const pad2 = (value: number): string => value.toString().padStart(2, "0");
-
 /** A wall-clock time as `14:51`, or null. */
-export const clockOf = (iso: string | null | undefined): string | null => {
-  const at = parseInstant(iso);
-  if (at === null) return null;
-  const date = new Date(at);
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
+export const clockOf = (iso: string | null | undefined): string | null => formatClock(iso) || null;
 
 /** Wall time of one attempt in seconds; in-flight work counts up to `now`. */
 export const attemptSeconds = (
@@ -50,14 +42,6 @@ export interface ResultFigure {
   value: string;
 }
 
-/** A result number as a person reads it: 1.50e-4, 300.48, 51. */
-export const formatFigure = (value: number): string => {
-  if (Number.isInteger(value)) return value.toLocaleString("en-US");
-  const abs = Math.abs(value);
-  if (abs !== 0 && (abs < 1e-2 || abs >= 1e6)) return value.toExponential(2);
-  return Number(value.toPrecision(5)).toString();
-};
-
 /** Scalar results the attempt reported, numbers first; structured values stay on their tab. */
 export const resultFigures = (results: Record<string, unknown> | undefined): ResultFigure[] =>
   Object.entries(results ?? {})
@@ -67,7 +51,7 @@ export const resultFigures = (results: Record<string, unknown> | undefined): Res
     )
     .map(([key, value]) => ({
       key,
-      value: typeof value === "number" ? formatFigure(value) : String(value),
+      value: typeof value === "number" ? formatNumber(value) : String(value),
     }));
 
 export interface RunResultExecution {
@@ -167,7 +151,7 @@ export const runVerdict = (
   const status = normalizeStatus(attempt.status);
   const word = STATUS[status].word;
   const seconds = attemptSeconds(attempt, now);
-  const took = seconds === null ? null : formatSpan(seconds);
+  const took = seconds === null ? null : formatDuration(seconds);
   const tasks = graph?.task_configs ?? [];
   const done = tasks.filter((task) => taskStatus(task) === "succeeded").length;
   const reused = tasks.filter((task) => taskStatus(task) === "cached").length;
@@ -307,7 +291,7 @@ export const taskClock = (
       end,
       note,
       tip: [
-        `${taskName(task)} · ${STATUS[status].word}${seconds === null ? "" : ` · ${formatSpan(seconds)}`}`,
+        `${taskName(task)} · ${STATUS[status].word}${seconds === null ? "" : ` · ${formatDuration(seconds)}`}`,
         task.type,
         task.error ?? "",
       ]

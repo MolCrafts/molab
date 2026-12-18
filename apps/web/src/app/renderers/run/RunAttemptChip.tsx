@@ -18,7 +18,7 @@ import { CheckmarkRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import type { ExecutionRecordSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 import { MODE_WORD, runResultExecution } from "./runStory";
 
 const useLayoutStyles = makeStyles({

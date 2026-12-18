@@ -29,7 +29,7 @@ import { type JSX, useMemo, useState } from "react";
 import { assetsApi } from "@/api/assets";
 import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetResponse";
 import { runsApi } from "@/api/runs";
-import { formatSpan, TemplateCard } from "@/app/components/entity";
+import { TemplateCard } from "@/app/components/entity";
 import { asSpec } from "@/app/components/entity/gauges/vega/common";
 import { metricItems, metricValue, reportedTaskProgress } from "@/app/renderers/run/runMetrics";
 import { runTasks, taskClockRows, taskCounts } from "@/app/renderers/run/runTasks";
@@ -41,6 +41,7 @@ import {
   listMetricReaderContributions,
   useContributionGeneration,
 } from "@/lib/contribution-runtime";
+import { formatDuration } from "@/lib/format";
 import { isPluginEnabled } from "@/lib/plugin-preferences";
 import { figureSeries, fileColors, fileLabels, groupPanels } from "@/plugins/molplot/figure-model";
 import { SeriesPanel } from "@/plugins/molplot/MolplotPanels";
@@ -340,7 +341,7 @@ export const ExecutionMonitor = ({ ids }: ExecutionMonitorProps): JSX.Element =>
         status: task.status,
         selected: selected?.id === task.id,
         execution: {
-          elapsed: task.seconds === null ? null : formatSpan(task.seconds),
+          elapsed: task.seconds === null ? null : formatDuration(task.seconds),
           progress: progress.get(task.id),
         },
       },

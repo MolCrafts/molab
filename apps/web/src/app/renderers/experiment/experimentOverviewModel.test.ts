@@ -29,7 +29,7 @@ describe("overviewTiles", () => {
       caption: "3 × 2 parameter grid",
     });
     // Six attempts of five minutes each.
-    expect(tile(runs, "wall")).toMatchObject({ value: "30m", caption: "median 5m per run" });
+    expect(tile(runs, "wall")).toMatchObject({ value: "30 m", caption: "median 5 m per run" });
   });
 
   it("counts only finished runs as progress and names what stopped", () => {

@@ -5,7 +5,7 @@
 // particular experiment.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan, quantile, type ScheduleItem } from "@/app/components/entity";
+import { quantile, type ScheduleItem } from "@/app/components/entity";
 import {
   attemptChain,
   constantParameters,
@@ -27,7 +27,7 @@ import {
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 
 export type OverviewRun = Pick<
   RunSummary,
@@ -178,8 +178,8 @@ export const overviewTiles = (
     {
       key: "wall",
       label: "Wall time",
-      value: wall ? formatSpan(wall.total) : "—",
-      caption: wall ? `median ${formatSpan(wall.medianPerRun)} per run` : undefined,
+      value: wall ? formatDuration(wall.total) : "—",
+      caption: wall ? `median ${formatDuration(wall.medianPerRun)} per run` : undefined,
     },
     {
       key: "activity",

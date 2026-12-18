@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { varyingParameterKeys } from "@/app/renderers/entityWorkbenchData";
+import { buildRunLabel, formatNumber } from "@/lib/format";
 
 /** Key suffix → unit as printed. Case-sensitive: `_K` is kelvin, `_k` is not. */
 const UNIT_SUFFIXES: Readonly<Record<string, string>> = {
@@ -42,19 +43,6 @@ export const parameterUnit = (key: string): string | null => {
 
 const SEPARATOR = " · ";
 
-/** A number as a person reads it in a title: 2, 0.5, 1e-3, 500 000. */
-const formatNumber = (value: number): string => {
-  if (Number.isInteger(value)) {
-    return Math.abs(value) >= 10_000
-      ? value.toLocaleString("en-US").replace(/,/g, " ")
-      : String(value);
-  }
-  const abs = Math.abs(value);
-  return abs !== 0 && (abs < 1e-3 || abs >= 1e6)
-    ? value.toExponential(2).replace(/\.?0+e/, "e")
-    : String(Number(value.toPrecision(4)));
-};
-
 /** A parameter value with its unit; the key only where the value alone would be ambiguous. */
 export const formatParameter = (key: string, value: unknown): string => {
   if (typeof value === "number") {
@@ -63,7 +51,7 @@ export const formatParameter = (key: string, value: unknown): string => {
   }
   if (typeof value === "boolean") return value ? key : `no ${key}`;
   if (typeof value === "string") return value === "" ? `${key} ""` : value;
-  if (value === null || value === undefined) return `${key} —`;
+  if (value === null || value === undefined) return key;
   try {
     return `${key} ${JSON.stringify(value)}`;
   } catch {
@@ -78,7 +66,7 @@ export const formatParameterValue = (key: string, value: unknown): string => {
     return unit ? `${formatNumber(value)} ${unit}` : formatNumber(value);
   }
   if (typeof value === "string") return value;
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return "";
   try {
     return JSON.stringify(value);
   } catch {
@@ -98,6 +86,9 @@ export interface TitledRun {
 /** The title of a run, given the keys that vary in its experiment. */
 export const titleOf = (run: TitledRun, varying: readonly string[]): string => {
   const parameters = run.parameters ?? {};
+  // A run that names its kind or subject is called by the one label builder.
+  const built = buildRunLabel(parameters).label;
+  if (built) return built;
   const parts = varying
     .filter((key) => key in parameters)
     .map((key) => formatParameter(key, parameters[key]));

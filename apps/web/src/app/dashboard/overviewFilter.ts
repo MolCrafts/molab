@@ -6,7 +6,7 @@
 
 import { runExecutorFacet } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 
 export interface OverviewFilter {
   /** Epoch ms, inclusive. */

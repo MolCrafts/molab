@@ -6,8 +6,7 @@
 
 import type { AttemptFile, FileTypeMatcher } from "@molcrafts/molab-plugin";
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import { formatDateTime } from "@/lib/datetime";
-import { parseInstant } from "@/lib/format-time";
+import { formatClock, formatDate, formatDateTime, parseInstant } from "@/lib/format";
 
 /**
  * Scheduler evidence, flat under the attempt's `jobs/` (`execution_dirs.JOBS`):
@@ -107,10 +106,9 @@ export interface Lifetime {
 /** Labels closer than this share one, so they never print over each other. */
 const LABEL_GAP = 0.2;
 
-const clock = (iso: string, first: string): string => {
-  const full = formatDateTime(iso);
-  return full.slice(0, 10) === formatDateTime(first).slice(0, 10) ? full.slice(11) : full;
-};
+/** "14:10" on the first point's day, "18 Dec 09:41" on another. */
+const clock = (iso: string, first: string): string =>
+  formatDate(iso) === formatDate(first) ? formatClock(iso) : formatDateTime(iso);
 
 /**
  * The job's lifetime from the times the record holds: submitted (the record is

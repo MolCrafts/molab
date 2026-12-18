@@ -23,6 +23,7 @@ import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
 import type { ServedWorkspaceSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
 import { useStatusMessage } from "@/hooks/useStatusMessage";
+import { formatRelative } from "@/lib/format";
 import { reportStatus } from "@/lib/status-report";
 
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
@@ -55,15 +56,6 @@ export interface WorkbenchStatusStripProps {
 }
 
 const LOADING_TIP = "Loading workspace…";
-
-const relativeAge = (since: Date, now: number): string => {
-  const seconds = Math.max(0, Math.round((now - since.getTime()) / 1000));
-  if (seconds < 45) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
-};
 
 interface CacheStatus {
   cached: boolean;
@@ -366,7 +358,7 @@ export const WorkbenchStatusStrip = ({
           !unreachable &&
           lastSyncedAt && (
             <span title={lastSyncedAt.toLocaleTimeString()}>
-              Synced {relativeAge(lastSyncedAt, Date.now())}
+              Synced {formatRelative(lastSyncedAt)}
             </span>
           )
         )}

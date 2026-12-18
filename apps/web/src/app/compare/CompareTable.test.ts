@@ -70,7 +70,7 @@ describe("parameterRows", () => {
 
   it("fills a run missing a parameter with a dash rather than dropping the row", () => {
     const rows = parameterRows([entry("a", { block: 4096 }), entry("b", {})]);
-    expect(rows[0].values).toEqual(["4.096e+3", "—"]);
+    expect(rows[0].values).toEqual(["4\u2009100", "—"]);
   });
 });
 
@@ -95,12 +95,12 @@ describe("metricRows", () => {
       [runRow("a", [oneOff("nograd_e_seconds", 1.5)]), runRow("b", [oneOff("n_atoms", 10)])],
       columns,
     );
-    expect(rows.find((r) => r.key === "nograd_e_seconds")?.values).toEqual(["1.500", "—"]);
+    expect(rows.find((r) => r.key === "nograd_e_seconds")?.values).toEqual(["1.5", "—"]);
   });
 
   it("reports a series by its last value, and says how many points it had", () => {
     const rows = metricRows([runRow("a", [curve("loss", [9, 5, 2])])], [columns[0]]);
-    expect(rows[0].values).toEqual(["2.000"]);
+    expect(rows[0].values).toEqual(["2"]);
     expect(rows[0].counts).toEqual([3]);
     // A one-off scalar's count stays 1, so it is not read as a series.
     expect(metricRows([runRow("a", [oneOff("n_atoms", 10)])], [columns[0]])[0].counts).toEqual([1]);
@@ -111,7 +111,7 @@ describe("metricRows", () => {
       [runRow("b", [oneOff("x", 2)]), runRow("a", [oneOff("x", 1)])],
       columns,
     );
-    expect(rows[0].values).toEqual(["1.000", "2.000"]);
+    expect(rows[0].values).toEqual(["1", "2"]);
   });
 });
 

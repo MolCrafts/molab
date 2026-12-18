@@ -4,7 +4,6 @@
 // timeline rows, attention, definition). Pure: no React, no queries.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan } from "@/app/components/entity";
 import { executionErrorText, isFailureStatus } from "@/app/renderers/run/executionFailure";
 import { type ComparedRun, parameterRows } from "@/app/renderers/run/runCompare";
 import {
@@ -21,7 +20,7 @@ import {
   type StatusKey,
 } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary } from "@/app/types";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
 /** One workflow task of the attempt the page shows. */
@@ -283,7 +282,7 @@ export const overviewTiles = (
     {
       key: "wall",
       label: "Wall time",
-      value: seconds === null ? "—" : formatSpan(seconds),
+      value: seconds === null ? "—" : formatDuration(seconds),
       ...(attemptTarget(attempt) ? { caption: attemptTarget(attempt) as string } : {}),
     },
     activity
@@ -326,7 +325,7 @@ export const taskClockRows = (
       note,
       tip: [
         `${task.label} · ${STATUS[task.status].word}${
-          task.seconds === null ? "" : ` · ${formatSpan(task.seconds)}`
+          task.seconds === null ? "" : ` · ${formatDuration(task.seconds)}`
         }`,
         task.executor ?? "",
         task.error ?? "",
@@ -435,14 +434,6 @@ export const runDefinition = (
     workflow: workflowChain(tasks),
     attempts: history.map((execution) => `${execution.executionId} · ${execution.mode}`),
   };
-};
-
-/** `sha256:1a2b…9f0e`: enough of a digest to tell two apart. */
-export const shortHash = (hash: string): string => {
-  const [scheme, digest] = hash.includes(":") ? hash.split(":", 2) : ["", hash];
-  const body = digest ?? "";
-  const short = body.length > 12 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body;
-  return scheme ? `${scheme}:${short}` : short;
 };
 
 /** "3 tasks in 2 steps": how the workflow is arranged. */

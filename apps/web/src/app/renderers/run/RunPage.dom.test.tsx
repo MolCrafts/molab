@@ -259,8 +259,8 @@ describe("RunOverview of a live run with no tasks (a tracked run)", () => {
     // A one-sample metric is a latest value, at its step.
     const latest = html.getByRole("list", { name: "Latest values" }).textContent ?? "";
     expect(latest).toContain("eval/F_RMSE");
-    expect(latest).toContain("231.85");
-    expect(latest).toContain("step 20 001");
+    expect(latest).toContain("232");
+    expect(latest).toContain("step 20\u2009001");
     // A series is a chart whose heading carries its latest value.
     const series = html.getByRole("region", { name: "train/F_RMSE" });
     expect(metrics.contains(series)).toBe(true);
@@ -274,7 +274,7 @@ describe("RunOverview of a live run with no tasks (a tracked run)", () => {
     const tiles = html.getByRole("list", { name: "Headline" }).textContent ?? "";
     expect(tiles).not.toContain("Progress");
     expect(tiles).toContain("Last activity");
-    expect(tiles).toContain("step 20 001");
+    expect(tiles).toContain("step 20\u2009001");
     expect(
       html.container.querySelector('time[datetime="2026-03-01T12:03:00.000Z"]'),
     ).not.toBeNull();

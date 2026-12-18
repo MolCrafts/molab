@@ -67,8 +67,8 @@ import type {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
+import { formatRelative } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
-import { formatRelative } from "@/lib/format-time";
 import { useKnowledgeDocs } from "@/plugins/knowledge/useKnowledgeDocs";
 
 const useLayoutStyles = makeStyles({

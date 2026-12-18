@@ -14,10 +14,10 @@ import {
   facetsOf,
 } from "@/app/components/entity";
 import type { ComparedRun } from "@/app/renderers/run/runCompare";
-import { formatFigure } from "@/app/renderers/run/runStory";
 import { formatParameter } from "@/app/runs/runTitle";
 import { chartGroupOf, statusWord } from "@/app/status/vocabulary";
 import type { MetricRecordSample } from "@/lib/contribution-types";
+import { formatNumber } from "@/lib/format";
 import { type FigureSeries, figureSeries, fileLabels } from "@/plugins/molplot/figure-model";
 import type { SourceRead } from "@/plugins/molplot/read-metrics";
 import { taskOf } from "@/plugins/molplot/scalar-series";
@@ -177,7 +177,7 @@ export const metricValue = (item: MetricItem): string => {
     const count = item.series.points.length;
     return `${count} ${count === 1 ? "point" : "points"}`;
   }
-  return typeof item.value === "number" ? formatFigure(item.value) : String(item.value);
+  return typeof item.value === "number" ? formatNumber(item.value) : String(item.value);
 };
 
 export interface Replicates {
@@ -236,9 +236,9 @@ export const replicateBars = (
         key: run.id,
         label,
         value,
-        printed: formatFigure(value),
+        printed: formatNumber(value),
         status: chartGroupOf(run.status),
-        tip: `${label} · ${item.metric} ${formatFigure(value)} · ${statusWord(run.status)}`,
+        tip: `${label} · ${item.metric} ${formatNumber(value)} · ${statusWord(run.status)}`,
       },
     ];
   });
@@ -249,9 +249,9 @@ export const replicateBars = (
       key: self.id,
       label,
       value: item.value,
-      printed: formatFigure(item.value),
+      printed: formatNumber(item.value),
       status: chartGroupOf(self.status),
-      tip: `${label} · ${item.metric} ${formatFigure(item.value)}`,
+      tip: `${label} · ${item.metric} ${formatNumber(item.value)}`,
     },
     ...others,
   ];

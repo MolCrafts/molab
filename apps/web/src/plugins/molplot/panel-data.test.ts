@@ -64,7 +64,7 @@ describe("panelRows", () => {
   it("draws steps on the x axis, with a tooltip naming line, step and value", () => {
     const rows = panelRows(panel(false), style({ smoothing: 0 }));
     expect(rows.map((row) => row.x)).toEqual([0, 10, 20]);
-    expect(rows[0].tip).toBe("temperature · step 0 · 10.00");
+    expect(rows[0].tip).toBe("temperature · step 0 · 10");
     expect(rows[0].dash).toBe("1");
   });
 

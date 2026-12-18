@@ -7,7 +7,7 @@
 import { runActivityAt, runFinishedAt, runPresentationStatus } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { chartGroupOf, isActiveStatus, needsAttention } from "@/app/status/vocabulary";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 
 export const FINISHED_WINDOW_MS = 24 * 60 * 60 * 1000;
 

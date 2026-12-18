@@ -16,9 +16,8 @@ import {
   type StatusCounts,
   toneColor,
 } from "@/app/status/vocabulary";
-
+import { formatDuration } from "@/lib/format";
 import { StatusDistribution } from "./Dashboard";
-import { formatSpan } from "./gauges/scale";
 import { BarInstrument } from "./InstrumentChart";
 
 const useLayoutStyles = makeStyles({
@@ -420,7 +419,7 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
           const fill = item.status
             ? toneColor(chartGroup(item.status).tone)
             : tokens.colorNeutralStroke1;
-          const duration = start === null ? "" : formatSpan(Math.max(0, end - start) / 1000);
+          const duration = start === null ? "" : formatDuration(Math.max(0, end - start) / 1000);
           const statusWord = CHART_GROUPS.find((group) => group.id === item.status)?.label ?? null;
           const title = [item.label, item.detail, statusWord, duration]
             .filter((part) => part != null && part !== "")

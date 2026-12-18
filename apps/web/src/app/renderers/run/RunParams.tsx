@@ -18,6 +18,7 @@ import {
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { runLabel } from "@/app/runs/runTitle";
 import type { AssetSummary, RunSummary } from "@/app/types";
+import { shortHash } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   section: {
@@ -203,13 +204,6 @@ const roleNote = (row: ParameterRow): string =>
       : row.differs
         ? "swept · differs from the baseline"
         : "swept · same as the baseline";
-
-const shortHash = (hash: string): string => {
-  const [scheme, digest] = hash.includes(":") ? hash.split(":", 2) : ["", hash];
-  const body = digest ?? "";
-  const short = body.length > 12 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body;
-  return scheme ? `${scheme}:${short}` : short;
-};
 
 export const RunParams = ({
   run,

@@ -12,7 +12,7 @@ import type {
   OverviewTile,
   TimeBucket,
 } from "@/app/components/entity";
-import { formatSpan, timeBuckets } from "@/app/components/entity";
+import { timeBuckets } from "@/app/components/entity";
 import { durationPointsOf } from "@/app/dashboard/dashboardWidgets";
 import { runPresentationStatus } from "@/app/runs/projections";
 import { runLabel } from "@/app/runs/runTitle";
@@ -30,7 +30,7 @@ import {
   statusWord,
   toneColor,
 } from "@/app/status/vocabulary";
-import { formatRelative, parseInstant } from "@/lib/format-time";
+import { formatDuration, formatRelative, parseInstant } from "@/lib/format";
 
 /** What the model needs of an experiment. */
 export interface ExperimentInput {
@@ -221,7 +221,7 @@ export const overviewTilesOf = (
   {
     key: "wall",
     label: "Wall time",
-    value: facts.wallSeconds === null ? "—" : formatSpan(facts.wallSeconds),
+    value: facts.wallSeconds === null ? "—" : formatDuration(facts.wallSeconds),
     caption:
       facts.finishedRuns === 0 ? "no finished runs" : `${count(facts.finishedRuns, RUN)} finished`,
   },
@@ -396,8 +396,8 @@ export const wallBarsOf = (facts: readonly ExperimentFacts[]): CountBar[] =>
             key: fact.id,
             label: fact.name,
             value: fact.wallSeconds,
-            readout: formatSpan(fact.wallSeconds),
-            tip: `${fact.name} · ${formatSpan(fact.wallSeconds)} over ${count(fact.finishedRuns, RUN)}`,
+            readout: formatDuration(fact.wallSeconds),
+            tip: `${fact.name} · ${formatDuration(fact.wallSeconds)} over ${count(fact.finishedRuns, RUN)}`,
           },
         ],
   );

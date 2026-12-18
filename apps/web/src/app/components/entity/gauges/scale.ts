@@ -11,21 +11,6 @@ const DURATION_STEPS = [
   604800,
 ] as const;
 
-/** A duration a person reads at a glance: "2.4s", "48m", "1h 28m", "3d 4h". */
-export const formatSpan = (seconds: number): string => {
-  if (!Number.isFinite(seconds) || seconds < 0) return "—";
-  if (seconds < 10) return `${Number(seconds.toFixed(1))}s`;
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const restMinutes = minutes % 60;
-  if (hours < 24) return restMinutes === 0 ? `${hours}h` : `${hours}h ${restMinutes}m`;
-  const days = Math.floor(hours / 24);
-  const restHours = hours % 24;
-  return restHours === 0 ? `${days}d` : `${days}d ${restHours}h`;
-};
-
 export const quantile = (sorted: readonly number[], fraction: number): number => {
   if (sorted.length === 0) return 0;
   const index = (sorted.length - 1) * fraction;

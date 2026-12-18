@@ -41,8 +41,8 @@ describe("compare model", () => {
   it("lists results with a dash where a run has none, then time", () => {
     const rows = resultRows(columns);
     expect(rows.map((row) => row.key)).toEqual(["energy_drift", "frames", "time"]);
-    expect(rows[0]?.values).toEqual(["3.75e-5", "1.50e-4", "—"]);
+    expect(rows[0]?.values).toEqual(["3.75e-5", "0.00015", "—"]);
     expect(rows[0]?.differs).toEqual([false, true, false]);
-    expect(rows[2]?.values).toEqual(["20m", "35m", "58m"]);
+    expect(rows[2]?.values).toEqual(["20 m", "35 m", "58 m"]);
   });
 });

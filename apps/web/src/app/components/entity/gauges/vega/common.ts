@@ -58,13 +58,6 @@ export const heldEmphasis = {
 
 export const tooltip = { field: "tip", type: "nominal", title: "tooltip" } as const;
 
-/** Seconds as a person reads them, in a Vega expression: 45s · 12m · 1h 20m · 2.5d. */
-export const SPAN_EXPR = (value: string): string =>
-  `${value} < 60 ? format(${value}, '.0f') + 's' : ` +
-  `${value} < 3600 ? format(${value} / 60, '.0f') + 'm' : ` +
-  `${value} < 86400 ? floor(${value} / 3600) + 'h' + (${value} % 3600 >= 60 ? ' ' + format((${value} % 3600) / 60, '.0f') + 'm' : '') : ` +
-  `format(${value} / 86400, '.1f') + 'd'`;
-
 export const baseConfig = (p: OverviewPalette) => ({
   font: p.font,
   background: "transparent",

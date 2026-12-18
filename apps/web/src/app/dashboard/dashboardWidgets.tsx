@@ -16,7 +16,6 @@ import {
   DurationDots,
   type DurationPoint,
   type DurationSeries,
-  formatSpan,
   timeBuckets,
   type UnitMark,
 } from "@/app/components/entity";
@@ -40,7 +39,7 @@ import {
   needsAttention,
   type StatusCounts,
 } from "@/app/status/vocabulary";
-import { parseInstant } from "@/lib/format-time";
+import { formatDuration, parseInstant } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   caption: {
@@ -172,7 +171,7 @@ export const inFlightMarks = (
     .sort((left, right) => rank(right) - rank(left))
     .map(({ run, execution, group, elapsed }) => {
       const name = `${runLabel(run)} · ${execution.executionId}`;
-      const age = elapsed === null ? "" : ` ${formatSpan(elapsed)}`;
+      const age = elapsed === null ? "" : ` ${formatDuration(elapsed)}`;
       if (group === "queued") {
         return {
           key: `${runKey(run)}:${execution.executionId}`,

@@ -7,6 +7,7 @@
  * processed ones so the raw trace can sit faded behind the smoothed line.
  */
 
+import { formatDateTime, formatStep } from "@/lib/format";
 import { normalizeSeries } from "./aggregateSeries";
 import type { PanelLine, PanelModel } from "./figure-model";
 import {
@@ -123,7 +124,7 @@ export const processLine = (
 };
 
 const xLabel = (x: number, axis: XAxis): string =>
-  axis === "time" ? new Date(x).toLocaleString() : `step ${x}`;
+  axis === "time" ? formatDateTime(x) : `step ${formatStep(x)}`;
 
 const lineRows = (line: PanelLine, normalised: boolean, style: MolplotStyle): PanelRow[] => {
   // A Time axis draws only what measured a wall clock; a position is no time.

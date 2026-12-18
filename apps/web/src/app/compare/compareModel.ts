@@ -4,9 +4,8 @@
 // where every run agrees is “identical” and hidden until asked for.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { formatSpan } from "@/app/components/entity";
-import { formatFigure } from "@/app/renderers/run/runStory";
 import { formatParameterValue } from "@/app/runs/runTitle";
+import { formatDuration, formatNumber } from "@/lib/format";
 
 export interface ComparedColumn {
   key: string;
@@ -91,14 +90,14 @@ export const resultRows = (columns: readonly ComparedColumn[], baseline = 0): Co
       rowOf(
         key,
         columns.map((column) => column.results?.[key]),
-        (value) => (typeof value === "number" ? formatFigure(value) : String(value)),
+        (value) => (typeof value === "number" ? formatNumber(value) : String(value)),
         baseline,
       ),
     ),
     rowOf(
       "time",
       columns.map((column) => (column.seconds === null ? null : Math.round(column.seconds))),
-      (value) => formatSpan(value as number),
+      (value) => formatDuration(value as number),
       baseline,
     ),
   ];

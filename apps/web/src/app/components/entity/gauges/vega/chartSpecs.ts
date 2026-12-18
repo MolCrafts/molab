@@ -4,8 +4,8 @@
 // hover/pick grammar as the instruments. Pure: no React, no DOM.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { durationExpr } from "@/lib/format";
 import type { VegaLiteSpec } from "@/plugins/molplot";
-
 import {
   asSpec,
   baseConfig,
@@ -14,7 +14,6 @@ import {
   hoverParam,
   MONO as MONO_FONT,
   type OverviewPalette,
-  SPAN_EXPR,
   tooltip,
 } from "./common";
 import type { DurationAxis } from "./instrumentSpecs";
@@ -237,7 +236,7 @@ export const durationSpec = (
     scale: { type: axis.log ? "log" : "linear", domain: axis.domain, nice: false, zero: false },
     axis: {
       values: axis.ticks,
-      labelExpr: SPAN_EXPR("datum.value"),
+      labelExpr: durationExpr("datum.value"),
       grid: true,
       gridOpacity: 0.6,
       domain: false,
@@ -278,7 +277,10 @@ export const durationSpec = (
       {
         transform: [
           ...perGroup([{ op: "median", as: "median" }]),
-          { calculate: `datum.group + ' · median ' + (${SPAN_EXPR("datum.median")})`, as: "tip" },
+          {
+            calculate: `datum.group + ' · median ' + (${durationExpr("datum.median")})`,
+            as: "tip",
+          },
         ],
         mark: { type: "tick", thickness: 2, size: 22, color: p.ink },
         encoding: { y: { ...y, field: "gorder" }, x: { ...x, field: "median" }, tooltip },

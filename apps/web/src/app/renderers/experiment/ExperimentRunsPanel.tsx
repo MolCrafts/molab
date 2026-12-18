@@ -55,7 +55,6 @@ import { RunSeriesChart } from "@/app/renderers/experiment/RunSeriesChart";
 import { seriesKeys } from "@/app/renderers/experiment/runSeriesModel";
 import { MAX_SERIES_RUNS, useRunSeries } from "@/app/renderers/experiment/useRunSeries";
 import { keyMetric } from "@/app/renderers/run/runCompare";
-import { formatFigure } from "@/app/renderers/run/runStory";
 import { useRunSiblings } from "@/app/renderers/run/useRunSiblings";
 import { filterRuns } from "@/app/runs/runsFilter";
 import { runLabel } from "@/app/runs/runTitle";
@@ -64,6 +63,7 @@ import { planSelection, type SelectionPlan } from "@/app/runs/selectionVerbs";
 import { STATUS } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { formatNumber } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   pick: {
@@ -425,7 +425,7 @@ export const ExperimentRuns = ({
       valueLabel={view === "plots" ? (metric ?? "status") : "status"}
       renderValue={(item) => {
         const result = view === "plots" && metric ? results.get(item.id)?.[metric] : undefined;
-        return typeof result === "number" ? formatFigure(result) : STATUS[item.status].word;
+        return typeof result === "number" ? formatNumber(result) : STATUS[item.status].word;
       }}
       swatchOf={view === "plots" ? (item) => colors.get(item.id) : undefined}
       onOpen={(item) => {

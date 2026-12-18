@@ -16,7 +16,6 @@ import {
   ChoiceToggle,
   DataTable,
   type DataTableColumn,
-  formatSpan,
   GaugeSection,
   MixChart,
   OverviewTemplate,
@@ -54,6 +53,7 @@ import type { ExperimentSummary, RunSummary } from "@/app/types";
 import { KeyValueTag } from "@/components/KeyValueTag";
 import { RelativeTime } from "@/components/RelativeTime";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatDuration } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   grid: {
@@ -193,7 +193,7 @@ const useListColumns = (): DataTableColumn<RunListRow>[] => {
       align: "right",
       cell: (row) => (
         <span className={layoutStyles.number}>
-          {row.seconds === null ? "—" : formatSpan(row.seconds)}
+          {row.seconds === null ? "—" : formatDuration(row.seconds)}
         </span>
       ),
     },

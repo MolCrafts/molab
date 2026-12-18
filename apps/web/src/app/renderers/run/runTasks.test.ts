@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import type { ExecutionRecordSummary } from "@/app/types";
+import { shortHash } from "@/lib/format";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 import {
   dependencyOrder,
@@ -8,7 +9,6 @@ import {
   runAttention,
   runDefinition,
   runTasks,
-  shortHash,
   structureReadout,
   taskClockRows,
   taskCounts,
@@ -140,7 +140,7 @@ describe("runTasks", () => {
       unit: "tasks",
       caption: "1 reused from cache · 1 failed",
     });
-    expect(tiles[1]).toMatchObject({ value: "5m", caption: "hpc" });
+    expect(tiles[1]).toMatchObject({ value: "5 m", caption: "hpc" });
     expect(tiles[2]?.caption).toBe("c failed");
     expect(tiles[2]?.instant).toBeTruthy();
   });
