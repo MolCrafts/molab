@@ -1,6 +1,6 @@
 /**
  * Layout shared by the experiment tabs: the page inset, section headings
- * (16 / semibold, a muted 12 caption beside), hairline lists, muted text and
+ * (14 / semibold, a muted 12 caption beside), hairline lists, muted text and
  * job ids in muted monospace. Fluent tokens only; no cards, no grey panels.
  */
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
@@ -29,8 +29,8 @@ export const useExperimentLayout = makeStyles({
     gap: tokens.spacingHorizontalS,
     margin: "0",
     minHeight: "32px",
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
     fontWeight: tokens.fontWeightSemibold,
   },
   headingRow: {

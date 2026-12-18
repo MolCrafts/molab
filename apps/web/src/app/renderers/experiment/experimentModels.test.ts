@@ -140,8 +140,8 @@ describe("experimentMetricsModel", () => {
   });
 
   it("says which parameters differ between the compared runs", () => {
-    expect(parameterDiffSentence(parameterDiff(facts.slice(0, 2)))).toBe(
-      "Parameters that differ: job, system. Same kind, min_step and tol.",
+    expect(parameterDiffSentence(parameterDiff(facts.slice(0, 2), "system"))).toBe(
+      "Parameters that differ: system, job. Same kind, min_step and tol.",
     );
   });
 });

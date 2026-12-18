@@ -314,7 +314,7 @@ export const ExperimentViewer = ({
       value: "runs",
       label: "Runs",
       icon: TableRegular,
-      count: runs.length,
+      count: loadingRuns ? undefined : runs.length,
       content: loadingRuns ? (
         loading
       ) : (
@@ -389,7 +389,10 @@ export const ExperimentViewer = ({
       value: "knowledge",
       label: "Knowledge",
       icon: DocumentTextRegular,
-      count: knowledge.docs.length,
+      count:
+        (knowledge.loading && knowledge.docs.length === 0) || knowledge.error
+          ? undefined
+          : knowledge.docs.length,
       content: (
         <div className={layoutStyles.column}>
           <ExperimentNotebook
@@ -404,7 +407,7 @@ export const ExperimentViewer = ({
       value: "assets",
       label: "Assets",
       icon: LibraryRegular,
-      count: assets.listed.length,
+      count: assets.loading ? undefined : assets.listed.length,
       content: <ExperimentStructures runs={runs} />,
     },
   ];

@@ -113,7 +113,10 @@ test("C8.1 C5.5 C8.2 ticked runs open the experiment's Metrics comparing them, b
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
   }
-  await page.getByRole("button", { name: /^Remove / }).first().press("Enter");
+  await page
+    .getByRole("button", { name: /^Remove / })
+    .first()
+    .press("Enter");
   await expect(page.getByRole("heading", { name: "Comparing 1 run" })).toBeVisible();
   await page.getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: /^Comparing/ })).toHaveCount(0);

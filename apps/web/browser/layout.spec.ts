@@ -383,7 +383,6 @@ for (const width of [1440, 2560]) {
         const status = await bounds(job.locator(".fui-Badge"));
         expect(status.right <= text.left || status.bottom <= text.top).toBeTruthy();
       });
-
     });
   }
 }

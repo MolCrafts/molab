@@ -56,6 +56,7 @@ const useLayoutStyles = makeStyles({
     paddingInline: tokens.spacingHorizontalS,
     paddingBlock: tokens.spacingVerticalSNudge,
     textAlign: "left",
+    fontWeight: tokens.fontWeightRegular,
   },
   text: {
     backgroundColor: tokens.colorBrandBackground2,
@@ -92,11 +93,24 @@ const useLayoutStyles = makeStyles({
     justifyContent: "flex-start",
     gap: tokens.spacingHorizontalS,
     width: "100%",
+    minWidth: "0",
     paddingInline: tokens.spacingHorizontalXS,
     fontWeight: tokens.fontWeightSemibold,
+    textAlign: "start",
+    whiteSpace: "nowrap",
   },
-  runName: { fontSize: tokens.fontSizeBase300 },
-  assets: { listStyle: "none", margin: "0", paddingInlineStart: tokens.spacingHorizontalXXL },
+  runName: {
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    fontSize: tokens.fontSizeBase200,
+  },
+  assets: {
+    listStyle: "none",
+    margin: "0",
+    marginBlockEnd: tokens.spacingVerticalS,
+    paddingInlineStart: tokens.spacingHorizontalXL,
+  },
   assetName: {
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -139,7 +153,16 @@ interface ListedAsset {
   artifactId: string;
   /** "extxyz · 35.1 MB", "PNG · 344 KB". */
   detail: string;
+  /** The title under its run: without the run's system prefix and the extension the detail names. */
+  shortLabel: string;
 }
+
+/** "peo_dp5_n4-T250-frames.extxyz" under a peo_dp5_n4 run reads "T250-frames". */
+export const assetShortTitle = (title: string, system: string | null): string => {
+  const bare = title.replace(/\.[A-Za-z0-9]{1,8}$/, "");
+  const short = system && bare.startsWith(`${system}-`) ? bare.slice(system.length + 1) : bare;
+  return short || title;
+};
 
 const latestExecutionId = (run: RunSummary): string | null =>
   run.executionHistory.at(-1)?.executionId ?? null;
@@ -195,6 +218,10 @@ export const useExperimentAssets = (
           label: asset.title,
           artifactId: asset.id,
           detail: assetDetail(asset.title, asset.file, asset.size),
+          shortLabel: assetShortTitle(
+            asset.title,
+            typeof run.parameters?.system === "string" ? run.parameters.system : null,
+          ),
         });
       }
     });
@@ -314,7 +341,7 @@ export const ExperimentStructures = ({ runs }: { runs: readonly RunSummary[] }):
                                   : layoutStyles.experimentStructuresText,
                               )}
                             >
-                              <span className={layoutStyles.assetName}>{row.label}</span>
+                              <span className={layoutStyles.assetName}>{row.shortLabel}</span>
                               <span className={layoutStyles.caption}>{row.detail}</span>
                             </Button>
                           </li>

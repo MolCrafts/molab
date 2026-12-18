@@ -8,7 +8,7 @@
 
 import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFacts";
 import type { RunSeries } from "@/app/renderers/experiment/runSeriesModel";
-import { type ChartMode, categoryColor, temperatureColor } from "@/lib/chart-tokens";
+import { CHART_NEUTRAL, type ChartMode, categoryColor, temperatureColor } from "@/lib/chart-tokens";
 import { buildTreeRowLabel, formatStepShort, sharedSystemPrefix } from "@/lib/format";
 import {
   type FigureSeries,
@@ -152,7 +152,7 @@ const figureSeries = (
 });
 
 /** The ink of the "eval ± sd" swatch: neutral, since every run's dots carry it. */
-const SPREAD_SWATCH = { light: "#616161", dark: "#adadad" } as const;
+const SPREAD_SWATCH = CHART_NEUTRAL;
 
 /**
  * One panel per metric key, one line per run in its group's colour.
@@ -214,7 +214,12 @@ export const metricPanels = (
     };
     // One entry per label: a group of runs is one colour and one name.
     const legend: MetricLegendItem[] = [];
-    for (const line of lines) {
+    // In the colour groups' order (natural: dp5 before dp25), whatever order the runs came in.
+    const rank = new Map(groups.map((group, index) => [group.color, index]));
+    const ordered = options.comparing
+      ? lines
+      : [...lines].sort((a, b) => (rank.get(a.color) ?? 0) - (rank.get(b.color) ?? 0));
+    for (const line of ordered) {
       if (legend.some((item) => item.label === line.label)) continue;
       legend.push({ id: line.id, label: line.label, color: line.color, mark: "line", dash: 0 });
     }
@@ -236,16 +241,20 @@ export interface ParameterDiff {
   same: string[];
 }
 
-/** Of the compared runs' parameters: which differ, and which every run shares. */
-export const parameterDiff = (facts: readonly RunFacts[]): ParameterDiff => {
+/**
+ * Of the compared runs' parameters: which differ, and which every run shares.
+ * The colouring parameter leads, a job id (an identifier) comes last.
+ */
+export const parameterDiff = (facts: readonly RunFacts[], colorBy?: string): ParameterDiff => {
   const keys: string[] = [];
   for (const fact of facts) {
     for (const key of Object.keys(fact.run.parameters ?? {}))
       if (!keys.includes(key)) keys.push(key);
   }
   const differ = varyingKeys(facts);
+  const rank = (key: string): number => (key === colorBy ? 0 : /^jobs?(_ids?)?$/.test(key) ? 2 : 1);
   return {
-    differ: keys.filter((key) => differ.includes(key)),
+    differ: keys.filter((key) => differ.includes(key)).sort((a, b) => rank(a) - rank(b)),
     same: keys.filter((key) => !differ.includes(key)),
   };
 };
@@ -281,3 +290,48 @@ export const latestValue = (run: RunSeries | undefined, key: string): number | n
 /** The metric the Runs table shows: the first chart the Metrics tab draws. */
 export const headlineKey = (runs: readonly RunSeries[]): string | null =>
   panelKeys(runs)[0] ?? null;
+
+/** The 1-2-5 values from `lo` to `hi`: a log axis's ticks (100, 200, 500, 1k). */
+export const logTicks = (lo: number, hi: number): number[] => {
+  if (!(lo > 0) || !(hi >= lo)) return [];
+  const ticks: number[] = [];
+  for (let decade = Math.floor(Math.log10(lo)); decade <= Math.ceil(Math.log10(hi)); decade++) {
+    for (const mantissa of [1, 2, 5]) {
+      const value = mantissa * 10 ** decade;
+      if (value >= lo && value <= hi) ticks.push(Number(value.toPrecision(3)));
+    }
+  }
+  return ticks;
+};
+
+/**
+ * A panel's axes: x from 0 to its last step (or the shared range), and on a
+ * log axis a y range a little outside the data with 1-2-5 ticks, so labels
+ * read 100 · 200 · 500 · 1k rather than every minor tick.
+ */
+export const panelAxes = (
+  rows: readonly { x: number; y: number | null; lo?: number | null; hi?: number | null }[],
+  log: boolean,
+  shared: readonly [number, number] | undefined,
+): {
+  xDomain?: readonly [number, number];
+  yDomain?: readonly [number, number];
+  yValues?: number[];
+} => {
+  const xs = rows.map((row) => row.x).filter(Number.isFinite);
+  const xDomain: readonly [number, number] | undefined =
+    shared ?? (xs.length > 0 ? [Math.min(0, ...xs), Math.max(...xs)] : undefined);
+  if (!log) return xDomain ? { xDomain } : {};
+  const ys = rows
+    .flatMap((row) => [row.y, row.lo ?? null, row.hi ?? null])
+    .filter((value): value is number => typeof value === "number" && value > 0);
+  if (ys.length === 0) return xDomain ? { xDomain } : {};
+  const lo = Math.min(...ys) / 1.25;
+  const hi = Math.max(...ys) * 1.25;
+  const yValues = logTicks(lo, hi);
+  return {
+    ...(xDomain ? { xDomain } : {}),
+    yDomain: [lo, hi],
+    ...(yValues.length > 1 ? { yValues } : {}),
+  };
+};

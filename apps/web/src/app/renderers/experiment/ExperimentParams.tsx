@@ -30,7 +30,7 @@ import type { ExperimentSummary, RunSummary } from "@/app/types";
 const useStyles = makeStyles({
   row: {
     display: "grid",
-    gridTemplateColumns: "152px 72px minmax(0, 1fr) 200px 176px",
+    gridTemplateColumns: "152px 68px minmax(0, 1fr) 176px 152px",
     columnGap: tokens.spacingHorizontalM,
     alignItems: "center",
     minHeight: "36px",

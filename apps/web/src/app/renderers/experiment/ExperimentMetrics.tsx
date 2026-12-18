@@ -41,6 +41,7 @@ import {
   defaultKind,
   type MetricPanel,
   metricPanels,
+  panelAxes,
   parameterDiff,
   parameterDiffSentence,
   varyingKeys,
@@ -62,7 +63,7 @@ import {
 } from "@/plugins/molplot/panel-data";
 import { seriesSpec } from "@/plugins/molplot/panel-spec";
 
-const CHART_HEIGHT = 200;
+const CHART_HEIGHT = 220;
 /** Measurements as measured: no smoothing, no raw trace behind. */
 const STYLE: MolplotStyle = { ...DEFAULT_STYLE, smoothing: 0, raw: false };
 
@@ -99,8 +100,8 @@ const useStyles = makeStyles({
   },
   title: {
     margin: "0",
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
     fontWeight: tokens.fontWeightSemibold,
   },
   chips: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
@@ -112,6 +113,13 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
   },
   plot: { position: "relative" },
+  // Across the top of the plot, as Foundations · Charts draws an overlay legend.
+  legend: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalL,
+    maxWidth: "70%",
+  },
   charts: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXL },
 });
 
@@ -126,13 +134,14 @@ const MetricChart = ({
   const { panel, legend } = model;
   const rows = useMemo(() => panelRows(panel, STYLE), [panel]);
   const data = useMemo(() => ({ rows }), [rows]);
+  const log = logAxis(STYLE, panel);
   const options = {
     height: CHART_HEIGHT,
     time: false,
-    log: logAxis(STYLE, panel),
+    log,
     yLabels: axisLabelExpr(STYLE),
     raw: false,
-    ...(xDomain ? { xDomain } : {}),
+    ...panelAxes(rows, log, xDomain),
   };
   const title = panelTitleOf(panel);
   return (
@@ -146,7 +155,7 @@ const MetricChart = ({
           data={data}
           height={CHART_HEIGHT}
         />
-        <ChartLegend series={legend} minEntries={1} />
+        <ChartLegend series={legend} minEntries={1} className={styles.legend} />
       </div>
     </section>
   );
@@ -217,14 +226,16 @@ export const ExperimentMetrics = ({
   );
   const xDomain = useMemo((): readonly [number, number] | undefined => {
     if (!sharedX) return undefined;
-    const xs = panels.flatMap(({ panel }) =>
-      panel.lines.flatMap((line) => line.series.points.map((point) => point.step)),
-    );
-    return xs.length > 0 ? [Math.min(...xs), Math.max(...xs)] : undefined;
+    let last = Number.NEGATIVE_INFINITY;
+    for (const { panel } of panels) {
+      for (const line of panel.lines)
+        last = Math.max(last, line.series.points.at(-1)?.step ?? last);
+    }
+    return Number.isFinite(last) ? [0, last] : undefined;
   }, [sharedX, panels]);
 
   const prefix = comparePrefix(shown);
-  const diff = comparing ? parameterDiffSentence(parameterDiff(shown)) : "";
+  const diff = comparing ? parameterDiffSentence(parameterDiff(shown, colorBy)) : "";
 
   const toolbar = (
     <div className={styles.toolbar}>
@@ -233,6 +244,7 @@ export const ExperimentMetrics = ({
       </Label>
       <Dropdown
         id={colorById}
+        appearance="underline"
         size="small"
         className={styles.colorBy}
         value={colorBy}

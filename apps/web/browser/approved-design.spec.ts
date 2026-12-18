@@ -129,7 +129,9 @@ for (const [width, height, theme] of [
       const font = (element: Element) => getComputedStyle(element).fontFamily;
       const readingFace = await table.evaluate(font);
       for (const name of ["Run", "Job", "Attempts", "Duration", "Finished"]) {
-        await expect(table.getByRole("columnheader", { name: new RegExp(`^${name}`) })).toHaveCount(1);
+        await expect(table.getByRole("columnheader", { name: new RegExp(`^${name}`) })).toHaveCount(
+          1,
+        );
       }
       await expect(page.getByRole("checkbox", { name: /^Succeeded/ })).toBeVisible();
       const header = await table.getByRole("columnheader", { name: /^Run/ }).evaluate(font);

@@ -38,7 +38,7 @@ export function ViewLabel({
     <>
       {label}
       {dirty && <span role="img" aria-label="Unsaved" className={styles.unsaved} />}
-      {count ? <span className={styles.caption}>{count}</span> : null}
+      {count !== undefined ? <span className={styles.caption}>{count}</span> : null}
     </>
   );
 }

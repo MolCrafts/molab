@@ -81,7 +81,17 @@ const useStyles = makeStyles({
       outlineColor: tokens.colorStrokeFocus2,
     },
   },
-  swatch: { display: "block", height: "8px", borderRadius: tokens.borderRadiusSmall },
+  swatch: {
+    display: "block",
+    boxSizing: "border-box",
+    height: "8px",
+    borderRadius: tokens.borderRadiusSmall,
+  },
+  // Stopped is neutral (decision 1): a hollow bar, not a dark one.
+  stoppedSwatch: {
+    backgroundColor: tokens.colorNeutralBackground6,
+    ...shorthands.border("1px", "solid", tokens.colorNeutralStroke1),
+  },
   attentionRow: {
     display: "grid",
     gridTemplateColumns: "24px minmax(0, 1fr) auto",
@@ -357,8 +367,8 @@ export const ExperimentOverview = ({
                 content={`${statusWord(segment.status)} · ${segment.count} ${segment.count === 1 ? "run" : "runs"}: open them in Runs`}
                 relationship="description"
               >
-                <button
-                  type="button"
+                <Button
+                  appearance="transparent"
                   className={styles.segment}
                   style={{ flexGrow: segment.count, flexBasis: 0 }}
                   onClick={() => onOpenRuns({ status: segment.status })}
@@ -369,10 +379,17 @@ export const ExperimentOverview = ({
                   </span>
                   <span
                     aria-hidden
-                    className={styles.swatch}
-                    style={{ backgroundColor: statusColor(segment.status) }}
+                    className={mergeClasses(
+                      styles.swatch,
+                      segment.status === "stopped" && styles.stoppedSwatch,
+                    )}
+                    style={
+                      segment.status === "stopped"
+                        ? undefined
+                        : { backgroundColor: statusColor(segment.status) }
+                    }
                   />
-                </button>
+                </Button>
               </Tooltip>
             ))}
           </div>

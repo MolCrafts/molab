@@ -29,14 +29,10 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
+  Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import {
-  ArrowDownRegular,
-  ArrowUpRegular,
-  MoreHorizontalRegular,
-  SearchRegular,
-} from "@fluentui/react-icons";
+import { MoreHorizontalRegular, SearchRegular } from "@fluentui/react-icons";
 import { type JSX, type MouseEvent, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
 import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
@@ -287,13 +283,6 @@ export const ExperimentRuns = ({
       }
     >
       {label}
-      {sort.key === key ? (
-        sort.desc ? (
-          <ArrowDownRegular aria-hidden />
-        ) : (
-          <ArrowUpRegular aria-hidden />
-        )
-      ) : null}
     </TableHeaderCell>
   );
 
@@ -329,6 +318,7 @@ export const ExperimentRuns = ({
         <div className={styles.controls}>
           <div className={styles.filterLine}>
             <Input
+              appearance="underline"
               className={styles.filter}
               contentBefore={<SearchRegular aria-hidden />}
               placeholder="Filter runs, e.g. kind:train-monitor system:peo_dp25_n4"
@@ -389,6 +379,7 @@ export const ExperimentRuns = ({
             <span aria-hidden className={styles.divider} />
             {kinds.length > 1 ? (
               <Dropdown
+                appearance="underline"
                 size="small"
                 className={styles.menu}
                 aria-label="Kind"
@@ -408,6 +399,7 @@ export const ExperimentRuns = ({
             ) : null}
             {systems.length > 1 ? (
               <Dropdown
+                appearance="underline"
                 size="small"
                 className={styles.menu}
                 aria-label="System"
@@ -551,15 +543,16 @@ export const ExperimentRuns = ({
                           onClick={(event) => event.stopPropagation()}
                         >
                           <Menu>
-                            <MenuTrigger disableButtonEnhancement>
-                              <MenuButton
-                                appearance="subtle"
-                                size="small"
-                                aria-label={`Actions for ${fact.label}`}
-                                icon={<MoreHorizontalRegular />}
-                                menuIcon={null}
-                              />
-                            </MenuTrigger>
+                            <Tooltip content={`Actions for ${fact.label}`} relationship="label">
+                              <MenuTrigger disableButtonEnhancement>
+                                <MenuButton
+                                  appearance="subtle"
+                                  size="small"
+                                  icon={<MoreHorizontalRegular />}
+                                  menuIcon={null}
+                                />
+                              </MenuTrigger>
+                            </Tooltip>
                             <MenuPopover>
                               <MenuList>
                                 <MenuItem onClick={() => run && onOpen(run)}>Open run</MenuItem>
