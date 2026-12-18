@@ -81,12 +81,6 @@ const useStyles = makeStyles({
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
   },
   count: { minWidth: "auto", fontVariantNumeric: "tabular-nums" },
-  offlineWord: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-    paddingInline: tokens.spacingHorizontalS,
-  },
   activity: {
     display: "flex",
     alignItems: "center",
