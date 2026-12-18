@@ -282,11 +282,13 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
   const openView = (value: string, extra: { line?: number; attemptId?: string } = {}): void => {
     setActiveTab(value);
     const pinned = extra.attemptId ?? selectedExecutionId;
+    // An attempt stays in the URL when it is not the latest, or when the URL already named it.
+    const named = props.selection.objectType === "run" && props.selection.attemptId === pinned;
     setSelection({
       objectType: "run",
       objectId: run.id,
       objectView: value === "overview" ? undefined : (value as never),
-      ...(pinned && pinned !== history.at(-1)?.executionId ? { attemptId: pinned } : {}),
+      ...(pinned && (named || pinned !== history.at(-1)?.executionId) ? { attemptId: pinned } : {}),
       ...(extra.line ? { logLine: extra.line } : {}),
     });
   };

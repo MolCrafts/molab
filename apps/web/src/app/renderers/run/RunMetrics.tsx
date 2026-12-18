@@ -28,6 +28,7 @@ import { DEFAULT_STYLE, type MolplotStyle, wantsLog } from "@/plugins/molplot/pa
 import { PANEL_HEIGHT } from "@/plugins/molplot/panel-spec";
 import { PALETTE } from "@/plugins/molplot/scalar-series";
 import { useAttemptMetrics } from "./useAttemptMetrics";
+import { AttemptViewHost } from "./useRunViews";
 
 const useStyles = makeStyles({
   root: {
@@ -262,9 +263,26 @@ export const RunMetrics = ({
             </section>
           );
         })}
-        {figures.map((file) => (
-          <FigurePanel key={file.relPath} path={file.relPath} color={PALETTE[0]} wide={false} />
-        ))}
+        {figures.length > 0 ? (
+          // A figure reads its file through the run view host, as on Files.
+          <AttemptViewHost
+            run={run}
+            attempt={attempt}
+            dir={listing.data?.runDir ?? null}
+            onOpenFile={onOpenFiles}
+          >
+            {() =>
+              figures.map((file) => (
+                <FigurePanel
+                  key={file.relPath}
+                  path={file.relPath}
+                  color={PALETTE[0]}
+                  wide={false}
+                />
+              ))
+            }
+          </AttemptViewHost>
+        ) : null}
       </div>
     </div>
   );

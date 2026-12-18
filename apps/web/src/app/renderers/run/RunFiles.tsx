@@ -16,8 +16,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { CopyRegular } from "@fluentui/react-icons";
-import type { RunAttempt, RunViewContribution } from "@molcrafts/molab-plugin";
-import { RunViewHostProvider } from "@molcrafts/molab-plugin";
+import type { RunViewContribution } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { assetsApi } from "@/api";
@@ -35,8 +34,7 @@ import { listRunViewContributions, useContributionGeneration } from "@/lib/contr
 import type { FileMatchContext } from "@/lib/contribution-types";
 import { flattenFileNodes, matchesMatcher } from "@/lib/file-type-discovery";
 import { formatSize } from "@/lib/format";
-import { runResultExecution } from "./runStory";
-import { useRunViewHost } from "./useRunViews";
+import { AttemptViewHost } from "./useRunViews";
 
 const useStyles = makeStyles({
   root: {
@@ -274,28 +272,12 @@ const PluginPane = ({
   onOpenFile: (path: string) => void;
 }): JSX.Element | null => {
   const styles = useStyles();
-  const history = run.executionHistory;
-  const runAttempt = useMemo(
-    (): RunAttempt => ({
-      projectId: run.projectId,
-      experimentId: run.experimentId,
-      runId: run.id,
-      executionId: attempt.executionId,
-      status: attempt.status,
-      isLatest: history.at(-1)?.executionId === attempt.executionId,
-      isRunResult: runResultExecution(history)?.execution.executionId === attempt.executionId,
-      dir,
-    }),
-    [run, attempt, history, dir],
-  );
-  const host = useRunViewHost(runAttempt, onOpenFile, EMPTY);
   const View = contribution.Component;
   const matched = files
     .filter(
       (file) => contribution.files && matchesMatcher(contribution.files, { ...file, type: "file" }),
     )
     .map((file) => ({ ...file, type: "file" as const }));
-  if (!host) return null;
   return (
     <div className={styles.plugin}>
       <LazySurface
@@ -303,14 +285,13 @@ const PluginPane = ({
         resetKey={`files:${contribution.id}:${run.id}:${attempt.executionId}`}
         loadingTitle={`Loading ${contribution.label}…`}
       >
-        <RunViewHostProvider value={host}>
-          <View attempt={runAttempt} files={matched} />
-        </RunViewHostProvider>
+        <AttemptViewHost run={run} attempt={attempt} dir={dir} onOpenFile={onOpenFile}>
+          {(runAttempt) => <View attempt={runAttempt} files={matched} />}
+        </AttemptViewHost>
       </LazySurface>
     </div>
   );
 };
-const EMPTY: ReadonlySet<string> = new Set();
 
 const AttemptGroup = ({
   run,
