@@ -8,8 +8,8 @@
  */
 
 import { formatDateTime, formatSpread, formatStep, isLogByDefault } from "@/lib/format";
-import { normalizeSeries } from "./aggregateSeries";
 import type { PanelLine, PanelModel } from "./figure-model";
+import { normalizeSeries } from "./normalize";
 import {
   DEFAULT_SCALAR_FORMAT,
   formatScalar,

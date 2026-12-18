@@ -31,6 +31,8 @@ export interface SeriesSpecOptions {
   raw: boolean;
   /** The x axis title; defaults to "step", or "time" on a time axis. */
   xTitle?: string;
+  /** One x range for several panels ("Shared x"); each panel fits its own data otherwise. */
+  xDomain?: readonly [number, number];
 }
 
 const config = (p: OverviewPalette) => ({
@@ -45,10 +47,10 @@ const config = (p: OverviewPalette) => ({
   },
 });
 
-const xEncoding = (time: boolean, title: string) => ({
+const xEncoding = (time: boolean, title: string, domain?: readonly [number, number]) => ({
   field: "x",
   type: time ? "temporal" : "quantitative",
-  scale: { nice: false, zero: false },
+  scale: { nice: false, zero: false, ...(domain ? { domain: [...domain] } : {}) },
   axis: {
     // The x axis is always titled ("step", "time (ps)").
     title,
@@ -102,7 +104,11 @@ const spread = (log: boolean) => [
  * clipped to the plot area. No event or annotation marks: data only.
  */
 export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): VegaLiteSpec => {
-  const x = xEncoding(options.time, options.xTitle ?? (options.time ? "time" : "step"));
+  const x = xEncoding(
+    options.time,
+    options.xTitle ?? (options.time ? "time" : "step"),
+    options.xDomain,
+  );
   const y = yEncoding("y", options);
   const rawLayer = {
     transform: [{ filter: "!datum.dot" }, ...positive("raw", options.log)],

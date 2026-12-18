@@ -33,18 +33,22 @@ export interface StatusBadgeProps {
    * `displayStatus`, else its status (a ZombieRun failure reads Interrupted).
    */
   of?: StatusBearer | null;
+  /** How many runs the glyph stands for: the tooltip reads "Stopped · 5 runs". */
+  count?: number;
 }
 
 const keyOf = ({ status, of }: StatusBadgeProps): StatusKey =>
   of !== undefined ? attemptStatus(of) : statusSpec(status).key;
 
-/** The tooltip body: the word, then its meaning. */
-export function StatusTip({ status }: { status: StatusKey }): JSX.Element {
+/** The tooltip body: the word (with a run count, when given), then its meaning. */
+export function StatusTip({ status, count }: { status: StatusKey; count?: number }): JSX.Element {
   const styles = useStyles();
   const { word, meaning } = STATUS[status];
   return (
     <span>
-      <span className={styles.tipWord}>{word}</span>
+      <span className={styles.tipWord}>
+        {count === undefined ? word : `${word} · ${count} ${count === 1 ? "run" : "runs"}`}
+      </span>
       {meaning}
     </span>
   );
@@ -78,7 +82,7 @@ export function StatusIcon(props: StatusBadgeProps) {
   const key = keyOf(props);
   const { word, glyph: Icon } = STATUS[key];
   return (
-    <Tooltip content={<StatusTip status={key} />} relationship="description">
+    <Tooltip content={<StatusTip status={key} count={props.count} />} relationship="description">
       <Icon role="img" aria-label={word} className={styles.glyph} color={statusColor(key)} />
     </Tooltip>
   );
