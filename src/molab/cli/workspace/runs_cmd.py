@@ -401,20 +401,20 @@ def run_figure(run: RunArgument, name: str, source: Path, target_spec: TargetOpt
 def run_ingest_metrics(run: RunArgument, target_spec: TargetOption = ".") -> None:
     """Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive).
 
-    The source logs are untouched; the readers come from the
-    ``molcrafts.metric_readers`` entry points.
+    The source logs are untouched; the readers are the ``molcrafts.metric_readers``
+    entry points plus the project's own (``molab project readers``).
     """
-    from molab.plugins.metrics_ingest import detect_log_formats, ingest_run
+    from molab.plugins.metrics_ingest.project_readers import ingest_attempt
 
     found = run_of(open_ws(target_spec), run)
     if not found.executions:
         fail(f"run {found.id} has no attempt to ingest")
-    attempt_dir = found.execution_dir(found.executions[-1].id)
-    hits = detect_log_formats(attempt_dir)
-    result = ingest_run(attempt_dir)
+    result = ingest_attempt(found, found.executions[-1].id)
+    formats = ", ".join(f"{name}={count}" for name, count in result.ingested.items())
     rprint(
         f"[green]OK[/green] ingest-metrics run={found.id} "
-        f"records={result.records} hits={len(hits)} skips={len(result.skipped)}"
+        f"records={result.records} skips={len(result.skipped)}"
+        + (f" ({formats})" if formats else "")
     )
     for skip in result.skipped:
         rprint(f"  [dim]skip[/dim] {skip.format}: {skip.path.name} — {skip.reason}")

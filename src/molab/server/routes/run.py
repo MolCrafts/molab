@@ -993,11 +993,12 @@ def ingest_run_metrics(
 ) -> dict[str, object]:
     """Ingest foreign logs into the run host metrics surface (additive).
 
-    Shares :func:`molab.plugins.metrics_ingest.ingest_run` with the CLI.
+    Shares :func:`molab.plugins.metrics_ingest.project_readers.ingest_attempt`
+    with the CLI: the entry-point readers plus the project's own.
     Skips are returned; the route does not fail the whole call when one
     converter cannot run.
     """
-    from molab.plugins.metrics_ingest import ingest_run
+    from molab.plugins.metrics_ingest.project_readers import ingest_attempt
 
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
@@ -1007,7 +1008,7 @@ def ingest_run_metrics(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     # Same directory ``molab runs ingest-metrics`` passes: this attempt.
-    result = ingest_run(run.execution_dir(execution_id))
+    result = ingest_attempt(run, execution_id)
     return {
         "runId": run.id,
         "records": result.records,

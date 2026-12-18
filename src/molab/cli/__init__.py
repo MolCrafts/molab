@@ -78,6 +78,11 @@ from molab.cli.check_cmd import check_app  # noqa: E402
 from molab.cli.scratch_cmd import scratch_app  # noqa: E402
 
 experiment_app.add_typer(scratch_app, name="scratch")
+
+# ── a project's own metric readers (run at ingest) ───────────────────────────
+from molab.cli.workspace.project_readers_cmd import readers_app  # noqa: E402
+
+project_app.add_typer(readers_app, name="readers")
 workspace_app.add_typer(agents_app, name="agents")
 app.add_typer(workspace_app, name="workspace")
 app.add_typer(check_app, name="check")

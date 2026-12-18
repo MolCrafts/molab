@@ -198,3 +198,20 @@ class ScientificRepository:
             summary=summary or f"{run_id} {execution_id}",
             paths=(path,),
         )
+
+    def record_project_configured(
+        self,
+        project_id: str,
+        *,
+        path: PathArg,
+        agent: AgentRef = SYSTEM_AGENT,
+        summary: str = "",
+    ) -> None:
+        """Commit a change to a project record's ``config`` (``ProjectConfigured``)."""
+        self.history.record(
+            "ProjectConfigured",
+            subject=EntityRef(id=project_id, type="project"),
+            agent=agent,
+            summary=summary or project_id,
+            paths=(path,),
+        )

@@ -105,6 +105,24 @@ Architecture`.
   instead of re-parsing. Server-side, the same formats reach `ingest_run`
   through the `molcrafts.metric_readers` entry-point group (molpy →
   molrs-python) — one Rust parser, two bindings, never two implementations.
+  **A project's own readers run at ingest, never at view time** (owner
+  decision 5, redesign v2): a format nobody packages (a training script's
+  text log) gets a Python class following the same `MetricReader` protocol in
+  a file under the project (`work/readers/`), registered in the project
+  record's `config.metric_readers` (`[{name, source: "work/readers/x.py:Cls",
+  patterns: [...]}]`, the registration's one home;
+  `plugins/metrics_ingest/project_readers.py`). `ingest_attempt` (what `molab
+  runs ingest-metrics` and `molplot/ingest` call) loads them with
+  `source_loader`, asks each first — only about a file whose attempt-relative
+  path matches its gitignore-style patterns and that its `sniff` accepts —
+  and writes their records into the attempt's `metrics.mlp.jsonl`. A reader
+  that does not load is a per-reader error (a skip at ingest, an `error` in
+  the list), never a crash. The browser still reads only `*.mlp.jsonl` and
+  molrs-wasm formats and never asks Python about a format when it draws.
+  `molab project readers add|ls|test|remove` and `GET|POST
+  /projects/{p}/readers`, `POST …/readers/{name}/test`, `DELETE
+  …/readers/{name}` are the surface; a config change is one
+  `ProjectConfigured` commit.
   `molab.plugins.metrics` still owns the *writing* surface
   (`executions/eNN/<stem>.mlp.jsonl` WAL, default `metrics.mlp.jsonl` beside
   `run.log`) through the `workspace.metrics_seam` inversion seam; ingest

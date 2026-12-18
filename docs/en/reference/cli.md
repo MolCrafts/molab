@@ -180,6 +180,10 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab project create NAME` | yes | Create a project (idempotent on its name) |
 | `molab project info PROJECT` | yes | Show one project and its experiments |
 | `molab project list` | yes | List the projects |
+| `molab project readers add SOURCE` | yes | Register a project metric reader (`--name N --pattern GLOB…`; SOURCE is `work/readers/x.py:Class`), once it loads |
+| `molab project readers ls` | yes | List the built-in and project readers, with how many files each matches in the project and how many its sniff refused |
+| `molab project readers remove NAME` |  | Drop a reader's registration from the project record (its file stays) |
+| `molab project readers test NAME` | yes | Dry-run a reader on the files it matches: files read, unreadable (one example), series names |
 
 ### `runs`
 
@@ -193,7 +197,7 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab runs harvest RUN NARRATIVE` |  | Harvest a terminal run into a sourced knowledge document (Finding by default) |
 | `molab runs info RUN` | yes | Show one run: its definition, every attempt, and why the last one failed |
 | `molab runs figure RUN NAME SOURCE` | | Keep a molplot Vega-Lite figure from JSON or stdin (`-`) |
-| `molab runs ingest-metrics RUN` |  | Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive) |
+| `molab runs ingest-metrics RUN` |  | Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive), with the entry-point readers and the project's own |
 | `molab runs list` | yes | List runs: of one experiment (-e), one project (-p), or the whole workspace |
 | `molab runs logs RUN` |  | Print an attempt's log, stdout, stderr or traceback (default: the newest attempt) |
 | `molab runs prune` |  | Interactively prune bulk directories of a run's executions; records are kept |
