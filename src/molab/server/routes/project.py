@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 
+from molab.services.auth import AuthUser
 from molab.workspace.errors import AttemptNotHomeError
 
 from ..dependencies import get_workspace
+from ..deps.auth import get_optional_user
 from ..deps.served import active_served_key, assert_workspace_writable
 from ..exceptions import AssetNotFoundError, ProjectNotFoundError
 from ..schemas import (
@@ -166,3 +170,171 @@ def download_project_asset(project_id: str, asset_id: str, workspace=Depends(get
     except KeyError:
         raise AssetNotFoundError(asset_id) from None
     return stream_asset(workspace, asset)
+
+
+# ── Project metric readers (run at ingest) ──────────────────────────────────
+
+
+class MetricReaderRow(ApiModel):
+    """One reader ingest can use in this project: a built-in entry point or the project's own."""
+
+    name: str
+    kind: str = Field(description="builtin (a package's entry point) or project.")
+    source: str
+    format: str | None = None
+    patterns: list[str] = Field(default_factory=list)
+    matched: int = Field(0, description="Files in the project's attempts a pattern matches.")
+    sniffFailed: int = Field(0, description="Matched files the reader's sniff refused.")
+    error: str | None = Field(None, description="Why the reader did not load.")
+
+
+class MetricReadersResponse(ApiModel):
+    readers: list[MetricReaderRow]
+
+
+class MetricReaderAddRequest(ApiModel):
+    name: str = Field(..., min_length=1)
+    source: str = Field(..., description="FILE:CLASS, the file relative to the project.")
+    patterns: list[str] = Field(..., min_length=1)
+
+
+class UnreadableFile(ApiModel):
+    path: str
+    reason: str
+
+
+class MetricReaderTestResponse(ApiModel):
+    """A dry run of one reader over the files it matches; nothing is written."""
+
+    name: str
+    format: str | None = None
+    matched: int = 0
+    read: int = 0
+    unreadable: int = 0
+    unreadableExample: UnreadableFile | None = None
+    records: int = 0
+    series: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+def _reader_row(row) -> MetricReaderRow:  # noqa: ANN001
+    return MetricReaderRow(
+        name=row.name,
+        kind=row.kind,
+        source=row.source,
+        format=row.format,
+        patterns=list(row.patterns),
+        matched=row.matched,
+        sniffFailed=row.sniff_failed,
+        error=row.error,
+    )
+
+
+def _reader_agent(user: AuthUser | None):  # noqa: ANN202
+    from molab.workspace.history import AgentRef
+
+    if user is not None:
+        return AgentRef(id=user.username, type="person", name=user.username)
+    return AgentRef(id="ui", type="person", name="Molab UI")
+
+
+@router.get("/{project_id}/readers", response_model=MetricReadersResponse)
+def list_project_readers(
+    project_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReadersResponse:
+    """The built-in and project readers, each with how many files it matches here.
+
+    The same listing as ``molab project readers ls``. A reader that does not
+    load carries its ``error``; it never fails the list.
+    """
+    from molab.plugins.metrics_ingest.project_readers import list_readers
+
+    project = workspace.get_project(project_id)
+    return MetricReadersResponse(readers=[_reader_row(row) for row in list_readers(project)])
+
+
+@router.post(
+    "/{project_id}/readers",
+    response_model=MetricReaderRow,
+    status_code=201,
+    dependencies=[Depends(_require_writable)],
+)
+def add_project_reader(
+    project_id: str,
+    body: MetricReaderAddRequest,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> MetricReaderRow:
+    """Register a reader in the project record (``molab project readers add``); 422 if it does not load."""
+    from pydantic import ValidationError
+
+    from molab.plugins.metrics_ingest.project_readers import (
+        ProjectReaderSpec,
+        ReaderError,
+        add_reader,
+        list_readers,
+    )
+
+    project = workspace.get_project(project_id)
+    try:
+        spec = ProjectReaderSpec(name=body.name, source=body.source, patterns=tuple(body.patterns))
+        add_reader(project, spec, agent=_reader_agent(user))
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"] for e in exc.errors())) from exc
+    except ReaderError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    project = workspace.get_project(project_id)
+    row = next(r for r in list_readers(project) if r.kind == "project" and r.name == body.name)
+    return _reader_row(row)
+
+
+@router.post("/{project_id}/readers/{name}/test", response_model=MetricReaderTestResponse)
+def test_project_reader(
+    project_id: str,
+    name: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReaderTestResponse:
+    """Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown."""
+    from molab.plugins.metrics_ingest.project_readers import ReaderError, try_reader
+
+    project = workspace.get_project(project_id)
+    try:
+        result = try_reader(project, name)
+    except ReaderError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    example = result.unreadable_example
+    return MetricReaderTestResponse(
+        name=result.name,
+        format=result.format,
+        matched=result.matched,
+        read=result.read,
+        unreadable=result.unreadable,
+        unreadableExample=None
+        if example is None
+        else UnreadableFile(path=example[0], reason=example[1]),
+        records=result.records,
+        series=result.series,
+        error=result.error,
+    )
+
+
+@router.delete(
+    "/{project_id}/readers/{name}",
+    status_code=204,
+    dependencies=[Depends(_require_writable)],
+)
+def remove_project_reader(
+    project_id: str,
+    name: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> None:
+    """Drop a reader's registration (``molab project readers remove``); 404 if unknown."""
+    from molab.plugins.metrics_ingest.project_readers import ReaderError, remove_reader
+
+    project = workspace.get_project(project_id)
+    try:
+        remove_reader(project, name, agent=_reader_agent(user))
+    except ReaderError as exc:
+        raise HTTPException(404, str(exc)) from exc

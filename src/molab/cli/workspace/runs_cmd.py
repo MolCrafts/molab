@@ -1,4 +1,4 @@
-"""``molab runs {list,create,info,logs,reconcile,ingest-metrics,harvest}``.
+"""``molab runs {list,create,info,logs,reconcile,resolve,ingest-metrics,harvest}``.
 
 A run is named by one positional ``RUN`` (id, ``molab:`` ref or directory);
 the experiment a new run goes in by ``-p`` / ``-e``. ``cancel``, ``delete``,
@@ -32,6 +32,7 @@ from molab.workspace.run import RETRYABLE_STATUSES
 
 if TYPE_CHECKING:
     from molab.workspace import Run, Workspace
+    from molab.workspace.run_attention import RunState
 
 run_app = typer.Typer(
     help="Runs: list, create, inspect, read logs, compare, cancel, delete, adopt, prune.",
@@ -65,23 +66,55 @@ def parse_params(params: str) -> dict:
     return parsed
 
 
-def run_json(ws: Workspace, run: Run) -> dict[str, object]:
-    """A run as ``--json`` prints it: identity, definition, every attempt and its files."""
-    from molab.workspace.refs import ref_of
+def _state_json(state: RunState) -> dict[str, object]:
+    """The derived status fields: display status, attention, resolution, supersession."""
+    resolution = state.resolution
+    superseded = state.superseded_by
+    return {
+        "display_status": state.display_status,
+        "attention": state.attention,
+        "resolution": None
+        if resolution is None
+        else {
+            "execution_id": resolution.execution_id,
+            "resolved_at": resolution.resolved_at.isoformat(),
+            "resolved_by": resolution.resolved_by,
+        },
+        "superseded_by": None
+        if superseded is None
+        else {
+            "run_id": superseded.run_id,
+            "job_label": superseded.job_label,
+            "status": superseded.status,
+        },
+    }
 
+
+def run_json(ws: Workspace, run: Run, state: RunState | None = None) -> dict[str, object]:
+    """A run as ``--json`` prints it: identity, definition, every attempt and its files.
+
+    *state* is the run's derived status when the caller judged its whole
+    experiment at once (``runs list``); derived here otherwise.
+    """
+    from molab.workspace.refs import ref_of
+    from molab.workspace.run_attention import execution_display_status, run_state
+
+    records = run.executions
     attempts = []
-    for record in run.executions:
+    for record in records:
         directory = run.execution_dir(record.id)
         attempts.append(
             {
                 "id": record.id,
                 "mode": record.mode.value,
                 "status": record.status.value,
+                "display_status": execution_display_status(record),
                 "started_at": record.started_at.isoformat() if record.started_at else None,
                 "finished_at": record.finished_at.isoformat() if record.finished_at else None,
                 "sealed": record.sealed,
                 "path": rel_path(ws, directory),
                 "error": record.error,
+                "outcome_reason": record.outcome_reason,
             }
         )
     return {
@@ -92,6 +125,7 @@ def run_json(ws: Workspace, run: Run) -> dict[str, object]:
         "experiment": run.experiment.name,
         "path": rel_path(ws, run.path),
         "status": run.status_label,
+        **_state_json(state if state is not None else run_state(run, records)),
         "has_failures": run.has_failures,
         "parameters": run.parameters,
         "inputs": list(run.inputs),
@@ -109,6 +143,7 @@ def run_list(
 ) -> None:
     """List runs: of one experiment (-e), one project (-p), or the whole workspace."""
     from molab._run_display import elapsed
+    from molab.workspace.run_attention import display_status
 
     ws = open_ws(target_spec)
     if experiment is not None:
@@ -120,7 +155,12 @@ def run_list(
     for r in runs:
         reconcile(r)
     if as_json:
-        emit_json([run_json(ws, r) for r in runs])
+        from molab.workspace.run_attention import run_states
+
+        states = {}
+        for owner in experiments:
+            states.update(run_states(owner, [r for r in runs if r.experiment.id == owner.id]))
+        emit_json([run_json(ws, r, states[r.id]) for r in runs])
         return
     if not runs:
         rprint("[yellow]No runs.[/yellow]")
@@ -143,7 +183,7 @@ def run_list(
             else None
         )
         shown = started or (latest.created_at if latest else r.metadata.created_at)
-        status = r.status_label
+        status = display_status(attempts)
         profile = run_environment(r).get("profile")
         cells = [r.experiment.name] if several else []
         table.add_row(
@@ -205,11 +245,23 @@ def run_info(
     if as_json:
         emit_json(run_json(ws, found))
         return
+    from molab.workspace.run_attention import run_state
+
     rprint(f"[bold]Run:[/bold] {found.name}  [dim]{found.id}[/dim]")
     rprint(f"  Path: {rel_path(ws, found.path)}")
     status = found.status_label
     env = run_environment(found)
-    rprint(f"  Status: [{status_color(status)}]{status}[/]")
+    state = run_state(found)
+    shown = state.display_status
+    rprint(f"  Status: [{status_color(shown)}]{shown}[/]")
+    if state.attention == "resolved" and state.resolution is not None:
+        rprint(f"  [dim]Resolved by {state.resolution.resolved_by}[/dim]")
+    elif state.attention == "open":
+        rprint(f"  [yellow]Needs attention[/yellow] [dim](molab runs resolve {found.id})[/dim]")
+    if state.superseded_by is not None:
+        rerun = state.superseded_by
+        label = f" ({rerun.job_label})" if rerun.job_label else ""
+        rprint(f"  Superseded by: {rerun.run_id}{label}, {rerun.status}")
     last = found.executions[-1] if found.executions else None
     error = last.error if last is not None else None
     # Only while the run is retryable: a run that succeeded since keeps no stale error.
@@ -299,6 +351,38 @@ def run_reconcile(
     rprint(f"[green]OK[/green] {found.id} {outcome.record.id}: {outcome.record.status.value}")
 
 
+@run_app.command("resolve")
+def run_resolve(
+    run: RunArgument,
+    undo: Annotated[bool, typer.Option("--undo", help="Open the attempt again instead.")] = False,
+    by: Annotated[
+        str | None, typer.Option("--by", help="Who resolves it; default: your user name.")
+    ] = None,
+    as_json: JsonOption = False,
+    target_spec: TargetOption = ".",
+) -> None:
+    """Mark a failed or interrupted run resolved (it leaves Needs attention; its status stays)."""
+    import getpass
+
+    from molab.workspace.history import AgentRef
+    from molab.workspace.lifecycle_ops import resolve_run
+    from molab.workspace.run_attention import run_state
+
+    ws = open_ws(target_spec)
+    found = run_of(ws, run)
+    reconcile(found)
+    who = by or getpass.getuser()
+    try:
+        resolve_run(found, agent=AgentRef(id=who, type="person", name=who), undo=undo)
+    except ValueError as exc:
+        fail(str(exc))
+    if as_json:
+        emit_json({"id": found.id, **_state_json(run_state(found))})
+        return
+    verb = "reopened" if undo else "resolved"
+    rprint(f"[green]OK[/green] {verb} {found.name}  [dim]{found.id}[/dim]")
+
+
 @run_app.command("figure")
 def run_figure(run: RunArgument, name: str, source: Path, target_spec: TargetOption = ".") -> None:
     """Keep a Vega-Lite JSON figure on the run. Use - for stdin."""
@@ -317,20 +401,20 @@ def run_figure(run: RunArgument, name: str, source: Path, target_spec: TargetOpt
 def run_ingest_metrics(run: RunArgument, target_spec: TargetOption = ".") -> None:
     """Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive).
 
-    The source logs are untouched; the readers come from the
-    ``molcrafts.metric_readers`` entry points.
+    The source logs are untouched; the readers are the ``molcrafts.metric_readers``
+    entry points plus the project's own (``molab project readers``).
     """
-    from molab.plugins.metrics_ingest import detect_log_formats, ingest_run
+    from molab.plugins.metrics_ingest.project_readers import ingest_attempt
 
     found = run_of(open_ws(target_spec), run)
     if not found.executions:
         fail(f"run {found.id} has no attempt to ingest")
-    attempt_dir = found.execution_dir(found.executions[-1].id)
-    hits = detect_log_formats(attempt_dir)
-    result = ingest_run(attempt_dir)
+    result = ingest_attempt(found, found.executions[-1].id)
+    formats = ", ".join(f"{name}={count}" for name, count in result.ingested.items())
     rprint(
         f"[green]OK[/green] ingest-metrics run={found.id} "
-        f"records={result.records} hits={len(hits)} skips={len(result.skipped)}"
+        f"records={result.records} skips={len(result.skipped)}"
+        + (f" ({formats})" if formats else "")
     )
     for skip in result.skipped:
         rprint(f"  [dim]skip[/dim] {skip.format}: {skip.path.name} — {skip.reason}")

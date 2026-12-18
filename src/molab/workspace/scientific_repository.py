@@ -168,3 +168,50 @@ class ScientificRepository:
             summary=summary or name,
             paths=paths,
         )
+
+    def record_run_resolution(
+        self,
+        run_id: str,
+        *,
+        experiment_id: str,
+        execution_id: str,
+        resolved: bool,
+        path: PathArg,
+        agent: AgentRef = SYSTEM_AGENT,
+        summary: str = "",
+    ) -> None:
+        """Commit a run's attempt marked resolved (``RunResolved``) or open again (``RunReopened``).
+
+        *path* is the experiment's record, the resolution's one home.
+        """
+        self.history.record(
+            "RunResolved" if resolved else "RunReopened",
+            subject=EntityRef(id=run_id, type="run"),
+            agent=agent,
+            relations=(
+                Relation(predicate="partOf", object=EntityRef(id=experiment_id, type="experiment")),
+                Relation(
+                    predicate="about",
+                    object=EntityRef(id=f"{run_id}/{execution_id}", type="execution"),
+                ),
+            ),
+            summary=summary or f"{run_id} {execution_id}",
+            paths=(path,),
+        )
+
+    def record_project_configured(
+        self,
+        project_id: str,
+        *,
+        path: PathArg,
+        agent: AgentRef = SYSTEM_AGENT,
+        summary: str = "",
+    ) -> None:
+        """Commit a change to a project record's ``config`` (``ProjectConfigured``)."""
+        self.history.record(
+            "ProjectConfigured",
+            subject=EntityRef(id=project_id, type="project"),
+            agent=agent,
+            summary=summary or project_id,
+            paths=(path,),
+        )

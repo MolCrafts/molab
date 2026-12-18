@@ -20,6 +20,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from .project_readers import ProjectReaderBinding
+
+#: How deep below an attempt directory ingest looks for a log.
+DEFAULT_MAX_DEPTH = 3
 
 
 class LogFormat(StrEnum):
@@ -75,12 +84,20 @@ def _iter_files(run_dir: Path, *, max_depth: int) -> Iterator[Path]:
                 yield child
 
 
-def detect_log_formats(run_dir: Path | str, *, max_depth: int = 3) -> list[FormatHit]:
+def detect_log_formats(
+    run_dir: Path | str,
+    *,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+    project_readers: Sequence[ProjectReaderBinding] = (),
+) -> list[FormatHit]:
     """Classify every ingestible log under *run_dir*.
 
     Args:
         run_dir: Directory to classify.
         max_depth: How deep to descend when looking for artifacts.
+        project_readers: The project's own readers. Each is asked first, and
+            only about a file whose path inside *run_dir* matches one of its
+            patterns.
 
     Returns:
         One :class:`FormatHit` per detected artifact; an empty list when the
@@ -92,8 +109,23 @@ def detect_log_formats(run_dir: Path | str, *, max_depth: int = 3) -> list[Forma
     hits: list[FormatHit] = []
 
     for path in _iter_files(root, max_depth=max_depth):
+        rel = path.relative_to(root).as_posix()
+        own = next(
+            (r for r in project_readers if r.matches(rel) and _claims(r, path)),
+            None,
+        )
+        if own is not None:
+            hits.append(FormatHit(own.format, path, f"claimed by project reader {own.spec.name}"))
+            continue
         reader = sniff_readers(path)
         if reader is not None:
             hits.append(FormatHit(reader.format, path, f"claimed by the {reader.format} reader"))
 
     return hits
+
+
+def _claims(reader: ProjectReaderBinding, path: Path) -> bool:
+    try:
+        return reader.sniff(path)
+    except Exception:  # broad-ok: project code; a sniff that raises claims nothing
+        return False

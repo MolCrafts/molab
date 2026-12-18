@@ -939,3 +939,67 @@ class TestReadingARunReconcilesItsQueuedSubmission:
             rows = client.get(f"/api/projects/{exp.project.id}/experiments/{exp.id}/runs").json()
 
         assert [row["statusSummary"]["byStatus"] for row in rows] == [{"cancelled": 1}]
+
+
+class TestResolveAndRunStates:
+    """``POST|DELETE …/runs/{id}/resolve`` and the derived fields every run reader carries."""
+
+    def test_resolve_then_reopen(self, served: ServedFactory, failed_run: RunFixture) -> None:
+        ws, exp, run = failed_run
+        with served(ws) as client:
+            before = client.get(_run_url(exp, run)).json()
+            resolved = client.post(f"{_run_url(exp, run)}/resolve")
+            listed = client.get(f"/api/projects/{exp.project.id}/experiments/{exp.id}/runs")
+            flat = client.get("/api/workspace/runs")
+            reopened = client.delete(f"{_run_url(exp, run)}/resolve")
+            again = client.delete(f"{_run_url(exp, run)}/resolve")
+
+        assert (before["displayStatus"], before["attention"]) == ("failed", "open")
+        assert before["executions"][0]["displayStatus"] == "failed"
+        assert resolved.status_code == 200, resolved.text
+        body = resolved.json()
+        assert body["attention"] == "resolved"
+        assert body["resolution"]["executionId"] == "e01"
+        assert body["resolution"]["resolvedBy"] == "Molab UI"
+        assert listed.json()[0]["attention"] == "resolved"
+        (row,) = flat.json()["runs"]
+        assert (row["displayStatus"], row["attention"]) == ("failed", "resolved")
+        assert row["supersededBy"] is None
+        assert reopened.json()["attention"] == "open"
+        assert again.status_code == 409
+
+    def test_a_run_that_needs_nothing_is_409(
+        self, served: ServedFactory, terminal_run: RunFixture
+    ) -> None:
+        ws, exp, run = terminal_run
+        with served(ws) as client:
+            got = client.get(_run_url(exp, run)).json()
+            response = client.post(f"{_run_url(exp, run)}/resolve")
+
+        assert (got["displayStatus"], got["attention"], got["supersededBy"]) == (
+            "succeeded",
+            None,
+            None,
+        )
+        assert response.status_code == 409
+        assert "succeeded" in response.json()["detail"]
+
+    def test_superseded_by_on_the_readers(self, served: ServedFactory, tmp_path: Path) -> None:
+        ws = Workspace(tmp_path / "ws", name="lab")
+        ws.materialize()
+        exp = ws.add_project("p").add_experiment("e")
+        lost = exp.add_run(params={"job": 1, "kind": "train"})
+        with lost.start() as ctx:
+            ctx.mark_failed("lost")
+        rerun = exp.add_run(params={"job": 2, "kind": "train"})
+        with rerun.start() as ctx:
+            ctx.mark_stopped("step limit")
+
+        with served(ws) as client:
+            one = client.get(_run_url(exp, lost)).json()
+            rows = {r["id"]: r for r in client.get("/api/workspace/runs").json()["runs"]}
+
+        expected = {"runId": rerun.id, "jobLabel": "2", "status": "stopped"}
+        assert one["supersededBy"] == expected
+        assert rows[lost.id]["supersededBy"] == expected
+        assert rows[rerun.id]["executions"][0]["outcomeReason"] == "step limit"

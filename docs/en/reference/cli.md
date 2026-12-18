@@ -45,6 +45,26 @@ molab runs compare -e tg --where "metrics.loss < 0.1" --sort metrics.loss --json
 molab workspace ls projects/md/experiments/tg  # the catalog: runs with their metric summaries
 ```
 
+**Run status, for an agent.** `runs list --json` and `runs info --json` give
+each run `status` (its latest attempt's status) and the derived fields:
+
+- `display_status` — the word a person reads. A failed attempt whose owner
+  molab lost contact with (the reaper's `ZombieRun`) reads `interrupted`.
+  `stopped` means the work finished without meeting its goal (a step limit
+  or stop rule ended it): not a failure, and `molab run --resume` continues
+  it; its attempt's `outcome_reason` says why.
+- `attention` — `open` while the latest attempt is `failed` or `interrupted`
+  and nobody resolved it, `resolved` after `molab runs resolve RUN` (with
+  `resolution`: `execution_id`, `resolved_at`, `resolved_by`), `null` for
+  any other run. A resolution closes that exact attempt: a newer failed or
+  interrupted attempt is open again.
+- `superseded_by` — for a run needing attention, the run of the same
+  experiment with the same parameters once the job-id keys `job` / `jobs` are
+  ignored, whose latest attempt finished (`succeeded` or `stopped`) and began
+  after the failed one (the newest such attempt): `{run_id, job_label,
+  status}`. Derived on every read, never stored; it does
+  not resolve the run.
+
 ## Commands
 
 This table is checked against the CLI by a test, so it lists every command.
@@ -160,6 +180,10 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab project create NAME` | yes | Create a project (idempotent on its name) |
 | `molab project info PROJECT` | yes | Show one project and its experiments |
 | `molab project list` | yes | List the projects |
+| `molab project readers add SOURCE` | yes | Register a project metric reader (`--name N --pattern GLOB…`; SOURCE is `work/readers/x.py:Class`), once it loads |
+| `molab project readers ls` | yes | List the built-in and project readers, with how many files each matches in the project and how many its sniff refused |
+| `molab project readers remove NAME` |  | Drop a reader's registration from the project record (its file stays) |
+| `molab project readers test NAME` | yes | Dry-run a reader on the files it matches: files read, unreadable (one example), series names |
 
 ### `runs`
 
@@ -173,11 +197,12 @@ This table is checked against the CLI by a test, so it lists every command.
 | `molab runs harvest RUN NARRATIVE` |  | Harvest a terminal run into a sourced knowledge document (Finding by default) |
 | `molab runs info RUN` | yes | Show one run: its definition, every attempt, and why the last one failed |
 | `molab runs figure RUN NAME SOURCE` | | Keep a molplot Vega-Lite figure from JSON or stdin (`-`) |
-| `molab runs ingest-metrics RUN` |  | Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive) |
+| `molab runs ingest-metrics RUN` |  | Read solver logs of the newest attempt into its metrics.mlp.jsonl (additive), with the entry-point readers and the project's own |
 | `molab runs list` | yes | List runs: of one experiment (-e), one project (-p), or the whole workspace |
 | `molab runs logs RUN` |  | Print an attempt's log, stdout, stderr or traceback (default: the newest attempt) |
 | `molab runs prune` |  | Interactively prune bulk directories of a run's executions; records are kept |
 | `molab runs reconcile RUN` |  | Bring one of the run's remote attempts home now (default: the newest) |
+| `molab runs resolve RUN [--undo]` | yes | Mark a failed or interrupted run resolved (it leaves Needs attention; its status stays), or open it again |
 
 ### `target`
 

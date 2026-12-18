@@ -207,3 +207,47 @@ def test_external_project_asset(served, fresh_run, tmp_path: Path) -> None:
             assert client.get(f"{base}/{asset['id']}").json()["drift"] == "missing"
             failure = client.get(f"{base}/{asset['id']}/download")
             assert failure.status_code == 409 and str(path) in failure.text
+
+
+class TestProjectReaders:
+    """``/projects/{id}/readers``: the same core as ``molab project readers``."""
+
+    def test_add_list_test_remove(self, served, fresh_run) -> None:
+        from tests.test_plugins.test_metrics_ingest.test_project_readers import READER
+
+        ws, exp, run = fresh_run
+        with run.start() as ctx:
+            task = ctx.task_workdir("train")
+            task.mkdir(parents=True, exist_ok=True)
+            (task / "train.log").write_text("# train\n0 2.0\n", encoding="utf-8")
+            ctx.mark_succeeded()
+        project = _project_of(exp)
+        readers = Path(str(project.path)) / "work" / "readers"
+        readers.mkdir(parents=True)
+        (readers / "train_log.py").write_text(READER, encoding="utf-8")
+        base = f"/api/projects/{project.id}/readers"
+        body = {
+            "name": "train",
+            "source": "work/readers/train_log.py:TrainLogReader",
+            "patterns": ["**/train.log"],
+        }
+
+        with served(ws) as client:
+            added = client.post(base, json=body)
+            twice = client.post(base, json=body)
+            listed = client.get(base)
+            tried = client.post(f"{base}/train/test")
+            unknown = client.post(f"{base}/nope/test")
+            removed = client.delete(f"{base}/train")
+            gone = client.delete(f"{base}/train")
+
+        assert added.status_code == 201, added.text
+        assert (added.json()["format"], added.json()["matched"]) == ("train_log", 1)
+        assert twice.status_code == 422
+        rows = {row["name"]: row for row in listed.json()["readers"]}
+        assert rows["train"]["kind"] == "project"
+        assert tried.json()["series"] == ["loss"]
+        assert tried.json()["read"] == 1
+        assert unknown.status_code == 404
+        assert removed.status_code == 204
+        assert gone.status_code == 404
