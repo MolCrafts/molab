@@ -137,6 +137,9 @@ export const direntToTreeNode = (d: WorkspaceDirent): WorkspaceTreeNode => ({
   childrenLoaded: d.childrenLoaded,
 });
 
+/** The root node's id. It is not a path: the root's listing comes with the tree. */
+export const WORKSPACE_ROOT_NODE_ID = "workspace-root";
+
 /**
  * Build the snapshot root node from a root listing.
  * *rootPath* is the workspace root label (absolute remote path or local path).
@@ -145,7 +148,7 @@ export const treeRootFromListing = (
   rootPath: WorkspacePath,
   children: WorkspaceDirent[],
 ): WorkspaceTreeNode => ({
-  id: "workspace-root",
+  id: WORKSPACE_ROOT_NODE_ID,
   name: basename(rootPath) || rootPath || "workspace",
   path: rootPath || "/",
   kind: "directory",
@@ -161,7 +164,7 @@ export const mergeTreeChildren = (
   dirPath: WorkspacePath,
   children: WorkspaceTreeNode[],
 ): WorkspaceTreeNode => {
-  if (root.path === dirPath || (root.id === "workspace-root" && dirPath === root.path)) {
+  if (root.path === dirPath || (root.id === WORKSPACE_ROOT_NODE_ID && dirPath === root.path)) {
     return { ...root, children, childrenLoaded: true };
   }
   return {

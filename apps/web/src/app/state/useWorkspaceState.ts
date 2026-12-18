@@ -36,6 +36,7 @@ import {
   mergeTreeChildren,
   setWorkspaceFsRoot,
   treeRootFromListing,
+  WORKSPACE_ROOT_NODE_ID,
 } from "@/lib/workspace-fs";
 import type { WorkspacePath } from "@/lib/workspace-path";
 import { getWorkspaceQueryScope } from "./workspaceSwitchEvents";
@@ -436,6 +437,9 @@ export const useWorkspaceState = (activeView?: LeftPanelView): WorkspaceState =>
     await client.fetchQuery(experimentOptions(projectId, experimentId)).catch(() => undefined);
   };
   const expandDirectory = async (path: WorkspacePath): Promise<void> => {
+    // Expanding the root row names its node id, not a path; the tree query
+    // already holds (and refreshes) the root's listing.
+    if (path === WORKSPACE_ROOT_NODE_ID) return;
     try {
       const directoryKey = [...baseKey, "directory", path];
       const state = client.getQueryState(directoryKey);
