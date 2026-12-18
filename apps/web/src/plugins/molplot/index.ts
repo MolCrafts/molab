@@ -9,18 +9,6 @@ export {
 export { ChartWorkbench, type ChartWorkbenchProps } from "./ChartWorkbench";
 export { MolplotBarChart } from "./MolplotBarChart";
 export { MolplotLineChart, type MolplotLineChartHandle } from "./MolplotLineChart";
-export {
-  type AggregateOp,
-  type AggregateResult,
-  type CollectResult,
-  collectRunSeries,
-  type MetricRunSource,
-  type MetricsFetcher,
-  pickKeySeries,
-  type RunAllSeries,
-  selectAggregateConfig,
-  stepResets,
-} from "./multiRunMetrics";
 export { filterSpikes, smoothEma } from "./smoothing";
 
 /**

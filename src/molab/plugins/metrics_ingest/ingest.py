@@ -21,15 +21,19 @@ already happened; an ingest failure must not unwind it.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from molab._typing import JSONValue
 from molab.plugins.metrics import MetricsWriter
 
 from .detect import FormatHit, LogFormat, detect_log_formats
-from .readers import ReadRequest, reader_for
+from .readers import MetricReader, ReadRequest, reader_for
+
+if TYPE_CHECKING:
+    from .project_readers import ProjectReaderBinding
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,15 +77,18 @@ def _relative(path: Path, root: Path) -> str:
         return path.name
 
 
-def _records_for(hit: FormatHit, run_dir: Path) -> Iterator[dict[str, JSONValue]]:
+def _records_for(
+    hit: FormatHit, run_dir: Path, own: dict[str, MetricReader]
+) -> Iterator[dict[str, JSONValue]]:
     """Hand the file to whichever reader claimed it.
 
     There is no ladder of formats here on purpose: a format molab has never
     heard of ingests exactly like any other, because every one arrives through
     the same Protocol. Ingest takes the whole stream — it is persisting the
-    source, so it does not get to sample it.
+    source, so it does not get to sample it. A project reader (*own*, by
+    format) wins over an entry point of the same format.
     """
-    reader = reader_for(hit.format)
+    reader = own.get(hit.format) or reader_for(hit.format)
     if reader is None:
         raise ValueError(f"no reader registered for {hit.format!r}")
     return reader.read(hit.path, source=_relative(hit.path, run_dir), request=ReadRequest())
@@ -91,6 +98,8 @@ def ingest_run(
     run_dir: Path | str,
     *,
     formats: set[str] | None = None,
+    project_readers: Sequence[ProjectReaderBinding] = (),
+    reader_errors: dict[str, str] | None = None,
 ) -> IngestResult:
     """Turn a run's foreign logs into its host metrics buffer.
 
@@ -104,6 +113,10 @@ def ingest_run(
         run_dir: The run root. The buffer is written under it.
         formats: Only ingest these format ids. ``None`` ingests every format a
             registered reader claims; an empty set ingests nothing.
+        project_readers: The run's project's own readers
+            (:func:`~.project_readers.load_project_readers`), asked first.
+        reader_errors: Project readers that did not load, by name; each is
+            reported as a skip.
 
     Returns:
         An :class:`IngestResult` with per-format record counts and every skip
@@ -117,7 +130,10 @@ def ingest_run(
     # and never terminate.
     destination = writer.path.resolve()
 
-    hits = detect_log_formats(root)
+    for name, reason in (reader_errors or {}).items():
+        result.skipped.append(Skip(name, root, f"project reader did not load: {reason}"))
+    own: dict[str, MetricReader] = {reader.format: reader for reader in project_readers}
+    hits = detect_log_formats(root, project_readers=project_readers)
     selected: list[FormatHit] = []
     for hit in hits:
         if hit.path.resolve() == destination:
@@ -134,11 +150,17 @@ def ingest_run(
 
     for hit in selected:
         try:
-            written = writer.log_many(_records_for(hit, root))
+            written = writer.log_many(_records_for(hit, root, own))
         except ImportError as exc:
             result.skipped.append(Skip(hit.format, hit.path, f"dependency unavailable: {exc}"))
             continue
         except (OSError, ValueError) as exc:
+            result.skipped.append(Skip(hit.format, hit.path, f"{type(exc).__name__}: {exc}"))
+            continue
+        except Exception as exc:
+            if hit.format not in own:
+                raise
+            # A project's own reader is the project's code: its bug is a skip.
             result.skipped.append(Skip(hit.format, hit.path, f"{type(exc).__name__}: {exc}"))
             continue
 

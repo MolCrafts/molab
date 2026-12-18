@@ -71,11 +71,15 @@ __all__ = [
     "set_run_executor",
 ]
 
-#: Statuses ``resume`` may open another attempt from. Built from the
-#: execution enum so ``interrupted`` is not a third outcome that the
-#: exported set forgets. ``pending`` is not an execution status: it is the
-#: label of a run that has no attempt yet, and plain ``run`` owns it.
-RETRYABLE_STATUSES: frozenset[str] = frozenset(status.value for status in FAILED_EXECUTION_STATUSES)
+#: Statuses ``resume`` may open another attempt from: every failed outcome,
+#: plus ``stopped`` (finished without meeting its goal; continuing it is a
+#: resume). Built from the execution enum so ``interrupted`` is not a third
+#: outcome that the exported set forgets. ``pending`` is not an execution
+#: status: it is the label of a run that has no attempt yet, and plain
+#: ``run`` owns it.
+RETRYABLE_STATUSES: frozenset[str] = frozenset(
+    status.value for status in (*FAILED_EXECUTION_STATUSES, ExecutionStatus.STOPPED)
+)
 
 #: Statuses of a finished attempt. A run whose latest attempt is one of
 #: these has a ``finished_at``. ``queued`` and ``finalizing`` are not here.
@@ -505,7 +509,8 @@ class Run(Folder):
 
         A live Execution (queued/running/finalizing) must not get a concurrent
         sibling. Otherwise any attempt whose status is in
-        :data:`RETRYABLE_STATUSES` makes the run retryable.
+        :data:`RETRYABLE_STATUSES` (a failed outcome, or ``stopped``) makes
+        the run retryable.
         """
         if self.status_summary.active != 0:
             return False
@@ -878,6 +883,7 @@ class Run(Folder):
         executor: dict[str, JSONValue] | None = None,
         environment: dict[str, JSONValue] | None = None,
         error: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
         created_by: AgentRef | None = None,
         digest: bool = True,
         tracked: PathArg | None = None,
@@ -885,8 +891,11 @@ class Run(Folder):
         """Record a finished attempt that ran outside molab, moving its bytes in.
 
         For a job that already ran — a scheduler chain, a hand-launched
-        script — before its run was part of a workspace. The bytes are
-        renamed (same filesystem; nothing is copied) into the next ``eNN``:
+        script — before its run was part of a workspace. Its products, job
+        files and log are moved into the next ``eNN`` (renamed on one
+        filesystem; copied and then removed from another one, such as
+        ``/tmp``). Its source files are copied, so a working script stays
+        where it is:
 
         - ``products={"nve": "old/out"}`` — a directory becomes
           ``out/nve/``; a file, or each item of a sequence, lands inside
@@ -894,8 +903,9 @@ class Run(Folder):
         - ``jobs`` — scheduler stdout/stderr and submit scripts, flat in
           ``jobs/``.
         - ``log`` — the attempt's own log, as ``run.log``.
-        - ``source`` — the script(s) the job ran, flat in ``source/``, so an
-          adopted attempt still points at its code.
+        - ``source`` — the script(s) the job ran, copied flat into
+          ``source/``, so an adopted attempt still points at its code and
+          the originals stay in place.
         - ``tracked`` — a ``molab.track()`` offline directory (D94): its
           ``stdout.log`` / ``stderr.log`` land at the attempt root, each
           ``*.mlp.jsonl`` lands beside them as evidence, and each staged
@@ -915,12 +925,14 @@ class Run(Folder):
             products: Task name -> what that task wrote.
             jobs: Scheduler evidence files.
             log: The attempt's log file.
-            source: Source files the job ran (moved into ``source/``).
+            source: Source files the job ran (copied into ``source/``).
             mode: How this attempt relates to earlier ones (``create``'s rules).
             based_on_execution_id: The predecessor, when *mode* needs one.
             executor: Executor facts, e.g. ``{"scheduler": "slurm", "job_ids": [...]}``.
             environment: Environment facts.
             error: The failure, for a failed attempt.
+            outcome_reason: Why a ``stopped`` attempt stopped (only with
+                ``status="stopped"``).
             created_by: Who adopts it; defaults to this process.
             digest: Whether to hash every moved path into the record.
             tracked: A ``molab.track()`` offline directory to fold in.
@@ -946,7 +958,7 @@ class Run(Folder):
         moves.extend((item, f"{JOBS.name}/{Path(item).name}") for item in jobs)
         if log is not None:
             moves.append((log, "run.log"))
-        moves.extend((item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source)
+        copies = [(item, f"{SOURCE.name}/{Path(str(item)).name}") for item in source]
         from .domain import ExecutionOrigin
         from .execution_fields import STDIO_FILES
         from .tracking_staging import read_tracked
@@ -967,11 +979,13 @@ class Run(Folder):
             started_at=started_at,
             finished_at=finished_at,
             moves=moves,
+            copies=copies,
             mode=mode,
             based_on_execution_id=based_on_execution_id,
             executor=_submission_executor(executor),
             environment=environment,
             error=error,
+            outcome_reason=outcome_reason,
             digest=digest,
         )
         if staged:

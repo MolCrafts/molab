@@ -1,6 +1,6 @@
 import { latestStatus, type StatusKey } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
-import { parseInstant } from "@/lib/format-time";
+import { parseInstant } from "@/lib/format";
 import type { WorkspaceExecutionRow, WorkspaceRunRow } from "./types";
 
 const newestFirst = (left: WorkspaceExecutionRow, right: WorkspaceExecutionRow): number =>
@@ -32,6 +32,12 @@ export const runFinishedAt = (run: WorkspaceRunRow): string | null => {
     .filter((value): value is string => parseInstant(value) !== null)
     .sort((left, right) => (parseInstant(right) ?? 0) - (parseInstant(left) ?? 0));
   return values[0] ?? null;
+};
+
+/** When the run's latest attempt finished: null while it is in flight (or never started). */
+export const runLatestFinishedAt = (run: WorkspaceRunRow): string | null => {
+  const latest = run.executions.slice().sort(newestFirst)[0];
+  return latest && parseInstant(latest.finishedAt) !== null ? latest.finishedAt : null;
 };
 
 export const runActivityAt = (run: WorkspaceRunRow): string => {

@@ -468,7 +468,7 @@ export const FlowgramCanvas = ({
     const nodeStatusById = new Map(document.nodes.map((n) => [n.id, n.data.status ?? "pending"]));
     // An edge is coloured by its status's tone; it flows while that status runs.
     const edgeStatusByKey = new Map<string, { tone: StatusTone; flowing: boolean }>();
-    // A definition's links are all neutral: no key resolves, so every line is "ready".
+    // A definition's links are all neutral: no key resolves, so every line is "none".
     for (const edge of definition ? [] : document.edges) {
       const explicit = edge.data?.status ?? edge.status;
       const raw =
@@ -486,7 +486,7 @@ export const FlowgramCanvas = ({
     }): { tone: StatusTone; flowing: boolean } => {
       const from = line.from?.id ?? line.info?.from;
       const to = line.to?.id ?? line.info?.to;
-      return edgeStatusByKey.get(`${from}->${to}`) ?? { tone: "ready", flowing: false };
+      return edgeStatusByKey.get(`${from}->${to}`) ?? { tone: "none", flowing: false };
     };
 
     return {

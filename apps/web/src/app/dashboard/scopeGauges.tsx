@@ -9,7 +9,6 @@ import { type JSX, type ReactNode, useMemo } from "react";
 import {
   DialLegend,
   DurationRange,
-  formatSpan,
   Instrument,
   InstrumentStrip,
   quantile,
@@ -21,6 +20,7 @@ import type { ExperimentVerdict } from "@/app/renderers/experiment/experimentSto
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { countStatuses, FINISHED_GROUPS, isActiveStatus } from "@/app/status/vocabulary";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatDuration } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   button: {
@@ -238,7 +238,7 @@ export const Gauges = ({
       {median === null ? null : (
         <Instrument
           title="Duration"
-          figure={formatSpan(median)}
+          figure={formatDuration(median)}
           caption={`median of ${durations.length} finished`}
         >
           {showRunDetails && <DurationRange seconds={durations} />}

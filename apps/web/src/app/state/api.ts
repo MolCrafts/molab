@@ -1,7 +1,7 @@
 import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetResponse";
 import type { WorkspaceFileNode, WorkspaceFilesResponse } from "@/api/workspace";
 import { withRunTitles } from "@/app/runs/runTitle";
-import { EXECUTION_STATUSES, isActiveStatus, latestStatus } from "@/app/status/vocabulary";
+import { isActiveStatus, latestStatus, type StatusBearer } from "@/app/status/vocabulary";
 import type {
   ApiAssetResponse,
   ApiExperimentResponse,
@@ -17,6 +17,7 @@ import type {
   WorkspaceSnapshot,
   WorkspaceTreeNode,
 } from "@/app/types";
+import { WORKSPACE_ROOT_NODE_ID } from "@/lib/workspace-fs";
 import { parseTaskGraphIr } from "@/plugins/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
@@ -137,6 +138,8 @@ export const executionSummary = (
   environment: rec.environment ?? {},
   error: rec.error ?? null,
   lastActivityAt: rec.lastActivityAt ?? null,
+  displayStatus: rec.displayStatus ?? null,
+  outcomeReason: rec.outcomeReason ?? null,
 });
 
 export const mapRuns = (
@@ -147,11 +150,10 @@ export const mapRuns = (
 ): RunSummary[] => {
   // A run reads as its latest attempt (the server's `status_label`): a later
   // failure is not hidden by an earlier success, and no attempt is "pending".
-  const mapStatus = (attempts: readonly { status: string }[]): RunSummary["status"] => {
+  // The vocabulary's word wins (a ZombieRun failure reads interrupted).
+  const mapStatus = (attempts: readonly StatusBearer[]): RunSummary["status"] => {
     const key = latestStatus(attempts);
-    return (EXECUTION_STATUSES as readonly string[]).includes(key) && key !== "cached"
-      ? (key as RunSummary["status"])
-      : "pending";
+    return key === "none" || key === "problem" ? "pending" : (key as RunSummary["status"]);
   };
 
   const mapped = runs.map((run): RunSummary => {
@@ -185,6 +187,7 @@ export const mapRuns = (
         ? "Not executed"
         : `${run.statusSummary?.total ?? executions.length} execution${(run.statusSummary?.total ?? executions.length) === 1 ? "" : "s"}`,
       updatedAt: run.finished ?? run.created,
+      createdAt: run.created,
       projectId: run.projectId || projectId,
       experimentId: run.experimentId || experimentId,
       definitionHash: run.definitionHash ?? "",
@@ -213,6 +216,9 @@ export const mapRuns = (
           : (run.error?.message ?? null),
       ...(run.ref ? { ref: run.ref } : {}),
       ...(workspaceKey ? { workspaceKey } : {}),
+      attention: run.attention ?? null,
+      resolution: run.resolution ?? null,
+      supersededBy: run.supersededBy ?? null,
     };
   });
   return withRunTitles(mapped);
@@ -352,7 +358,7 @@ export const mapWorkspaceTree = (
   response: WorkspaceFilesResponse,
 ): WorkspaceTreeNode => {
   return {
-    id: "workspace-root",
+    id: WORKSPACE_ROOT_NODE_ID,
     name: response.path ?? rootPath,
     path: response.path ?? rootPath,
     kind: "directory",

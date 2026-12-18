@@ -63,7 +63,7 @@ describe("runVerdict", () => {
     expect(verdict.status).toBe("failed");
     expect(verdict.word).toBe("Failed");
     expect(verdict.subject).toBe("at Train model");
-    expect(verdict.elapsed).toBe("48m");
+    expect(verdict.elapsed).toBe("48 m");
     expect(verdict.evidence).toBe("CUDA out of memory");
     expect(verdict.error).toBe("RuntimeError: CUDA out of memory");
     expect(verdict.taskId).toBe("train");
@@ -91,7 +91,7 @@ describe("runVerdict", () => {
       { key: "energy_drift", value: "1.50e-4" },
       { key: "frames", value: "51" },
     ]);
-    expect(verdict.subject).toBe("in 48m");
+    expect(verdict.subject).toBe("in 48 m");
     expect(verdict.elapsed).toBeNull();
     expect(verdict.evidence).toBe("energy_drift 1.50e-4 · frames 51");
   });
@@ -104,7 +104,7 @@ describe("runVerdict", () => {
     const now = Date.parse("2026-03-01T12:12:00Z");
     const verdict = runVerdict(runOf([attempt("running")]), running, now);
     expect(verdict.subject).toBe("Train model");
-    expect(verdict.elapsed).toBe("12m so far");
+    expect(verdict.elapsed).toBe("12 m so far");
   });
 
   it("says where a queued resume waits and what it reuses", () => {
@@ -171,9 +171,9 @@ describe("run result", () => {
 describe("resultFigures", () => {
   it("puts numbers first and leaves structured results to their tab", () => {
     expect(resultFigures({ label: "ok", rmse: 0.0123456, nested: { a: 1 } })).toEqual([
-      { key: "rmse", value: "0.012346" },
+      { key: "rmse", value: "0.0123" },
       { key: "label", value: "ok" },
     ]);
-    expect(resultFigures({ energy_drift: 0.00015 })[0]?.value).toBe("1.50e-4");
+    expect(resultFigures({ energy_drift: 0.00015 })[0]?.value).toBe("0.00015");
   });
 });

@@ -6,8 +6,13 @@
 
 import { runActivityAt, runFinishedAt, runPresentationStatus } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { chartGroupOf, isActiveStatus, needsAttention } from "@/app/status/vocabulary";
-import { parseInstant } from "@/lib/format-time";
+import {
+  attentionMark,
+  chartGroupOf,
+  isActiveStatus,
+  needsAttention,
+} from "@/app/status/vocabulary";
+import { parseInstant } from "@/lib/format";
 
 export const FINISHED_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -31,7 +36,7 @@ export const dashboardLists = (
   const finished: WorkspaceRunRow[] = [];
   for (const run of rows) {
     const status = runPresentationStatus(run);
-    if (needsAttention(status)) attention.push(run);
+    if (needsAttention(status, attentionMark(run))) attention.push(run);
     else if (isActiveStatus(status)) active.push(run);
     else {
       const at = parseInstant(runFinishedAt(run));

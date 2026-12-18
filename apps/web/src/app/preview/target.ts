@@ -73,7 +73,7 @@ export const previewPath = (target: PreviewTarget): string => {
       return runPath(target.projectId, target.experimentId, target.runId);
     case "attempt":
       // ↵ selects the attempt for the page: every view then follows it.
-      return runPath(target.projectId, target.experimentId, target.runId, "executions", {
+      return runPath(target.projectId, target.experimentId, target.runId, "attempts", {
         attempt: target.executionId,
       });
     case "task":

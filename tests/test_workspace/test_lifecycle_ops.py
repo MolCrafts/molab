@@ -160,3 +160,95 @@ class TestCancelDispatchedAttempt:
         warning = cancel_run(run, signal_executor=lambda _: "molq cancel failed")
         assert warning == "molq cancel failed"
         assert _repo(run).get(execution_id).status is ExecutionStatus.CANCELLED
+
+
+# ── delete_run ─────────────────────────────────────────────────────────────
+
+
+def _git(root: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Run:
+    """A run with one succeeded attempt in a workspace whose history is git."""
+    import shutil
+
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    from molab.workspace.history import GitHistory
+
+    root = tmp_path / "lab"
+    ws = Workspace(root=root, name="delete-lab")
+    ws.materialize()
+    GitHistory(root).init()
+    _git(root, "add", "-A")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    new_run = ws.add_project("p").add_experiment("e").add_run(params={"seed": 1})
+    with new_run.start():
+        pass
+    return new_run
+
+
+class TestDeleteRun:
+    def test_the_run_its_catalog_row_and_its_files_go_in_one_commit(self, lab: Run) -> None:
+        from molab.workspace.catalog import catalog_path, refresh_catalog
+        from molab.workspace.lifecycle_ops import delete_run
+
+        experiment = lab.experiment
+        root = Path(str(experiment.project.workspace.root))
+        project_dir = str(experiment.project.resolve())
+        sibling = experiment.add_run(params={"seed": 2})
+        refresh_catalog(experiment._disk(), project_dir)  # the caches a `ls` leaves
+
+        deleted = delete_run(lab)
+
+        assert not Path(deleted.path).exists()
+        assert [run.id for run in experiment.list_runs()] == [sibling.id]
+        experiment_rows = Path(
+            catalog_path(experiment.resolve(), "workspace.experiment")
+        ).read_text(encoding="utf-8")
+        assert lab.id not in experiment_rows and sibling.id in experiment_rows
+        project_rows = Path(catalog_path(project_dir, "workspace.project")).read_text(
+            encoding="utf-8"
+        )
+        assert '"runs":1' in project_rows
+        assert _git(root, "log", "-1", "--format=%s") == "RunDeleted: seed=1\n"
+        assert "runs/seed=1/" not in _git(root, "ls-files")
+        assert _git(root, "status", "--porcelain", "--", deleted.path) == ""
+
+    def test_an_active_attempt_is_refused_and_nothing_is_removed(self, run: Run) -> None:
+        from molab.workspace.errors import RunDeleteRefusedError
+        from molab.workspace.lifecycle_ops import delete_run
+
+        _seed_running(run, pid=os.getpid(), host=platform.node())
+
+        with pytest.raises(RunDeleteRefusedError, match="cancel it first") as refused:
+            delete_run(run)
+
+        assert refused.value.active == ("e01",)
+        assert Path(str(run.resolve())).is_dir()
+
+    def test_products_go_only_with_with_assets(self, lab: Run) -> None:
+        from molab.workspace.errors import RunDeleteRefusedError
+        from molab.workspace.lifecycle_ops import delete_run
+
+        with lab.start(mode=ExecutionMode.RERUN) as ctx:
+            ctx.register(b"structure", title="final.pdb")
+        experiment = lab.experiment
+        [(slot, _asset)] = experiment.assets.run_products(lab.id)
+
+        with pytest.raises(RunDeleteRefusedError, match="--with-assets") as refused:
+            delete_run(lab)
+        assert refused.value.assets == (slot,)
+        assert Path(str(lab.resolve())).is_dir() and Path(slot).is_dir()
+
+        deleted = delete_run(lab, with_assets=True)
+
+        assert deleted.assets == (slot,)
+        assert not Path(slot).exists() and not Path(deleted.path).exists()
+        assert experiment.assets.list() == []

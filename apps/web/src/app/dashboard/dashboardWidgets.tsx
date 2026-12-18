@@ -16,7 +16,6 @@ import {
   DurationDots,
   type DurationPoint,
   type DurationSeries,
-  formatSpan,
   timeBuckets,
   type UnitMark,
 } from "@/app/components/entity";
@@ -34,13 +33,14 @@ import {
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import {
+  attentionMark,
   chartGroupOf,
   countStatuses,
   FINISHED_GROUPS,
   needsAttention,
   type StatusCounts,
 } from "@/app/status/vocabulary";
-import { parseInstant } from "@/lib/format-time";
+import { formatDuration, parseInstant } from "@/lib/format";
 
 const useLayoutStyles = makeStyles({
   caption: {
@@ -145,7 +145,9 @@ export const EmptyLine = ({ children }: { children: string }): JSX.Element => {
 
 /** Runs whose latest attempt failed or was interrupted, newest first. */
 export const attentionRuns = (rows: readonly WorkspaceRunRow[]): WorkspaceRunRow[] =>
-  rows.filter((run) => needsAttention(runPresentationStatus(run))).sort(newestFirst);
+  rows
+    .filter((run) => needsAttention(runPresentationStatus(run), attentionMark(run)))
+    .sort(newestFirst);
 
 /**
  * One mark per active execution. A running mark fills with its elapsed time
@@ -172,7 +174,7 @@ export const inFlightMarks = (
     .sort((left, right) => rank(right) - rank(left))
     .map(({ run, execution, group, elapsed }) => {
       const name = `${runLabel(run)} · ${execution.executionId}`;
-      const age = elapsed === null ? "" : ` ${formatSpan(elapsed)}`;
+      const age = elapsed === null ? "" : ` ${formatDuration(elapsed)}`;
       if (group === "queued") {
         return {
           key: `${runKey(run)}:${execution.executionId}`,

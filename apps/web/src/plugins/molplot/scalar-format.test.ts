@@ -3,9 +3,10 @@ import { describe, expect, it } from "@rstest/core";
 import { formatScalar } from "./scalar-format";
 
 describe("formatScalar", () => {
-  it("auto-picks scientific notation for tiny and large magnitudes", () => {
-    expect(formatScalar(0.00012, { notation: "auto", significantDigits: 4 })).toBe("1.200e-4");
-    expect(formatScalar(12345, { notation: "auto", significantDigits: 4 })).toBe("1.235e+4");
+  it("auto prints significant figures with thin-space groups", () => {
+    expect(formatScalar(0.00012, { notation: "auto", significantDigits: 4 })).toBe("0.00012");
+    expect(formatScalar(12345, { notation: "auto", significantDigits: 4 })).toBe("12\u2009350");
+    expect(formatScalar(132.4)).toBe("132");
     expect(formatScalar(303.5, { notation: "auto", significantDigits: 4 })).toBe("303.5");
   });
 

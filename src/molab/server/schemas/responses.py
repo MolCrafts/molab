@@ -32,6 +32,8 @@ from molab.workspace.domain import (
 )
 from molab.workspace.execution_dirs import ExecutionDir, list_execution_dirs
 from molab.workspace.experiment import WORKFLOW_DOC_FILENAME
+from molab.workspace.models import RunStatus
+from molab.workspace.run_attention import RunState, execution_display_status, run_state
 
 from ._wire import ApiModel
 
@@ -293,6 +295,11 @@ class ExecutionResponse(ApiModel):
     runId: str
     mode: str
     status: str
+    displayStatus: RunStatus | None = Field(
+        default=None,
+        description="The status a person reads: a failed attempt whose owner molab lost "
+        "contact with (the reaper's ZombieRun) reads interrupted. Always set by the server.",
+    )
     createdAt: str
     startedAt: str | None = None
     finishedAt: str | None = None
@@ -300,6 +307,10 @@ class ExecutionResponse(ApiModel):
     executor: dict[str, Any] = Field(default_factory=dict)
     environment: dict[str, Any] = Field(default_factory=dict)
     error: dict[str, Any] | None = None
+    outcomeReason: str | None = Field(
+        default=None,
+        description="Why a stopped attempt stopped (finished, goal not met); null otherwise.",
+    )
     selectedTasks: list[str] = Field(
         default_factory=list,
         description="Tasks a partial rerun re-executes; empty when the attempt runs every task.",
@@ -308,6 +319,67 @@ class ExecutionResponse(ApiModel):
         default=None,
         description="A live attempt's newest task event or metric record; null once sealed.",
     )
+
+
+class SupersededByResponse(ApiModel):
+    """The finished rerun that redid a run needing attention (derived, never stored)."""
+
+    runId: str
+    jobLabel: str | None = None
+    """The superseding run's job id parameter (``job`` / ``jobs``), when it has one."""
+    status: RunStatus
+    """Its latest attempt's display status: ``succeeded`` or ``stopped``."""
+
+
+class RunResolutionResponse(ApiModel):
+    """Who closed the run's failed or interrupted latest attempt, and when."""
+
+    executionId: str
+    resolvedAt: str
+    resolvedBy: str
+
+
+class RunAttentionFields(ApiModel):
+    """What every run status reader adds: one status word, attention, supersession."""
+
+    displayStatus: RunStatus = Field(
+        description="The latest attempt's status as a person reads it (pending without one); "
+        "a failed attempt molab lost contact with reads interrupted.",
+    )
+    attention: Literal["open", "resolved"] | None = Field(
+        default=None,
+        description="open while the latest attempt is failed or interrupted and nobody resolved "
+        "it; resolved once someone did; null for any other run.",
+    )
+    resolution: RunResolutionResponse | None = None
+    """Set when ``attention`` is ``resolved``."""
+    supersededBy: SupersededByResponse | None = None
+    """For a run needing attention: the newest finished rerun with the same parameters
+    (job ids aside), created after it."""
+
+    @staticmethod
+    def values(state: RunState) -> dict[str, Any]:
+        """The fields for *state*, as keyword arguments."""
+        superseded = state.superseded_by
+        resolution = state.resolution
+        return {
+            "displayStatus": state.display_status,
+            "attention": state.attention,
+            "resolution": None
+            if resolution is None
+            else RunResolutionResponse(
+                executionId=resolution.execution_id,
+                resolvedAt=resolution.resolved_at.isoformat(),
+                resolvedBy=resolution.resolved_by,
+            ),
+            "supersededBy": None
+            if superseded is None
+            else SupersededByResponse(
+                runId=superseded.run_id,
+                jobLabel=superseded.job_label,
+                status=superseded.status,
+            ),
+        }
 
 
 def workspace_relative(root: object, full: object) -> str:
@@ -329,7 +401,7 @@ def _workspace_relative(run: Run) -> str:
     return workspace_relative(run.scope_root_path(), run.run_dir)
 
 
-class RunResponse(ApiModel):
+class RunResponse(RunAttentionFields):
     id: str
     name: str
     """What the run is called: its parameters. This is what a person reads;
@@ -364,7 +436,13 @@ class RunResponse(ApiModel):
         workflow_document: dict[str, Any] | None = None,
         workflow_kind: WorkflowKind | None = None,
         workflow_loaded: bool = False,
+        state: RunState | None = None,
     ) -> RunResponse:
+        """*run* as the API sends it.
+
+        *state* is the run's :class:`RunState` when the caller judged the
+        whole experiment at once (a run list); derived here otherwise.
+        """
         from molab.workspace.experiment import Experiment
         from molab.workspace.folder import (
             WORKSPACE_EXPERIMENT_KIND,
@@ -407,6 +485,7 @@ class RunResponse(ApiModel):
                 runId=rec.run_id,
                 mode=rec.mode.value,
                 status=rec.status.value,
+                displayStatus=execution_display_status(rec),
                 createdAt=rec.created_at.isoformat(),
                 startedAt=rec.started_at.isoformat() if rec.started_at else None,
                 finishedAt=rec.finished_at.isoformat() if rec.finished_at else None,
@@ -414,6 +493,7 @@ class RunResponse(ApiModel):
                 executor=rec.executor,
                 environment=rec.environment,
                 error=rec.error,
+                outcomeReason=rec.outcome_reason,
                 selectedTasks=list(rec.selected_tasks),
                 lastActivityAt=last_activity(run, rec),
             )
@@ -448,6 +528,7 @@ class RunResponse(ApiModel):
             executions=executions,
             target=run.metadata.target,
             ref=str(ref_of(run)),
+            **RunAttentionFields.values(state if state is not None else run_state(run, records)),
         )
 
 

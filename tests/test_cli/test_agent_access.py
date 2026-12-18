@@ -129,6 +129,33 @@ class TestJson:
         assert attempt["error"]["message"] == "diverged at step 7"
 
 
+class TestResolve:
+    def test_resolve_and_undo_show_on_info_and_list(self, lab: Workspace) -> None:
+        run = _run(lab, 400)
+
+        before = json.loads(_cli(lab, "runs", "info", run.id, "--json").stdout)
+        resolved = _cli(lab, "runs", "resolve", run.id, "--by", "ada", "--json")
+        listed = json.loads(_cli(lab, "runs", "list", "-e", "tg", "--json").stdout)
+        undone = _cli(lab, "runs", "resolve", run.id, "--undo", "--json")
+
+        assert (before["display_status"], before["attention"]) == ("failed", "open")
+        assert before["superseded_by"] is None
+        assert resolved.exit_code == 0, resolved.output
+        body = json.loads(resolved.stdout)
+        assert body["attention"] == "resolved"
+        assert body["resolution"]["resolved_by"] == "ada"
+        rows = {row["id"]: row for row in listed}
+        assert rows[run.id]["attention"] == "resolved"
+        assert rows[_run(lab, 300).id]["attention"] is None
+        assert json.loads(undone.stdout)["attention"] == "open"
+
+    def test_a_run_that_needs_nothing_is_an_error(self, lab: Workspace) -> None:
+        result = _cli(lab, "runs", "resolve", _run(lab, 300).id)
+
+        assert result.exit_code == 1
+        assert "succeeded" in result.stderr
+
+
 class TestLogs:
     def test_the_traceback_of_a_failed_attempt(self, lab: Workspace) -> None:
         result = _cli(lab, "runs", "logs", _run(lab, 400).id, "--stream", "traceback")

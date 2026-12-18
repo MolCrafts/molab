@@ -1,9 +1,9 @@
 /**
  * An attempt's scalar records as series: one per key, points in step order.
  *
- * Shared by the run view (MolPlot) and the multi-run comparison
- * (`aggregateSeries` / `multiRunMetrics`), so a run drawn alone and the same
- * run drawn beside others are built identically. Pure functions only.
+ * Shared by the run view (MolPlot) and the experiment's Metrics overlay, so a
+ * run drawn alone and the same run drawn beside others are built identically.
+ * Pure functions only.
  */
 
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";

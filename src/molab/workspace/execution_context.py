@@ -179,6 +179,7 @@ class ExecutionContext:
         self._active_task_id: str | None = None
         self._failure: dict[str, JSONValue] | None = None
         self._workflow_succeeded = False
+        self._stopped_reason: str | None = None
         self._entered = False
         self._results: dict[str, TaskOutput] = {}
         self._folded = 0  # manifest entries ``_fold_staged`` saw; later ones are reported
@@ -444,18 +445,24 @@ class ExecutionContext:
             return False
         if exc_type is not None:
             self._write_exception(exc_type, exc_val, exc_tb)
-        status = (
-            ExecutionStatus.FAILED
-            if exc_type is not None or self._failure is not None
-            else ExecutionStatus.SUCCEEDED
-        )
+        if exc_type is not None or self._failure is not None:
+            status = ExecutionStatus.FAILED
+        elif self._stopped_reason is not None:
+            status = ExecutionStatus.STOPPED
+        else:
+            status = ExecutionStatus.SUCCEEDED
         self._fold_staged()
         self._register_metrics()
         self._emit_results()
         self.log("run").append(
             f"{datetime.now(UTC).isoformat()} execution finished status={status.value}"
         )
-        self._executions.seal(self.id, status, error=self._failure)
+        self._executions.seal(
+            self.id,
+            status,
+            error=self._failure,
+            outcome_reason=self._stopped_reason if status is ExecutionStatus.STOPPED else None,
+        )
         if self._seal_watch is not None:
             self._seal_watch.expire()
         self._report_staged_after_fold()
@@ -648,6 +655,26 @@ class ExecutionContext:
     def mark_succeeded(self) -> None:
         if self._failure is None:
             self._workflow_succeeded = True
+
+    def mark_stopped(self, reason: str) -> None:
+        """End this attempt as ``stopped`` when the context exits: finished, goal not met.
+
+        For work that ran to an end of its own — a step limit, a training job
+        that ended — before its stop rule was met. Not a failure: an exception
+        or :meth:`mark_failed` still wins and seals ``failed``. The attempt is
+        resumable like a failed one.
+
+        Args:
+            reason: One sentence on why it stopped, kept as the attempt's
+                ``outcome_reason`` (``"step limit 500000 reached; eval F RMSE
+                still fell 44 % over the window"``).
+
+        Raises:
+            ValueError: *reason* is empty.
+        """
+        if not reason.strip():
+            raise ValueError("mark_stopped needs a reason")
+        self._stopped_reason = reason.strip()
 
     def _create(self) -> Execution:
         """Write this attempt's QUEUED record through ``Run._create_execution``.

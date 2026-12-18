@@ -7,6 +7,7 @@
 import { VegaLiteView } from "@molcrafts/ui-vega-lite";
 import { type JSX, useCallback, useMemo, useRef } from "react";
 import type { VegaLiteSpec } from "@/plugins/molplot";
+import { CANVAS_ROWS } from "@/plugins/molplot/decimate";
 import type { ChartData, ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
 import { useStatusColors } from "../../InstrumentChart";
@@ -27,6 +28,13 @@ interface OverviewChartProps {
   onBrush?: (window: [number, number] | null) => void;
   className?: string;
 }
+
+/** Rows across the chart's named datasets. */
+const rowCount = (data: ChartData): number =>
+  Object.values(data ?? {}).reduce(
+    (sum, value) => sum + (Array.isArray(value) ? value.length : 0),
+    0,
+  );
 
 export const OverviewChart = ({ specKey, ...plot }: OverviewChartProps): JSX.Element => (
   <OverviewPlot key={specKey} {...plot} />
@@ -63,8 +71,12 @@ const OverviewPlot = ({
     if (key) handlers.current.onPick?.(key);
   }, []);
 
+  // Many marks draw to a canvas: an SVG node per point froze the page at 60 000.
+  const renderer = rowCount(data) > CANVAS_ROWS ? "canvas" : "svg";
   return (
     <VegaLiteView
+      key={renderer}
+      renderer={renderer}
       labelHidden
       spec={themed}
       data={data}

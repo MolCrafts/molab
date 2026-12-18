@@ -16,11 +16,9 @@ import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panel
 import { useLocation, useNavigate } from "react-router-dom";
 import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
 import { UserMenu } from "@/app/auth";
-import { useCompareSet } from "@/app/compare/useCompareSet";
 import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { GlobalCommandPalette } from "@/app/entities/GlobalCommandPalette";
-import { experimentPath, projectPath } from "@/app/entities/paths";
 import { RemoteConnectDialog } from "@/app/layout/RemoteConnectDialog";
 import {
   dismissRemoteAuth,
@@ -44,7 +42,7 @@ import { ConnectionBanner } from "@/app/shell/MobileChrome";
 import { useShellLayout } from "@/app/shell/shellLayout";
 import { TitleBar } from "@/app/shell/TitleBar";
 import { useEditorTabs } from "@/app/shell/useEditorTabs";
-import { ATTENTION_STATUSES, useShellSignals } from "@/app/shell/useShellSignals";
+import { useShellSignals } from "@/app/shell/useShellSignals";
 import { EntityExpansionProvider } from "@/app/state/entityExpansion";
 import type {
   InspectorTarget,
@@ -59,7 +57,6 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { MolabRefIndexContext } from "@/lib/molab-ref-context";
-import { shortWorkspaceLabel } from "@/lib/workspace-path";
 import { listStatusBarItems, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { setHostActions } from "@/plugins/host_actions";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
@@ -83,7 +80,7 @@ interface AppShellProps {
   onOpenWorkspace: (path: string, options?: { createIfMissing?: boolean }) => Promise<void>;
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   onExpandProject?: (projectId: string) => void;
   onExpandExperiment?: (projectId: string, experimentId: string) => void;
   isProjectExpanded?: (projectId: string) => boolean;
@@ -357,8 +354,6 @@ export const AppShell = ({
       view={sideBarView}
       selection={selection}
       snapshot={snapshot}
-      pinnedExpanded={layout.pinnedExpanded}
-      onTogglePinned={() => layout.toggle("pinnedExpanded")}
       onSelect={sideBarDocked ? onSelectionChange : handleNavSelect}
       onOpenWorkspace={onOpenWorkspace}
       onCreateDirectory={onCreateDirectory}
@@ -396,50 +391,16 @@ export const AppShell = ({
     </div>
   );
 
-  const { entries } = useCompareSet();
-  const trail = useMemo(() => {
-    const path = buildTrail(selection, leftPanelView, snapshot);
-    const first = entries[0];
-    if (
-      leftPanelView !== "compare" ||
-      !first ||
-      !entries.every(
-        (item) =>
-          item.ref.workspaceKey === first.ref.workspaceKey &&
-          item.ref.projectId === first.ref.projectId,
-      )
-    )
-      return path;
-    const project = {
-      kind: "project" as const,
-      label: first.projectName,
-      to: projectPath(first.ref.projectId),
-    };
-    const experimentId = first.ref.kind === "project" ? null : first.ref.experimentId;
-    if (
-      !experimentId ||
-      !entries.every(
-        (item) => item.ref.kind !== "project" && item.ref.experimentId === experimentId,
-      )
-    )
-      return [project, ...path];
-    return [
-      project,
-      {
-        kind: "experiment" as const,
-        label: first.experimentName,
-        to: experimentPath(first.ref.projectId, experimentId),
-      },
-      ...path,
-    ];
-  }, [selection, leftPanelView, snapshot, entries]);
+  const trail = useMemo(
+    () => buildTrail(selection, leftPanelView, snapshot),
+    [selection, leftPanelView, snapshot],
+  );
   const activeTab = editorTabs.state.tabs.find((tab) => tab.key === editorTabs.state.activeKey);
   const overlayOpen = previewOverlaysEditor(previewTarget, activeTab ?? null);
   // Pinning or leaving the italic tab retires a peek that belonged to it.
   useEffect(() => {
     if (previewTarget && !activeTab?.preview) setPreviewTarget(null);
   }, [activeTab, previewTarget]);
-  const workspaceLabel = activeWorkspace ? shortWorkspaceLabel(activeWorkspace.label) : "molab";
 
   // Editor group: tab row (with the editor actions) · breadcrumb · the page.
   // The docked right slot stays beside the page until the Preview lands (L12).
@@ -461,11 +422,8 @@ export const AppShell = ({
           actionsRef={setActionsSlot}
         />
       ) : null}
-      {trail.length > 0 && activeTab && (
-        <Breadcrumb
-          items={[{ kind: "section", label: workspaceLabel, to: "/projects" }, ...trail]}
-        />
-      )}
+      {/* Project pages start at the project; workspace pages at "Workspace" (buildTrail). */}
+      {trail.length > 0 && activeTab && <Breadcrumb items={trail} />}
       {isMobile ? (
         <>
           {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}
@@ -681,9 +639,7 @@ export const AppShell = ({
                 Skip to content
               </Button>
               <TitleBar
-                search={
-                  <GlobalCommandPalette snapshot={snapshot} workspaceLabel={workspaceLabel} />
-                }
+                search={<GlobalCommandPalette snapshot={snapshot} />}
                 sideBarVisible={
                   sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
                 }
@@ -708,10 +664,8 @@ export const AppShell = ({
                         ?.experimentsError),
                 )}
                 lastSyncedAt={signals.lastSyncedAt}
-                attention={{
-                  count: signals.attention,
-                  onOpen: () => navigate(`/runs?status=${ATTENTION_STATUSES.join(",")}`),
-                }}
+                counts={signals.counts}
+                onOpenStatus={(status) => navigate(`/runs?status=${status}`)}
                 extras={statusBarExtras.map((item) => (
                   <Button
                     appearance="subtle"

@@ -1,7 +1,7 @@
 import type { RunViewContribution } from "@molcrafts/molab-plugin";
 import { describe, expect, it } from "@rstest/core";
 import type { ExecutionRecordSummary } from "@/app/types";
-import { attemptWord } from "./RunAttemptChip";
+import { attemptWord } from "./RunAttemptList";
 import { applicableRunViews } from "./useRunViews";
 
 const view = (id: string, patterns?: string[]): RunViewContribution => ({

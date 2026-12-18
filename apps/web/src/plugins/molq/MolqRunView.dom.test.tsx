@@ -75,7 +75,7 @@ describe("MolqRunView", () => {
       },
     });
     expect(html.container.textContent).toContain("Job 421337 on hpc-slurm");
-    expect(html.container.textContent).toContain("53m");
+    expect(html.container.textContent).toContain("53 m");
     expect(html.getByRole("region", { name: "Lifetime" })).toBeDefined();
     expect(html.getByRole("region", { name: "Submission" })).toBeDefined();
     // The files: the job, then the script before its stderr, with sizes.

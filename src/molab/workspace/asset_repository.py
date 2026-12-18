@@ -501,6 +501,18 @@ class AssetRepository:
             found.append(self._read_asset(self.fs.dirname(path)))
         return found
 
+    def run_products(self, run_id: str) -> builtins.list[tuple[str, Asset]]:
+        """``(slot directory, asset)`` for each asset in this scope that run *run_id* registered."""
+        if not self.fs.exists(self.assets_dir):
+            return []
+        found: list[tuple[str, Asset]] = []
+        for path in sorted(self.fs.glob(self.assets_dir, "*/asset.json")):
+            directory = self.fs.dirname(path)
+            asset = self._read_asset(directory)
+            if isinstance(asset.origin, ExecutionOrigin) and asset.origin.run_id == run_id:
+                found.append((directory, asset))
+        return found
+
     def matching_digest(self, digest: str) -> builtins.list[Asset]:
         """The assets in this scope whose bytes have *digest*."""
         if not self.fs.exists(self.assets_dir):

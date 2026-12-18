@@ -80,6 +80,10 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ("A run and every attempt, as JSON", "molab runs info RUN --json"),
     ("Read an attempt's log or traceback", "molab runs logs RUN [--stream traceback]"),
     (
+        "Delete a run (cancel an active attempt first)",
+        "molab runs delete RUN [-e EXPERIMENT] [--with-assets] --yes",
+    ),
+    (
         "Compare runs by parameters and metrics",
         "molab runs compare [-e EXPERIMENT] [--where EXPR] [--sort KEY] [--json]",
     ),

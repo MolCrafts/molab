@@ -105,6 +105,8 @@ interface WorkspaceTreeActions {
   onSelect: (selection: Selection) => void;
   onIntentEntity?: (type: WorkspaceSemantic["type"], id: string) => void;
   onIntentDirectory?: (dirPath: string) => void;
+  /** List a folder again after it could not be listed. */
+  onRetryDirectory?: (dirPath: string) => void;
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
   /** Upload into this folder (workspace-relative; "" is the root). */
@@ -232,6 +234,15 @@ export const buildFilesExplorerNodes = (
       right: rule ? (
         <SyncMark when={rule.when} intervalMinutes={rule.intervalMinutes} />
       ) : undefined,
+      problem:
+        !isFile && node.listError
+          ? {
+              message: `Can't list this folder: ${node.listError}. Everything else loaded.`,
+              onRetry: actions.onRetryDirectory
+                ? () => actions.onRetryDirectory?.(node.path)
+                : undefined,
+            }
+          : undefined,
       onPrefetch: () => {
         if (isFile) {
           void import("@/plugins/editor/TextEditor");
@@ -351,9 +362,11 @@ export const buildFilesExplorerNodes = (
           ],
       children: isFile ? undefined : node.children.map(walk),
       emptyChildLabel: !isFile
-        ? node.childrenLoaded === false
-          ? "…"
-          : EMPTY_COPY.emptyFolder.title
+        ? node.listError
+          ? undefined
+          : node.childrenLoaded === false
+            ? "…"
+            : EMPTY_COPY.emptyFolder.title
         : undefined,
     };
   };
@@ -496,6 +509,7 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
     onDownload: (path) =>
       window.location.assign(workspaceApi.downloadUrl(path, activeWorkspace?.key)),
     onIntentDirectory: fileSystem.onExpandDirectory,
+    onRetryDirectory: (path) => fileSystem.onExpandDirectory?.(path, { retry: true }),
     onCreateDirectory: (path) => void createDirectory(path),
     onCreateFile: (path) => void createFile(path),
     onUpload: uploadFile,

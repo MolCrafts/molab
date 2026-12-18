@@ -12,8 +12,7 @@
  *
  * Lives here (the workspace schema source of truth) rather than in
  * ``run.py`` so the run-lifecycle collaborators can import it without a
- * circular ``run.py`` dependency. Re-exported from ``run.py`` for
- * backward compatibility (``from molab.workspace.run import RunStatus``).
+ * circular ``run.py`` dependency.
  */
 export enum RunStatus {
     PENDING = 'pending',
@@ -24,4 +23,5 @@ export enum RunStatus {
     FAILED = 'failed',
     CANCELLED = 'cancelled',
     INTERRUPTED = 'interrupted',
+    STOPPED = 'stopped',
 }

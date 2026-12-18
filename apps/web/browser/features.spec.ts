@@ -66,7 +66,10 @@ test("C5.1 C8.3 create a project and experiment after correcting invalid fields"
   await submit.press("Enter");
   expect((await response).ok()).toBe(true);
   await expect(form).toBeHidden();
-  await expect(createExperiment).toBeFocused();
+  // The empty state gives way to the overview, which lists the new experiment.
+  await expect(
+    page.getByRole("region", { name: /Timeline/ }).getByText("Infrared spectrum"),
+  ).toBeVisible();
 });
 
 test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", async ({ page }) => {
@@ -93,32 +96,54 @@ test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", asy
   ).toBeVisible();
   await page.goto(run);
   await expect(
-    page.getByRole("region", { name: /^Succeeded in/ }).getByText("Succeeded", { exact: true }),
+    page.getByLabel("Run readouts").getByText("Succeeded", { exact: true }),
   ).toBeVisible();
 });
 
-test("C8.1 C5.5 C8.2 select runs and read comparison headings and values by keyboard", async ({
+test("C8.1 C5.5 C8.2 ticked runs open the experiment's Metrics comparing them, by keyboard", async ({
   page,
 }) => {
-  await page.goto("/runs");
+  await page.goto(`${experiment}/runs`);
   const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
   await boxes.nth(1).press("Space");
   await boxes.nth(2).press("Space");
-  await page.getByRole("button", { name: "Compare", exact: true }).press("Enter");
-  const table = page.getByRole("table", { name: "Compared runs" });
-  await expect(table.getByRole("columnheader")).toHaveCount(5);
+  await page.getByRole("button", { name: "Compare 2 in Metrics", exact: true }).press("Enter");
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics\?compare=/);
+  await expect(page.getByRole("heading", { name: "Comparing 2 runs" })).toBeVisible();
+  await expect(page.getByText(/^(Parameters that differ|No parameter differs)/)).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
   }
-  const first = table.getByRole("button").first();
-  await first.focus();
-  await first.press("Tab");
-  await expect(table.getByRole("button", { name: /actions/ }).first()).toBeFocused();
-  const row = table.getByRole("row", { name: /^replicas / });
-  await expect(row.getByRole("rowheader")).toHaveText("replicas");
-  await expect(row.getByRole("cell").first()).toHaveText("4");
+  await page
+    .getByRole("button", { name: /^Remove / })
+    .first()
+    .press("Enter");
+  await expect(page.getByRole("heading", { name: "Comparing 1 run" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: /^Comparing/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics$/);
+});
+
+test("C8.1 C8.2 runs ticked at /runs open their experiment's Metrics comparing them", async ({
+  page,
+}) => {
+  await page.goto("/runs");
+  const facet = page
+    .getByRole("region", { name: "Experiment" })
+    .getByRole("checkbox", { name: "AlphaFold Baseline" });
+  // The facet is controlled by the URL: it reads checked once the navigation lands.
+  await facet.click();
+  await expect(facet).toBeChecked();
+  const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
+  await boxes.nth(1).press("Space");
+  await boxes.nth(2).press("Space");
+  const compare = page.getByRole("button", { name: "Compare 2 in Metrics" });
+  await expect(compare).toBeEnabled();
+  await compare.press("Enter");
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics\?compare=/);
+  await expect(page.getByRole("heading", { name: "Comparing 2 runs" })).toBeVisible();
 });
 
 test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys", async ({
@@ -126,21 +151,21 @@ test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys",
 }) => {
   await page.goto("/projects");
   const tree = page.getByRole("tree", { name: "Explorer" });
-  const root = tree.getByRole("treeitem", { name: "Feature showcase", exact: true });
-  await root.focus();
-  await root.press("ArrowLeft");
-  await expect(root).toHaveAttribute("aria-expanded", "false");
-  await root.press("ArrowRight");
-  await expect(root).toHaveAttribute("aria-expanded", "true");
+  // One served folder lists its projects at the root.
   const project = tree.getByRole("treeitem", { name: "Protein Folding", exact: true });
-  await expect(project).toBeVisible();
-  await root.press("ArrowRight");
+  await project.focus();
+  await project.press("ArrowRight");
+  await expect(project).toHaveAttribute("aria-expanded", "true");
+  const experiment = project.getByRole("treeitem").first();
+  await expect(experiment).toBeVisible();
+  await project.press("ArrowRight");
+  await expect(experiment).toBeFocused();
+  await experiment.press("ArrowLeft");
   await expect(project).toBeFocused();
+  await project.press("ArrowLeft");
+  await expect(project).toHaveAttribute("aria-expanded", "false");
   await project.press("ArrowDown");
-  const sibling = tree.getByRole("treeitem", { name: "Catalyst Search", exact: true });
-  await expect(sibling).toBeFocused();
-  await sibling.press("ArrowLeft");
-  await expect(root).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: "Catalyst Search", exact: true })).toBeFocused();
 });
 
 test("C5.1 C8.2 open a knowledge document, edit a paragraph and save it", async ({ page }) => {
@@ -164,9 +189,7 @@ test("C5.1 C8.2 open a knowledge document, edit a paragraph and save it", async 
   await expect(doc.getByText(/Reviewed at 300 K\./).first()).toBeVisible();
 });
 
-test("C9.1 C9.2 Monaco and chart axes follow the active theme while the scientific series keeps its color", async ({
-  page,
-}) => {
+test("C9.1 C9.2 Monaco, chart axes and the chart ink follow the active theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto(workflow);
   await page.getByRole("button", { name: "Source", exact: true }).press("Enter");
@@ -181,18 +204,17 @@ test("C9.1 C9.2 Monaco and chart axes follow the active theme while the scientif
   const lightEditor = await ground();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(ground).not.toBe(lightEditor);
-  await page.goto(run);
-  await page.getByRole("tab", { name: /^MolPlot/ }).click();
+  await page.goto(`${run}?tab=metrics`);
   const chart = page.locator("main svg.marks").first();
   const series = chart.locator(".mark-line path").first();
   const axis = chart.locator(".role-axis-label text").first();
   await expect(series).toBeVisible();
   const darkAxis = await axis.getAttribute("fill");
-  const dataColor = await series.getAttribute("stroke");
-  if (!dataColor) throw new Error("The chart has no series stroke");
+  // Foundations · Dark: a single series is drawn in the ink of the theme, lightened on dark.
+  await expect(series).toHaveAttribute("stroke", "#4F9BE0");
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(() => axis.getAttribute("fill")).not.toBe(darkAxis);
-  await expect(series).toHaveAttribute("stroke", dataColor);
+  await expect(series).toHaveAttribute("stroke", "#0C5DA5");
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -202,11 +224,12 @@ for (const theme of ["light", "dark"] as const) {
     );
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/projects/protein-folding");
-    await expect(page.getByRole("region", { name: "Project gauges", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Project readouts")).toBeVisible();
+    await expect(page.getByRole("region", { name: /Timeline/ })).toBeVisible();
     expect(await accessibilityViolations(page)).toEqual([]);
   });
+  // Dashboard is present but disabled in this version (rail, frames).
   for (const [name, route] of [
-    ["Dashboard", "/"],
     ["Runs", "/runs"],
     ["Assets", "/assets"],
     ["Knowledge", "/knowledge"],
@@ -223,13 +246,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(destination).toHaveAttribute("aria-pressed", "true");
       const content = page.getByRole("main");
       const loaded =
-        name === "Dashboard"
-          ? content.getByRole("region", { name: "Workspace gauges" })
-          : name === "Runs"
-            ? content.getByRole("table", { name: "Runs" }).getByRole("row").nth(1)
-            : name === "Assets"
-              ? content.getByRole("button", { name: /alphafold\.pt/ }).first()
-              : content.getByRole("heading", { name: "No document selected" });
+        name === "Runs"
+          ? content.getByRole("table", { name: "Runs" }).getByRole("row").nth(1)
+          : name === "Assets"
+            ? content.getByRole("button", { name: /alphafold\.pt/ }).first()
+            : content.getByRole("heading", { name: "No document open" });
       await expect(loaded).toBeVisible();
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
       await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -260,7 +281,7 @@ test("C4.3 the workbench keeps navigation and the active editor usable at 150% t
   await sizes.press("Enter");
   await sizes.press("End");
   await sizes.press("Enter");
-  await expect(sizes).toContainText("150%");
+  await expect(sizes).toContainText("150\u202f%");
   // Chromium reflows a 1280x850 window at 200% zoom into 640x425 CSS pixels.
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setDeviceMetricsOverride", {

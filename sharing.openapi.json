@@ -1767,7 +1767,7 @@
         "type": "object"
       },
       "RunStatus": {
-        "description": "Words a run's latest attempt can show, plus ``pending``.\n\n``pending`` is the label when the run has no attempt yet. Every other\nvalue is an :class:`~molab.workspace.domain.ExecutionStatus`. The\nterminal and retryable sets live next to that enum; this list is not a\nsecond, shorter vocabulary.\n\nLives here (the workspace schema source of truth) rather than in\n``run.py`` so the run-lifecycle collaborators can import it without a\ncircular ``run.py`` dependency. Re-exported from ``run.py`` for\nbackward compatibility (``from molab.workspace.run import RunStatus``).",
+        "description": "Words a run's latest attempt can show, plus ``pending``.\n\n``pending`` is the label when the run has no attempt yet. Every other\nvalue is an :class:`~molab.workspace.domain.ExecutionStatus`. The\nterminal and retryable sets live next to that enum; this list is not a\nsecond, shorter vocabulary.\n\nLives here (the workspace schema source of truth) rather than in\n``run.py`` so the run-lifecycle collaborators can import it without a\ncircular ``run.py`` dependency.",
         "enum": [
           "pending",
           "queued",
@@ -1776,7 +1776,8 @@
           "succeeded",
           "failed",
           "cancelled",
-          "interrupted"
+          "interrupted",
+          "stopped"
         ],
         "title": "RunStatus",
         "type": "string"

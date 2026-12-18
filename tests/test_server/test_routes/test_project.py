@@ -207,3 +207,95 @@ def test_external_project_asset(served, fresh_run, tmp_path: Path) -> None:
             assert client.get(f"{base}/{asset['id']}").json()["drift"] == "missing"
             failure = client.get(f"{base}/{asset['id']}/download")
             assert failure.status_code == 409 and str(path) in failure.text
+
+
+class TestProjectReaders:
+    """``/projects/{id}/readers``: the same core as ``molab project readers``."""
+
+    def test_add_list_test_remove(self, served, fresh_run) -> None:
+        from tests.test_plugins.test_metrics_ingest.test_project_readers import READER
+
+        ws, exp, run = fresh_run
+        with run.start() as ctx:
+            task = ctx.task_workdir("train")
+            task.mkdir(parents=True, exist_ok=True)
+            (task / "train.log").write_text("# train\n0 2.0\n", encoding="utf-8")
+            ctx.mark_succeeded()
+        project = _project_of(exp)
+        readers = Path(str(project.path)) / "work" / "readers"
+        readers.mkdir(parents=True)
+        (readers / "train_log.py").write_text(READER, encoding="utf-8")
+        base = f"/api/projects/{project.id}/readers"
+        body = {
+            "name": "train",
+            "source": "work/readers/train_log.py:TrainLogReader",
+            "patterns": ["**/train.log"],
+        }
+
+        with served(ws) as client:
+            dry = client.post(f"{base}/test", json=body)
+            before = client.get(base)
+            added = client.post(base, json=body)
+            twice = client.post(base, json=body)
+            listed = client.get(base)
+            tried = client.post(f"{base}/train/test")
+            unknown = client.post(f"{base}/nope/test")
+            removed = client.delete(f"{base}/train")
+            gone = client.delete(f"{base}/train")
+
+        assert dry.json()["read"] == 1, dry.text
+        assert "train" not in {row["name"] for row in before.json()["readers"]}
+        assert added.status_code == 201, added.text
+        assert (added.json()["format"], added.json()["matched"]) == ("train_log", 1)
+        assert twice.status_code == 422
+        rows = {row["name"]: row for row in listed.json()["readers"]}
+        assert rows["train"]["kind"] == "project"
+        assert tried.json()["series"] == ["loss"]
+        assert tried.json()["read"] == 1
+        assert unknown.status_code == 404
+        assert removed.status_code == 204
+        assert gone.status_code == 404
+
+
+class TestProjectMetricsViews:
+    """``/projects/{id}/metrics-views``: the views live in ``config.metrics_views``."""
+
+    def test_put_list_and_refuse_duplicates(self, served, fresh_run) -> None:
+        ws, exp, _run = fresh_run
+        project = _project_of(exp)
+        base = f"/api/projects/{project.id}/metrics-views"
+        view = {
+            "name": "PEO size scan",
+            "rowsBy": "system",
+            "experiments": ["peo-gen0"],
+            "overlay": {"metric": "eval/F_RMSE", "unit": "meV/Å"},
+            "panels": [
+                {
+                    "metric": "rho",
+                    "title": "density",
+                    "unit": "g/cm³",
+                    "source": "teacher-md",
+                    "xTitle": "time (ps)",
+                    "xPerStep": 0.001,
+                },
+                {"metric": "F_RMSE", "title": "F RMSE", "source": "train-monitor"},
+            ],
+            "sharedX": False,
+            "planned": ["peo_dp25_n10"],
+        }
+        with served(ws) as client:
+            empty = client.get(base)
+            put = client.put(base, json={"views": [view]})
+            listed = client.get(base)
+            dup = client.put(base, json={"views": [view, view]})
+            cleared = client.put(base, json={"views": []})
+
+        assert empty.json() == {"views": []}
+        assert put.status_code == 200, put.text
+        assert listed.json()["views"][0]["panels"][1]["title"] == "F RMSE"
+        assert listed.json()["views"][0]["planned"] == ["peo_dp25_n10"]
+        assert listed.json()["views"][0]["panels"][0]["xPerStep"] == 0.001
+        assert listed.json()["views"][0]["overlay"]["unit"] == "meV/Å"
+        assert dup.status_code == 422
+        assert cleared.json() == {"views": []}
+        assert "metrics_views" not in ws.get_project(project.id).config

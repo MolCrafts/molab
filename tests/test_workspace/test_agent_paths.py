@@ -46,7 +46,8 @@ class TestFolderAt:
 
 
 class TestAdoptSource:
-    def test_source_files_move_into_source(self, ws: Workspace, tmp_path: Path) -> None:
+    def test_source_files_are_copied_into_source(self, ws: Workspace, tmp_path: Path) -> None:
+        """Regression: ``--source`` moved the user's working script into the attempt."""
         run = ws.get_project("alpha").get_experiment("sweep").list_runs()[0]
         job = tmp_path / "job"
         job.mkdir()
@@ -63,6 +64,7 @@ class TestAdoptSource:
 
         attempt = Path(str(run.resolve())) / "executions" / execution.id
         assert (attempt / "source" / "md.py").read_text() == "print('md')\n"
-        assert not (job / "md.py").exists()
+        assert (job / "md.py").read_text() == "print('md')\n", "the working script stays"
+        assert not (job / "traj.dat").exists(), "a product is still moved"
         assert "source/md.py" in {ref.rel_path for ref in execution.evidence}
         assert ws.validate().ok, ws.validate().violations

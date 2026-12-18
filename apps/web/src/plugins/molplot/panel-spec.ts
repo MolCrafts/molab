@@ -11,6 +11,8 @@ import {
   baseConfig,
   type OverviewPalette,
 } from "@/app/components/entity/gauges/vega/common";
+import { BAND_OPACITY } from "@/lib/chart-tokens";
+import { STEP_TICK_EXPR } from "@/lib/format";
 import { DASH_PATTERNS } from "./panel-data";
 
 /** Chart height of a panel in the grid, and of a panel alone or enlarged. */
@@ -27,20 +29,37 @@ export interface SeriesSpecOptions {
   /** Vega expression of a y tick label (`axisLabelExpr`). */
   yLabels: string;
   raw: boolean;
+  /** The x axis title; defaults to "step", or "time" on a time axis. */
+  xTitle?: string;
+  /** One x range for several panels ("Shared x"); each panel fits its own data otherwise. */
+  xDomain?: readonly [number, number];
+  /** A fixed y range (not rounded out); Vega's nice range otherwise. */
+  yDomain?: readonly [number, number];
+  /** The y tick values (a log axis at 1-2-5); Vega's own ticks otherwise. */
+  yValues?: readonly number[];
 }
 
 const config = (p: OverviewPalette) => ({
   ...baseConfig(p),
   mark: { cursor: "default" },
+  axis: {
+    ...baseConfig(p).axis,
+    titleFont: p.font,
+    titleFontSize: 12,
+    titleFontWeight: "normal",
+    titleColor: p.muted,
+  },
 });
 
-const xEncoding = (time: boolean) => ({
+const xEncoding = (time: boolean, title: string, domain?: readonly [number, number]) => ({
   field: "x",
   type: time ? "temporal" : "quantitative",
-  scale: { nice: false, zero: false },
+  scale: { nice: false, zero: false, ...(domain ? { domain: [...domain] } : {}) },
   axis: {
+    // The x axis is always titled ("step", "time (ps)").
+    title,
     // Each tick formatted alone: an axis `format` shares one SI prefix ("0k").
-    ...(time ? {} : { labelExpr: "format(datum.value, '~s')" }),
+    ...(time ? {} : { labelExpr: STEP_TICK_EXPR }),
     tickCount: 3,
     grid: false,
     ticks: false,
@@ -52,10 +71,14 @@ const xEncoding = (time: boolean) => ({
 const yEncoding = (field: "y" | "raw", options: SeriesSpecOptions) => ({
   field,
   type: "quantitative",
-  scale: options.log ? { type: "log", nice: true } : { type: "linear", zero: false, nice: true },
+  scale: {
+    ...(options.log ? { type: "log" } : { type: "linear", zero: false }),
+    ...(options.yDomain ? { domain: [...options.yDomain], nice: false } : { nice: true }),
+  },
   axis: {
     labelExpr: options.yLabels,
     tickCount: 4,
+    ...(options.yValues ? { values: [...options.yValues] } : {}),
     grid: true,
     gridOpacity: 0.5,
     domain: false,
@@ -77,30 +100,78 @@ const lineEncoding = {
 
 const positive = (field: string, log: boolean) => (log ? [{ filter: `datum.${field} > 0` }] : []);
 
-/** One panel of series rows (`data: rows`). */
+/** Rows that carry a spread; on a log axis its low end must stay positive. */
+const spread = (log: boolean) => [
+  { filter: "isValid(datum.lo) && isValid(datum.hi)" },
+  ...(log ? [{ filter: "datum.lo > 0" }] : []),
+];
+
+/**
+ * One panel of series rows (`data: rows`): a line per series, its ± sd band
+ * at 20 % behind it, evaluations as dots with error bars. Every mark is
+ * clipped to the plot area. No event or annotation marks: data only.
+ */
 export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): VegaLiteSpec => {
-  const x = xEncoding(options.time);
+  const x = xEncoding(
+    options.time,
+    options.xTitle ?? (options.time ? "time" : "step"),
+    options.xDomain,
+  );
+  const y = yEncoding("y", options);
   const rawLayer = {
-    transform: positive("raw", options.log),
-    mark: { type: "line", strokeWidth: 1, opacity: RAW_OPACITY },
+    transform: [{ filter: "!datum.dot" }, ...positive("raw", options.log)],
+    mark: { type: "line", strokeWidth: 1, opacity: RAW_OPACITY, clip: true },
     encoding: { x, y: yEncoding("raw", options), ...lineEncoding },
   };
+  const colour = { field: "color", type: "nominal", scale: null, legend: null };
   return asSpec({
     height: options.height,
     autosize: { type: "fit", contains: "padding" },
     padding: { left: 0, right: 4, top: 4, bottom: 0 },
     data: { name: "rows" },
     layer: [
+      {
+        // Train ± sd: a band behind its line.
+        transform: [{ filter: "!datum.dot" }, ...spread(options.log)],
+        mark: { type: "area", opacity: BAND_OPACITY, clip: true },
+        encoding: {
+          x,
+          y: { ...yEncoding("y", options), field: "lo" },
+          y2: { field: "hi" },
+          color: colour,
+          detail: { field: "key" },
+        },
+      },
       ...(options.raw ? [rawLayer] : []),
       {
         transform: positive("y", options.log),
-        mark: { type: "line", strokeWidth: 1.5 },
-        encoding: { x, y: yEncoding("y", options), ...lineEncoding },
+        mark: { type: "line", strokeWidth: 1.5, clip: true },
+        encoding: { x, y, ...lineEncoding },
+      },
+      {
+        // Eval ± sd: an error bar per measurement…
+        transform: [{ filter: "datum.dot" }, ...spread(options.log)],
+        mark: { type: "rule", strokeWidth: 1, clip: true },
+        encoding: {
+          x,
+          y: { field: "lo", type: "quantitative" },
+          y2: { field: "hi" },
+          color: colour,
+        },
+      },
+      {
+        // …and its dot.
+        transform: [{ filter: "datum.dot" }, ...positive("y", options.log)],
+        mark: { type: "point", filled: true, size: 24, opacity: 1, clip: true },
+        encoding: { x, y: { field: "y", type: "quantitative" }, color: colour },
       },
       {
         // Invisible hit targets: a tooltip naming the line, its x and its value.
-        transform: positive("y", options.log),
-        mark: { type: "point", filled: true, size: 60, opacity: 0 },
+        // Clipped like the rest: an unclipped point outside the y range (a
+        // warm-up spike) would make the fit autosize shrink the plot to nothing.
+        // A dense line marks most rows `hit: false` (decimate.ts): a few hundred targets, not one per point.
+        transform: [{ filter: "datum.hit !== false" }, ...positive("y", options.log)],
+        mark: { type: "point", filled: true, size: 60, opacity: 0, clip: true },
         encoding: { x, y: { field: "y", type: "quantitative" }, tooltip: { field: "tip" } },
       },
     ],
@@ -145,7 +216,7 @@ export const figureSpec = (
       axis: {
         ...config(p).axis,
         titleFont: p.font,
-        titleFontSize: 11,
+        titleFontSize: 12,
         titleFontWeight: "normal",
         titleColor: p.muted,
         // A narrow panel drops colliding tick labels instead of running them together.

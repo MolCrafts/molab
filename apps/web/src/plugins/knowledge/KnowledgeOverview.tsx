@@ -23,7 +23,7 @@ import { GaugeSection, Instrument, InstrumentStrip, OverviewCanvas } from "@/app
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { EditorActions } from "@/app/shell/editorActions";
 import type { RendererSnapshot } from "@/app/types";
-import { formatRelative } from "@/lib/format-time";
+import { formatRelative } from "@/lib/format";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { hostLabel } from "./hostLabel";

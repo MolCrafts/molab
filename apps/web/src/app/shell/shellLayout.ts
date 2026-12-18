@@ -14,13 +14,11 @@ const LAYOUT_KEY = `${SHELL_STORAGE_KEY}.layout`;
 export interface ShellLayout {
   sideBarVisible: boolean;
   panelVisible: boolean;
-  pinnedExpanded: boolean;
 }
 
 export const DEFAULT_SHELL_LAYOUT: ShellLayout = {
   sideBarVisible: true,
   panelVisible: false,
-  pinnedExpanded: false,
 };
 
 export const parseShellLayout = (raw: string | null): ShellLayout => {
@@ -34,7 +32,6 @@ export const parseShellLayout = (raw: string | null): ShellLayout => {
     return {
       sideBarVisible: flag("sideBarVisible"),
       panelVisible: flag("panelVisible"),
-      pinnedExpanded: flag("pinnedExpanded"),
     };
   } catch {
     return DEFAULT_SHELL_LAYOUT;

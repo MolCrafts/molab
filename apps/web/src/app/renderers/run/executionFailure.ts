@@ -1,10 +1,12 @@
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
+import { normalizeStatus, type StatusKey } from "@/app/status/vocabulary";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 
-const FAILURE_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
+/** Outcomes that ended without the result, whose evidence is worth showing. */
+const FAILURE_KEYS: readonly StatusKey[] = ["failed", "cancelled", "interrupted"];
 
 export const isFailureStatus = (status: string): boolean =>
-  FAILURE_STATUSES.has(status.toLowerCase());
+  FAILURE_KEYS.includes(normalizeStatus(status));
 
 /** `type: message` when the attempt record has both, otherwise the message. */
 export const executionErrorText = (error: Record<string, unknown> | null): string | null => {
@@ -28,7 +30,7 @@ export const failedTask = (graph: TaskGraphJson | null): FailedTask | null => {
   if (!graph) return null;
   const task = graph.task_configs.find(
     (item) =>
-      item.status?.toLowerCase() === "failed" ||
+      normalizeStatus(item.status) === "failed" ||
       (typeof item.error === "string" && item.error.length > 0),
   );
   if (!task) return null;
@@ -64,9 +66,11 @@ export const failureHeadline = (input: {
   error: Record<string, unknown> | null;
   task: FailedTask | null;
 }): string | null => {
-  const status = input.status.toLowerCase();
-  if (status === "succeeded" || status === "skipped") return null;
-  if (!isFailureStatus(status) && !input.task) return null;
+  const key = normalizeStatus(input.status);
+  if (key === "succeeded" || key === "stopped" || input.status.toLowerCase() === "skipped") {
+    return null;
+  }
+  if (!isFailureStatus(input.status) && !input.task) return null;
   const message = input.task?.error ?? executionErrorText(input.error);
   if (input.task && message) return `${input.task.id} failed. ${message}`;
   if (input.task) return `${input.task.id} failed.`;

@@ -377,3 +377,85 @@ class TestAssetDelete:
         result = self._delete(ws, "missing")
         assert result.exit_code == 1
         assert "not found" in result.output
+
+
+def _two_experiments(tmp_path: Path) -> tuple[Workspace, Run, Run]:
+    """``seed=1`` in experiment ``e`` and in experiment ``f``: one name, two runs."""
+    ws = Workspace(tmp_path / "lab", name="Lab")
+    ws.materialize()
+    project = ws.add_project("p")
+    first = project.add_experiment("e").add_run(params={"seed": 1})
+    second = project.add_experiment("f").add_run(params={"seed": 1})
+    return ws, first, second
+
+
+class TestRunAddress:
+    """A run is its id, ref, directory path, or directory name (``_address.run_of``)."""
+
+    def test_a_unique_directory_name_is_a_run_and_a_shared_one_asks_for_e(
+        self, tmp_path: Path
+    ) -> None:
+        ws, first, second = _two_experiments(tmp_path)
+        second.experiment.remove_run(second.id)
+
+        unique = CliRunner().invoke(app, ["runs", "info", "seed=1", "--json", "-ws", str(ws.root)])
+        assert unique.exit_code == 0, unique.output
+        assert json.loads(unique.stdout)["id"] == first.id
+
+        ws.project("p").experiment("f").add_run(params={"seed": 1})
+        shared = CliRunner().invoke(app, ["runs", "info", "seed=1", "-ws", str(ws.root)])
+        assert shared.exit_code == 1
+        assert "-e" in shared.stderr
+
+    def test_cancel_resolves_a_directory_path_and_a_name_in_e(self, tmp_path: Path) -> None:
+        """Regression: ``runs cancel <run directory>`` printed "No runs matched"."""
+        ws, first, second = _two_experiments(tmp_path)
+        path = Path(str(first.resolve())).relative_to(Path(str(ws.root))).as_posix()
+
+        by_path = CliRunner().invoke(app, ["runs", "cancel", path, "--yes", "-ws", str(ws.root)])
+        by_name = CliRunner().invoke(
+            app, ["runs", "cancel", "seed=1", "-e", "f", "--yes", "-ws", str(ws.root)]
+        )
+
+        assert by_path.exit_code == 0, by_path.output
+        assert f"Cancelled {first.id}" in by_path.output
+        assert by_name.exit_code == 0, by_name.output
+        assert f"Cancelled {second.id}" in by_name.output
+
+
+class TestRunDelete:
+    def test_a_non_interactive_delete_needs_yes(self, tmp_path: Path) -> None:
+        ws, first, _second = _two_experiments(tmp_path)
+
+        refused = CliRunner().invoke(app, ["runs", "delete", first.id, "-ws", str(ws.root)])
+        assert refused.exit_code == 1
+        assert "--yes" in refused.stderr
+        assert Path(str(first.resolve())).is_dir()
+
+        done = CliRunner().invoke(
+            app, ["runs", "delete", "seed=1", "-e", "e", "--yes", "-ws", str(ws.root)]
+        )
+        assert done.exit_code == 0, done.output
+        assert "deleted projects/p/experiments/e/runs/seed=1" in done.output
+        assert not Path(str(first.resolve())).exists()
+
+    def test_a_refusal_deletes_none_of_the_named_runs(self, tmp_path: Path) -> None:
+        ws, first, second = _two_experiments(tmp_path)
+        with second.start() as ctx:
+            ctx.register(b"structure", title="final.pdb")
+
+        result = CliRunner().invoke(
+            app, ["runs", "delete", first.id, second.id, "--yes", "-ws", str(ws.root)]
+        )
+
+        assert result.exit_code == 1
+        assert "--with-assets" in result.stderr
+        assert "Nothing was deleted" in result.stderr
+        assert Path(str(first.resolve())).is_dir() and Path(str(second.resolve())).is_dir()
+
+    def test_runs_and_a_selection_together_are_a_usage_error(self, tmp_path: Path) -> None:
+        ws, first, _second = _two_experiments(tmp_path)
+        result = CliRunner().invoke(
+            app, ["runs", "delete", first.id, "-e", "e", "--all", "--yes", "-ws", str(ws.root)]
+        )
+        assert result.exit_code == 2
