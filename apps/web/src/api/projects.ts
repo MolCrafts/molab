@@ -1,7 +1,7 @@
 import { projectAssetView } from "@/api/assets";
-import { ProjectsService } from "@/api/generated/services/ProjectsService";
 import type { MetricReaderAddRequest } from "@/api/generated/models/MetricReaderAddRequest";
 import type { MetricsView } from "@/api/generated/models/MetricsView";
+import { ProjectsService } from "@/api/generated/services/ProjectsService";
 import type { ProjectCreateRequest } from "@/app/types";
 
 export type { MetricReaderRow } from "@/api/generated/models/MetricReaderRow";
@@ -32,6 +32,9 @@ export const projectsApi = {
     ProjectsService.addProjectReader(projectId, body),
   testReader: (projectId: string, name: string) =>
     ProjectsService.testProjectReader(projectId, name),
+  /** Dry-run a reader not registered yet; nothing is written. */
+  testReaderSpec: (projectId: string, body: MetricReaderAddRequest) =>
+    ProjectsService.testUnregisteredReader(projectId, body),
   removeReader: async (projectId: string, name: string): Promise<void> => {
     await ProjectsService.removeProjectReader(projectId, name);
   },

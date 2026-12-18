@@ -11,6 +11,7 @@ import type {
   ApiRunResponse,
 } from "../../src/app/types";
 import fixture from "./distil-mace-les.json";
+import metrics from "./distil-metrics.json";
 
 export const DISTIL_PROJECT_ID = fixture.project.id;
 
@@ -45,4 +46,30 @@ export const distilSeed = (now: Date = new Date()): DistilSeed => {
     },
     shiftMs,
   );
+};
+
+interface MetricsFixture {
+  /** The attempt the series belong to (the run's latest). */
+  e: string;
+  /** Series key → [step, value] pairs, thinned (teacher MD: every 2000 steps). */
+  k: Record<string, number[][]>;
+}
+
+/**
+ * The run's real metrics WAL (`metrics.mlp.jsonl`) for the attempt that wrote
+ * it: the training monitors' F RMSE and the teacher MD densities the project
+ * Metrics view draws. Null for a run the export carries no series for.
+ */
+export const distilMetricsFile = (
+  runId: string,
+  wall: string,
+): { executionId: string; text: string } | null => {
+  const entry = (metrics as unknown as Record<string, MetricsFixture>)[runId];
+  if (!entry) return null;
+  const lines = Object.entries(entry.k).flatMap(([key, points]) =>
+    points.map(([step, value]) =>
+      JSON.stringify({ t: "scalar", k: key, s: step, w: wall, v: value }),
+    ),
+  );
+  return { executionId: entry.e, text: `${lines.join("\n")}\n` };
 };
