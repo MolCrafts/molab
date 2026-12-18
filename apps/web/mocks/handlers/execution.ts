@@ -14,6 +14,7 @@ import {
   toManagedAsset,
   writeFile,
 } from "../db";
+import { DISTIL_ASSETS } from "../db/distilMaceLesData";
 import { workspaceRoute } from "./workspaceRoute";
 
 const RUN = "/api/projects/:projectId/experiments/:experimentId/runs/:runId";
@@ -27,12 +28,16 @@ const findRun = (params: PathParams) => {
 };
 const missing = () => HttpResponse.json({ detail: "Run or execution not found" }, { status: 404 });
 
-const assetsFor = (runId: string, executionId: string): ManagedAssetResponse[] =>
-  getAllAssets()
+const DISTIL_ASSET_IDS = new Set(DISTIL_ASSETS.map((asset) => asset.id));
+
+const assetsFor = (runId: string, executionId: string): ManagedAssetResponse[] => [
+  ...getAllAssets()
     .filter(
       (asset) => asset.producer?.run_id === runId && asset.producer.executionId === executionId,
     )
-    .map(toManagedAsset);
+    .map(toManagedAsset),
+  ...DISTIL_ASSETS.filter((asset) => asset.runId === runId && asset.executionId === executionId),
+];
 
 const fileNodes = (node: FileNode, root: string): RunFileNode => ({
   name: node.name,
@@ -232,6 +237,13 @@ export const executionHandlers = [
       (item) => item.id === params.assetId,
     );
     if (!run || !asset) return missing();
+    // The lab-recorded assets are listed at their real size; their bytes are not bundled.
+    if (DISTIL_ASSET_IDS.has(asset.id)) {
+      return HttpResponse.json(
+        { detail: "This mock lists the lab's asset without its bytes." },
+        { status: 404 },
+      );
+    }
     const file = getFile(`/managed-assets/${asset.id}/payload`);
     return new HttpResponse(file?.content ?? "", {
       headers: {

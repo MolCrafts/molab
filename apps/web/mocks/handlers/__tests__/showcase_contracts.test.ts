@@ -11,6 +11,7 @@ import {
   getRunsByExperiment,
   resetDatabase,
 } from "../../db";
+import { DISTIL_PROJECT } from "../../db/distilMaceLesData";
 import { handlers } from "../index";
 
 Reflect.set(globalThis, "location", new URL("http://localhost/"));
@@ -54,6 +55,11 @@ describe("offline showcase contracts", () => {
               const content = await request(
                 `${path}/runs/${run.id}/executions/${execution.id}/assets/${asset.id}/content`,
               );
+              // distil-mace-les lists the lab's assets at their real size without their bytes.
+              if (project.id === DISTIL_PROJECT.id) {
+                expect(content.status).toBe(404);
+                continue;
+              }
               expect((await content.arrayBuffer()).byteLength).toBe(asset.size);
             }
           }
