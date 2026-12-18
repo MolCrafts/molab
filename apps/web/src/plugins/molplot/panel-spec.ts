@@ -31,6 +31,12 @@ export interface SeriesSpecOptions {
   raw: boolean;
   /** The x axis title; defaults to "step", or "time" on a time axis. */
   xTitle?: string;
+  /** A fixed x range (Shared x); omitted, the curves fill the plot. */
+  xDomain?: readonly [number, number];
+  /** A fixed y range, e.g. the lines' own, so a wide ± sd band is clipped, not followed. */
+  yDomain?: readonly [number, number];
+  /** Explicit y ticks (a log axis' 100, 200, 500, 1k); omitted, `tickCount` picks them. */
+  yValues?: readonly number[];
 }
 
 const config = (p: OverviewPalette) => ({
@@ -45,10 +51,10 @@ const config = (p: OverviewPalette) => ({
   },
 });
 
-const xEncoding = (time: boolean, title: string) => ({
+const xEncoding = (time: boolean, title: string, domain?: readonly [number, number]) => ({
   field: "x",
   type: time ? "temporal" : "quantitative",
-  scale: { nice: false, zero: false },
+  scale: { nice: false, zero: false, ...(domain ? { domain: [...domain] } : {}) },
   axis: {
     // The x axis is always titled ("step", "time (ps)").
     title,
@@ -65,10 +71,13 @@ const xEncoding = (time: boolean, title: string) => ({
 const yEncoding = (field: "y" | "raw", options: SeriesSpecOptions) => ({
   field,
   type: "quantitative",
-  scale: options.log ? { type: "log", nice: true } : { type: "linear", zero: false, nice: true },
+  scale: {
+    ...(options.log ? { type: "log", nice: true } : { type: "linear", zero: false, nice: true }),
+    ...(options.yDomain ? { domain: [...options.yDomain], nice: false } : {}),
+  },
   axis: {
     labelExpr: options.yLabels,
-    tickCount: 4,
+    ...(options.yValues ? { values: [...options.yValues] } : { tickCount: 4 }),
     grid: true,
     gridOpacity: 0.5,
     domain: false,
@@ -102,7 +111,11 @@ const spread = (log: boolean) => [
  * clipped to the plot area. No event or annotation marks: data only.
  */
 export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): VegaLiteSpec => {
-  const x = xEncoding(options.time, options.xTitle ?? (options.time ? "time" : "step"));
+  const x = xEncoding(
+    options.time,
+    options.xTitle ?? (options.time ? "time" : "step"),
+    options.xDomain,
+  );
   const y = yEncoding("y", options);
   const rawLayer = {
     transform: [{ filter: "!datum.dot" }, ...positive("raw", options.log)],

@@ -62,6 +62,28 @@ describe("seriesSpec", () => {
     await expect(compileChart(spec)).resolves.toBeDefined();
   });
 
+  it("keeps the curves filling the plot unless a shared x range is given", () => {
+    type Scaled = { encoding: { x: { scale: { domain?: number[] } } } };
+    const free = layers(seriesSpec(palette, options))[0] as unknown as Scaled;
+    expect(free.encoding.x.scale.domain).toBeUndefined();
+    const shared = layers(seriesSpec(palette, { ...options, xDomain: [0, 500_000] }))[0];
+    expect((shared as unknown as Scaled).encoding.x.scale.domain).toEqual([0, 500_000]);
+  });
+
+  it("takes a fixed y range and explicit ticks, and still compiles", async () => {
+    type Y = { encoding: { y: { scale: { domain?: number[] }; axis: { values?: number[] } } } };
+    const spec = seriesSpec(palette, {
+      ...options,
+      log: true,
+      yDomain: [80, 2500],
+      yValues: [100, 200, 500, 1000, 2000],
+    });
+    const line = layers(spec)[2] as unknown as Y;
+    expect(line.encoding.y.scale.domain).toEqual([80, 2500]);
+    expect(line.encoding.y.axis.values).toEqual([100, 200, 500, 1000, 2000]);
+    await expect(compileChart(spec)).resolves.toBeDefined();
+  });
+
   it("draws in the app's type, never Vega's serif default", () => {
     const spec = seriesSpec(palette, options) as { config: { font: string } };
     expect(spec.config.font).toBe("Geist Variable, sans-serif");

@@ -13,7 +13,7 @@ import type {
   ApiProjectResponse,
   ApiRunResponse,
 } from "../../src/app/types";
-import { distilSeed } from "./distil";
+import { DISTIL_PROJECT_ID, distilMetricsFile, distilSeed } from "./distil";
 
 /**
  * File tree node structure for mock filesystem
@@ -1074,6 +1074,12 @@ outputs:
       writeFile(`${root}/execution.json`, JSON.stringify(execution, null, 2));
       if (execution.executor?.backend === "molq") writeSchedulerFiles(root, execution);
       if (execution.status === "queued") continue;
+      // The lab project keeps its own files: its real metrics WAL, no synthetic outputs.
+      if (run.projectId === DISTIL_PROJECT_ID) {
+        const wal = distilMetricsFile(run.id, execution.finishedAt ?? execution.createdAt);
+        if (wal?.executionId === execution.id) writeFile(`${root}/metrics.mlp.jsonl`, wal.text);
+        continue;
+      }
       const graph = JSON.parse(run.workflowSource ?? '{"task_configs":[],"links":[]}');
       graph.task_configs = graph.task_configs.map((task: Record<string, unknown>, i: number) => ({
         ...task,

@@ -289,20 +289,7 @@ def add_project_reader(
     return _reader_row(row)
 
 
-@router.post("/{project_id}/readers/{name}/test", response_model=MetricReaderTestResponse)
-def test_project_reader(
-    project_id: str,
-    name: str,
-    workspace=Depends(get_workspace),  # noqa: ANN001
-) -> MetricReaderTestResponse:
-    """Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown."""
-    from molab.plugins.metrics_ingest.project_readers import ReaderError, try_reader
-
-    project = workspace.get_project(project_id)
-    try:
-        result = try_reader(project, name)
-    except ReaderError as exc:
-        raise HTTPException(404, str(exc)) from exc
+def _test_out(result) -> MetricReaderTestResponse:  # noqa: ANN001
     example = result.unreadable_example
     return MetricReaderTestResponse(
         name=result.name,
@@ -317,6 +304,42 @@ def test_project_reader(
         series=result.series,
         error=result.error,
     )
+
+
+@router.post("/{project_id}/readers/test", response_model=MetricReaderTestResponse)
+def test_unregistered_reader(
+    project_id: str,
+    body: MetricReaderAddRequest,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReaderTestResponse:
+    """Dry-run a reader that is not registered yet (the Add a reader form); nothing is written."""
+    from pydantic import ValidationError
+
+    from molab.plugins.metrics_ingest.project_readers import ProjectReaderSpec, try_spec
+
+    project = workspace.get_project(project_id)
+    try:
+        spec = ProjectReaderSpec(name=body.name, source=body.source, patterns=tuple(body.patterns))
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"] for e in exc.errors())) from exc
+    return _test_out(try_spec(project, spec))
+
+
+@router.post("/{project_id}/readers/{name}/test", response_model=MetricReaderTestResponse)
+def test_project_reader(
+    project_id: str,
+    name: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReaderTestResponse:
+    """Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown."""
+    from molab.plugins.metrics_ingest.project_readers import ReaderError, try_reader
+
+    project = workspace.get_project(project_id)
+    try:
+        result = try_reader(project, name)
+    except ReaderError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _test_out(result)
 
 
 @router.delete(
@@ -338,3 +361,117 @@ def remove_project_reader(
         remove_reader(project, name, agent=_reader_agent(user))
     except ReaderError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+# ── Project Metrics views (config.metrics_views) ────────────────────────────
+
+
+class MetricsPanel(ApiModel):
+    metric: str = Field(..., min_length=1)
+    title: str | None = None
+    unit: str | None = None
+    source: str | None = Field(None, description="The run kind the series comes from.")
+    xTitle: str | None = None
+    xPerStep: float | None = Field(None, gt=0)
+
+
+class MetricsView(ApiModel):
+    """One saved project Metrics view: rows by a parameter, a panel per metric."""
+
+    name: str = Field(..., min_length=1)
+    rowsBy: str = Field(..., min_length=1)
+    experiments: list[str] = Field(default_factory=list)
+    overlay: MetricsPanel | None = None
+    panels: list[MetricsPanel] = Field(default_factory=list)
+    sharedX: bool = False
+    planned: list[str] = Field(default_factory=list)
+
+
+class MetricsViewsResponse(ApiModel):
+    views: list[MetricsView]
+
+
+def _panel_out(panel) -> MetricsPanel:  # noqa: ANN001
+    return MetricsPanel(
+        metric=panel.metric,
+        title=panel.title,
+        unit=panel.unit,
+        source=panel.source,
+        xTitle=panel.x_title,
+        xPerStep=panel.x_per_step,
+    )
+
+
+def _panel_in(panel: MetricsPanel):  # noqa: ANN202
+    from molab.plugins.metrics.views import MetricsPanelSpec
+
+    return MetricsPanelSpec(
+        metric=panel.metric,
+        title=panel.title,
+        unit=panel.unit,
+        source=panel.source,
+        x_title=panel.xTitle,
+        x_per_step=panel.xPerStep,
+    )
+
+
+def _view_out(view) -> MetricsView:  # noqa: ANN001
+    return MetricsView(
+        name=view.name,
+        rowsBy=view.rows_by,
+        experiments=list(view.experiments),
+        overlay=None if view.overlay is None else _panel_out(view.overlay),
+        panels=[_panel_out(p) for p in view.panels],
+        sharedX=view.shared_x,
+        planned=list(view.planned),
+    )
+
+
+@router.get("/{project_id}/metrics-views", response_model=MetricsViewsResponse)
+def list_project_metrics_views(
+    project_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricsViewsResponse:
+    """The project's saved Metrics views (``config.metrics_views``), in stored order."""
+    from molab.plugins.metrics.views import list_views
+
+    project = workspace.get_project(project_id)
+    return MetricsViewsResponse(views=[_view_out(v) for v in list_views(project)])
+
+
+@router.put(
+    "/{project_id}/metrics-views",
+    response_model=MetricsViewsResponse,
+    dependencies=[Depends(_require_writable)],
+)
+def put_project_metrics_views(
+    project_id: str,
+    body: MetricsViewsResponse,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
+) -> MetricsViewsResponse:
+    """Replace the saved views (one ``ProjectConfigured`` commit); 422 on a duplicate name."""
+    from pydantic import ValidationError
+
+    from molab.plugins.metrics.views import MetricsViewSpec, write_views
+
+    project = workspace.get_project(project_id)
+    try:
+        specs = [
+            MetricsViewSpec(
+                name=v.name,
+                rows_by=v.rowsBy,
+                experiments=tuple(v.experiments),
+                overlay=None if v.overlay is None else _panel_in(v.overlay),
+                panels=tuple(_panel_in(p) for p in v.panels),
+                shared_x=v.sharedX,
+                planned=tuple(v.planned),
+            )
+            for v in body.views
+        ]
+        written = write_views(project, specs, agent=_reader_agent(user))
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"] for e in exc.errors())) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return MetricsViewsResponse(views=[_view_out(v) for v in written])

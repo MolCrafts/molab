@@ -10,6 +10,7 @@ import {
   BoxRegular,
   CopyRegular,
   CubeMultipleRegular,
+  DataLineRegular,
   DocumentTextRegular,
   OpenRegular,
   PulseRegular,
@@ -27,6 +28,7 @@ import { DataTable, type DataTableColumn, EmptyState, EntityPage } from "@/app/c
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import { runPath } from "@/app/entities/paths";
 import { projectSnapshotCompleteness } from "@/app/renderers/entityWorkbenchData";
+import { ProjectMetrics } from "@/app/renderers/project/metrics/ProjectMetrics";
 import type { AttentionItem } from "@/app/renderers/project/overviewModel";
 import { ProjectEditorActions } from "@/app/renderers/project/ProjectEditorActions";
 import { ProjectExperiments } from "@/app/renderers/project/ProjectExperiments";
@@ -126,7 +128,7 @@ type ProjectRendererProps = ScopedRendererProps<
   "projects" | "experiments" | "runs" | "workflows" | "assets" | "workspaces"
 >;
 
-const VIEWS: readonly ProjectView[] = ["overview", "experiments", "knowledge", "assets"];
+const VIEWS: readonly ProjectView[] = ["overview", "metrics", "experiments", "knowledge", "assets"];
 
 const Muted = ({ children, mono }: { children: string; mono?: boolean }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
@@ -449,6 +451,20 @@ export const ProjectViewer = ({
             />
           )}
         </div>
+      ),
+    },
+    {
+      value: "metrics",
+      label: "Metrics",
+      icon: DataLineRegular,
+      content: (
+        <ProjectMetrics
+          projectId={projectId}
+          projectName={project.name}
+          rows={rows}
+          loading={inventory.isPending}
+          writeDeniedReason={writeDeniedReason}
+        />
       ),
     },
     {
