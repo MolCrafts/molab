@@ -8,6 +8,7 @@ import type { RunResponse } from "../../../src/api/generated/models/RunResponse"
 import {
   getAllProjects,
   getExperimentsByProject,
+  getFile,
   getRunsByExperiment,
   resetDatabase,
 } from "../../db";
@@ -259,5 +260,22 @@ describe("offline showcase contracts", () => {
       getRunsByExperiment(exp.id),
     );
     expect(states.map(shown).sort()).toEqual(["queued", "running"]);
+  });
+
+  it("serves the teacher MD densities at 250, 363 and 473 K only (573 K never ran)", () => {
+    const teacher = getExperimentsByProject(DISTIL_PROJECT.id)
+      .flatMap((exp) => getRunsByExperiment(exp.id))
+      .filter((run) => run.parameters?.kind === "teacher-md");
+    const keys = new Set(
+      teacher.flatMap((run) =>
+        (run.executions ?? []).flatMap((execution) =>
+          (getFile(`/${run.path}/executions/${execution.id}/metrics.mlp.jsonl`)?.content ?? "")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => (JSON.parse(line) as { k: string }).k),
+        ),
+      ),
+    );
+    expect([...keys].sort()).toEqual(["rho/T250", "rho/T363a", "rho/T363b", "rho/T473"]);
   });
 });
