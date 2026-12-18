@@ -440,7 +440,7 @@ export const RunFiles = ({ run, attempt, focus, onReveal }: RunFilesProps): JSX.
                 )}
                 onClick={() => setChosen({ kind: "product", asset })}
               >
-                <span className={styles.productName}>{asset.file ?? asset.title}</span>
+                <span className={styles.productName}>{asset.title}</span>
                 <span className={styles.productMeta}>
                   {[
                     formatSize(asset.size),
@@ -487,7 +487,7 @@ export const RunFiles = ({ run, attempt, focus, onReveal }: RunFilesProps): JSX.
         {shown?.kind === "product" ? (
           <>
             <div className={styles.head}>
-              <h2 className={styles.name}>{shown.asset.file ?? shown.asset.title}</h2>
+              <h2 className={styles.name}>{shown.asset.title}</h2>
               <span className={styles.meta}>
                 {[formatSize(shown.asset.size), kindOf(shown.asset)].filter(Boolean).join(" · ")}
               </span>
