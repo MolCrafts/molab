@@ -77,6 +77,8 @@ const useStyles = makeStyles({
     // One line at every width and text size: the activity text gives way first.
     flexWrap: "nowrap",
     overflow: "hidden",
+    // Never squeezed by a tall page: the page scrolls, the bar keeps its line.
+    flexShrink: 0,
     paddingInline: tokens.spacingHorizontalS,
     gap: tokens.spacingHorizontalS,
     backgroundColor: tokens.colorNeutralBackground2,

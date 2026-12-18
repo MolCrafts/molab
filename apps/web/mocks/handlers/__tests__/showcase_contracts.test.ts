@@ -260,6 +260,13 @@ describe("offline showcase contracts", () => {
       getRunsByExperiment(exp.id),
     );
     expect(states.map(shown).sort()).toEqual(["queued", "running"]);
+    // Each example reads as its moment: 6852861's e01 started 10:54:53 UTC and the
+    // moment is 11:50 UTC, so it began about 55 m ago, never in the future.
+    const running = states.find((run) => shown(run) === "running");
+    const startedAt = Date.parse(running?.executions?.[0]?.startedAt ?? "");
+    const ago = (Date.now() - startedAt) / 60_000;
+    expect(ago).toBeGreaterThan(54);
+    expect(ago).toBeLessThan(57);
   });
 
   it("serves the teacher MD densities at 250, 363 and 473 K only (573 K never ran)", () => {

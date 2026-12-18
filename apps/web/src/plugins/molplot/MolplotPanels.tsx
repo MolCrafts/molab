@@ -1,4 +1,5 @@
 /** Run figure panels show named series, units, the latest value and an enlarged plot. */
+
 import {
   Button,
   Dialog,
@@ -19,6 +20,7 @@ import { CompactRun } from "@/components/run/RunOutputView";
 import { dataColorFor } from "@/lib/chart-tokens";
 import { formatMetricTitle } from "@/lib/format";
 import { useUiTheme } from "@/lib/ui-theme";
+import { yRange } from "./axis-range";
 import { ChartLegend } from "./ChartLegend";
 import { molplotDisplayName } from "./display-name";
 import type { PanelModel } from "./figure-model";
@@ -126,12 +128,17 @@ export const SeriesChart = ({
       })),
     [panel, rows, mode],
   );
+  const log = logAxis(style, panel);
+  // The range follows lines and dots; bands and a warm-up spike clip at the edge.
+  const range = useMemo(() => yRange(rows, log), [rows, log]);
   const options = {
     height,
     time: style.x === "time",
-    log: logAxis(style, panel),
+    log,
     yLabels: axisLabelExpr(style),
     raw: showsRaw(style),
+    ...(range ? { yDomain: range.domain } : {}),
+    ...(range?.ticks ? { yValues: range.ticks } : {}),
   };
   return (
     <div className={styles.plot}>

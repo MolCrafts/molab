@@ -6,10 +6,11 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
+import { yRange } from "@/plugins/molplot/axis-range";
 import { ChartLegend } from "@/plugins/molplot/ChartLegend";
 import { axisLabelExpr, DEFAULT_STYLE } from "@/plugins/molplot/panel-data";
 import { seriesSpec } from "@/plugins/molplot/panel-spec";
-import { type ChartLine, chartRows, legendOf, xExtent, yRange } from "./projectMetricsModel";
+import { type ChartLine, chartRows, legendOf, xExtent } from "./projectMetricsModel";
 
 const useLayoutStyles = makeStyles({
   /** The plot's own box: the legend overlays its top-right corner. */

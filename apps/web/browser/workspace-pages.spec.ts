@@ -26,6 +26,15 @@ const tick = (page: Page, rowLabel: string) =>
     .check();
 
 test.describe("Workspace › Runs (Figma 207:2187)", () => {
+  test("a tall facet list scrolls in the sidebar; the status bar stays whole", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/runs");
+    await expect(page.getByRole("region", { name: "Experiment" })).toBeVisible();
+    const box = await page.locator('[data-shell-region="statusbar"]').boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(20);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900);
+  });
+
   test("facets, filter, count and the columns the frame names", async ({ page }) => {
     await page.goto("/runs");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(

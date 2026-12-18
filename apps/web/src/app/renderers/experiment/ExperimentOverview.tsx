@@ -62,11 +62,16 @@ const useStyles = makeStyles({
     fontVariantNumeric: "tabular-nums",
   },
   bar: { display: "flex", gap: "2px", width: "100%", marginBlockStart: tokens.spacingVerticalS },
+  // A Fluent Button centres its content and caps its width at 280 px: undo
+  // both, or the swatch collapses to 0 px and the count floats mid-segment.
   segment: {
     display: "flex",
     flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "flex-start",
     gap: tokens.spacingVerticalS,
     minWidth: "24px",
+    maxWidth: "none",
     paddingBlock: "0",
     paddingInline: "0",
     ...shorthands.border("0", "none", "transparent"),
@@ -83,6 +88,7 @@ const useStyles = makeStyles({
   },
   swatch: {
     display: "block",
+    width: "100%",
     boxSizing: "border-box",
     height: "8px",
     borderRadius: tokens.borderRadiusSmall,

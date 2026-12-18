@@ -167,8 +167,10 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
       },
       {
         // Invisible hit targets: a tooltip naming the line, its x and its value.
+        // Clipped like the rest: an unclipped point outside the y range (a
+        // warm-up spike) would make the fit autosize shrink the plot to nothing.
         transform: positive("y", options.log),
-        mark: { type: "point", filled: true, size: 60, opacity: 0 },
+        mark: { type: "point", filled: true, size: 60, opacity: 0, clip: true },
         encoding: { x, y: { field: "y", type: "quantitative" }, tooltip: { field: "tip" } },
       },
     ],

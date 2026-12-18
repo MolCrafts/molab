@@ -200,7 +200,9 @@ const seedStateExamples = (api: DistilSeedApi, now: number): void => {
     const shift = now - Date.parse(moment);
     const id = `${source.id}-${suffix}`;
     const execution = shifted({ ...attempt(first), runId: id }, shift);
-    const run = shifted(
+    // The attempt is attached after the run is shifted: shifting it again would
+    // move it twice and start it in the future.
+    const shiftedRun = shifted(
       {
         ...source,
         id,
@@ -219,10 +221,11 @@ const seedStateExamples = (api: DistilSeedApi, now: number): void => {
         attention: null,
         resolution: null,
         supersededBy: null,
-        executions: [execution],
+        executions: [],
       } as ApiRunResponse,
       shift,
     );
+    const run = { ...shiftedRun, executions: [execution] } as ApiRunResponse;
     api.setRun(run);
     api.createDirectory(`/${run.path}`);
     writeAttempt(api, run, execution, shift, files(first));

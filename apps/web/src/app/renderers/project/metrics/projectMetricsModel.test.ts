@@ -6,8 +6,6 @@ import {
   chartRows,
   kindCaption,
   legendOf,
-  linearTicks,
-  logTicks,
   type MetricsRun,
   metricsRunsOf,
   rowParameters,
@@ -18,7 +16,6 @@ import {
   selectLines,
   unionExtent,
   xExtent,
-  yRange,
 } from "./projectMetricsModel";
 
 const run = (
@@ -185,16 +182,6 @@ describe("axes", () => {
     expect(xExtent(rows)).toEqual([0, 500000]);
     expect(unionExtent([[0, 60], null, [0, 270]])).toEqual([0, 270]);
     expect(unionExtent([null])).toBeNull();
-  });
-
-  it("ticks a log axis 1-2-5 per decade and a linear one at round steps", () => {
-    expect(logTicks(80, 1250)).toEqual([100, 200, 500, 1000]);
-    expect(linearTicks(0.75, 1.25)).toEqual([0.8, 1, 1.2]);
-    const range = yRange(
-      [{ y: 0.8 }, { y: 1.2 }] as unknown as Parameters<typeof yRange>[0],
-      false,
-    );
-    expect(range?.labels).toBe("format(datum.value, '.1f')");
   });
 
   it("captions a run kind for readers", () => {

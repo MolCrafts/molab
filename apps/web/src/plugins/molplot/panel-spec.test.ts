@@ -42,8 +42,9 @@ describe("seriesSpec", () => {
     expect(dots?.mark.type).toBe("point");
   });
 
-  it("clips every drawn mark to the plot and titles the x axis", () => {
-    const drawn = layers(seriesSpec(palette, options)).slice(0, -1);
+  it("clips every mark to the plot, hit targets too, and titles the x axis", () => {
+    // An unclipped hit target above the y range made the fit autosize shrink the plot to 0 px.
+    const drawn = layers(seriesSpec(palette, options));
     expect(drawn.every((layer) => layer.mark.clip === true)).toBe(true);
     expect(drawn[0]?.encoding.x.axis.title).toBe("step");
     const timed = layers(seriesSpec(palette, { ...options, time: true, xTitle: "time (ps)" }));

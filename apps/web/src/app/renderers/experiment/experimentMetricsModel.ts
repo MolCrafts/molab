@@ -10,6 +10,7 @@ import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFac
 import type { RunSeries } from "@/app/renderers/experiment/runSeriesModel";
 import { CHART_NEUTRAL, type ChartMode, categoryColor, temperatureColor } from "@/lib/chart-tokens";
 import { buildTreeRowLabel, formatStepShort, sharedSystemPrefix } from "@/lib/format";
+import { yRange } from "@/plugins/molplot/axis-range";
 import {
   type FigureSeries,
   markOf,
@@ -157,7 +158,7 @@ const SPREAD_SWATCH = CHART_NEUTRAL;
 /**
  * One panel per metric key, one line per run in its group's colour.
  *
- * Plain Metrics: the legend names each group ("peo_dp5_n4 · 3 runs") and the
+ * Plain Metrics: the legend names each group by its value ("peo_dp5_n4") and the
  * evaluations are dots without error bars, so several runs stay legible.
  * Comparing: the legend names each run ("dp5_n4 · 500k 6852172"), the
  * evaluations carry their ± sd, and one "eval ± sd" entry says so.
@@ -179,7 +180,8 @@ export const metricPanels = (
           const { label, jobId } = compareLabel(fact, prefix);
           return jobId ? `${label} ${jobId}` : label;
         })()
-      : `${group.value} · ${group.runIds.length} ${group.runIds.length === 1 ? "run" : "runs"}`;
+      : // The value alone (frame 208:3247): the toolbar already counts the runs.
+        group.value;
   return panelKeys(runs).map((key) => {
     const lines: PanelLine[] = [];
     for (const run of runs) {
@@ -291,26 +293,13 @@ export const latestValue = (run: RunSeries | undefined, key: string): number | n
 export const headlineKey = (runs: readonly RunSeries[]): string | null =>
   panelKeys(runs)[0] ?? null;
 
-/** The 1-2-5 values from `lo` to `hi`: a log axis's ticks (100, 200, 500, 1k). */
-export const logTicks = (lo: number, hi: number): number[] => {
-  if (!(lo > 0) || !(hi >= lo)) return [];
-  const ticks: number[] = [];
-  for (let decade = Math.floor(Math.log10(lo)); decade <= Math.ceil(Math.log10(hi)); decade++) {
-    for (const mantissa of [1, 2, 5]) {
-      const value = mantissa * 10 ** decade;
-      if (value >= lo && value <= hi) ticks.push(Number(value.toPrecision(3)));
-    }
-  }
-  return ticks;
-};
-
 /**
  * A panel's axes: x from 0 to its last step (or the shared range), and on a
  * log axis a y range a little outside the data with 1-2-5 ticks, so labels
  * read 100 · 200 · 500 · 1k rather than every minor tick.
  */
 export const panelAxes = (
-  rows: readonly { x: number; y: number | null; lo?: number | null; hi?: number | null }[],
+  rows: readonly { x: number; y: number | null; dot?: boolean }[],
   log: boolean,
   shared: readonly [number, number] | undefined,
 ): {
@@ -322,16 +311,16 @@ export const panelAxes = (
   const xDomain: readonly [number, number] | undefined =
     shared ?? (xs.length > 0 ? [Math.min(0, ...xs), Math.max(...xs)] : undefined);
   if (!log) return xDomain ? { xDomain } : {};
-  const ys = rows
-    .flatMap((row) => [row.y, row.lo ?? null, row.hi ?? null])
-    .filter((value): value is number => typeof value === "number" && value > 0);
-  if (ys.length === 0) return xDomain ? { xDomain } : {};
-  const lo = Math.min(...ys) / 1.25;
-  const hi = Math.max(...ys) * 1.25;
-  const yValues = logTicks(lo, hi);
+  const range = yRange(
+    rows.flatMap((row) =>
+      typeof row.y === "number" ? [{ x: row.x, y: row.y, dot: row.dot ?? false }] : [],
+    ),
+    true,
+  );
+  if (!range) return xDomain ? { xDomain } : {};
   return {
     ...(xDomain ? { xDomain } : {}),
-    yDomain: [lo, hi],
-    ...(yValues.length > 1 ? { yValues } : {}),
+    yDomain: range.domain,
+    ...(range.ticks ? { yValues: range.ticks } : {}),
   };
 };
