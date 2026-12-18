@@ -89,8 +89,7 @@ export const NavigationRail = ({
       items={items.map((contribution) => ({
         ...contribution,
         onIntent: () => prefetchNavigationView(contribution.id),
-        disabledReason:
-          contribution.id === "dashboard" ? DASHBOARD_UNAVAILABLE : undefined,
+        disabledReason: contribution.id === "dashboard" ? DASHBOARD_UNAVAILABLE : undefined,
       }))}
       activeId={activeId}
       onSelect={(id) => {

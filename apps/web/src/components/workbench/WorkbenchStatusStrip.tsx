@@ -15,11 +15,11 @@ import { DismissRegular, LaptopRegular, ServerRegular } from "@fluentui/react-ic
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
+import { statusWord } from "@/app/status/vocabulary";
 import type { ServedWorkspaceSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
-import { useStatusMessage } from "@/hooks/useStatusMessage";
-import { statusWord } from "@/app/status/vocabulary";
 import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
+import { useStatusMessage } from "@/hooks/useStatusMessage";
 import { formatClock, formatRelative } from "@/lib/format";
 import { reportStatus } from "@/lib/status-report";
 

@@ -98,8 +98,7 @@ export const readoutsOf = (
     queued: counts.queued,
     runCount: rows.length,
     experimentCount: experiments.length,
-    experimentsWithoutRuns: experiments.filter((experiment) => !withRuns.has(experiment.id))
-      .length,
+    experimentsWithoutRuns: experiments.filter((experiment) => !withRuns.has(experiment.id)).length,
     byStatus: RUN_STATUSES.map((status) => ({ status, count: counts[status] })).filter(
       (item) => item.count > 0,
     ),
@@ -314,9 +313,10 @@ export const timelineOf = (
     .filter((experiment) => !ran.has(experiment.id))
     .sort((left, right) => left.name.localeCompare(right.name));
   const starts = groups.flatMap((group) => group.lanes.flatMap((lane) => lane.spans[0]?.[0] ?? []));
-  const ends = groups.flatMap((group) => group.lanes.flatMap((lane) => lane.spans.map((s) => s[1])));
-  if (starts.length === 0)
-    return { groups, empty, domain: null, days: [], present: [] };
+  const ends = groups.flatMap((group) =>
+    group.lanes.flatMap((lane) => lane.spans.map((s) => s[1])),
+  );
+  if (starts.length === 0) return { groups, empty, domain: null, days: [], present: [] };
   const first = Math.min(...starts);
   const last = Math.max(now, ...ends);
   // A little air before the first bar; the "now" line sits at the right edge.

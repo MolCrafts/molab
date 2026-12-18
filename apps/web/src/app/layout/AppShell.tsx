@@ -686,9 +686,7 @@ export const AppShell = ({
                 Skip to content
               </Button>
               <TitleBar
-                search={
-                  <GlobalCommandPalette snapshot={snapshot} />
-                }
+                search={<GlobalCommandPalette snapshot={snapshot} />}
                 sideBarVisible={
                   sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
                 }

@@ -130,9 +130,7 @@ export const EditorTabStrip = ({
                 {presentation.label}
                 {isEditorDirty(dirtyEditors, tab.path) && " (unsaved)"}
               </span>
-              {presentation.detail && (
-                <span className={styles.detail}>{presentation.detail}</span>
-              )}
+              {presentation.detail && <span className={styles.detail}>{presentation.detail}</span>}
             </span>
           </Tab>
         ))}

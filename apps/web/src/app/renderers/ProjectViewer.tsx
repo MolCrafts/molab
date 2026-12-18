@@ -38,11 +38,7 @@ import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { projectAssetsQueryOptions, runKeys } from "@/app/state/entityQueries";
 import { useNavigationState } from "@/app/state/useNavigationState";
-import type {
-  ApiAssetResponse,
-  ProjectView,
-  ScopedRendererProps,
-} from "@/app/types";
+import type { ApiAssetResponse, ProjectView, ScopedRendererProps } from "@/app/types";
 import { CommandBlock } from "@/components/CommandBlock";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";

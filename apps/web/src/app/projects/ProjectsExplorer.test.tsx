@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
+import type { WorkspaceRunRow } from "@/app/runs/types";
 import { buildEmptySnapshot } from "@/app/state/api";
 import type { Selection } from "@/app/types";
-import type { WorkspaceRunRow } from "@/app/runs/types";
 import {
   buildProjectExpandPath,
   buildProjectNodes,

@@ -12,8 +12,8 @@ import {
   Checkbox,
   Link,
   makeStyles,
-  shorthands,
   mergeClasses,
+  shorthands,
   tokens,
 } from "@fluentui/react-components";
 import { ChevronRight12Regular } from "@fluentui/react-icons";
@@ -271,7 +271,9 @@ export const NeedsAttention = ({
   };
 
   const summary =
-    resolved.length > 0 ? `${open.length} open · ${resolved.length} resolved` : `${open.length} open`;
+    resolved.length > 0
+      ? `${open.length} open · ${resolved.length} resolved`
+      : `${open.length} open`;
 
   return (
     <section aria-labelledby="needs-attention" className={styles.root}>
@@ -291,7 +293,9 @@ export const NeedsAttention = ({
       </div>
       {open.length === 0 && !showResolved ? (
         <p className={mergeClasses(styles.muted, styles.clear)}>
-          {resolved.length > 0 ? "Everything that failed or was interrupted is resolved." : "Nothing failed or was interrupted."}
+          {resolved.length > 0
+            ? "Everything that failed or was interrupted is resolved."
+            : "Nothing failed or was interrupted."}
         </p>
       ) : null}
       {groups.map((group) => {

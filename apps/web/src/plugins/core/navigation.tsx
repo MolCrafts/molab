@@ -4,8 +4,8 @@ import {
   CubeMultipleRegular,
   FolderLinkRegular,
   LibraryRegular,
-  SettingsRegular,
   PlayCircleRegular,
+  SettingsRegular,
 } from "@fluentui/react-icons";
 import type { PluginAPI } from "@molcrafts/molab-plugin";
 import type { NavigationContribution } from "@/app/navigation/sections";

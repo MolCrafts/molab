@@ -204,8 +204,7 @@ export const ProjectTimeline = ({
   const styles = useStyles();
   const { domain } = timeline;
   const at = useMemo(
-    () =>
-      domain ? (ms: number) => (100 * (ms - domain[0])) / (domain[1] - domain[0]) : () => 0,
+    () => (domain ? (ms: number) => (100 * (ms - domain[0])) / (domain[1] - domain[0]) : () => 0),
     [domain],
   );
   const pct = (value: number): string => `${Math.min(100, Math.max(0, value))}%`;

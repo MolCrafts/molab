@@ -5,7 +5,14 @@
  * grouped with their rerun, bulk resolve); and the Timeline, one lane per run
  * grouped by experiment. A project with no experiment says how to create one.
  */
-import { Button, Link, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  Link,
+  makeStyles,
+  mergeClasses,
+  shorthands,
+  tokens,
+} from "@fluentui/react-components";
 import { AddRegular, ChevronRight12Regular, TargetRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo } from "react";
 import { NeedsAttention } from "@/app/renderers/project/NeedsAttention";
@@ -219,8 +226,8 @@ export const ProjectOverview = ({
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>No experiments yet</h2>
           <p className={styles.emptyText}>
-            An experiment holds one workflow and its runs. Create one when its work starts, not
-            in advance.
+            An experiment holds one workflow and its runs. Create one when its work starts, not in
+            advance.
           </p>
           <CommandBlock
             className={styles.command}
@@ -244,7 +251,12 @@ export const ProjectOverview = ({
     return (
       <div className={styles.page}>
         {header}
-        <WorkbenchOperationState kind="loading" density="compact" title="Loading runs…" skeletonRows={4} />
+        <WorkbenchOperationState
+          kind="loading"
+          density="compact"
+          title="Loading runs…"
+          skeletonRows={4}
+        />
       </div>
     );
   }
@@ -259,7 +271,11 @@ export const ProjectOverview = ({
         <div className={styles.readout}>
           <dt className={styles.label}>Now</dt>
           <dd className={styles.value}>
-            {idle ? "Idle" : readouts.running > 0 ? `${readouts.running} running` : `${readouts.queued} queued`}
+            {idle
+              ? "Idle"
+              : readouts.running > 0
+                ? `${readouts.running} running`
+                : `${readouts.queued} queued`}
           </dd>
           <dd className={styles.sub}>
             {idle || readouts.running === 0
@@ -310,7 +326,9 @@ export const ProjectOverview = ({
           <dt className={styles.label}>Wall time</dt>
           <dd className={styles.value}>{formatDuration(readouts.wallSeconds)}</dd>
           <dd className={styles.sub}>
-            {readouts.wallSeconds === null ? "" : `summed over ${plural(readouts.runCount, "run", "runs")}`}
+            {readouts.wallSeconds === null
+              ? ""
+              : `summed over ${plural(readouts.runCount, "run", "runs")}`}
           </dd>
         </div>
       </dl>
