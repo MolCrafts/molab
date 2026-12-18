@@ -31,8 +31,6 @@ import { useNavigate } from "react-router-dom";
 import { experimentsApi, projectsApi } from "@/api";
 import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
 import { usePermissions } from "@/app/auth";
-import { useCompareSet } from "@/app/compare";
-import { activeWorkspace, itemFromWorkspaceRunRow } from "@/app/compare/entries";
 import { CreateExperimentDialog } from "@/app/components/CreateExperimentDialog";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
 import {
@@ -205,7 +203,6 @@ export const ProjectViewer = ({
   const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const preview = usePreview();
-  const compare = useCompareSet();
 
   const projectId = selection.objectId;
   const project = snapshot.projects.find((p) => p.id === projectId);
@@ -250,15 +247,6 @@ export const ProjectViewer = ({
   const openRuns = (filter?: string): void => {
     void navigate(runsHref(filter, projectId));
   };
-
-  const compareAll = useMemo(() => {
-    const ws = activeWorkspace(snapshot.workspaces);
-    if (!ws || !project) return null;
-    return () => {
-      compare.addMany(rows.map((row) => itemFromWorkspaceRunRow(row, ws)));
-      void navigate("/compare");
-    };
-  }, [snapshot.workspaces, project, compare, rows, navigate]);
 
   const deleteProject = async (): Promise<void> => {
     await projectsApi.deleteProject(projectId);
@@ -613,7 +601,6 @@ export const ProjectViewer = ({
               experimentCount={completeness.experimentCount ?? experiments.length}
               runCount={completeness.runCount ?? runs.length}
               onOpenRuns={() => openRuns()}
-              onCompareAll={compareAll}
               onDelete={deleteProject}
             />
           </>

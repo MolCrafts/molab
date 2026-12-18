@@ -16,11 +16,9 @@ import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panel
 import { useLocation, useNavigate } from "react-router-dom";
 import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
 import { UserMenu } from "@/app/auth";
-import { useCompareSet } from "@/app/compare/useCompareSet";
 import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { GlobalCommandPalette } from "@/app/entities/GlobalCommandPalette";
-import { experimentPath, projectPath } from "@/app/entities/paths";
 import { RemoteConnectDialog } from "@/app/layout/RemoteConnectDialog";
 import {
   dismissRemoteAuth,
@@ -357,8 +355,6 @@ export const AppShell = ({
       view={sideBarView}
       selection={selection}
       snapshot={snapshot}
-      pinnedExpanded={layout.pinnedExpanded}
-      onTogglePinned={() => layout.toggle("pinnedExpanded")}
       onSelect={sideBarDocked ? onSelectionChange : handleNavSelect}
       onOpenWorkspace={onOpenWorkspace}
       onCreateDirectory={onCreateDirectory}
@@ -396,43 +392,10 @@ export const AppShell = ({
     </div>
   );
 
-  const { entries } = useCompareSet();
-  const trail = useMemo(() => {
-    const path = buildTrail(selection, leftPanelView, snapshot);
-    const first = entries[0];
-    if (
-      leftPanelView !== "compare" ||
-      !first ||
-      !entries.every(
-        (item) =>
-          item.ref.workspaceKey === first.ref.workspaceKey &&
-          item.ref.projectId === first.ref.projectId,
-      )
-    )
-      return path;
-    const project = {
-      kind: "project" as const,
-      label: first.projectName,
-      to: projectPath(first.ref.projectId),
-    };
-    const experimentId = first.ref.kind === "project" ? null : first.ref.experimentId;
-    if (
-      !experimentId ||
-      !entries.every(
-        (item) => item.ref.kind !== "project" && item.ref.experimentId === experimentId,
-      )
-    )
-      return [project, ...path];
-    return [
-      project,
-      {
-        kind: "experiment" as const,
-        label: first.experimentName,
-        to: experimentPath(first.ref.projectId, experimentId),
-      },
-      ...path,
-    ];
-  }, [selection, leftPanelView, snapshot, entries]);
+  const trail = useMemo(
+    () => buildTrail(selection, leftPanelView, snapshot),
+    [selection, leftPanelView, snapshot],
+  );
   const activeTab = editorTabs.state.tabs.find((tab) => tab.key === editorTabs.state.activeKey);
   const overlayOpen = previewOverlaysEditor(previewTarget, activeTab ?? null);
   // Pinning or leaving the italic tab retires a peek that belonged to it.

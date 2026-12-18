@@ -58,7 +58,6 @@ export interface ProjectEditorActionsProps {
   runCount: number;
   newExperiment: React.ReactNode;
   onOpenRuns: () => void;
-  onCompareAll: (() => void) | null;
   onDelete: () => Promise<void>;
 }
 
@@ -171,7 +170,6 @@ export function ProjectEditorActions({
   runCount,
   newExperiment,
   onOpenRuns,
-  onCompareAll,
   onDelete,
 }: ProjectEditorActionsProps): JSX.Element {
   const layoutStyles = useLayoutStyles();
@@ -196,11 +194,6 @@ export function ProjectEditorActions({
         <MenuPopover className={layoutStyles.menuPopover}>
           <MenuList>
             <MenuItem onClick={onOpenRuns}>Open runs</MenuItem>
-            {onCompareAll ? (
-              <MenuItem disabled={runCount === 0} onClick={onCompareAll}>
-                Compare all runs
-              </MenuItem>
-            ) : null}
             <MenuDivider />
             <MenuItem
               onClick={() => {

@@ -3,9 +3,8 @@
  * action at the right of the editor tab row, then ⋯.
  *   failed · interrupted · cancelled → Resume (New attempt, Resume chosen)
  *   queued · running · finalizing    → Stop eNN
- *   succeeded                        → Compare (pin to the compare set)
  *   not started                      → Start
- * ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export, Compare with…,
+ * ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export,
  * Copy run id, Copy definition hash. ⌥R New attempt · ⌥⇧R Rerun from scratch.
  */
 import {
@@ -20,18 +19,15 @@ import {
   Tooltip,
 } from "@fluentui/react-components";
 import {
-  BranchCompareRegular,
   LinkRegular,
   MoreHorizontalRegular,
   PlayRegular,
   StopRegular,
 } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
-import { useHref, useNavigate, useSearchParams } from "react-router-dom";
+import { useHref, useSearchParams } from "react-router-dom";
 import { runsApi } from "@/api";
 import { usePermissions } from "@/app/auth";
-import { itemKey } from "@/app/compare/types";
-import { useCompareSet } from "@/app/compare/useCompareSet";
 import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
@@ -57,14 +53,10 @@ const useLayoutStyles = makeStyles({
   },
 });
 
-type CompareEntry = Parameters<ReturnType<typeof useCompareSet>["add"]>[0];
-
 export interface RunEditorActionsProps {
   run: RunSummary;
   /** The attempt the page shows: the default base of a new attempt. */
   pageExecutionId: string | null;
-  /** This run as a compare-set entry; null when it cannot be compared here. */
-  compareEntry: CompareEntry | null;
   /** Stop one active attempt (confirms first). */
   onStop: (execution: ExecutionRecordSummary) => void;
   /** A new attempt was created: the page follows it. */
@@ -92,7 +84,6 @@ const altKey = (event: KeyboardEvent, key: string, shift = false): boolean => {
 export function RunEditorActions({
   run,
   pageExecutionId,
-  compareEntry,
   onStop,
   onCreated,
   onOpenLogs,
@@ -103,8 +94,6 @@ export function RunEditorActions({
   const layoutStyles = useLayoutStyles();
 
   const { writeDeniedReason } = usePermissions();
-  const compare = useCompareSet();
-  const navigate = useNavigate();
   // The page's own link: the attempt it shows when the URL names one.
   const [searchParams] = useSearchParams();
   const runHref = useHref(
@@ -128,7 +117,6 @@ export function RunEditorActions({
   const status = latest?.status ?? "";
   const phase = runPhase(status);
   const active = [...history].reverse().find((execution) => canCancel(execution.status)) ?? null;
-  const pinned = compareEntry ? compare.has(itemKey(compareEntry.ref)) : false;
   const canWrite = !writeDeniedReason;
 
   const openDialog = (next: NewAttemptRequest): void => {
@@ -158,12 +146,6 @@ export function RunEditorActions({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const toggleCompare = (): void => {
-    if (!compareEntry) return;
-    if (pinned) compare.remove(itemKey(compareEntry.ref));
-    else compare.add(compareEntry);
-  };
-
   const primary =
     phase === "pending" ? (
       <Tooltip content="Start" relationship="label">
@@ -191,16 +173,6 @@ export function RunEditorActions({
           icon={<PlayRegular />}
           disabled={!canWrite}
           onClick={() => openDialog({ mode: "resume" })}
-          appearance="subtle"
-          size="small"
-        />
-      </Tooltip>
-    ) : phase === "succeeded" && compareEntry ? (
-      <Tooltip content={pinned ? "Unpin" : "Compare"} relationship="label">
-        <Button
-          icon={<BranchCompareRegular />}
-          aria-pressed={pinned}
-          onClick={toggleCompare}
           appearance="subtle"
           size="small"
         />
@@ -251,16 +223,6 @@ export function RunEditorActions({
               </MenuItem>
             ) : null}
             <MenuDivider />
-            {compareEntry ? (
-              <MenuItem
-                onClick={() => {
-                  if (!pinned) compare.add(compareEntry);
-                  navigate("/compare");
-                }}
-              >
-                Compare with…
-              </MenuItem>
-            ) : null}
             <MenuItem>
               <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
                 Export

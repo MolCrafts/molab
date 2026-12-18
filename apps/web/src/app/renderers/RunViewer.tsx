@@ -20,7 +20,6 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { EmptyState, EntityPage } from "@/app/components/entity";
 import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
@@ -233,7 +232,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
   const { compact } = props;
   const {
     run,
-    project,
     experiment,
     workflow,
     selectedRunId,
@@ -279,21 +277,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
       { replace: true },
     );
   }, [setSearchParams]);
-
-  const compareWorkspace = activeWorkspace(props.snapshot.workspaces);
-  // From the run page, Compare pins the attempt on screen rather than "latest".
-  const compareEntry = useMemo(() => {
-    if (!run || !compareWorkspace) return null;
-    return {
-      ...itemFromRunSummary(run, {
-        workspaceKey: compareWorkspace.key,
-        workspaceLabel: compareWorkspace.label,
-        projectName: project?.name ?? run.projectId,
-        experimentName: experiment?.name ?? run.experimentId,
-      }),
-      executionId: selectedExecutionId,
-    };
-  }, [run, compareWorkspace, project?.name, experiment?.name, selectedExecutionId]);
 
   // L14: plugin views get the page's attempt from the host, never choose it.
   const baseAttempt = useMemo((): RunAttempt | null => {
@@ -608,7 +591,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
             <RunEditorActions
               run={run}
               pageExecutionId={selectedExecutionId}
-              compareEntry={compareEntry}
               onStop={stop}
               onCreated={(executionId) => {
                 props.onRefresh();

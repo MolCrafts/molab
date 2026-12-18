@@ -97,28 +97,27 @@ test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", asy
   ).toBeVisible();
 });
 
-test("C8.1 C5.5 C8.2 select runs and read comparison headings and values by keyboard", async ({
+test("C8.1 C5.5 C8.2 ticked runs open the experiment's Metrics comparing them, by keyboard", async ({
   page,
 }) => {
-  await page.goto("/runs");
+  await page.goto(`${experiment}/runs`);
   const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
   await boxes.nth(1).press("Space");
   await boxes.nth(2).press("Space");
-  await page.getByRole("button", { name: "Compare", exact: true }).press("Enter");
-  const table = page.getByRole("table", { name: "Compared runs" });
-  await expect(table.getByRole("columnheader")).toHaveCount(5);
+  await page.getByRole("button", { name: "Compare 2 in Metrics", exact: true }).press("Enter");
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics\?compare=/);
+  await expect(page.getByRole("heading", { name: "Comparing 2 runs" })).toBeVisible();
+  await expect(page.getByText(/^(Parameters that differ|No parameter differs)/)).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     expect(await accessibilityViolations(page)).toEqual([]);
   }
-  const first = table.getByRole("button").first();
-  await first.focus();
-  await first.press("Tab");
-  await expect(table.getByRole("button", { name: /actions/ }).first()).toBeFocused();
-  const row = table.getByRole("row", { name: /^replicas / });
-  await expect(row.getByRole("rowheader")).toHaveText("replicas");
-  await expect(row.getByRole("cell").first()).toHaveText("4");
+  await page.getByRole("button", { name: /^Remove / }).first().press("Enter");
+  await expect(page.getByRole("heading", { name: "Comparing 1 run" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: /^Comparing/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/experiments\/exp-001\/metrics$/);
 });
 
 test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys", async ({
