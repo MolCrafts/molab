@@ -46,7 +46,7 @@ test("C4.3 C5.1 C8.2 C8.3 Appearance values can be chosen by keyboard at every t
     await size.press("Home");
     for (let i = 0; i < index; i++) await size.press("ArrowDown");
     await size.press("Enter");
-    await expect(size).toContainText(`${percent}%`);
+    await expect(size).toContainText(`${percent}\u202f%`);
     await expect(size).toBeFocused();
     expect(
       await size.evaluate(

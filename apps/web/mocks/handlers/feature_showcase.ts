@@ -457,6 +457,8 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      // The served document's text below its record; mock bodies carry no frontmatter.
+      narrative: note.body,
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",
@@ -532,6 +534,8 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      // The served document's text below its record; mock bodies carry no frontmatter.
+      narrative: note.body,
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",
