@@ -104,11 +104,11 @@ test("C8.2 the nested split resizes by keyboard, folds, reopens and restores aft
   await expect.poll(height).toBe(resizedHeight);
 });
 
-test("C8.3 cancelling a destructive confirmation returns focus to Stop", async ({ page }) => {
+test("C8.3 cancelling a destructive confirmation returns focus to Cancel run", async ({ page }) => {
   await page.goto("/projects/protein-folding/experiments/exp-001/runs/run-002");
-  const stop = page.getByRole("button", { name: /^Stop / });
+  const stop = page.getByRole("button", { name: "Cancel run…" });
   await stop.press("Enter");
-  const dialog = page.getByRole("alertdialog", { name: /^Stop / });
+  const dialog = page.getByRole("alertdialog", { name: /^Cancel / });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Keep running" }).press("Enter");
   await expect(dialog).toBeHidden();

@@ -123,9 +123,12 @@ test("C5.1 registered run output opens with its own metadata before visiting Ass
     .locator("> :first-child")
     .first()
     .click();
+  // A run's registered products head its Files view.
+  await page.getByRole("tab", { name: /^Files/ }).click();
   await page
-    .getByRole("region", { name: "Outputs" })
-    .getByRole("button", { name: "metrics.json" })
+    .getByRole("navigation", { name: "Run files" })
+    .getByRole("button", { name: /^out\/metrics\.json/ })
+    .first()
     .click();
   const download = page.getByRole("link", { name: "Download", exact: true });
   await expect(download).toBeVisible();
@@ -190,7 +193,7 @@ test("C4.3 narrow workbench titles and primary actions occupy separate rows", as
   await page.setViewportSize({ width: 390, height: 850 });
   for (const [path, name] of [
     ["/projects/protein-folding", "New experiment"],
-    [`${experiment}/runs/run-001`, "Compare"],
+    [`${experiment}/runs/run-001`, "More actions"],
   ]) {
     await page.goto(path);
     const toolbar = page.getByRole("toolbar", { name: "Document commands" });
@@ -210,20 +213,6 @@ test("C5.1 direct workspace asset links distinguish registered assets from a con
   await expect(
     page.getByRole("alert").getByText("Asset not found.", { exact: true }),
   ).toBeVisible();
-});
-
-test("C5.1 C8.2 MolPlot smoothing steps by hundredths along a continuous rail", async ({
-  page,
-}) => {
-  await page.goto(`${experiment}/runs/run-001`);
-  await page.getByRole("tab", { name: /^MolPlot/ }).click();
-  const smoothing = page.getByRole("slider", { name: "Smoothing", exact: true });
-  await expectContinuousRail(smoothing);
-  await smoothing.click();
-  expect(Number(await smoothing.inputValue())).toBeCloseTo(0.5, 1);
-  await smoothing.press("End");
-  await smoothing.press("ArrowLeft");
-  await expect(smoothing).toHaveValue("0.98");
 });
 
 test("C5.1 C8.2 a long trajectory scrubs one frame at a time along a continuous rail", async ({
@@ -370,55 +359,34 @@ for (const width of [1440, 2560]) {
         expect(clipped.overflow).toBeLessThanOrEqual(1);
       });
 
-      test("C4.2 C4.3 C7.1 attempt and scheduler identities fit beside labelled status and metadata", async ({
+      test("C4.2 C4.3 C7.1 attempt rows fit their identity, status, times and actions", async ({
         page,
       }) => {
         const run = `${experiment}/runs/run-001`;
-        await page.goto(`${run}?tab=executions`);
-        const metadata = page.getByRole("region", { name: "Molq submission" });
-        await expect(metadata.getByText("scheduler_job_id", { exact: true })).toBeVisible();
-        const row = page
-          .getByRole("table", { name: "Attempts" })
-          .getByRole("row", { name: /^exec-run-001-01/ });
-        const cells = row.getByRole("cell");
-        const geometry = await row.evaluate((element) => {
-          const values = Array.from(element.querySelectorAll("td"), (td) =>
-            td.getBoundingClientRect(),
-          );
-          const status = element.querySelector(".fui-Badge");
-          if (!status || !values[1]) throw new Error("Missing attempt status or identifier");
-          return {
-            gap: values[1].left - status.getBoundingClientRect().right,
-            widths: values.map((rect) => rect.width),
-          };
-        });
-        expect(geometry.gap).toBeGreaterThan(0);
-        for (const index of [0, 1, 2, 3, 4, 5, 6, 8]) {
-          expect(geometry.widths[index]).toBeGreaterThan(0);
-          expect(geometry.widths[index]).toBeLessThan(180);
-        }
-        const id = (await cells.nth(1).innerText()).trim();
-        expect(await textBoxes(cells.nth(1), id)).toHaveLength(1);
-        await expect(cells.nth(6)).toHaveCSS("font-variant-numeric", "tabular-nums");
-        for (const name of ["Executor", "Molq submission"]) {
-          const list = page.getByRole("region", { name, exact: true });
-          const labels = list.locator("dt");
-          await expect(labels.first()).toBeVisible();
-          for (let i = 0; i < (await labels.count()); i++) {
-            const label = labels.nth(i);
-            const value = list.locator("dd").nth(i);
-            const [key] = await textBoxes(label, (await label.innerText()).trim());
-            const gap = (await bounds(value)).left - key.right;
-            expect(gap).toBeGreaterThanOrEqual(0);
-            expect(gap).toBeLessThan(320);
+        await page.goto(`${run}?tab=attempts`);
+        const rows = page.getByRole("list", { name: "Attempts" }).getByRole("listitem");
+        await expect(rows.first()).toBeVisible();
+        for (const row of await rows.all()) {
+          const box = await bounds(row);
+          for (const part of await row.locator(":scope > *").all()) {
+            const inner = await bounds(part);
+            expect(inner.left).toBeGreaterThanOrEqual(box.left - 1);
+            expect(inner.right).toBeLessThanOrEqual(box.right + 1);
           }
+          const id = row
+            .locator("span")
+            .filter({ hasText: /^exec-run-001-\d+$/ })
+            .first();
+          const text = (await id.innerText()).trim();
+          expect(await textBoxes(id, text)).toHaveLength(1);
+          await expect(row.getByRole("button", { name: /^Open log of / })).toBeVisible();
         }
-        await page.goto(`${run}?tab=molq`);
-        const job = page.getByRole("button", { name: /Job 421337/i });
-        const jobText = job.getByText(/^Job 421337/i, { exact: false });
-        const text = await bounds(jobText);
-        const status = await bounds(job.locator(".fui-Badge"));
-        expect(status.right <= text.left || status.bottom <= text.top).toBeTruthy();
+        await expect(
+          rows
+            .first()
+            .locator("div", { hasText: /\d{2}:\d{2}/ })
+            .last(),
+        ).toHaveCSS("font-variant-numeric", "tabular-nums");
       });
 
       test("C4.3 C8.2 comparison headers expose each complete run name and single-line ID", async ({

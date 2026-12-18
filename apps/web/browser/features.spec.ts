@@ -93,7 +93,7 @@ test("C5.1 C7.1 read workflow tasks, move a graph node and read run status", asy
   ).toBeVisible();
   await page.goto(run);
   await expect(
-    page.getByRole("region", { name: /^Succeeded in/ }).getByText("Succeeded", { exact: true }),
+    page.getByLabel("Run readouts").getByText("Succeeded", { exact: true }),
   ).toBeVisible();
 });
 
@@ -181,8 +181,7 @@ test("C9.1 C9.2 Monaco and chart axes follow the active theme while the scientif
   const lightEditor = await ground();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(ground).not.toBe(lightEditor);
-  await page.goto(run);
-  await page.getByRole("tab", { name: /^MolPlot/ }).click();
+  await page.goto(`${run}?tab=metrics`);
   const chart = page.locator("main svg.marks").first();
   const series = chart.locator(".mark-line path").first();
   const axis = chart.locator(".role-axis-label text").first();
