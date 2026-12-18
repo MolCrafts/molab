@@ -22,6 +22,7 @@ import { formatMetricTitle } from "@/lib/format";
 import { useUiTheme } from "@/lib/ui-theme";
 import { yRange } from "./axis-range";
 import { ChartLegend } from "./ChartLegend";
+import { decimateRows } from "./decimate";
 import { molplotDisplayName } from "./display-name";
 import type { PanelModel } from "./figure-model";
 import {
@@ -116,7 +117,11 @@ export const SeriesChart = ({
   const mode = useUiTheme();
   // Palette colours arrive in their light form; the theme picks each job's counterpart.
   const rows = useMemo(
-    () => panelRows(panel, style).map((row) => ({ ...row, color: dataColorFor(row.color, mode) })),
+    () =>
+      decimateRows(panelRows(panel, style)).map((row) => ({
+        ...row,
+        color: dataColorFor(row.color, mode),
+      })),
     [panel, style, mode],
   );
   const data = useMemo(() => ({ rows }), [rows]);

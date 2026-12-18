@@ -3,11 +3,13 @@
  * (line on its ± sd band, evaluations as dots with error bars), legend inside
  * the plot top-right listing only what the plot draws. No event marks.
  */
+
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { yRange } from "@/plugins/molplot/axis-range";
 import { ChartLegend } from "@/plugins/molplot/ChartLegend";
+import { decimateRows } from "@/plugins/molplot/decimate";
 import { axisLabelExpr, DEFAULT_STYLE } from "@/plugins/molplot/panel-data";
 import { seriesSpec } from "@/plugins/molplot/panel-spec";
 import { type ChartLine, chartRows, legendOf, xExtent } from "./projectMetricsModel";
@@ -45,7 +47,10 @@ export const MetricChart = ({
   className,
 }: MetricChartProps): JSX.Element => {
   const styles = useLayoutStyles();
-  const rows = useMemo(() => chartRows(lines, xPerStep, unit), [lines, xPerStep, unit]);
+  const rows = useMemo(
+    () => decimateRows(chartRows(lines, xPerStep, unit)),
+    [lines, xPerStep, unit],
+  );
   const data = useMemo(() => ({ rows }), [rows]);
   const legend = useMemo(() => lines.map(legendOf), [lines]);
   const logAxis = log && rows.every((row) => row.y > 0);

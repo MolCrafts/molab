@@ -53,6 +53,7 @@ import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { useUiTheme } from "@/lib/ui-theme";
 import { ChartLegend } from "@/plugins/molplot/ChartLegend";
+import { decimateRows } from "@/plugins/molplot/decimate";
 import { panelTitleOf } from "@/plugins/molplot/MolplotPanels";
 import {
   axisLabelExpr,
@@ -132,7 +133,7 @@ const MetricChart = ({
 }): JSX.Element => {
   const styles = useStyles();
   const { panel, legend } = model;
-  const rows = useMemo(() => panelRows(panel, STYLE), [panel]);
+  const rows = useMemo(() => decimateRows(panelRows(panel, STYLE)), [panel]);
   const data = useMemo(() => ({ rows }), [rows]);
   const log = logAxis(STYLE, panel);
   const options = {
