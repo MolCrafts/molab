@@ -343,11 +343,11 @@ class Note(Concept):
     """
 
     FILE_DOCUMENT: ClassVar[bool] = True
-    FIELDS: ClassVar[type[NoteFields]] = NoteFields
+    FIELDS = NoteFields
 
     def fields(self) -> NoteFields:
         """This note's fields, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(NoteFields)
 
     def status(self) -> NoteStatus:
         """This note's lifecycle status (``"proposed"`` until a person sets another)."""
@@ -363,7 +363,7 @@ class Note(Concept):
         """
         from .write import write_knowledge
 
-        return write_knowledge(host, name=name, of=cls, created_by="", text=body)  # ty: ignore[invalid-argument-type, invalid-return-type]
+        return write_knowledge(host, name=name, of=cls, created_by="", text=body)  # ty: ignore[invalid-argument-type, invalid-explicit-return]
 
 
 class Goal(Concept):
@@ -377,11 +377,11 @@ class Literature(Concept):
     """What does a published source say? Bib fields in the frontmatter."""
 
     FILE_DOCUMENT: ClassVar[bool] = True
-    FIELDS: ClassVar[type[LiteratureFields]] = LiteratureFields
+    FIELDS = LiteratureFields
 
     def fields(self) -> LiteratureFields:
         """This literature item's bibliographic fields, from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(LiteratureFields)
 
 
 class _SourcedKnowledge(Concept):
@@ -558,11 +558,11 @@ class Roadmap(_SourcedKnowledge):
     it orders. It lists no work items and no criterion.
     """
 
-    FIELDS: ClassVar[type[RoadmapFields]] = RoadmapFields
+    FIELDS = RoadmapFields
 
     def fields(self) -> RoadmapFields:
         """This roadmap's stages, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(RoadmapFields)
 
 
 class Todo(_SourcedKnowledge):
@@ -573,11 +573,11 @@ class Todo(_SourcedKnowledge):
     :class:`Plan` the work is for. It does not define the stage order.
     """
 
-    FIELDS: ClassVar[type[TodoFields]] = TodoFields
+    FIELDS = TodoFields
 
     def fields(self) -> TodoFields:
         """This todo's items, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(TodoFields)
 
 
 class Milestone(_SourcedKnowledge):
@@ -588,11 +588,11 @@ class Milestone(_SourcedKnowledge):
     the :class:`Plan`. It does not list the work that meets the criterion.
     """
 
-    FIELDS: ClassVar[type[MilestoneFields]] = MilestoneFields
+    FIELDS = MilestoneFields
 
     def fields(self) -> MilestoneFields:
         """This milestone's criterion, status and stage, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(MilestoneFields)
 
 
 class Observation(_SourcedKnowledge):
@@ -612,11 +612,11 @@ class Hypothesis(_SourcedKnowledge):
     with role ``supports`` or ``contradicts``.
     """
 
-    FIELDS: ClassVar[type[HypothesisFields]] = HypothesisFields
+    FIELDS = HypothesisFields
 
     def fields(self) -> HypothesisFields:
         """This hypothesis's fields, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(HypothesisFields)
 
     def verdict(self) -> str:
         """``open``, ``supported``, ``refuted``, or ``unsettled``."""
@@ -759,11 +759,11 @@ class Decision(_SourcedKnowledge):
     result is a :class:`Finding`.
     """
 
-    FIELDS: ClassVar[type[DecisionFields]] = DecisionFields
+    FIELDS = DecisionFields
 
     def fields(self) -> DecisionFields:
         """This decision's status, read from its frontmatter."""
-        return self._fields_of(type(self).FIELDS)
+        return self._own_fields(DecisionFields)
 
 
 #: The one class-name → Knowledge subclass table on the knowledge side. The
