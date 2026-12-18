@@ -14,7 +14,7 @@ interface LeftPanelProps {
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
   onRefresh: () => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   onExpandProject?: (projectId: string) => void;
   onExpandExperiment?: (projectId: string, experimentId: string) => void;
   isProjectExpanded?: (projectId: string) => boolean;

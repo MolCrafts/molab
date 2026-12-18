@@ -188,8 +188,8 @@ const WorkspaceApp = ({ pathname }: { pathname: string }): JSX.Element => {
         onOpenWorkspace={handleOpenWorkspace}
         onCreateDirectory={handleCreateDirectory}
         onCreateFile={handleCreateFile}
-        onExpandDirectory={(path) => {
-          void expandDirectory(path);
+        onExpandDirectory={(path, options) => {
+          void expandDirectory(path, options);
         }}
         onExpandProject={(projectId) => {
           void expandProject(projectId);

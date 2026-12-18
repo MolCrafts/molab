@@ -155,6 +155,54 @@ export const treeRootFromListing = (
   childrenLoaded: true,
 });
 
+/** A folder the server would not list: its HTTP status and the server's reason. */
+export class ListdirError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(`listdir failed: ${status} ${detail}`);
+    this.name = "ListdirError";
+  }
+}
+
+/**
+ * Why a folder could not be listed, in the words of the Files row
+ * ("Can't list this folder: permission denied."): the cause, lower case, no
+ * final stop.
+ */
+export const listErrorReason = (error: unknown): string => {
+  if (error instanceof ListdirError) {
+    if (error.status === 403) return "permission denied";
+    if (error.status === 404) return "it no longer exists";
+    const detail = error.detail.trim().replace(/\.$/, "");
+    return detail ? detail.charAt(0).toLowerCase() + detail.slice(1) : `error ${error.status}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+};
+
+/**
+ * Record on the directory at *dirPath* that it could not be listed (immutable);
+ * `null` clears the mark. Its siblings and the rest of the tree are untouched.
+ */
+export const markTreeListError = (
+  root: WorkspaceTreeNode,
+  dirPath: WorkspacePath,
+  listError: string | null,
+): WorkspaceTreeNode => {
+  const mark = (node: WorkspaceTreeNode): WorkspaceTreeNode =>
+    listError === null
+      ? (({ listError: _cleared, ...rest }) => rest)(node)
+      : { ...node, listError };
+  if (root.path === dirPath) return mark(root);
+  if (root.kind !== "directory" || !(dirPath.startsWith(`${root.path}/`) || root.path === "/"))
+    return root;
+  return {
+    ...root,
+    children: root.children.map((child) => markTreeListError(child, dirPath, listError)),
+  };
+};
+
 /** Merge *children* into the directory at *dirPath* inside *root* (immutable). */
 export const mergeTreeChildren = (
   root: WorkspaceTreeNode,
@@ -162,13 +210,15 @@ export const mergeTreeChildren = (
   children: WorkspaceTreeNode[],
 ): WorkspaceTreeNode => {
   if (root.path === dirPath || (root.id === "workspace-root" && dirPath === root.path)) {
-    return { ...root, children, childrenLoaded: true };
+    const { listError: _cleared, ...rest } = root;
+    return { ...rest, children, childrenLoaded: true };
   }
   return {
     ...root,
     children: root.children.map((child) => {
       if (child.path === dirPath) {
-        return { ...child, children, childrenLoaded: true };
+        const { listError: _cleared, ...rest } = child;
+        return { ...rest, children, childrenLoaded: true };
       }
       if (child.kind === "directory" && child.children.length > 0) {
         return mergeTreeChildren(child, dirPath, children);
@@ -230,7 +280,11 @@ export class HttpWorkspaceFs implements WorkspaceFs {
     }
     const response = await this.fetchImpl(`${this.apiBase}/workspace/files?${params.toString()}`);
     if (!response.ok) {
-      throw new Error(`listdir failed: ${response.status} ${response.statusText}`);
+      const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+      throw new ListdirError(
+        response.status,
+        typeof body?.detail === "string" ? body.detail : response.statusText,
+      );
     }
     const body = (await response.json()) as WorkspaceListResultRaw;
     const rawChildren = body.children ?? [];

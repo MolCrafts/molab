@@ -29,10 +29,11 @@ import {
   mapWorkflows,
 } from "@/app/state/api";
 import type { LeftPanelView, ProjectSummary, ServeScope, WorkspaceSnapshot } from "@/app/types";
-import { toast } from "@/components/ui/toast";
 import {
   direntsToTreeNodes,
   getWorkspaceFs,
+  listErrorReason,
+  markTreeListError,
   mergeTreeChildren,
   setWorkspaceFsRoot,
   treeRootFromListing,
@@ -86,7 +87,7 @@ export interface WorkspaceState {
    */
   dataEpoch: number;
   /** Lazy-expand a workspace file-tree directory via WorkspaceFs.listdir. */
-  expandDirectory: (dirPath: WorkspacePath) => Promise<void>;
+  expandDirectory: (dirPath: WorkspacePath, options?: { retry?: boolean }) => Promise<void>;
   /** Lazy-load experiments under a project (nav expand / open). */
   expandProject: (projectId: string) => Promise<void>;
   /** Lazy-load runs under an experiment (nav expand / open). */
@@ -435,12 +436,20 @@ export const useWorkspaceState = (activeView?: LeftPanelView): WorkspaceState =>
     if (state?.status === "error" || (state?.status === "success" && !state.isInvalidated)) return;
     await client.fetchQuery(experimentOptions(projectId, experimentId)).catch(() => undefined);
   };
-  const expandDirectory = async (path: WorkspacePath): Promise<void> => {
+  const expandDirectory = async (
+    path: WorkspacePath,
+    options: { retry?: boolean } = {},
+  ): Promise<void> => {
+    const directoryKey = [...baseKey, "directory", path];
     try {
-      const directoryKey = [...baseKey, "directory", path];
       const state = client.getQueryState(directoryKey);
-      if ((state?.status === "error" || state?.status === "success") && !state.isInvalidated)
+      if (
+        !options.retry &&
+        (state?.status === "error" || state?.status === "success") &&
+        !state.isInvalidated
+      )
         return;
+      if (options.retry) client.removeQueries({ queryKey: directoryKey, exact: true });
       const children = await client.fetchQuery({
         queryKey: directoryKey,
         queryFn: () => getWorkspaceFs().listdir(path, { maxDepth: 1 }),
@@ -452,9 +461,11 @@ export const useWorkspaceState = (activeView?: LeftPanelView): WorkspaceState =>
       );
     } catch (error) {
       if (isSoftRemoteWait(error)) return;
-      toast.error(
-        "Could not read the directory.",
-        error instanceof Error ? error.message : String(error),
+      // States board, "Files · one folder unreadable": the row says why and
+      // offers Retry; no toast, and the rest of the tree stays as it was.
+      if (scope !== getWorkspaceQueryScope()) return;
+      client.setQueryData<WorkspaceSnapshot["workspaceRoot"]>(treeKey, (root) =>
+        root ? markTreeListError(root, path, listErrorReason(error)) : root,
       );
     }
   };

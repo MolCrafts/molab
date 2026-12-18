@@ -285,6 +285,11 @@ export interface WorkspaceTreeNode {
    * Files are always treated as loaded.
    */
   childrenLoaded?: boolean;
+  /**
+   * The folder could not be listed: the reason, in row words ("permission
+   * denied"). The row says so and offers Retry; everything else stays loaded.
+   */
+  listError?: string;
 }
 
 export interface ConsoleEntry {
