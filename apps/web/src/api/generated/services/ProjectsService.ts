@@ -320,6 +320,36 @@ export class ProjectsService {
         });
     }
     /**
+     * Test Unregistered Reader
+     * Dry-run a reader that is not registered yet (the Add a reader form); nothing is written.
+     * @param projectId
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricReaderTestResponse Successful Response
+     * @throws ApiError
+     */
+    public static testUnregisteredReader(
+        projectId: string,
+        requestBody: MetricReaderAddRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderTestResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/readers/test',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
      * Test Project Reader
      * Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown.
      * @param projectId
@@ -758,6 +788,39 @@ export class ProjectsService {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/api/workspaces/{ws}/projects/{project_id}/readers',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Test Unregistered Reader
+     * Dry-run a reader that is not registered yet (the Add a reader form); nothing is written.
+     * @param projectId
+     * @param ws
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricReaderTestResponse Successful Response
+     * @throws ApiError
+     */
+    public static testUnregisteredReaderWs(
+        projectId: string,
+        ws: string,
+        requestBody: MetricReaderAddRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderTestResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/readers/test',
             path: {
                 'project_id': projectId,
                 'ws': ws,

@@ -289,20 +289,7 @@ def add_project_reader(
     return _reader_row(row)
 
 
-@router.post("/{project_id}/readers/{name}/test", response_model=MetricReaderTestResponse)
-def test_project_reader(
-    project_id: str,
-    name: str,
-    workspace=Depends(get_workspace),  # noqa: ANN001
-) -> MetricReaderTestResponse:
-    """Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown."""
-    from molab.plugins.metrics_ingest.project_readers import ReaderError, try_reader
-
-    project = workspace.get_project(project_id)
-    try:
-        result = try_reader(project, name)
-    except ReaderError as exc:
-        raise HTTPException(404, str(exc)) from exc
+def _test_out(result) -> MetricReaderTestResponse:  # noqa: ANN001
     example = result.unreadable_example
     return MetricReaderTestResponse(
         name=result.name,
@@ -317,6 +304,42 @@ def test_project_reader(
         series=result.series,
         error=result.error,
     )
+
+
+@router.post("/{project_id}/readers/test", response_model=MetricReaderTestResponse)
+def test_unregistered_reader(
+    project_id: str,
+    body: MetricReaderAddRequest,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReaderTestResponse:
+    """Dry-run a reader that is not registered yet (the Add a reader form); nothing is written."""
+    from pydantic import ValidationError
+
+    from molab.plugins.metrics_ingest.project_readers import ProjectReaderSpec, try_spec
+
+    project = workspace.get_project(project_id)
+    try:
+        spec = ProjectReaderSpec(name=body.name, source=body.source, patterns=tuple(body.patterns))
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"] for e in exc.errors())) from exc
+    return _test_out(try_spec(project, spec))
+
+
+@router.post("/{project_id}/readers/{name}/test", response_model=MetricReaderTestResponse)
+def test_project_reader(
+    project_id: str,
+    name: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> MetricReaderTestResponse:
+    """Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown."""
+    from molab.plugins.metrics_ingest.project_readers import ReaderError, try_reader
+
+    project = workspace.get_project(project_id)
+    try:
+        result = try_reader(project, name)
+    except ReaderError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _test_out(result)
 
 
 @router.delete(

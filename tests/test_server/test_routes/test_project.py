@@ -233,6 +233,8 @@ class TestProjectReaders:
         }
 
         with served(ws) as client:
+            dry = client.post(f"{base}/test", json=body)
+            before = client.get(base)
             added = client.post(base, json=body)
             twice = client.post(base, json=body)
             listed = client.get(base)
@@ -241,6 +243,8 @@ class TestProjectReaders:
             removed = client.delete(f"{base}/train")
             gone = client.delete(f"{base}/train")
 
+        assert dry.json()["read"] == 1, dry.text
+        assert "train" not in {row["name"] for row in before.json()["readers"]}
         assert added.status_code == 201, added.text
         assert (added.json()["format"], added.json()["matched"]) == ("train_log", 1)
         assert twice.status_code == 422
