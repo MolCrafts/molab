@@ -91,7 +91,8 @@ test("C5.1 registered run output opens with its own metadata before visiting Ass
   await page.getByRole("tab", { name: /^Files/ }).click();
   await page
     .getByRole("navigation", { name: "Run files" })
-    .getByRole("button", { name: /^out\/metrics\.json/ })
+    .getByRole("region", { name: "Products" })
+    .getByRole("button", { name: /^metrics\.json/ })
     .first()
     .click();
   const download = page.getByRole("link", { name: "Download", exact: true });
