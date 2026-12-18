@@ -15,28 +15,32 @@ for (const theme of ["light", "dark"] as const) {
       page,
     }) => {
       await page.goto(PROJECT);
-      const tabs = page.getByRole("tablist", { name: "Views" });
-      await expect(tabs.getByRole("tab")).toHaveText([
+      const tabs = page.getByRole("tablist", { name: "Views" }).getByRole("tab");
+      await expect(tabs).toHaveCount(5);
+      for (const [index, name] of [
         "Overview",
         "Metrics",
         /^Experiments\s*8$/,
         /^Knowledge\s*\d+$/,
         /^Assets\s*\d+$/,
-      ]);
+      ].entries())
+        await expect(tabs.nth(index)).toHaveAccessibleName(name);
       await expect(page.getByRole("heading", { level: 1, name: "distil-mace-les" })).toBeVisible();
       await expect(page.getByText("Goal", { exact: true })).toBeVisible();
       const readouts = page.getByLabel("Project readouts");
       await expect(readouts).toContainText("8 experiments, 3 without runs");
       // A superseded failure stays open until someone resolves it (owner decision 4).
       await expect(attention(page)).toContainText("3 open");
-      await expect(attention(page).getByRole("list", { name: /superseded by a rerun/ })).toBeVisible();
+      await expect(
+        attention(page).getByRole("list", { name: /superseded by a rerun/ }),
+      ).toBeVisible();
       const timeline = page.getByRole("region", { name: /Timeline/ });
       await expect(timeline.getByRole("list", { name: "Legend" })).toBeVisible();
       await expect(timeline.getByText("No runs")).toHaveCount(3);
-      // The status bar counts the same open set.
+      // The status bar counts the open set, workspace-wide.
       const bar = page.locator('[data-shell-region="statusbar"]');
-      await expect(bar.getByRole("button", { name: /2 interrupted/ })).toBeVisible();
-      await expect(bar.getByRole("button", { name: /1 failed/ })).toBeVisible();
+      await expect(bar.getByRole("button", { name: /\d+ interrupted/ })).toBeVisible();
+      await expect(bar.getByRole("button", { name: /\d+ failed/ })).toBeVisible();
       const glyph = await bounds(attention(page).getByRole("img", { name: "Failed" }).first());
       expect([glyph.width, glyph.height]).toEqual([16, 16]);
     });
@@ -45,8 +49,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto(`${PROJECT}/experiments`);
       const table = page.getByRole("table", { name: "Experiments" });
       await expect(table.getByRole("rowheader")).toHaveText([/^With runs\s*5$/, /^No runs\s*3$/]);
-      await page.getByRole("searchbox", { name: "Filter experiments" }).fill("peo");
-      await expect(table.getByRole("row", { name: /^Experiment / })).toHaveCount(3);
+      await page.getByRole("searchbox", { name: "Filter experiments" }).fill("peo-");
+      await expect(table.getByRole("row", { name: /^Experiment peo-/ })).toHaveCount(3);
+      await expect(table.getByRole("row", { name: "Experiment cell" })).toHaveCount(0);
     });
   });
 }
@@ -58,11 +63,18 @@ test.describe("Project overview · resolve", () => {
     page,
   }) => {
     await page.goto(PROJECT);
+    // The status bar counts the open set workspace-wide; resolving three takes three off it.
+    const bar = page.locator('[data-shell-region="statusbar"]');
+    const open = async (): Promise<number> => {
+      const names = await bar.getByRole("button", { name: /interrupted|failed/ }).allTextContents();
+      return names.reduce((sum, text) => sum + Number.parseInt(text, 10), 0);
+    };
+    await expect(attention(page)).toContainText("3 open");
+    await expect.poll(open).toBeGreaterThanOrEqual(3);
+    const before = await open();
     await attention(page).getByRole("button", { name: "Mark 3 resolved" }).click();
     await expect(attention(page)).toContainText("0 open · 3 resolved");
-    await expect(page.locator('[data-shell-region="statusbar"]').getByRole("button", {
-      name: /interrupted|failed/,
-    })).toHaveCount(0);
+    await expect.poll(open).toBe(before - 3);
     await attention(page).getByRole("button", { name: "Show resolved" }).click();
     await attention(page).getByRole("button", { name: "Undo" }).first().click();
     await expect(attention(page)).toContainText("1 open · 2 resolved");
@@ -80,7 +92,9 @@ test.describe("Shell", () => {
     const gen0 = tree.getByRole("treeitem", { name: "peo-gen0", exact: true });
     await expect(gen0.getByRole("img", { name: "Failed" })).toBeVisible();
     await expect(
-      tree.getByRole("treeitem", { name: "acle", exact: true }).getByRole("img", { name: "No runs" }),
+      tree
+        .getByRole("treeitem", { name: "acle", exact: true })
+        .getByRole("img", { name: "No runs" }),
     ).toBeVisible();
     await gen0.click();
     const monitors = tree.getByRole("treeitem", { name: /^train-monitor/ });
