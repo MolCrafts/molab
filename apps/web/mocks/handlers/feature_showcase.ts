@@ -336,9 +336,14 @@ const showcaseTimes = (relPath: string): { updatedAt: string; createdAt: string 
   };
 };
 
+/** The server's display title: the first H1, else the name (mock records carry no `title`). */
+const noteTitle = (note: ShowcaseNote): string =>
+  /^#\s+(.+)$/m.exec(note.body ?? "")?.[1]?.trim() || note.name;
+
 const noteSummary = (note: ShowcaseNote) => ({
   cls: note.cls ?? "Note",
   name: note.name,
+  title: noteTitle(note),
   relPath: note.relPath,
   hostPath: note.hostPath,
   excerpt: note.excerpt,
