@@ -112,7 +112,9 @@ describe("buildTrail", () => {
       "Workspace",
       "Settings",
     ]);
-    expect(buildTrail(null, "assets", snapshot).map((item) => item.label)[0]).toBe("Workspace");
+    expect(buildTrail({ objectType: "asset", objectId: "a1" }, "assets", snapshot)[0]?.label).toBe(
+      "Workspace",
+    );
     expect(
       buildTrail({ objectType: "project", objectId: "p1" }, "runs", snapshot).map(
         (item) => item.label,
