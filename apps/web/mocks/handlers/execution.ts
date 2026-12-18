@@ -233,7 +233,8 @@ export const executionHandlers = [
     );
     if (!run || !asset) return missing();
     const file = getFile(`/managed-assets/${asset.id}/payload`);
-    return new HttpResponse(file?.content ?? "", {
+    // Binary payloads (a PNG product) are served as their bytes, not decoded text.
+    return new HttpResponse(new Blob([file?.bytes ?? file?.content ?? ""]), {
       headers: {
         "Content-Type": asset.mediaType ?? "application/octet-stream",
         "Content-Disposition": `attachment; filename="${asset.title}"`,
