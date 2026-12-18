@@ -14,7 +14,7 @@ interface LeftPanelProps {
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
   onRefresh: () => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   onExpandProject?: (projectId: string) => void;
   onExpandExperiment?: (projectId: string, experimentId: string) => void;
   isProjectExpanded?: (projectId: string) => boolean;
@@ -23,8 +23,9 @@ interface LeftPanelProps {
 }
 
 /**
- * The side bar (L00): the active section's explorer. The activity bar is the shell's, outside this column. Each feature
- * owns its explorer, queries, and dialogs.
+ * The side bar (L00): the active section's explorer. The activity bar is the
+ * shell's, outside this column. Each feature owns its explorer, queries, and
+ * dialogs.
  */
 export const LeftPanel = (props: LeftPanelProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();

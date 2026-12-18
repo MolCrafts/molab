@@ -42,7 +42,7 @@ import { ConnectionBanner } from "@/app/shell/MobileChrome";
 import { useShellLayout } from "@/app/shell/shellLayout";
 import { TitleBar } from "@/app/shell/TitleBar";
 import { useEditorTabs } from "@/app/shell/useEditorTabs";
-import { ATTENTION_STATUSES, useShellSignals } from "@/app/shell/useShellSignals";
+import { useShellSignals } from "@/app/shell/useShellSignals";
 import { EntityExpansionProvider } from "@/app/state/entityExpansion";
 import type {
   InspectorTarget,
@@ -57,7 +57,6 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { MolabRefIndexContext } from "@/lib/molab-ref-context";
-import { shortWorkspaceLabel } from "@/lib/workspace-path";
 import { listStatusBarItems, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { setHostActions } from "@/plugins/host_actions";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
@@ -81,7 +80,7 @@ interface AppShellProps {
   onOpenWorkspace: (path: string, options?: { createIfMissing?: boolean }) => Promise<void>;
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   onExpandProject?: (projectId: string) => void;
   onExpandExperiment?: (projectId: string, experimentId: string) => void;
   isProjectExpanded?: (projectId: string) => boolean;
@@ -402,7 +401,6 @@ export const AppShell = ({
   useEffect(() => {
     if (previewTarget && !activeTab?.preview) setPreviewTarget(null);
   }, [activeTab, previewTarget]);
-  const workspaceLabel = activeWorkspace ? shortWorkspaceLabel(activeWorkspace.label) : "molab";
 
   // Editor group: tab row (with the editor actions) · breadcrumb · the page.
   // The docked right slot stays beside the page until the Preview lands (L12).
@@ -424,11 +422,8 @@ export const AppShell = ({
           actionsRef={setActionsSlot}
         />
       ) : null}
-      {trail.length > 0 && activeTab && (
-        <Breadcrumb
-          items={[{ kind: "section", label: workspaceLabel, to: "/projects" }, ...trail]}
-        />
-      )}
+      {/* Project pages start at the project; workspace pages at "Workspace" (buildTrail). */}
+      {trail.length > 0 && activeTab && <Breadcrumb items={trail} />}
       {isMobile ? (
         <>
           {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}
@@ -644,9 +639,7 @@ export const AppShell = ({
                 Skip to content
               </Button>
               <TitleBar
-                search={
-                  <GlobalCommandPalette snapshot={snapshot} workspaceLabel={workspaceLabel} />
-                }
+                search={<GlobalCommandPalette snapshot={snapshot} />}
                 sideBarVisible={
                   sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
                 }
@@ -671,10 +664,8 @@ export const AppShell = ({
                         ?.experimentsError),
                 )}
                 lastSyncedAt={signals.lastSyncedAt}
-                attention={{
-                  count: signals.attention,
-                  onOpen: () => navigate(`/runs?status=${ATTENTION_STATUSES.join(",")}`),
-                }}
+                counts={signals.counts}
+                onOpenStatus={(status) => navigate(`/runs?status=${status}`)}
                 extras={statusBarExtras.map((item) => (
                   <Button
                     appearance="subtle"

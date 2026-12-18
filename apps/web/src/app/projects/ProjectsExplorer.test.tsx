@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@rstest/core";
+import type { WorkspaceRunRow } from "@/app/runs/types";
 import { buildEmptySnapshot } from "@/app/state/api";
 import type { Selection } from "@/app/types";
 import {
   buildProjectExpandPath,
   buildProjectNodes,
   type ProjectTreeActions,
+  treeRollupsOf,
 } from "./ProjectsExplorer";
 
 const projectActions = (onSelect: (selection: Selection) => void): ProjectTreeActions => ({
@@ -132,5 +134,29 @@ describe("Projects explorer", () => {
     expect(intents).toBe(1);
     project?.children?.[0]?.onSelect?.();
     expect(scans).toBe(2);
+  });
+});
+
+describe("tree roll-ups", () => {
+  const row = (id: string, experimentId: string, status: string, attention?: string) =>
+    ({
+      id,
+      projectId: "p",
+      experimentId,
+      attention: attention ?? null,
+      executions: [{ executionId: "e01", status, createdAt: "2026-12-16T08:00:00Z" }],
+    }) as unknown as WorkspaceRunRow;
+
+  it("counts a failure only while it is open and marks an experiment with no run", () => {
+    const rollups = treeRollupsOf([
+      row("a", "x", "failed", "resolved"),
+      row("b", "x", "succeeded"),
+      row("c", "y", "interrupted", "open"),
+    ]);
+    expect(rollups.experiment("x")).toBeNull();
+    expect(rollups.experiment("y")).toBe("interrupted");
+    expect(rollups.experiment("z")).toBe("none");
+    expect(rollups.project("p")).toBe("interrupted");
+    expect(rollups.project("q")).toBeUndefined();
   });
 });

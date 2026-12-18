@@ -56,8 +56,9 @@ export interface ProjectEditorActionsProps {
   projectName: string;
   experimentCount: number;
   runCount: number;
-  newExperiment: React.ReactNode;
+  onNewExperiment: () => void;
   onOpenRuns: () => void;
+  onOpenKnowledgeMap: () => void;
   onDelete: () => Promise<void>;
 }
 
@@ -168,8 +169,9 @@ export function ProjectEditorActions({
   projectName,
   experimentCount,
   runCount,
-  newExperiment,
+  onNewExperiment,
   onOpenRuns,
+  onOpenKnowledgeMap,
   onDelete,
 }: ProjectEditorActionsProps): JSX.Element {
   const layoutStyles = useLayoutStyles();
@@ -179,7 +181,6 @@ export function ProjectEditorActions({
   const [deleteOpen, setDeleteOpen] = useState(false);
   return (
     <div className={layoutStyles.row}>
-      {newExperiment}
       <Menu>
         <Tooltip content="More actions" relationship="label">
           <MenuTrigger disableButtonEnhancement>
@@ -193,7 +194,11 @@ export function ProjectEditorActions({
         </Tooltip>
         <MenuPopover className={layoutStyles.menuPopover}>
           <MenuList>
-            <MenuItem onClick={onOpenRuns}>Open runs</MenuItem>
+            <MenuItem disabled={!canWrite} onClick={onNewExperiment}>
+              New experiment…
+            </MenuItem>
+            <MenuItem onClick={onOpenRuns}>Open in Runs</MenuItem>
+            <MenuItem onClick={onOpenKnowledgeMap}>Knowledge map</MenuItem>
             <MenuDivider />
             <MenuItem
               onClick={() => {

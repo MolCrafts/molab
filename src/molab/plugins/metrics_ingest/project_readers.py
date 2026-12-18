@@ -65,6 +65,7 @@ __all__ = [
     "load_project_readers",
     "remove_reader",
     "try_reader",
+    "try_spec",
 ]
 
 #: The key of the project record's ``config`` that holds the registrations.
@@ -428,6 +429,26 @@ def try_reader(project: Project, name: str) -> ReaderTest:
             raise ReaderError(f"{_unknown(project, name, specs)}; built-in readers: {builtins}")
         reader = builtin
         patterns = tuple(getattr(builtin, "patterns", ()) or ())
+    return _try(project, name, reader, patterns)
+
+
+def try_spec(project: Project, spec: ProjectReaderSpec) -> ReaderTest:
+    """The dry run of :func:`try_reader` for a reader not registered yet.
+
+    What the Add a reader form's Test runs before anything is written: the
+    spec is loaded and read over the files its patterns match; a reader that
+    does not load reports its ``error``.
+    """
+    try:
+        reader = _load(project, spec)
+    except ReaderError as exc:
+        return ReaderTest(name=spec.name, format=None, error=str(exc))
+    return _try(project, spec.name, reader, spec.patterns)
+
+
+def _try(
+    project: Project, name: str, reader: MetricReader, patterns: tuple[str, ...]
+) -> ReaderTest:
     result = ReaderTest(name=name, format=reader.format)
     match = _file_patterns(patterns)
     root = Path(str(project.workspace.resolve()))

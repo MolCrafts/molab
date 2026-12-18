@@ -315,6 +315,11 @@ export interface WorkspaceTreeNode {
    * Files are always treated as loaded.
    */
   childrenLoaded?: boolean;
+  /**
+   * The folder could not be listed: the reason, in row words ("permission
+   * denied"). The row says so and offers Retry; everything else stays loaded.
+   */
+  listError?: string;
 }
 
 export interface ConsoleEntry {
@@ -379,7 +384,7 @@ export type ExperimentView =
   | "knowledge"
   | "assets";
 /** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
-export type ProjectView = "overview" | "experiments" | "knowledge" | "assets";
+export type ProjectView = "overview" | "metrics" | "experiments" | "knowledge" | "assets";
 
 export interface ObjectSelection {
   objectType: BaseObjectType;

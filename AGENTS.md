@@ -120,9 +120,13 @@ Architecture`.
   the list), never a crash. The browser still reads only `*.mlp.jsonl` and
   molrs-wasm formats and never asks Python about a format when it draws.
   `molab project readers add|ls|test|remove` and `GET|POST
-  /projects/{p}/readers`, `POST …/readers/{name}/test`, `DELETE
+  /projects/{p}/readers`, `POST …/readers/{name}/test`, `POST
+  …/readers/test` (a dry run of a spec not registered yet), `DELETE
   …/readers/{name}` are the surface; a config change is one
-  `ProjectConfigured` commit.
+  `ProjectConfigured` commit. The project Metrics tab's saved views live
+  beside them in `config.metrics_views` (`molab.plugins.metrics.views`,
+  `GET|PUT /projects/{p}/metrics-views`), also one `ProjectConfigured`
+  commit per change.
   `molab.plugins.metrics` still owns the *writing* surface
   (`executions/eNN/<stem>.mlp.jsonl` WAL, default `metrics.mlp.jsonl` beside
   `run.log`) through the `workspace.metrics_seam` inversion seam; ingest

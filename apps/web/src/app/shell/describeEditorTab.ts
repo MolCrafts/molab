@@ -10,6 +10,7 @@ import { listAllNavigationContributions } from "@/app/navigation/sections";
 import { listEntityTabs } from "@/app/registry";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceSnapshot } from "@/app/types";
+import { runJobId } from "@/lib/format";
 import type { EditorTab } from "./editorTabs";
 
 type TabSnapshot = Pick<
@@ -25,6 +26,8 @@ export interface EditorTabPresentation {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   /** Run state, drawn as the tab's leading glyph. */
   status?: string;
+  /** A run's job id, muted monospace after the label. */
+  detail?: string;
   /** Parent context for the tooltip and the mobile app bar. */
   context?: string;
 }
@@ -76,6 +79,7 @@ export const describeEditorTab = (tab: EditorTab, snapshot: TabSnapshot): Editor
         label: run ? runLabel(run) : tab.label,
         icon,
         status: run?.status,
+        detail: run ? runJobId(run.parameters) || undefined : undefined,
         context: experiment?.name,
       };
     }

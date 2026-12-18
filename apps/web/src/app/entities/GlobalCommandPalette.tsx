@@ -70,7 +70,6 @@ export interface PaletteCommand {
 
 interface GlobalCommandPaletteProps {
   snapshot: WorkspaceSnapshot;
-  workspaceLabel: string;
   /** Host actions for ⌘⇧P (Reload, Reconnect, …). */
   commands?: PaletteCommand[];
 }
@@ -192,7 +191,6 @@ const Marked = ({ text, query }: { text: string; query: string }): JSX.Element =
 
 export const GlobalCommandPalette = ({
   snapshot,
-  workspaceLabel,
   commands = [],
 }: GlobalCommandPaletteProps): JSX.Element => {
   useWorkbenchGeneration();
@@ -342,7 +340,14 @@ export const GlobalCommandPalette = ({
         size="small"
         aria-label={commandMode && open ? "Commands" : "Go to"}
         aria-keyshortcuts="Meta+K Control+K"
-        placeholder={open ? (commandMode ? "Commands" : "Go to") : workspaceLabel}
+        // Closed, the field says what it does and its key (frames: "Go to…  Ctrl K").
+        placeholder={
+          open
+            ? commandMode
+              ? "Commands"
+              : "Go to"
+            : `Go to…  ${shortcut("mod+k").replace("+", " ")}`
+        }
         onClick={() => {
           if (!open) openCommandPalette("goto");
         }}

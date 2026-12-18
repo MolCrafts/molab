@@ -37,8 +37,11 @@ for (const path of ["/runs"]) {
     expect(indicator.left).toBeGreaterThanOrEqual(box.left);
     expect(indicator.top).toBeGreaterThanOrEqual(box.top);
     expect(indicator.bottom).toBeLessThanOrEqual(box.bottom);
-    const badge = await bounds(row.locator(".fui-Badge"));
-    expect(badge.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
+    // The workspace table shows a run's state as its glyph beside the name.
+    const status = await bounds(
+      path === "/runs" ? row.getByRole("img").first() : row.locator(".fui-Badge"),
+    );
+    expect(status.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
     await expect(row).toHaveCSS("outline-style", "none");
     await expect(row).toHaveCSS("border-bottom-width", "1px");
     await row.focus();
@@ -157,7 +160,7 @@ test("C5.1 the publication project select and its indicator share one field", as
 test("C4.3 narrow workbench titles and primary actions occupy separate rows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   for (const [path, name] of [
-    ["/projects/protein-folding", "New experiment"],
+    ["/projects/protein-folding", "More actions"],
     [`${experiment}/runs/run-001`, "More actions"],
   ]) {
     await page.goto(path);
@@ -239,17 +242,36 @@ for (const width of [1440, 2560]) {
         for (const path of ["/runs"]) {
           await page.goto(path);
           const table = page.getByRole("table", { name: "Runs" });
-          const cells = table.locator("tbody tr").first().getByRole("cell");
+          // A run in flight has no Finished value yet; measure a settled one.
+          const rows = table.locator("tbody tr");
+          const cells = (
+            path === "/runs"
+              ? rows.filter({
+                  hasNot: page.getByRole("img", { name: /^(Running|Queued|No runs)$/ }),
+                })
+              : rows
+          )
+            .first()
+            .getByRole("cell");
           const heads = table.getByRole("columnheader");
-          await expect(cells.nth(1).locator(".fui-Badge")).toBeVisible();
+          await expect(
+            path === "/runs"
+              ? cells.nth(1).getByRole("img").first()
+              : cells.nth(1).locator(".fui-Badge"),
+          ).toBeVisible();
           for (let i = 1; i < (await heads.count()); i++) {
             const head = heads.nth(i);
             const cell = cells.nth(i);
             const name = (await head.innerText()).trim();
+            // The row-menu column has no visible header or value.
+            if (path === "/runs" && name === "") continue;
             const [label] = await textBoxes(head, name);
             const edge = await cell.evaluate((td) => {
               const badge = td.querySelector(".fui-Badge");
               if (badge) return { numeric: false, x: badge.getBoundingClientRect().left };
+              // A workspace run cell leads with its status glyph; the header aligns with it.
+              const glyph = td.querySelector(':scope > span > [role="img"]');
+              if (glyph) return { numeric: false, x: glyph.getBoundingClientRect().left };
               const numeric = getComputedStyle(td).textAlign === "right";
               const nodes = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
               for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {

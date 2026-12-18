@@ -30,6 +30,11 @@ const useStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   preview: { fontStyle: "italic" },
+  detail: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
   actions: {
     marginInlineStart: "auto",
     display: "flex",
@@ -59,8 +64,12 @@ interface EditorTabStripProps {
   actionsRef: Ref<HTMLDivElement>;
 }
 
-const tabTitle = (presentation: EditorTabPresentation): string =>
-  presentation.context ? `${presentation.label} — ${presentation.context}` : presentation.label;
+const tabTitle = (presentation: EditorTabPresentation): string => {
+  const name = presentation.detail
+    ? `${presentation.label} ${presentation.detail}`
+    : presentation.label;
+  return presentation.context ? `${name} — ${presentation.context}` : name;
+};
 
 export const EditorTabStrip = ({
   state,
@@ -121,6 +130,7 @@ export const EditorTabStrip = ({
                 {presentation.label}
                 {isEditorDirty(dirtyEditors, tab.path) && " (unsaved)"}
               </span>
+              {presentation.detail && <span className={styles.detail}>{presentation.detail}</span>}
             </span>
           </Tab>
         ))}

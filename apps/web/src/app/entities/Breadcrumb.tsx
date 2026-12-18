@@ -75,7 +75,8 @@ interface BreadcrumbProps {
 export const Breadcrumb = ({ items }: BreadcrumbProps): JSX.Element | null => {
   const layoutStyles = useLayoutStyles();
 
-  if (items.length < 2) return null;
+  // One crumb still shows: a project page reads "distil-mace-les" (frame p-ov).
+  if (items.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb" className={layoutStyles.breadcrumb}>
       {items.map((item, index) => {

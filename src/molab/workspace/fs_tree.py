@@ -37,6 +37,7 @@ def list_tree_children(
     *,
     max_depth: int = 8,
     ignore: IgnoreFn | None = None,
+    strict: bool = False,
 ) -> list[FsTreeNode]:
     """Return the children of *root*, each expanded up to *max_depth*.
 
@@ -46,6 +47,11 @@ def list_tree_children(
     Depth is measured from *root*: ``max_depth=0`` yields empty children
     lists for every top-level directory; ``max_depth=1`` lists one level
     under each top-level folder.
+
+    With *strict*, a *root* that cannot be listed raises the ``OSError``
+    (``PermissionError`` for a folder the server may not read) instead of
+    reading as an empty folder; deeper folders still read as empty and are
+    listed, strictly, when the client expands them.
     """
     root_norm = str(root).rstrip("/") or "/"
 
@@ -124,6 +130,8 @@ def list_tree_children(
     try:
         top_names = fs.ls(root_norm, A=True)
     except OSError:
+        if strict:
+            raise
         return []
 
     out: list[FsTreeNode] = []

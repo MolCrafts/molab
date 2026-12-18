@@ -17,6 +17,7 @@ import {
 const useLayoutStyles = makeStyles({
   bar: {
     display: "flex",
+    flex: "1",
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalM,

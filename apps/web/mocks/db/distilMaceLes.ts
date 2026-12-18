@@ -35,6 +35,7 @@ import {
   DISTIL_RUNS,
   DISTIL_UNITS,
 } from "./distilMaceLesData";
+import { DISTIL_DENSITIES } from "./distilMaceLesDensity";
 import { FIGURE_6852861_PNG_BASE64 } from "./distilMaceLesFigure";
 
 /** What the seeder needs from the database module (passed in to keep imports one-way). */
@@ -94,9 +95,27 @@ const metricsText = (
     })
     .join("\n");
 
+/** A teacher MD attempt's densities, stamped with the attempt's end (they are its thermo output). */
+const densityText = (series: Record<string, [number, number][]>, wall: string): string =>
+  Object.entries(series)
+    .flatMap(([key, points]) =>
+      points.map(([step, value]) =>
+        JSON.stringify({
+          t: "scalar",
+          k: key,
+          s: step,
+          w: wall,
+          v: value,
+          tags: { unit: "g/cm³" },
+        }),
+      ),
+    )
+    .join("\n");
+
 interface AttemptFiles {
   files?: Record<string, string>;
   metrics?: readonly [number, number, number, number][];
+  densities?: Record<string, [number, number][]>;
   until?: number;
 }
 
@@ -105,7 +124,7 @@ const writeAttempt = (
   run: ApiRunResponse,
   execution: ExecutionResponse,
   shift: number,
-  { files = {}, metrics, until }: AttemptFiles,
+  { files = {}, metrics, densities, until }: AttemptFiles,
 ): void => {
   const root = `/${run.path}/executions/${execution.id}`;
   api.createDirectory(root);
@@ -121,6 +140,11 @@ const writeAttempt = (
       }`,
     );
   if (metrics) api.writeFile(`${root}/metrics.mlp.jsonl`, metricsText(metrics, shift, until));
+  if (densities)
+    api.writeFile(
+      `${root}/metrics.mlp.jsonl`,
+      densityText(densities, execution.finishedAt ?? execution.createdAt),
+    );
 };
 
 /** The product list entry as the database keeps it (the content route reads its payload). */
@@ -255,6 +279,7 @@ export const seedDistilMaceLes = (api: DistilSeedApi, now: Date = new Date()): v
       writeAttempt(api, run, execution, shift, {
         files: DISTIL_FILES[key],
         metrics: DISTIL_METRICS[key],
+        densities: DISTIL_DENSITIES[key],
       });
     }
   }

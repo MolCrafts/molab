@@ -8,8 +8,8 @@ import {
   absorbFacetTokens,
   hasActiveFilters,
   parseFilterParams,
+  setFinished,
   toggleArrayFilter,
-  toggleStarted,
   writeFilterParams,
 } from "@/app/runs/filterParams";
 
@@ -22,9 +22,12 @@ describe("parseFilterParams", () => {
     });
   });
 
-  it("keeps known Started windows and the free tokens", () => {
-    const params = new URLSearchParams("started=24h,bogus&q=driver:ase");
-    expect(parseFilterParams(params)).toEqual({ started: ["24h"], q: "driver:ase" });
+  it("keeps a known Finished window and the free tokens", () => {
+    expect(parseFilterParams(new URLSearchParams("finished=24h&q=driver:ase"))).toEqual({
+      finished: "24h",
+      q: "driver:ase",
+    });
+    expect(parseFilterParams(new URLSearchParams("finished=bogus"))).toEqual({});
   });
 });
 
@@ -59,22 +62,26 @@ describe("toggleArrayFilter", () => {
   });
 });
 
-describe("toggleStarted", () => {
-  it("adds and removes a window, clearing the field when empty", () => {
-    expect(toggleStarted({}, "24h").started).toEqual(["24h"]);
-    expect(toggleStarted({ started: ["24h"] }, "24h").started).toBeUndefined();
+describe("setFinished", () => {
+  it("picks one window; Any time clears it", () => {
+    expect(setFinished({}, "24h").finished).toBe("24h");
+    expect(setFinished({ finished: "24h" }, "7d").finished).toBe("7d");
+    expect(setFinished({ finished: "24h" }, null)).toEqual({});
   });
 });
 
 describe("absorbFacetTokens", () => {
   it("turns facet tokens into picks and keeps the rest as free tokens", () => {
-    const next = absorbFacetTokens({}, "status:failed,interrupted project:NVE target:laptop nve", [
-      { id: "nve-drift", name: "NVE" },
-    ]);
+    const next = absorbFacetTokens(
+      {},
+      "status:failed,interrupted project:NVE target:laptop finished:7d nve",
+      [{ id: "nve-drift", name: "NVE" }],
+    );
     expect(next).toEqual({
       status: ["failed", "interrupted"],
       projectId: ["nve-drift"],
       target: ["laptop"],
+      finished: "7d",
       q: "nve",
     });
   });
@@ -84,7 +91,7 @@ describe("hasActiveFilters", () => {
   it("is true once any filter is set", () => {
     expect(hasActiveFilters({})).toBe(false);
     expect(hasActiveFilters({ status: ["running"] })).toBe(true);
-    expect(hasActiveFilters({ started: ["7d"] })).toBe(true);
+    expect(hasActiveFilters({ finished: "7d" })).toBe(true);
     expect(hasActiveFilters({ q: "nve" })).toBe(true);
   });
 });

@@ -1,7 +1,6 @@
 import {
   Button,
   Caption1Strong,
-  Divider,
   Menu,
   MenuDivider,
   MenuItem,
@@ -19,6 +18,8 @@ import type { TreeNodeAction } from "@/app/panels/TreeView";
 const useStyles = makeStyles({
   current: { boxShadow: `inset 3px 0 ${tokens.colorBrandStroke1}` },
   destination: { display: "grid", justifyItems: "center" },
+  // A section kept on the rail but not open yet (Dashboard during the redesign): 38 % ink.
+  unavailable: { opacity: 0.38 },
   rail: {
     width: "44px",
     boxSizing: "border-box",
@@ -30,6 +31,7 @@ const useStyles = makeStyles({
     flexShrink: 0,
     backgroundColor: tokens.colorNeutralBackground2,
   },
+  spacer: { flexGrow: 1 },
   footer: { marginTop: "auto", display: "grid", gap: tokens.spacingVerticalXS },
   column: {
     display: "flex",
@@ -56,6 +58,8 @@ export interface LeftIconRailItem {
   separatorBefore?: boolean;
   /** Hover / focus intent: start loading this section before click. */
   onIntent?: () => void;
+  /** Shown but not selectable; the tooltip says why. */
+  disabledReason?: string;
 }
 
 export interface LeftIconRailProps {
@@ -66,6 +70,8 @@ export interface LeftIconRailProps {
   footer?: LeftIconRailItem | null;
   /** Controls above the footer item (the account menu). */
   footerSlot?: ReactNode;
+  /** Controls below the footer item, at the very foot of the rail (Help). */
+  tailSlot?: ReactNode;
   ariaLabel?: string;
   className?: string;
 }
@@ -76,21 +82,33 @@ export function LeftIconRail({
   onSelect,
   footer,
   footerSlot,
+  tailSlot,
   ariaLabel = "Activity bar",
   className,
 }: LeftIconRailProps) {
   const styles = useStyles();
-  const itemButton = ({ id, label, icon: Icon, onIntent }: LeftIconRailItem) => (
-    <div className={mergeClasses(styles.destination, id === activeId && styles.current)}>
-      <Tooltip content={label} relationship="label" positioning="after">
+  const itemButton = ({ id, label, icon: Icon, onIntent, disabledReason }: LeftIconRailItem) => (
+    <div
+      className={mergeClasses(
+        styles.destination,
+        id === activeId && !disabledReason && styles.current,
+        disabledReason && styles.unavailable,
+      )}
+    >
+      <Tooltip
+        content={disabledReason ? `${label}: ${disabledReason}` : label}
+        relationship="label"
+        positioning="after"
+      >
         <Button
           appearance="subtle"
-          aria-pressed={id === activeId}
+          aria-pressed={id === activeId && !disabledReason}
           aria-label={label}
+          disabledFocusable={Boolean(disabledReason)}
           icon={<Icon width={20} height={20} />}
           onClick={() => onSelect(id)}
-          onPointerEnter={onIntent}
-          onFocus={onIntent}
+          onPointerEnter={disabledReason ? undefined : onIntent}
+          onFocus={disabledReason ? undefined : onIntent}
         />
       </Tooltip>
     </div>
@@ -103,13 +121,15 @@ export function LeftIconRail({
     >
       {items.map((item) => (
         <Fragment key={item.id}>
-          {item.separatorBefore && <Divider />}
+          {/* The secondary group sits at the foot, with no rule above it (frames). */}
+          {item.separatorBefore && <div aria-hidden className={styles.spacer} />}
           {itemButton(item)}
         </Fragment>
       ))}
       <div className={styles.footer}>
         {footerSlot}
         {footer && itemButton(footer)}
+        {tailSlot}
       </div>
     </nav>
   );

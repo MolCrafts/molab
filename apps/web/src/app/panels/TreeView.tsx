@@ -1,4 +1,5 @@
 import {
+  Link,
   Menu,
   MenuList,
   MenuPopover,
@@ -31,12 +32,16 @@ import { EMPTY_COPY, EmptyState } from "@/app/components/entity";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { ContextMenuItems } from "@/components/menu/MenuItems";
+import { ProblemIcon } from "@/components/workbench/StatusBadge";
 
 const useLayoutStyles = makeStyles({
+  // Rows are 28 px (frames 211:6742 ff.), tighter than Fluent's 32 px default.
   branch: {
+    minHeight: "28px",
     paddingLeft: `min(20%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS}))`,
   },
   leaf: {
+    minHeight: "28px",
     paddingLeft: `min(30%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS} + ${tokens.spacingHorizontalXXL}))`,
   },
   main: { display: "flex", alignItems: "center", minWidth: 0, flex: 1 },
@@ -47,6 +52,45 @@ const useLayoutStyles = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  // A row's own id beside its name: muted monospace ("dp25_n4 6852861").
+  // Gives way before the name does: the job id ellipsizes first.
+  detail: {
+    flex: "0 100 auto",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    marginInlineStart: tokens.spacingHorizontalSNudge,
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  // A group header's count ("teacher-md 4").
+  count: {
+    flex: "none",
+    marginInlineStart: tokens.spacingHorizontalSNudge,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightRegular,
+    fontVariantNumeric: "tabular-nums",
+    color: tokens.colorNeutralForeground3,
+  },
+  hug: { flex: "0 1 auto" },
+  // A folder's name stays whole beside its problem sentence.
+  keep: { flex: "none" },
+  strong: { fontWeight: tokens.fontWeightSemibold },
+  problem: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    minWidth: 0,
+    flex: "0 100 auto",
+    marginInlineStart: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground2,
+  },
+  problemText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   identifier: {
     flex: "none",
     fontFamily: tokens.fontFamilyMonospace,
@@ -82,6 +126,23 @@ export interface TreeNode {
   iconColor?: string;
   leadingAccessory?: ReactNode;
   right?: ReactNode;
+  /**
+   * Shown at the right only while the branch is collapsed: the roll-up of its
+   * runs (Failed > Interrupted > Running > Queued). An open branch shows its
+   * rows' own glyphs instead.
+   */
+  rollup?: ReactNode;
+  /** Muted monospace right after the label: a run's job id. */
+  detail?: string;
+  /** Muted count right after the label: how many rows a group header holds. */
+  count?: number;
+  /** A group header's label is semibold ("teacher-md"). */
+  strong?: boolean;
+  /**
+   * The row could not be filled in: a neutral Problem glyph and the sentence
+   * after the name, with Retry at the right (States · Files, one folder unreadable).
+   */
+  problem?: { message: string; onRetry?: () => void };
   meta?: ReactNode;
   children?: TreeNode[];
   emptyChildLabel?: string;
@@ -190,7 +251,7 @@ const TreeRow = ({
       value={node.id}
       itemType={hasChildren ? "branch" : "leaf"}
       aria-selected={isActive || isBagSelected}
-      aria-label={node.label}
+      aria-label={node.detail ? `${node.label} ${node.detail}` : node.label}
       data-tree-id={node.id}
       onClick={(event) => onRowClick?.(node, event)}
       onDoubleClick={(event) => {
@@ -219,9 +280,24 @@ const TreeRow = ({
           ) : undefined
         }
         aside={
-          node.right || node.meta != null ? (
+          node.right ||
+          node.meta != null ||
+          node.problem?.onRetry ||
+          (node.rollup && !isExpanded) ? (
             <>
+              {node.problem?.onRetry && (
+                <Link
+                  as="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    node.problem?.onRetry?.();
+                  }}
+                >
+                  Retry
+                </Link>
+              )}
               {node.right}
+              {!isExpanded && node.rollup}
               {node.meta != null && <span className={layoutStyles.identifier}>{node.meta}</span>}
             </>
           ) : undefined
@@ -232,7 +308,25 @@ const TreeRow = ({
         )}
       >
         {node.leadingAccessory}
-        <span className={mergeClasses(layoutStyles.label, node.labelClassName)}>{node.label}</span>
+        <span
+          className={mergeClasses(
+            layoutStyles.label,
+            (node.detail || node.count !== undefined) && layoutStyles.hug,
+            node.problem && layoutStyles.keep,
+            node.strong && layoutStyles.strong,
+            node.labelClassName,
+          )}
+        >
+          {node.label}
+        </span>
+        {node.count !== undefined && <span className={layoutStyles.count}>{node.count}</span>}
+        {node.detail && <span className={layoutStyles.detail}>{node.detail}</span>}
+        {node.problem && (
+          <span className={layoutStyles.problem} title={node.problem.message}>
+            <ProblemIcon detail={node.problem.message} />
+            <span className={layoutStyles.problemText}>{node.problem.message}</span>
+          </span>
+        )}
       </TreeItemLayout>
       {hasChildren && (
         <Tree>
