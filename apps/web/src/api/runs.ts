@@ -113,6 +113,12 @@ export const runsApi = {
     RunsService.listExecutions(projectId, experimentId, runId),
   listExecutionsWs: (ws: string, projectId: string, experimentId: string, runId: string) =>
     RunsService.listExecutionsWs(projectId, experimentId, runId, ws),
+  /** Mark a failed or interrupted run resolved (it keeps its status); 409 if nothing is open. */
+  resolveRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.resolveRunRoute(projectId, experimentId, runId),
+  /** Undo a resolution: the run is open again; 409 if it was not resolved. */
+  reopenRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.reopenRunRoute(projectId, experimentId, runId),
   cancelExecution: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     RunsService.cancelExecution(projectId, experimentId, runId, executionId),
   prune: (

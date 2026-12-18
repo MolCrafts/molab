@@ -13,6 +13,7 @@ import type {
   ApiProjectResponse,
   ApiRunResponse,
 } from "../../src/app/types";
+import { distilSeed } from "./distil";
 
 /**
  * File tree node structure for mock filesystem
@@ -629,6 +630,12 @@ export function seed(): void {
     if (inputs) run.inputs = inputs;
   }
   runs.forEach(setRun);
+
+  // The lab project the redesign frames were drawn from (real records, shifted to now).
+  const distil = distilSeed(now);
+  db.projects.set(distil.project.id, distil.project);
+  for (const experiment of distil.experiments) db.experiments.set(experiment.id, experiment);
+  distil.runs.forEach(setRun);
 
   // Assets — unified typed asset model. `extra` carries kind-specific fields.
   const assets: ApiAssetResponse[] = [

@@ -69,6 +69,34 @@ export const runHandlers = [
       },
     });
   }),
+  // Mark resolved / reopen (owner decision 4): the run keeps its status; only `attention` moves.
+  ...(["post", "delete"] as const).map((method) =>
+    http[method](workspaceRoute(`${BASE}/:runId/resolve`), ({ params }) => {
+      const run = getRun(String(params.runId));
+      if (!run || run.projectId !== params.projectId || run.experimentId !== params.experimentId)
+        return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+      const want = method === "post" ? "open" : "resolved";
+      if (run.attention !== want)
+        return HttpResponse.json(
+          { detail: method === "post" ? "Nothing to resolve." : "The run is not resolved." },
+          { status: 409 },
+        );
+      const latest = run.executions?.[run.executions.length - 1];
+      setRun({
+        ...run,
+        attention: method === "post" ? "resolved" : "open",
+        resolution:
+          method === "post"
+            ? {
+                executionId: latest?.id ?? "e01",
+                resolvedAt: new Date().toISOString(),
+                resolvedBy: "you",
+              }
+            : null,
+      });
+      return HttpResponse.json(getRun(run.id));
+    }),
+  ),
   http.get(workspaceRoute(`${BASE}/:runId`), ({ params }) => {
     const run = getRun(String(params.runId));
     return run && run.projectId === params.projectId && run.experimentId === params.experimentId

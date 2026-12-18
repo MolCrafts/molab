@@ -1,0 +1,1997 @@
+{
+ "anchor": "2026-12-18T10:00:00Z",
+ "project": {
+  "id": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+  "name": "distil-mace-les",
+  "path": "projects/distil-mace-les",
+  "description": "",
+  "owner": "",
+  "tags": [],
+  "config": {},
+  "created": "2026-12-14T13:25:26.556598+00:00",
+  "experimentCount": 8,
+  "ref": "molab:project/01a274ba-c39c-7ec2-9020-b6aaf6accf28"
+ },
+ "experiments": [
+  {
+   "id": "01a274ba-d0ed-7e20-8f56-b153922c4a25",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "acle",
+   "path": "projects/distil-mace-les/experiments/acle",
+   "description": "PiNNAcLe with MACE-LES-S as the labeller",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-14T13:25:29.965775+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a274ba-d0ed-7e20-8f56-b153922c4a25"
+  },
+  {
+   "id": "01a274ba-c9ea-7775-aa45-8bf0c2560b43",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "cell",
+   "path": "projects/distil-mace-les/experiments/cell",
+   "description": "320-atom EC/EMC training cell and its teacher NPT",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-14T13:25:28.170935+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a274ba-c9ea-7775-aa45-8bf0c2560b43"
+  },
+  {
+   "id": "01a274ba-cd35-79cb-83f6-fba953da9c13",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "gen0",
+   "path": "projects/distil-mace-les/experiments/gen0",
+   "description": "Gen-0 teacher data and the 3-seed PiNet2 ensemble for EC/EMC",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-14T13:25:29.013744+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a274ba-cd35-79cb-83f6-fba953da9c13"
+  },
+  {
+   "id": "01a283f3-d962-7fc2-978d-a974b9412f49",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "peo-acle",
+   "path": "projects/distil-mace-les/experiments/peo-acle",
+   "description": "PiNNAcLe for PEO",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-17T12:22:05.922109+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a283f3-d962-7fc2-978d-a974b9412f49"
+  },
+  {
+   "id": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "peo-gen0",
+   "path": "projects/distil-mace-les/experiments/peo-gen0",
+   "description": "PEO gen-0 teacher MD, training monitors and test evaluation",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-16T10:26:01.379912+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e"
+  },
+  {
+   "id": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "peo-sweep",
+   "path": "projects/distil-mace-les/experiments/peo-sweep",
+   "description": "PEO cell-size sweep that chose the dp15_n4 cell",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-16T23:36:35.162697+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7"
+  },
+  {
+   "id": "01a27e63-3ac9-7593-9ff2-a679d786c9cb",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "scaling",
+   "path": "projects/distil-mace-les/experiments/scaling",
+   "description": "GAFF runs on ecemc_80, ecemc_160 and ecemc_640",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-16T10:26:02.058054+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a27e63-3ac9-7593-9ff2-a679d786c9cb"
+  },
+  {
+   "id": "01a274ba-d456-7e1c-96b4-645d19cf26f4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "name": "validate",
+   "path": "projects/distil-mace-les/experiments/validate",
+   "description": "Gen-0 vs final vs teacher",
+   "workflow": null,
+   "workflowKind": null,
+   "workflowEntrypoint": null,
+   "gitCommit": null,
+   "parameterSpace": {},
+   "defaultTarget": null,
+   "created": "2026-12-14T13:25:30.838941+00:00",
+   "runCount": null,
+   "runs": [],
+   "ref": "molab:experiment/01a274ba-d456-7e1c-96b4-645d19cf26f4"
+  }
+ ],
+ "runs": [
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28133-8c6d-79fb-87c5-68924441d572",
+   "name": "system=ecemc_320",
+   "path": "projects/distil-mace-les/experiments/cell/runs/system=ecemc_320",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a274ba-c9ea-7775-aa45-8bf0c2560b43",
+   "definitionHash": "sha256:a8ce095795bec8c58ee503a7f1f0d881e663bc5ae3b4527220dc05580846cd57",
+   "experimentRevisionId": "01a274ba-c9ea-7775-aa45-8bf0c2560b44",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:32:48.877884+00:00",
+   "finished": "2026-12-14T16:27:04+00:00",
+   "parameters": {
+    "system": "ecemc_320"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28133-8c6d-79fb-87c5-68924441d572",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-14T13:27:17+00:00",
+     "startedAt": "2026-12-14T13:27:17+00:00",
+     "finishedAt": "2026-12-14T16:27:04+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6675224",
+       "6675225",
+       "6675226"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a274ba-c9ea-7775-aa45-8bf0c2560b43/run/01a28133-8c6d-79fb-87c5-68924441d572"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28135-9870-76db-bb24-404089693b72",
+   "name": "ensemble=npt_kind=teacher-md_system=ecemc_320",
+   "path": "projects/distil-mace-les/experiments/gen0/runs/ensemble=npt_kind=teacher-md_system=ecemc_320",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a274ba-cd35-79cb-83f6-fba953da9c13",
+   "definitionHash": "sha256:d6fbb19abd9de77db78b367ddd4c5ea62348c7c22a66c2e80bfcf39ee3c8a0e9",
+   "experimentRevisionId": "01a274ba-cd35-79cb-83f6-fba953da9c14",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:35:03.024697+00:00",
+   "finished": "2026-12-16T08:56:47+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "ensemble": "npt",
+    "system": "ecemc_320"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28135-9870-76db-bb24-404089693b72",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T09:59:32+00:00",
+     "startedAt": "2026-12-15T09:59:32+00:00",
+     "finishedAt": "2026-12-16T08:56:47+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6750727",
+       "6753115",
+       "6753429",
+       "6761216"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a274ba-cd35-79cb-83f6-fba953da9c13/run/01a28135-9870-76db-bb24-404089693b72"
+  },
+  {
+   "displayStatus": "cancelled",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28135-93b7-7ad8-9ae0-e97c61fb98d5",
+   "name": "ensemble=nvt_kind=teacher-md_system=ecemc_320",
+   "path": "projects/distil-mace-les/experiments/gen0/runs/ensemble=nvt_kind=teacher-md_system=ecemc_320",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a274ba-cd35-79cb-83f6-fba953da9c13",
+   "definitionHash": "sha256:0016d3999e5a2c0aa25805c21039212404076b8bd551d0622121a93fe4c40048",
+   "experimentRevisionId": "01a274ba-cd35-79cb-83f6-fba953da9c14",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1
+    }
+   },
+   "created": "2026-12-16T23:35:01.815998+00:00",
+   "finished": "2026-12-15T09:38:22+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "ensemble": "nvt",
+    "system": "ecemc_320"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28135-93b7-7ad8-9ae0-e97c61fb98d5",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-14T16:27:21+00:00",
+     "startedAt": "2026-12-14T16:27:21+00:00",
+     "finishedAt": "2026-12-15T09:38:22+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6677793"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a274ba-cd35-79cb-83f6-fba953da9c13/run/01a28135-93b7-7ad8-9ae0-e97c61fb98d5"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+   "name": "job=6761217_kind=train-monitor_min_step=1000000_tol=0.1_window=500000",
+   "path": "projects/distil-mace-les/experiments/gen0/runs/job=6761217_kind=train-monitor_min_step=1000000_tol=0.1_window=500000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a274ba-cd35-79cb-83f6-fba953da9c13",
+   "definitionHash": "sha256:2c2bec842ee5ca5943b87de4ec158b5451be9be1bec0d10c794483f02ab47183",
+   "experimentRevisionId": "01a274ba-cd35-79cb-83f6-fba953da9c14",
+   "inputs": [],
+   "statusSummary": {
+    "total": 5,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 3,
+     "cancelled": 1,
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T11:59:55.060325+00:00",
+   "finished": "2026-12-17T17:58:05.356187+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6761217",
+    "min_step": 1000000,
+    "window": 500000,
+    "tol": 0.1
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T11:59:55.345976+00:00",
+     "startedAt": "2026-12-16T11:59:55.418362+00:00",
+     "finishedAt": "2026-12-16T22:41:43.854242+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host login1 (pid=1837451) and its directory's heartbeat is 11657s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+     "mode": "resume",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T22:42:24.636825+00:00",
+     "startedAt": "2026-12-16T22:42:25.739795+00:00",
+     "finishedAt": "2026-12-16T22:45:57.168685+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e02 was left in 'running' state by a prior invocation (pid=223237 host=n230) whose process is no longer alive.  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e03",
+     "runId": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+     "mode": "resume",
+     "status": "failed",
+     "displayStatus": "failed",
+     "createdAt": "2026-12-16T22:45:57.305710+00:00",
+     "startedAt": "2026-12-16T22:45:57.472641+00:00",
+     "finishedAt": "2026-12-17T00:36:07.343457+00:00",
+     "basedOnExecutionId": "e02",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "error",
+      "message": "unpack requires a buffer of 4 bytes"
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e04",
+     "runId": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+     "mode": "resume",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-17T08:42:28.410688+00:00",
+     "startedAt": "2026-12-17T08:42:29.072152+00:00",
+     "finishedAt": "2026-12-17T12:15:30.602463+00:00",
+     "basedOnExecutionId": "e03",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e05",
+     "runId": "01a27eb9-2eb4-78e3-9001-9d88a494868c",
+     "mode": "resume",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-17T17:57:45.982777+00:00",
+     "startedAt": "2026-12-17T17:57:46.280259+00:00",
+     "finishedAt": "2026-12-17T17:58:05.356187+00:00",
+     "basedOnExecutionId": "e04",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a274ba-cd35-79cb-83f6-fba953da9c13/run/01a27eb9-2eb4-78e3-9001-9d88a494868c"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a283e2-b079-7306-990e-7a6a0d6d0780",
+   "name": "kind=thinned-frames_system=ecemc_320",
+   "path": "projects/distil-mace-les/experiments/gen0/runs/kind=thinned-frames_system=ecemc_320",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a274ba-cd35-79cb-83f6-fba953da9c13",
+   "definitionHash": "sha256:da1b27bf42dee8335f5016bca8db4aeb627bc773c6c58497ab13352b8656daf7",
+   "experimentRevisionId": "01a274ba-cd35-79cb-83f6-fba953da9c14",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 2
+    }
+   },
+   "created": "2026-12-17T12:03:21.337759+00:00",
+   "finished": "2026-12-17T12:10:40+00:00",
+   "parameters": {
+    "kind": "thinned-frames",
+    "system": "ecemc_320"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a283e2-b079-7306-990e-7a6a0d6d0780",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-17T12:02:29+00:00",
+     "startedAt": "2026-12-17T12:02:29+00:00",
+     "finishedAt": "2026-12-17T12:03:10+00:00",
+     "basedOnExecutionId": null,
+     "executor": {},
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a283e2-b079-7306-990e-7a6a0d6d0780",
+     "mode": "rerun",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-17T12:10:40+00:00",
+     "startedAt": "2026-12-17T12:10:40+00:00",
+     "finishedAt": "2026-12-17T12:10:40+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {},
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a274ba-cd35-79cb-83f6-fba953da9c13/run/01a283e2-b079-7306-990e-7a6a0d6d0780"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28403-af18-7e70-ac05-d0274c6558c7",
+   "name": "hardware=gh200_kind=bench-infer",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/hardware=gh200_kind=bench-infer",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:a7dfe4d3076024b0b0d2a36d65282791bce955f4a55508fefaaf32be5c62e19b",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-17T12:39:23.672384+00:00",
+   "finished": "2026-12-17T12:39:23+00:00",
+   "parameters": {
+    "kind": "bench-infer",
+    "hardware": "gh200"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28403-af18-7e70-ac05-d0274c6558c7",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-17T12:37:37+00:00",
+     "startedAt": "2026-12-17T12:37:37+00:00",
+     "finishedAt": "2026-12-17T12:39:23+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6861566"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28403-af18-7e70-ac05-d0274c6558c7"
+  },
+  {
+   "displayStatus": "stopped",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28142-a3c5-7fb0-8450-0cfabae47898",
+   "name": "job=6843334_kind=train-monitor_min_step=500000_system=peo_dp25_n4_tol=0.1_window=250000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6843334_kind=train-monitor_min_step=500000_system=peo_dp25_n4_tol=0.1_window=250000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:09e0b12abbf1e255f44239f0e244ef430fa353a6f58ca63ce3fb24a9224712b1",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1,
+     "stopped": 1
+    }
+   },
+   "created": "2026-12-16T23:49:17.894967+00:00",
+   "finished": "2026-12-17T09:02:46.121888+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6843334",
+    "min_step": 500000,
+    "window": 250000,
+    "tol": 0.1,
+    "system": "peo_dp25_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28142-a3c5-7fb0-8450-0cfabae47898",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-16T23:49:18.369066+00:00",
+     "startedAt": "2026-12-16T23:49:18.420354+00:00",
+     "finishedAt": "2026-12-17T08:42:29.516571+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a28142-a3c5-7fb0-8450-0cfabae47898",
+     "mode": "resume",
+     "status": "stopped",
+     "displayStatus": "stopped",
+     "createdAt": "2026-12-17T08:42:30.094765+00:00",
+     "startedAt": "2026-12-17T08:42:30.209630+00:00",
+     "finishedAt": "2026-12-17T09:02:46.121888+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": "Reached its step limit before the stop rule was met.",
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28142-a3c5-7fb0-8450-0cfabae47898"
+  },
+  {
+   "displayStatus": "interrupted",
+   "attention": "open",
+   "resolution": null,
+   "supersededBy": {
+    "runId": "01a283a3-fe5a-78c0-bcd8-b9684ee71911",
+    "jobLabel": "6853500",
+    "status": "stopped"
+   },
+   "id": "01a28142-a3c6-7d8c-8312-2b00fb5b16b1",
+   "name": "job=6843335_kind=train-monitor_min_step=100000_system=peo_dp25_n25_tol=0.1_window=50000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6843335_kind=train-monitor_min_step=100000_system=peo_dp25_n25_tol=0.1_window=50000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:29ab791584895f82b5ad3444697b1de8bcb77244512d6863b22b2f74cf44442e",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1
+    }
+   },
+   "created": "2026-12-16T23:49:17.895081+00:00",
+   "finished": "2026-12-17T12:15:31.163040+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6843335",
+    "min_step": 100000,
+    "window": 50000,
+    "tol": 0.1,
+    "system": "peo_dp25_n25"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28142-a3c6-7d8c-8312-2b00fb5b16b1",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T23:49:18.318709+00:00",
+     "startedAt": "2026-12-16T23:49:18.540036+00:00",
+     "finishedAt": "2026-12-17T12:15:31.163040+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host n239 (pid=659400) and its directory's heartbeat is 12822s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28142-a3c6-7d8c-8312-2b00fb5b16b1"
+  },
+  {
+   "displayStatus": "stopped",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28142-a7af-7f0c-9dc2-69de8c8cb42f",
+   "name": "job=6843339_kind=train-monitor_min_step=2000000_system=peo_dp5_n4_tol=0.1_window=1000000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6843339_kind=train-monitor_min_step=2000000_system=peo_dp5_n4_tol=0.1_window=1000000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:c8c5c8114f33cc9884e4cdc273dcc8e455a940eca5310663c2cc6cc88841b9fb",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1,
+     "stopped": 1
+    }
+   },
+   "created": "2026-12-16T23:49:18.895323+00:00",
+   "finished": "2026-12-17T08:57:56.493123+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6843339",
+    "min_step": 2000000,
+    "window": 1000000,
+    "tol": 0.1,
+    "system": "peo_dp5_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28142-a7af-7f0c-9dc2-69de8c8cb42f",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "failed",
+     "createdAt": "2026-12-16T23:49:18.946304+00:00",
+     "startedAt": "2026-12-16T23:49:19.002191+00:00",
+     "finishedAt": "2026-12-17T06:24:38.359010+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "IndexError",
+      "message": "index out of range"
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a28142-a7af-7f0c-9dc2-69de8c8cb42f",
+     "mode": "resume",
+     "status": "stopped",
+     "displayStatus": "stopped",
+     "createdAt": "2026-12-17T08:42:28.434661+00:00",
+     "startedAt": "2026-12-17T08:42:28.957383+00:00",
+     "finishedAt": "2026-12-17T08:57:56.493123+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": "Reached its step limit before the stop rule was met.",
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28142-a7af-7f0c-9dc2-69de8c8cb42f"
+  },
+  {
+   "displayStatus": "cancelled",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a283a3-fe59-7662-9403-e90573830c81",
+   "name": "job=6852172_kind=train-monitor_min_step=2000000_system=peo_dp5_n4_tol=0.1_window=1000000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6852172_kind=train-monitor_min_step=2000000_system=peo_dp5_n4_tol=0.1_window=1000000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:b9b169df167052cbb25c15b12839a28177fe9146d5cee037809b852b41337ca7",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1
+    }
+   },
+   "created": "2026-12-17T10:54:52.506086+00:00",
+   "finished": "2026-12-17T12:15:31.738962+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6852172",
+    "min_step": 2000000,
+    "window": 1000000,
+    "tol": 0.1,
+    "system": "peo_dp5_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a283a3-fe59-7662-9403-e90573830c81",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-17T10:54:53.110304+00:00",
+     "startedAt": "2026-12-17T10:54:53.169372+00:00",
+     "finishedAt": "2026-12-17T12:15:31.738962+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a283a3-fe59-7662-9403-e90573830c81"
+  },
+  {
+   "displayStatus": "stopped",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28435-f7d6-7120-a0d0-2c583017f0aa",
+   "name": "job=6852172_kind=train-monitor_min_step=500000_system=peo_dp5_n4_tol=0.1_window=250000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6852172_kind=train-monitor_min_step=500000_system=peo_dp5_n4_tol=0.1_window=250000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:3eb6ae1d01dd6b668331f0879c9837b2e2603e7a581adeba220aefcfddab2b74",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "stopped": 1
+    }
+   },
+   "created": "2026-12-17T13:34:19.094775+00:00",
+   "finished": "2026-12-17T13:35:56.543383+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6852172",
+    "min_step": 500000,
+    "window": 250000,
+    "tol": 0.1,
+    "system": "peo_dp5_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28435-f7d6-7120-a0d0-2c583017f0aa",
+     "mode": "initial",
+     "status": "stopped",
+     "displayStatus": "stopped",
+     "createdAt": "2026-12-17T13:34:19.397297+00:00",
+     "startedAt": "2026-12-17T13:34:19.561015+00:00",
+     "finishedAt": "2026-12-17T13:35:56.543383+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": "Reached its step limit before the stop rule was met.",
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28435-f7d6-7120-a0d0-2c583017f0aa"
+  },
+  {
+   "displayStatus": "stopped",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a283a3-fe59-75f7-b469-71646efab807",
+   "name": "job=6852861_kind=train-monitor_min_step=500000_system=peo_dp25_n4_tol=0.1_window=250000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6852861_kind=train-monitor_min_step=500000_system=peo_dp25_n4_tol=0.1_window=250000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:b6a3fdee9bdd70c79a017c926628bbb8f0c8862dad42ac5df05cec15c69f7dc3",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1,
+     "stopped": 1
+    }
+   },
+   "created": "2026-12-17T10:54:52.506383+00:00",
+   "finished": "2026-12-17T13:10:42.601449+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6852861",
+    "min_step": 500000,
+    "window": 250000,
+    "tol": 0.1,
+    "system": "peo_dp25_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a283a3-fe59-75f7-b469-71646efab807",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-17T10:54:53.528486+00:00",
+     "startedAt": "2026-12-17T10:54:53.626716+00:00",
+     "finishedAt": "2026-12-17T12:15:32.265101+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a283a3-fe59-75f7-b469-71646efab807",
+     "mode": "resume",
+     "status": "stopped",
+     "displayStatus": "stopped",
+     "createdAt": "2026-12-17T13:10:22.977538+00:00",
+     "startedAt": "2026-12-17T13:10:23.632333+00:00",
+     "finishedAt": "2026-12-17T13:10:42.601449+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": "Reached its step limit before the stop rule was met.",
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a283a3-fe59-75f7-b469-71646efab807"
+  },
+  {
+   "displayStatus": "stopped",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a283a3-fe5a-78c0-bcd8-b9684ee71911",
+   "name": "job=6853500_kind=train-monitor_min_step=100000_system=peo_dp25_n25_tol=0.1_window=50000",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6853500_kind=train-monitor_min_step=100000_system=peo_dp25_n25_tol=0.1_window=50000",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:08c7e2e2f667a8e53a5715a5b58a2e290bb3aeabb85e603ad85cef201e2fa21c",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1,
+     "stopped": 1
+    }
+   },
+   "created": "2026-12-17T10:54:52.507389+00:00",
+   "finished": "2026-12-17T12:16:00.188010+00:00",
+   "parameters": {
+    "kind": "train-monitor",
+    "job": "6853500",
+    "min_step": 100000,
+    "window": 50000,
+    "tol": 0.1,
+    "system": "peo_dp25_n25"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a283a3-fe5a-78c0-bcd8-b9684ee71911",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-17T10:54:53.295074+00:00",
+     "startedAt": "2026-12-17T10:54:53.359672+00:00",
+     "finishedAt": "2026-12-17T12:15:32.793063+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a283a3-fe5a-78c0-bcd8-b9684ee71911",
+     "mode": "resume",
+     "status": "stopped",
+     "displayStatus": "stopped",
+     "createdAt": "2026-12-17T12:15:51.031127+00:00",
+     "startedAt": "2026-12-17T12:15:51.112651+00:00",
+     "finishedAt": "2026-12-17T12:16:00.188010+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": "Reached its step limit before the stop rule was met.",
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a283a3-fe5a-78c0-bcd8-b9684ee71911"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28449-0dab-72ba-9bb5-df13b5c5c924",
+   "name": "job=6863741_kind=test-eval_models=peo_dp5_n4_step=500000_tests=dp5_n4-dp25_n4",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/job=6863741_kind=test-eval_models=peo_dp5_n4_step=500000_tests=dp5_n4-dp25_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:d9f03b1d24a7bf15c30dca13b1631f5603040ded5f122e431c7e1274c16882f6",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-17T13:55:09.867967+00:00",
+   "finished": "2026-12-17T13:55:40+00:00",
+   "parameters": {
+    "kind": "test-eval",
+    "models": "peo_dp5_n4",
+    "step": 500000,
+    "job": "6863741",
+    "tests": "dp5_n4,dp25_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28449-0dab-72ba-9bb5-df13b5c5c924",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-17T13:55:40+00:00",
+     "startedAt": "2026-12-17T13:55:40+00:00",
+     "finishedAt": "2026-12-17T13:55:40+00:00",
+     "basedOnExecutionId": null,
+     "executor": {},
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28449-0dab-72ba-9bb5-df13b5c5c924"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a27fef-7941-7e4c-a320-440d373a2021",
+   "name": "jobs=6825291_kind=teacher-md_system=peo_dp5_n4",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/jobs=6825291_kind=teacher-md_system=peo_dp5_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:fbc1bfb5f61794674c95153b8a56c6fef1fe592cae64d00a62a0a67a546def0a",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 3,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 2,
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T17:38:50.305513+00:00",
+   "finished": "2026-12-17T05:57:04.770229+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "system": "peo_dp5_n4",
+    "jobs": "6825291"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a27fef-7941-7e4c-a320-440d373a2021",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T17:38:50.412069+00:00",
+     "startedAt": "2026-12-16T17:38:50.667578+00:00",
+     "finishedAt": "2026-12-16T22:41:44.060324+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host login1 (pid=3777281) and its directory's heartbeat is 11634s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a27fef-7941-7e4c-a320-440d373a2021",
+     "mode": "resume",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T22:42:24.563982+00:00",
+     "startedAt": "2026-12-16T22:42:25.694317+00:00",
+     "finishedAt": "2026-12-16T22:45:57.163952+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e02 was left in 'running' state by a prior invocation (pid=223240 host=n230) whose process is no longer alive.  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e03",
+     "runId": "01a27fef-7941-7e4c-a320-440d373a2021",
+     "mode": "resume",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T22:45:57.426381+00:00",
+     "startedAt": "2026-12-16T22:45:57.530004+00:00",
+     "finishedAt": "2026-12-17T05:57:04.770229+00:00",
+     "basedOnExecutionId": "e02",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a27fef-7941-7e4c-a320-440d373a2021"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a27fef-7956-7843-8086-e17680c694aa",
+   "name": "jobs=6825293-6825294_kind=teacher-md_system=peo_dp25_n4",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/jobs=6825293-6825294_kind=teacher-md_system=peo_dp25_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:98e88d658462b38e50f2f9b3a2ab748a8cc109fef5863777b6ffcae9f5d784dc",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1,
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T17:38:50.326488+00:00",
+   "finished": "2026-12-16T22:49:39.504777+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "system": "peo_dp25_n4",
+    "jobs": "6825293,6825294"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a27fef-7956-7843-8086-e17680c694aa",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T17:38:50.472043+00:00",
+     "startedAt": "2026-12-16T17:38:50.537628+00:00",
+     "finishedAt": "2026-12-16T22:41:44.198754+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host login1 (pid=3777282) and its directory's heartbeat is 11634s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a27fef-7956-7843-8086-e17680c694aa",
+     "mode": "resume",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T22:44:12.434665+00:00",
+     "startedAt": "2026-12-16T22:44:12.728640+00:00",
+     "finishedAt": "2026-12-16T22:49:39.504777+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a27fef-7956-7843-8086-e17680c694aa"
+  },
+  {
+   "displayStatus": "interrupted",
+   "attention": "open",
+   "resolution": null,
+   "supersededBy": {
+    "runId": "01a27fef-7956-7843-8086-e17680c694aa",
+    "jobLabel": "6825293,6825294",
+    "status": "succeeded"
+   },
+   "id": "01a28105-66ad-7f12-9557-5e972a292736",
+   "name": "jobs=6825293_kind=teacher-md_system=peo_dp25_n4",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/jobs=6825293_kind=teacher-md_system=peo_dp25_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:c9e128cd29eb35511a4467366925ce7e34f924282e73a1bb18e85e4a2e37b841",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1
+    }
+   },
+   "created": "2026-12-16T22:42:24.557749+00:00",
+   "finished": "2026-12-16T23:37:36.444366+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "system": "peo_dp25_n4",
+    "jobs": "6825293"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28105-66ad-7f12-9557-5e972a292736",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T22:42:25.643704+00:00",
+     "startedAt": "2026-12-16T22:42:25.954913+00:00",
+     "finishedAt": "2026-12-16T23:37:36.444366+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host n230 (pid=223245) and its directory's heartbeat is 3280s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a28105-66ad-7f12-9557-5e972a292736"
+  },
+  {
+   "displayStatus": "failed",
+   "attention": "open",
+   "resolution": null,
+   "supersededBy": {
+    "runId": "01a27ff1-03d8-7900-8704-6ee20b20dcc6",
+    "jobLabel": "6835667,6835668,6835669,6835670,6835671",
+    "status": "succeeded"
+   },
+   "id": "01a27fef-794b-7ff4-924e-6624bd375b2a",
+   "name": "jobs=6835190-6835191-6835192-6835194-6835195_kind=teacher-md_system=peo_dp25_n25",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/jobs=6835190-6835191-6835192-6835194-6835195_kind=teacher-md_system=peo_dp25_n25",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:9166e7b488c083e0099b71a93828b0a1ad955afdaa95af315a4354bc63815657",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1
+    }
+   },
+   "created": "2026-12-16T17:38:50.316393+00:00",
+   "finished": "2026-12-16T17:39:04.569386+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "system": "peo_dp25_n25",
+    "jobs": "6835190,6835191,6835192,6835194,6835195"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a27fef-794b-7ff4-924e-6624bd375b2a",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "failed",
+     "createdAt": "2026-12-16T17:38:50.729291+00:00",
+     "startedAt": "2026-12-16T17:38:50.857281+00:00",
+     "finishedAt": "2026-12-16T17:39:04.569386+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "RuntimeError",
+      "message": "arms failed or never ran: no exit recorded"
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a27fef-794b-7ff4-924e-6624bd375b2a"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a27ff1-03d8-7900-8704-6ee20b20dcc6",
+   "name": "jobs=6835667-6835668-6835669-6835670-6835671_kind=teacher-md_system=peo_dp25_n25",
+   "path": "projects/distil-mace-les/experiments/peo-gen0/runs/jobs=6835667-6835668-6835669-6835670-6835671_kind=teacher-md_system=peo_dp25_n25",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3823-7cfc-8432-cd1975d6f65e",
+   "definitionHash": "sha256:8da2485d8c03a1e4af781275450a242b9e4bdd670a13ea3b4b722f3c7d99d1ac",
+   "experimentRevisionId": "01a27e63-3823-7cfc-8432-cd1975d6f65f",
+   "inputs": [],
+   "statusSummary": {
+    "total": 2,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "failed": 1,
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T17:40:31.321190+00:00",
+   "finished": "2026-12-16T23:19:33.492317+00:00",
+   "parameters": {
+    "kind": "teacher-md",
+    "system": "peo_dp25_n25",
+    "jobs": "6835667,6835668,6835669,6835670,6835671"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a27ff1-03d8-7900-8704-6ee20b20dcc6",
+     "mode": "initial",
+     "status": "failed",
+     "displayStatus": "interrupted",
+     "createdAt": "2026-12-16T17:40:31.391124+00:00",
+     "startedAt": "2026-12-16T17:40:31.474108+00:00",
+     "finishedAt": "2026-12-16T22:41:44.306762+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": {
+      "type": "ZombieRun",
+      "message": "Execution e01 was left in 'running' state on host login1 (pid=3800029) and its directory's heartbeat is 11653s old (threshold 600s).  Automatically marked FAILED."
+     },
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    },
+    {
+     "id": "e02",
+     "runId": "01a27ff1-03d8-7900-8704-6ee20b20dcc6",
+     "mode": "resume",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T22:44:12.413531+00:00",
+     "startedAt": "2026-12-16T22:44:12.586066+00:00",
+     "finishedAt": "2026-12-16T23:19:33.492317+00:00",
+     "basedOnExecutionId": "e01",
+     "executor": {
+      "kind": "local"
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3823-7cfc-8432-cd1975d6f65e/run/01a27ff1-03d8-7900-8704-6ee20b20dcc6"
+  },
+  {
+   "displayStatus": "cancelled",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-1359-7106-b9e3-1368f15165b7",
+   "name": "system=peo_dp15_n2",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp15_n2",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:631d16a5d5f9f5c360a0f970ec889798679b6caa99737b249a172edd72fdb6bc",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "cancelled": 1
+    }
+   },
+   "created": "2026-12-16T23:36:40.025690+00:00",
+   "finished": "2026-12-16T13:14:01+00:00",
+   "parameters": {
+    "system": "peo_dp15_n2"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-1359-7106-b9e3-1368f15165b7",
+     "mode": "initial",
+     "status": "cancelled",
+     "displayStatus": "cancelled",
+     "createdAt": "2026-12-16T10:28:03+00:00",
+     "startedAt": "2026-12-16T10:28:03+00:00",
+     "finishedAt": "2026-12-16T13:14:01+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6814741"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-1359-7106-b9e3-1368f15165b7"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-028d-77c9-a517-1bc9ce48fff0",
+   "name": "system=peo_dp15_n4",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp15_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:94a58e31c033ccfafc461cf13bacad67cbd0efb048b63ba8227db0979603d6b3",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:35.725170+00:00",
+   "finished": "2026-12-16T09:21:03+00:00",
+   "parameters": {
+    "system": "peo_dp15_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-028d-77c9-a517-1bc9ce48fff0",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T15:48:26+00:00",
+     "startedAt": "2026-12-15T15:48:26+00:00",
+     "finishedAt": "2026-12-16T09:21:03+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6772350"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-028d-77c9-a517-1bc9ce48fff0"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-0566-774a-8417-a10686ad4af0",
+   "name": "system=peo_dp15_n8",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp15_n8",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:7034e821c5f18158e3d8342adeb7db8f0de97db767f90cda42569f7973f7865e",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:36.455009+00:00",
+   "finished": "2026-12-16T10:52:12+00:00",
+   "parameters": {
+    "system": "peo_dp15_n8"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-0566-774a-8417-a10686ad4af0",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T15:48:26+00:00",
+     "startedAt": "2026-12-15T15:48:26+00:00",
+     "finishedAt": "2026-12-16T10:52:12+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6772350"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-0566-774a-8417-a10686ad4af0"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-0b39-7974-a526-3d3437ca9a18",
+   "name": "system=peo_dp25_n2r",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp25_n2r",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:81248e73faf33fb33f7a24af2898e508018241fd2328845d6905eae231644253",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:37.945726+00:00",
+   "finished": "2026-12-15T23:53:24+00:00",
+   "parameters": {
+    "system": "peo_dp25_n2r"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-0b39-7974-a526-3d3437ca9a18",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T18:24:44+00:00",
+     "startedAt": "2026-12-15T18:24:44+00:00",
+     "finishedAt": "2026-12-15T23:53:24+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6782311"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-0b39-7974-a526-3d3437ca9a18"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-0873-7398-bbe9-6762b578a989",
+   "name": "system=peo_dp25_n4",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp25_n4",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:2ac25e2519dba0cfafc1f5c2ab59abc20e03f76365f0dd8277b39d39b7e5df00",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:37.235916+00:00",
+   "finished": "2026-12-16T10:32:50+00:00",
+   "parameters": {
+    "system": "peo_dp25_n4"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-0873-7398-bbe9-6762b578a989",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T15:48:26+00:00",
+     "startedAt": "2026-12-15T15:48:26+00:00",
+     "finishedAt": "2026-12-16T10:32:50+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6772350"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-0873-7398-bbe9-6762b578a989"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-0e01-726a-a381-ec2560a6ae6a",
+   "name": "system=peo_dp25_n8",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp25_n8",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:e68106cf1f5cd87e722a9629061a30aae95535c3510d8c43b6fa5be0e626ab25",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:38.657641+00:00",
+   "finished": "2026-12-16T06:50:18+00:00",
+   "parameters": {
+    "system": "peo_dp25_n8"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-0e01-726a-a381-ec2560a6ae6a",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T15:48:26+00:00",
+     "startedAt": "2026-12-15T15:48:26+00:00",
+     "finishedAt": "2026-12-16T06:50:18+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6772348",
+       "6782312"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-0e01-726a-a381-ec2560a6ae6a"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-10db-760f-ba4b-0b91540db343",
+   "name": "system=peo_dp5_n8",
+   "path": "projects/distil-mace-les/experiments/peo-sweep/runs/system=peo_dp5_n8",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a28137-005a-7459-8114-0a7d3e0efee7",
+   "definitionHash": "sha256:3bf34c9487d7720fdbedc37063f5e12ec22c9f76f5c382cf2c43dc9dc9fc8f86",
+   "experimentRevisionId": "01a28137-005a-7459-8114-0a7d3e0efee8",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:36:39.387785+00:00",
+   "finished": "2026-12-16T03:46:41+00:00",
+   "parameters": {
+    "system": "peo_dp5_n8"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-10db-760f-ba4b-0b91540db343",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-15T15:48:26+00:00",
+     "startedAt": "2026-12-15T15:48:26+00:00",
+     "finishedAt": "2026-12-16T03:46:41+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6772348",
+       "6782312"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a28137-005a-7459-8114-0a7d3e0efee7/run/01a28137-10db-760f-ba4b-0b91540db343"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-a35c-7f47-b865-db007942ed0a",
+   "name": "kind=gaff_system=ecemc_160",
+   "path": "projects/distil-mace-les/experiments/scaling/runs/kind=gaff_system=ecemc_160",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3ac9-7593-9ff2-a679d786c9cb",
+   "definitionHash": "sha256:c3852cf3afc63c703e93af71de2fb0b5ac50c50914e1ea904e3ec3835dbe21ed",
+   "experimentRevisionId": "01a27e63-3aca-7910-83af-dac16df7fd1c",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:37:16.893307+00:00",
+   "finished": "2026-12-16T12:16:39+00:00",
+   "parameters": {
+    "kind": "gaff",
+    "system": "ecemc_160"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-a35c-7f47-b865-db007942ed0a",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T10:56:51+00:00",
+     "startedAt": "2026-12-16T10:56:51+00:00",
+     "finishedAt": "2026-12-16T12:16:39+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6817070"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3ac9-7593-9ff2-a679d786c9cb/run/01a28137-a35c-7f47-b865-db007942ed0a"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-a68b-72f8-b677-21cd71146b7c",
+   "name": "kind=gaff_system=ecemc_640",
+   "path": "projects/distil-mace-les/experiments/scaling/runs/kind=gaff_system=ecemc_640",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3ac9-7593-9ff2-a679d786c9cb",
+   "definitionHash": "sha256:ffdfb3bd291723d129a1a8f4fe8340423131292f97870eeb7c66c2169c6becec",
+   "experimentRevisionId": "01a27e63-3aca-7910-83af-dac16df7fd1c",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:37:17.708265+00:00",
+   "finished": "2026-12-16T12:18:00+00:00",
+   "parameters": {
+    "kind": "gaff",
+    "system": "ecemc_640"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-a68b-72f8-b677-21cd71146b7c",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T10:56:51+00:00",
+     "startedAt": "2026-12-16T10:56:51+00:00",
+     "finishedAt": "2026-12-16T12:18:00+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6817070"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3ac9-7593-9ff2-a679d786c9cb/run/01a28137-a68b-72f8-b677-21cd71146b7c"
+  },
+  {
+   "displayStatus": "succeeded",
+   "attention": null,
+   "resolution": null,
+   "supersededBy": null,
+   "id": "01a28137-a091-7ab0-b518-7ac06cde3bee",
+   "name": "kind=gaff_system=ecemc_80",
+   "path": "projects/distil-mace-les/experiments/scaling/runs/kind=gaff_system=ecemc_80",
+   "projectId": "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
+   "experimentId": "01a27e63-3ac9-7593-9ff2-a679d786c9cb",
+   "definitionHash": "sha256:d854aa2f046ceff13b0419532ecd3e49fd5688c8721324ec3c08cd3f77acc371",
+   "experimentRevisionId": "01a27e63-3aca-7910-83af-dac16df7fd1c",
+   "inputs": [],
+   "statusSummary": {
+    "total": 1,
+    "active": 0,
+    "notStarted": false,
+    "byStatus": {
+     "succeeded": 1
+    }
+   },
+   "created": "2026-12-16T23:37:16.177332+00:00",
+   "finished": "2026-12-16T11:46:42+00:00",
+   "parameters": {
+    "kind": "gaff",
+    "system": "ecemc_80"
+   },
+   "executions": [
+    {
+     "id": "e01",
+     "runId": "01a28137-a091-7ab0-b518-7ac06cde3bee",
+     "mode": "initial",
+     "status": "succeeded",
+     "displayStatus": "succeeded",
+     "createdAt": "2026-12-16T11:08:08+00:00",
+     "startedAt": "2026-12-16T11:08:08+00:00",
+     "finishedAt": "2026-12-16T11:46:42+00:00",
+     "basedOnExecutionId": null,
+     "executor": {
+      "job_ids": [
+       "6818427"
+      ]
+     },
+     "environment": {},
+     "error": null,
+     "outcomeReason": null,
+     "selectedTasks": [],
+     "lastActivityAt": null
+    }
+   ],
+   "target": null,
+   "ref": "molab:experiment/01a27e63-3ac9-7593-9ff2-a679d786c9cb/run/01a28137-a091-7ab0-b518-7ac06cde3bee"
+  }
+ ]
+}
