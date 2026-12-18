@@ -12,6 +12,12 @@ export type { RunFileTextResponse } from "@/api/generated/models/RunFileTextResp
 export type { RunLogChunkResponse } from "@/api/generated/models/RunLogChunkResponse";
 
 export const runsApi = {
+  /** Mark the run's failed or interrupted latest attempt resolved; the run keeps its status. */
+  resolveRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.resolveRunRoute(projectId, experimentId, runId),
+  /** Open a resolved run's attempt again (Undo). */
+  reopenRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.reopenRunRoute(projectId, experimentId, runId),
   listRuns: (projectId: string, experimentId: string) =>
     RunsService.listRuns(projectId, experimentId),
   createScopedRun: (projectId: string, experimentId: string, data: RunCreateRequest) =>

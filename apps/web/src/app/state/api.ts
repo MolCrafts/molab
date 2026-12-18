@@ -137,6 +137,8 @@ export const executionSummary = (
   environment: rec.environment ?? {},
   error: rec.error ?? null,
   lastActivityAt: rec.lastActivityAt ?? null,
+  displayStatus: rec.displayStatus ?? null,
+  outcomeReason: rec.outcomeReason ?? null,
 });
 
 export const mapRuns = (
@@ -184,6 +186,7 @@ export const mapRuns = (
         ? "Not executed"
         : `${run.statusSummary?.total ?? executions.length} execution${(run.statusSummary?.total ?? executions.length) === 1 ? "" : "s"}`,
       updatedAt: run.finished ?? run.created,
+      createdAt: run.created,
       projectId: run.projectId || projectId,
       experimentId: run.experimentId || experimentId,
       definitionHash: run.definitionHash ?? "",
@@ -212,6 +215,9 @@ export const mapRuns = (
           : (run.error?.message ?? null),
       ...(run.ref ? { ref: run.ref } : {}),
       ...(workspaceKey ? { workspaceKey } : {}),
+      attention: run.attention ?? null,
+      resolution: run.resolution ?? null,
+      supersededBy: run.supersededBy ?? null,
     };
   });
   return withRunTitles(mapped);
