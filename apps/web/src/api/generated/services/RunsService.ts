@@ -112,6 +112,74 @@ export class RunsService {
         });
     }
     /**
+     * Resolve Run Route
+     * Mark the run's failed or interrupted latest attempt resolved (``molab runs resolve``).
+     *
+     * The run leaves the attention set and keeps its status. A newer failed or
+     * interrupted attempt is open again. 409 when the latest attempt is
+     * neither.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static resolveRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Reopen Run Route
+     * Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static reopenRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
      * Create Execution
      * Create one physical attempt and submit it to its compute target.
      *
@@ -605,7 +673,8 @@ export class RunsService {
      * Ingest Run Metrics
      * Ingest foreign logs into the run host metrics surface (additive).
      *
-     * Shares :func:`molab.plugins.metrics_ingest.ingest_run` with the CLI.
+     * Shares :func:`molab.plugins.metrics_ingest.project_readers.ingest_attempt`
+     * with the CLI: the entry-point readers plus the project's own.
      * Skips are returned; the route does not fail the whole call when one
      * converter cannot run.
      * @param projectId
@@ -799,6 +868,80 @@ export class RunsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Resolve Run Route
+     * Mark the run's failed or interrupted latest attempt resolved (``molab runs resolve``).
+     *
+     * The run leaves the attention set and keeps its status. A newer failed or
+     * interrupted attempt is open again. 409 when the latest attempt is
+     * neither.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static resolveRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Reopen Run Route
+     * Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static reopenRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
             path: {
                 'project_id': projectId,
                 'experiment_id': experimentId,
@@ -1346,7 +1489,8 @@ export class RunsService {
      * Ingest Run Metrics
      * Ingest foreign logs into the run host metrics surface (additive).
      *
-     * Shares :func:`molab.plugins.metrics_ingest.ingest_run` with the CLI.
+     * Shares :func:`molab.plugins.metrics_ingest.project_readers.ingest_attempt`
+     * with the CLI: the entry-point readers plus the project's own.
      * Skips are returned; the route does not fail the whole call when one
      * converter cannot run.
      * @param projectId

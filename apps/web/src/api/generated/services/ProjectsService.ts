@@ -6,6 +6,10 @@ import type { AssetImportRequest } from '../models/AssetImportRequest';
 import type { AssetLinkRequest } from '../models/AssetLinkRequest';
 import type { ManagedAssetResponse } from '../models/ManagedAssetResponse';
 import type { MessageResponse } from '../models/MessageResponse';
+import type { MetricReaderAddRequest } from '../models/MetricReaderAddRequest';
+import type { MetricReaderRow } from '../models/MetricReaderRow';
+import type { MetricReadersResponse } from '../models/MetricReadersResponse';
+import type { MetricReaderTestResponse } from '../models/MetricReaderTestResponse';
 import type { ProjectCreateRequest } from '../models/ProjectCreateRequest';
 import type { ProjectResponse } from '../models/ProjectResponse';
 import type { CancelablePromise } from '../core/CancelablePromise';
@@ -246,6 +250,123 @@ export class ProjectsService {
             path: {
                 'project_id': projectId,
                 'asset_id': assetId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * List Project Readers
+     * The built-in and project readers, each with how many files it matches here.
+     *
+     * The same listing as ``molab project readers ls``. A reader that does not
+     * load carries its ``error``; it never fails the list.
+     * @param projectId
+     * @param molabSession
+     * @returns MetricReadersResponse Successful Response
+     * @throws ApiError
+     */
+    public static listProjectReaders(
+        projectId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReadersResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/projects/{project_id}/readers',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Add Project Reader
+     * Register a reader in the project record (``molab project readers add``); 422 if it does not load.
+     * @param projectId
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricReaderRow Successful Response
+     * @throws ApiError
+     */
+    public static addProjectReader(
+        projectId: string,
+        requestBody: MetricReaderAddRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderRow> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/readers',
+            path: {
+                'project_id': projectId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Test Project Reader
+     * Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown.
+     * @param projectId
+     * @param name
+     * @param molabSession
+     * @returns MetricReaderTestResponse Successful Response
+     * @throws ApiError
+     */
+    public static testProjectReader(
+        projectId: string,
+        name: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderTestResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/readers/{name}/test',
+            path: {
+                'project_id': projectId,
+                'name': name,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Remove Project Reader
+     * Drop a reader's registration (``molab project readers remove``); 404 if unknown.
+     * @param projectId
+     * @param name
+     * @param molabSession
+     * @returns void
+     * @throws ApiError
+     */
+    public static removeProjectReader(
+        projectId: string,
+        name: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/projects/{project_id}/readers/{name}',
+            path: {
+                'project_id': projectId,
+                'name': name,
             },
             cookies: {
                 'molab_session': molabSession,
@@ -519,6 +640,135 @@ export class ProjectsService {
             path: {
                 'project_id': projectId,
                 'asset_id': assetId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * List Project Readers
+     * The built-in and project readers, each with how many files it matches here.
+     *
+     * The same listing as ``molab project readers ls``. A reader that does not
+     * load carries its ``error``; it never fails the list.
+     * @param projectId
+     * @param ws
+     * @param molabSession
+     * @returns MetricReadersResponse Successful Response
+     * @throws ApiError
+     */
+    public static listProjectReadersWs(
+        projectId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReadersResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/workspaces/{ws}/projects/{project_id}/readers',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Add Project Reader
+     * Register a reader in the project record (``molab project readers add``); 422 if it does not load.
+     * @param projectId
+     * @param ws
+     * @param requestBody
+     * @param molabSession
+     * @returns MetricReaderRow Successful Response
+     * @throws ApiError
+     */
+    public static addProjectReaderWs(
+        projectId: string,
+        ws: string,
+        requestBody: MetricReaderAddRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderRow> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/readers',
+            path: {
+                'project_id': projectId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Test Project Reader
+     * Dry-run a reader (project name or built-in format) on the files it matches; 404 if unknown.
+     * @param projectId
+     * @param name
+     * @param ws
+     * @param molabSession
+     * @returns MetricReaderTestResponse Successful Response
+     * @throws ApiError
+     */
+    public static testProjectReaderWs(
+        projectId: string,
+        name: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<MetricReaderTestResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/readers/{name}/test',
+            path: {
+                'project_id': projectId,
+                'name': name,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Remove Project Reader
+     * Drop a reader's registration (``molab project readers remove``); 404 if unknown.
+     * @param projectId
+     * @param name
+     * @param ws
+     * @param molabSession
+     * @returns void
+     * @throws ApiError
+     */
+    public static removeProjectReaderWs(
+        projectId: string,
+        name: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<void> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/workspaces/{ws}/projects/{project_id}/readers/{name}',
+            path: {
+                'project_id': projectId,
+                'name': name,
                 'ws': ws,
             },
             cookies: {

@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { RunStatus } from './RunStatus';
 /**
  * One physical attempt that realizes a logical Run.
  */
@@ -10,10 +11,12 @@ export type WorkspaceExecutionRow = {
     runId: string;
     mode: string;
     status: string;
+    displayStatus?: (RunStatus | null);
     createdAt: string;
     startedAt?: (string | null);
     finishedAt?: (string | null);
     errorMessage?: (string | null);
+    outcomeReason?: (string | null);
     durationSeconds?: (number | null);
     basedOnExecutionId?: (string | null);
     schedulerJobId?: (string | null);

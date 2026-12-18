@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { RunStatus } from './RunStatus';
 /**
  * One execution attempt of a Run.
  *
@@ -14,6 +15,10 @@ export type ExecutionResponse = {
     runId: string;
     mode: string;
     status: string;
+    /**
+     * The status a person reads: a failed attempt whose owner molab lost contact with (the reaper's ZombieRun) reads interrupted. Always set by the server.
+     */
+    displayStatus?: (RunStatus | null);
     createdAt: string;
     startedAt?: (string | null);
     finishedAt?: (string | null);
@@ -21,6 +26,10 @@ export type ExecutionResponse = {
     executor?: Record<string, any>;
     environment?: Record<string, any>;
     error?: (Record<string, any> | null);
+    /**
+     * Why a stopped attempt stopped (finished, goal not met); null otherwise.
+     */
+    outcomeReason?: (string | null);
     /**
      * Tasks a partial rerun re-executes; empty when the attempt runs every task.
      */
