@@ -41,9 +41,26 @@ export const attentionBreakdown = (
     ).length,
   })).filter((item) => item.count > 0);
 
+/**
+ * What the status bar prints, in canonical order: work in flight (running,
+ * queued) when there is any, then the open set ("2 interrupted · 1 failed").
+ * Nothing when all is clear.
+ */
+export const statusBarCounts = (
+  runs: readonly WorkspaceRunRow[] | undefined,
+): { status: ChartGroupId; count: number }[] => {
+  const live = (["running", "queued"] as const).map((status) => ({
+    status,
+    count: (runs ?? []).filter((run) => runPresentationStatus(run) === status).length,
+  }));
+  return [...live.filter((item) => item.count > 0), ...attentionBreakdown(runs)];
+};
+
 export interface ShellSignals {
   runsUnavailable: boolean;
   attention: number;
+  /** Status-bar items: running, queued, then the open set by state. */
+  counts: { status: ChartGroupId; count: number }[];
   lastSyncedAt: Date | null;
 }
 
@@ -52,6 +69,8 @@ export const useShellSignals = (): ShellSignals => {
   return {
     runsUnavailable: query.isError,
     attention: attentionCount(query.data?.runs),
+    // The last good answer stays on screen while the server is unreachable.
+    counts: statusBarCounts(query.data?.runs),
     lastSyncedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt) : null,
   };
 };

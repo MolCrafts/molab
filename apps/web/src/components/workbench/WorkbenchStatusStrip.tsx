@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  Link,
   makeStyles,
   mergeClasses,
   Popover,
@@ -10,20 +11,16 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import {
-  CloudOffRegular,
-  DismissRegular,
-  ErrorCircle16Filled,
-  LaptopRegular,
-  ServerRegular,
-} from "@fluentui/react-icons";
+import { DismissRegular, LaptopRegular, ServerRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
 import type { ServedWorkspaceSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
 import { useStatusMessage } from "@/hooks/useStatusMessage";
-import { formatRelative } from "@/lib/format";
+import { statusWord } from "@/app/status/vocabulary";
+import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
+import { formatClock, formatRelative } from "@/lib/format";
 import { reportStatus } from "@/lib/status-report";
 
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
@@ -46,10 +43,13 @@ export interface WorkbenchStatusStripProps {
   /** Right-aligned plugin status-bar items. */
   extras?: ReactNode;
   /**
-   * Runs that need attention (failed / interrupted). Zero hides the item;
-   * the click opens the workspace Runs table filtered to them (L00).
+   * Run counts at the right, in canonical order: running and queued when
+   * present, then the open-attention set ("2 interrupted", "1 failed"), the
+   * same set Needs attention and the tree badge count. Nothing when clear;
+   * a click opens the workspace Runs filtered to that state.
    */
-  attention?: { count: number; onOpen: () => void } | null;
+  counts?: readonly { status: string; count: number }[];
+  onOpenStatus?: (status: string) => void;
   /** When the workspace was last read; shown while nothing else is reporting. */
   lastSyncedAt?: Date | null;
   loadFailed?: boolean;
@@ -80,7 +80,13 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground2,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  offline: { backgroundColor: tokens.colorStatusDangerBackground1 },
+  count: { minWidth: "auto", fontVariantNumeric: "tabular-nums" },
+  offlineWord: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+    paddingInline: tokens.spacingHorizontalS,
+  },
   activity: {
     display: "flex",
     alignItems: "center",
@@ -134,7 +140,8 @@ export const WorkbenchStatusStrip = ({
   activeWorkspace = null,
   onReconnect,
   extras,
-  attention = null,
+  counts = [],
+  onOpenStatus,
   lastSyncedAt = null,
   loadFailed = false,
 }: WorkbenchStatusStripProps): JSX.Element => {
@@ -274,17 +281,12 @@ export const WorkbenchStatusStrip = ({
     needsAuth,
     hasWorkspace: Boolean(activeWorkspace),
   });
-  const WorkspaceIcon =
-    unreachable && !needsAuth
-      ? CloudOffRegular
-      : activeWorkspace?.isRemote
-        ? ServerRegular
-        : LaptopRegular;
+  const WorkspaceIcon = activeWorkspace?.isRemote ? ServerRegular : LaptopRegular;
   const disconnected = unreachable && !needsAuth;
 
   const host = activeWorkspace ? parseHostQualifiedLabel(activeWorkspace.label)?.host : null;
   const connectionLabel = unreachable
-    ? "Not connected"
+    ? "Offline"
     : activeWorkspace?.isRemote
       ? `SSH: ${host ?? "Remote"}`
       : activeWorkspace
@@ -297,10 +299,7 @@ export const WorkbenchStatusStrip = ({
       ? "Reconnect"
       : "Reload";
   return (
-    <footer
-      data-shell-region="statusbar"
-      className={mergeClasses(styles.strip, disconnected && styles.offline, className)}
-    >
+    <footer data-shell-region="statusbar" className={mergeClasses(styles.strip, className)}>
       <Popover
         open={statusOpen}
         onOpenChange={(_, data) => setStatusOpen(data.open)}
@@ -310,7 +309,13 @@ export const WorkbenchStatusStrip = ({
           <Button
             size="small"
             appearance="subtle"
-            icon={<WorkspaceIcon />}
+            icon={
+              disconnected ? (
+                <ProblemIcon detail="The server does not answer." />
+              ) : (
+                <WorkspaceIcon />
+              )
+            }
             aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
           >
             {connectionLabel}
@@ -354,8 +359,21 @@ export const WorkbenchStatusStrip = ({
               </Tooltip>
             )}
           </>
+        ) : disconnected ? (
+          // States board, "Status bar · offline": the last good data stays and says how old it is.
+          <>
+            <span className={styles.text}>
+              {lastSyncedAt
+                ? `Showing data from ${formatClock(lastSyncedAt)}. Retrying`
+                : "Retrying"}
+            </span>
+            {onReconnect && (
+              <Link as="button" onClick={onReconnect}>
+                Retry now
+              </Link>
+            )}
+          </>
         ) : (
-          !unreachable &&
           lastSyncedAt && (
             <span title={lastSyncedAt.toLocaleTimeString()}>
               Synced {formatRelative(lastSyncedAt)}
@@ -382,17 +400,24 @@ export const WorkbenchStatusStrip = ({
           lineProgress !== undefined && !indeterminate && <span>{Math.round(lineProgress)}%</span>
         )}
       </div>
-      {!unreachable && attention && attention.count > 0 && (
-        <Button
-          size="small"
-          appearance="subtle"
-          icon={<ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />}
-          aria-label={`${attention.count} runs need attention`}
-          onClick={attention.onOpen}
-        >
-          {attention.count}
-        </Button>
-      )}
+      {counts
+        .filter((item) => item.count > 0)
+        .map(({ status, count }) => {
+          const text = `${count} ${statusWord(status).toLowerCase()}`;
+          return (
+            <Button
+              key={status}
+              size="small"
+              appearance="subtle"
+              className={styles.count}
+              icon={<StatusIcon status={status} />}
+              aria-label={`${text}: show in Runs`}
+              onClick={() => onOpenStatus?.(status)}
+            >
+              {text}
+            </Button>
+          );
+        })}
       {extras}
     </footer>
   );

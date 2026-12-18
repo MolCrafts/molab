@@ -44,7 +44,7 @@ import { ConnectionBanner } from "@/app/shell/MobileChrome";
 import { useShellLayout } from "@/app/shell/shellLayout";
 import { TitleBar } from "@/app/shell/TitleBar";
 import { useEditorTabs } from "@/app/shell/useEditorTabs";
-import { ATTENTION_STATUSES, useShellSignals } from "@/app/shell/useShellSignals";
+import { useShellSignals } from "@/app/shell/useShellSignals";
 import { EntityExpansionProvider } from "@/app/state/entityExpansion";
 import type {
   InspectorTarget,
@@ -59,7 +59,6 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { MolabRefIndexContext } from "@/lib/molab-ref-context";
-import { shortWorkspaceLabel } from "@/lib/workspace-path";
 import { listStatusBarItems, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { setHostActions } from "@/plugins/host_actions";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
@@ -93,6 +92,9 @@ interface AppShellProps {
   onWorkspaceRefresh: () => void;
   onActiveRefresh: () => void;
 }
+
+/** Breadcrumb kinds that name an entity: their trail needs no workspace segment. */
+const ENTITY_CRUMBS: ReadonlySet<string> = new Set(["project", "experiment", "run"]);
 
 const SIDE_BAR_SIZE = { min: "200px", max: "384px" };
 const PANEL_SIZE = { default: "220px", min: "120px", max: "60%" };
@@ -357,8 +359,6 @@ export const AppShell = ({
       view={sideBarView}
       selection={selection}
       snapshot={snapshot}
-      pinnedExpanded={layout.pinnedExpanded}
-      onTogglePinned={() => layout.toggle("pinnedExpanded")}
       onSelect={sideBarDocked ? onSelectionChange : handleNavSelect}
       onOpenWorkspace={onOpenWorkspace}
       onCreateDirectory={onCreateDirectory}
@@ -439,7 +439,6 @@ export const AppShell = ({
   useEffect(() => {
     if (previewTarget && !activeTab?.preview) setPreviewTarget(null);
   }, [activeTab, previewTarget]);
-  const workspaceLabel = activeWorkspace ? shortWorkspaceLabel(activeWorkspace.label) : "molab";
 
   // Editor group: tab row (with the editor actions) · breadcrumb · the page.
   // The docked right slot stays beside the page until the Preview lands (L12).
@@ -462,8 +461,14 @@ export const AppShell = ({
         />
       ) : null}
       {trail.length > 0 && activeTab && (
+        // Entity pages start at their project ("distil-mace-les › peo-gen0");
+        // workspace pages start at "Workspace" ("Workspace › Runs").
         <Breadcrumb
-          items={[{ kind: "section", label: workspaceLabel, to: "/projects" }, ...trail]}
+          items={
+            ENTITY_CRUMBS.has(trail[0]?.kind ?? "")
+              ? trail
+              : [{ kind: "section", label: "Workspace", to: "/projects" }, ...trail]
+          }
         />
       )}
       {isMobile ? (
@@ -682,7 +687,7 @@ export const AppShell = ({
               </Button>
               <TitleBar
                 search={
-                  <GlobalCommandPalette snapshot={snapshot} workspaceLabel={workspaceLabel} />
+                  <GlobalCommandPalette snapshot={snapshot} />
                 }
                 sideBarVisible={
                   sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
@@ -708,10 +713,8 @@ export const AppShell = ({
                         ?.experimentsError),
                 )}
                 lastSyncedAt={signals.lastSyncedAt}
-                attention={{
-                  count: signals.attention,
-                  onOpen: () => navigate(`/runs?status=${ATTENTION_STATUSES.join(",")}`),
-                }}
+                counts={signals.counts}
+                onOpenStatus={(status) => navigate(`/runs?status=${status}`)}
                 extras={statusBarExtras.map((item) => (
                   <Button
                     appearance="subtle"

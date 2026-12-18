@@ -5,7 +5,7 @@ import {
   FolderLinkRegular,
   LibraryRegular,
   SettingsRegular,
-  VideoClipRegular,
+  PlayCircleRegular,
 } from "@fluentui/react-icons";
 import type { PluginAPI } from "@molcrafts/molab-plugin";
 import type { NavigationContribution } from "@/app/navigation/sections";
@@ -93,7 +93,7 @@ export const CORE_NAVIGATION: readonly NavigationContribution[] = [
     label: "Runs",
     explorerTitle: "Runs",
     breadcrumbLabel: "Runs",
-    icon: VideoClipRegular,
+    icon: PlayCircleRegular,
     route: "/runs",
     placement: "primary",
     order: 30,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { attentionCount } from "./useShellSignals";
+import { attentionCount, statusBarCounts } from "./useShellSignals";
 
 /** A run with its attempts in order, oldest first. */
 const row = (id: string, statuses: readonly string[]): WorkspaceRunRow =>
@@ -39,5 +39,26 @@ describe("attentionCount", () => {
   it("is zero for a workspace with nothing to report", () => {
     expect(attentionCount([])).toBe(0);
     expect(attentionCount(undefined)).toBe(0);
+  });
+});
+
+describe("statusBarCounts", () => {
+  it("lists running and queued, then the open set, and nothing when all is clear", () => {
+    const resolved = { ...row("g", ["failed"]), attention: "resolved" } as WorkspaceRunRow;
+    const runs = [
+      row("a", ["interrupted"]),
+      row("b", ["interrupted"]),
+      row("c", ["failed"]),
+      row("d", ["running"]),
+      resolved,
+      row("e", ["succeeded"]),
+    ];
+    expect(statusBarCounts(runs)).toEqual([
+      { status: "running", count: 1 },
+      { status: "interrupted", count: 2 },
+      { status: "failed", count: 1 },
+    ]);
+    expect(statusBarCounts([row("e", ["succeeded"])])).toEqual([]);
+    expect(statusBarCounts(undefined)).toEqual([]);
   });
 });
