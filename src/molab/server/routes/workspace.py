@@ -131,7 +131,7 @@ def _scope_payload(workspace: object) -> ServeScopeResponse:
     folder = as_folder(workspace)
     return ServeScopeResponse(
         kind=folder.kind,
-        id=str(getattr(folder, "id", folder.metadata.id)),
+        id=folder.id,
         name=display_name(folder),
     )
 

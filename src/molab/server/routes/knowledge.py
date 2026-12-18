@@ -806,16 +806,16 @@ def _resolve_embed_entity(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"a run target must be a {REF_SCHEME} reference",
             )
-        return workspace.find(parse_ref(target, kind="run"))  # ty: ignore[invalid-return-type]
+        return workspace.find(parse_ref(target, kind="run"))  # ty: ignore[invalid-explicit-return]
     if target_kind == "experiment":
         ref = (
             parse_ref(target, kind="experiment")
             if is_ref(target)
             else MolabRef(experiment_id=target)
         )
-        return workspace.find(ref)  # ty: ignore[invalid-return-type]
+        return workspace.find(ref)  # ty: ignore[invalid-explicit-return]
     ref = parse_ref(target, kind="asset") if is_ref(target) else MolabRef(asset_id=target)
-    return workspace.find(ref)  # ty: ignore[invalid-return-type]
+    return workspace.find(ref)  # ty: ignore[invalid-explicit-return]
 
 
 def _open_doc(workspace: Workspace, path: str) -> Concept:

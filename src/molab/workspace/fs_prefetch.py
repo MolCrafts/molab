@@ -136,7 +136,7 @@ def prefetch_workspace_indices(
         force_fs = fs
 
     batch = (
-        fs.batched()  # ty: ignore[call-non-callable]
+        fs.batched()  # ty: ignore[not-callable]
         if hasattr(fs, "batched")
         else contextlib.nullcontext()
     )

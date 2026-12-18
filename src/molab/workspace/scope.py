@@ -70,7 +70,7 @@ def _class_for_type(kind: str) -> type[Folder] | None:
 def _same_id(folder: Folder, ident: str) -> bool:
     if ident in _OMITTED:
         return True
-    values = {folder._name, folder.metadata.id}
+    values = {folder._name, folder.id}
     entity_id = getattr(folder, "id", None)
     entity_name = getattr(folder, "name", None)
     if entity_id:
@@ -83,8 +83,7 @@ def _same_id(folder: Folder, ident: str) -> bool:
 def display_name(folder: Folder | None) -> str:
     if folder is None:
         return ""
-    name = getattr(folder, "name", None)
-    return str(name) if name else folder.metadata.name
+    return folder.name
 
 
 def entities(root: Folder, cls: type[Folder]) -> list[Folder]:

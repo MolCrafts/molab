@@ -123,7 +123,7 @@ class ScopeRoot:
 
     @property
     def id(self) -> str:
-        return str(self.folder.metadata.id)
+        return self.folder.id
 
     @property
     def name(self) -> str:
@@ -135,7 +135,16 @@ class ScopeRoot:
 
     @property
     def metadata(self) -> object:
-        return self.folder.metadata
+        """The served entity's own record (a plain folder has only its folder record)."""
+        from molab.workspace.experiment import Experiment
+        from molab.workspace.project import Project
+        from molab.workspace.run import Run
+        from molab.workspace.workspace import Workspace
+
+        folder = self.folder
+        if isinstance(folder, Workspace | Project | Experiment | Run):
+            return folder.metadata
+        return folder.folder_metadata
 
     def resolve(self) -> Path:
         return Path(self.folder.resolve())
@@ -155,7 +164,7 @@ class ScopeRoot:
         repository = getattr(type(self.folder), "assets", None)
         if repository is None:
             raise AttributeError(f"a served {self.folder.kind} has no asset scope of its own")
-        return self.folder.assets  # ty: ignore[unresolved-attribute]
+        return self.folder.assets  # ty: ignore[missing-attribute]
 
     def assets_at(self, scope: object) -> object:
         """The repository for *scope*, which must be the served node or below it."""
@@ -164,10 +173,10 @@ class ScopeRoot:
         if isinstance(self.folder, Workspace):
             return self.folder.assets_at(scope)  # ty: ignore[invalid-argument-type]
         ids = tuple(getattr(scope, "ids", ()) or ())
-        if str(self.folder.metadata.id) not in ids:
+        if self.folder.id not in ids:
             raise PermissionError("that asset scope is outside the served directory")
         host = self.folder.asset_host()
-        return host.assets_at(scope)  # ty: ignore[unresolved-attribute]
+        return host.assets_at(scope)  # ty: ignore[missing-attribute]
 
     def list_targets(self) -> list[object]:
         from molab.workspace.targets import list_targets

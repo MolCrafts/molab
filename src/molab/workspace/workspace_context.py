@@ -300,7 +300,7 @@ def assemble_workspace_context(
     targets = getattr(getattr(host, "metadata", None), "targets", None) or []
     return WorkspaceContext(
         workspace=WorkspaceRef(
-            id=str(folder.metadata.id),
+            id=folder.id,
             name=display_name(folder),
             root=root,
             targets=[t.name for t in targets],
