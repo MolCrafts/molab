@@ -21,6 +21,25 @@ export interface WorkspaceExecutionRow {
   backendMetadata: Record<string, string>;
   /** A live attempt's newest task event or metric record (server-read); null once sealed. */
   lastActivityAt?: string | null;
+  /** The server's display status (a ZombieRun failure reads "interrupted"). */
+  displayStatus?: string | null;
+  /** Why a stopped attempt stopped. */
+  outcomeReason?: string | null;
+}
+
+/** Who marked a failed or interrupted run resolved, and when. */
+export interface RunResolution {
+  executionId: string;
+  resolvedAt: string;
+  resolvedBy: string;
+}
+
+/** The rerun of the same system and kind that finished after this run. */
+export interface RunSupersededBy {
+  runId: string;
+  /** Its job id(s), comma-joined ("6825293,6825294"). */
+  jobLabel: string;
+  status: string;
 }
 
 export interface RunStatusSummary {
@@ -66,6 +85,12 @@ export interface WorkspaceRunRow {
   parameters: Record<string, unknown>;
   createdAt: string;
   executions: WorkspaceExecutionRow[];
+  /** The run's display status, as the server reads it. */
+  displayStatus?: string | null;
+  /** Open until someone marks a failed or interrupted run resolved (owner decision 4). */
+  attention?: "open" | "resolved" | null;
+  resolution?: RunResolution | null;
+  supersededBy?: RunSupersededBy | null;
 }
 
 export interface WorkspaceRunsStats {

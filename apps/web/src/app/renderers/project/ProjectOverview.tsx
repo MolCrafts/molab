@@ -1,486 +1,392 @@
 /**
- * Project Overview: the shared Overview template with experiments as its
- * children. The verdict over every run of the project — whose counts open the
- * workspace Runs filtered to this project — then headline tiles, the three
- * gauges, the outcome by experiment (a bar previews its experiment) and the
- * duration by experiment; when each experiment ran; the experiments themselves
- * beside what needs attention and the project's definition. A project with
- * nothing run says what to do first.
+ * Project · Overview (frames 211:6742, 220:6192): the project's name and its
+ * Goal; five readouts (Now · Runs · By status · Last activity · Wall time);
+ * In flight when anything runs; Needs attention (the open set, superseded runs
+ * grouped with their rerun, bulk resolve); and the Timeline, one lane per run
+ * grouped by experiment. A project with no experiment says how to create one.
  */
+import { Button, Link, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { AddRegular, ChevronRight12Regular, TargetRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo } from "react";
+import { NeedsAttention } from "@/app/renderers/project/NeedsAttention";
 import {
-  Button,
-  Link as FluentLink,
-  makeStyles,
-  Subtitle2,
-  tokens,
-} from "@fluentui/react-components";
-import { CircleFilled, CircleRegular } from "@fluentui/react-icons";
-import { Fragment, type JSX, type ReactNode, useMemo } from "react";
-import { Link } from "react-router-dom";
-import {
-  CopyButton,
-  DataTable,
-  type DataTableColumn,
-  type DataTableRowAction,
-  EMPTY_COPY,
-  EmptyState,
-  GaugeSection,
-  MixChart,
-  OverviewTemplate,
-  quantile,
-  Schedule,
-  spanScale,
-} from "@/app/components/entity";
-import { durationSeriesBy } from "@/app/dashboard/dashboardWidgets";
-import { Gauges } from "@/app/dashboard/scopeGauges";
-import { runPath } from "@/app/entities/paths";
-import {
-  attentionOf,
-  type ExperimentFacts,
-  experimentSpansOf,
-  overviewTilesOf,
-  pendingTiles,
-  projectFactsOf,
-} from "@/app/renderers/project/projectModel";
-import { outcomeByGroup, type ScopeRun, scopeVerdict } from "@/app/renderers/scopeStory";
-import { runLabel } from "@/app/runs/runTitle";
+  type AttentionItem,
+  attentionItemsOf,
+  inFlightOf,
+  type OverviewExperiment,
+  readoutsOf,
+  timelineOf,
+} from "@/app/renderers/project/overviewModel";
+import { ProjectTimeline } from "@/app/renderers/project/ProjectTimeline";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import type { ExperimentSummary } from "@/app/types";
-import { RelativeTime } from "@/components/RelativeTime";
+import { statusWord } from "@/app/status/vocabulary";
+import { CommandBlock } from "@/components/CommandBlock";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatRelative } from "@/lib/format";
 
-const useLayoutStyles = makeStyles({
-  project: {
+const useStyles = makeStyles({
+  page: {
     display: "grid",
-    gap: tokens.spacingHorizontalXXL,
-    alignItems: "start",
+    alignContent: "start",
+    rowGap: tokens.spacingVerticalXXL,
+    minWidth: 0,
     maxWidth: "70rem",
-    "@media (min-width: 120rem)": {
-      maxWidth: "136rem",
-      columnGap: `calc(2 * ${tokens.spacingHorizontalXXXL})`,
-      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    },
+    paddingBlock: tokens.spacingVerticalXL,
+    paddingInline: tokens.spacingHorizontalXXL,
   },
-  ranges: {
-    display: "grid",
-    gridTemplateColumns: "fit-content(45%) minmax(3rem, 1fr) max-content",
-    columnGap: tokens.spacingHorizontalM,
-    rowGap: tokens.spacingVerticalS,
+  header: { display: "grid", rowGap: tokens.spacingVerticalXS },
+  title: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  goal: {
+    display: "flex",
     alignItems: "center",
-    fontVariantNumeric: "tabular-nums",
+    gap: tokens.spacingHorizontalSNudge,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
   },
-  experiment: { justifySelf: "start", textAlign: "start" },
-  track: {
-    position: "relative",
-    height: tokens.spacingVerticalXS,
-    backgroundColor: tokens.colorNeutralStroke2,
-  },
-  interval: {
-    position: "absolute",
-    insetBlock: 0,
-    backgroundColor: tokens.colorNeutralForeground3,
-  },
-  median: {
-    position: "absolute",
-    top: "50%",
-    transform: "translate(-50%, -50%)",
-    width: tokens.strokeWidthThick,
-    height: tokens.spacingVerticalM,
-    backgroundColor: tokens.colorNeutralForeground1,
-  },
-  summary: { display: "grid", gap: tokens.spacingVerticalXXL },
-  headline: {
+  goalWord: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
+  readouts: {
     display: "flex",
     flexWrap: "wrap",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalM,
+    margin: 0,
   },
-  active: { marginInlineStart: "auto", color: tokens.colorNeutralForeground2 },
-  link: {
-    color: tokens.colorBrandForegroundLink,
-    flexBasis: "100%",
-    paddingInlineStart: tokens.spacingHorizontalXXL,
-  },
-  charts: {
+  readout: {
     display: "grid",
-    gap: tokens.spacingHorizontalXXL,
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
-    "@media (min-width: 120rem)": { gridTemplateColumns: "1fr" },
+    alignContent: "start",
+    minWidth: 0,
+    paddingInlineEnd: tokens.spacingHorizontalXL,
+    marginInlineEnd: tokens.spacingHorizontalXL,
+    ...shorthands.borderRight(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+    ":last-child": { borderRightStyle: "none", marginInlineEnd: 0, paddingInlineEnd: 0 },
   },
-  steps: { display: "grid", maxWidth: "32rem" },
-  cellText: {
-    display: "block",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    color: tokens.colorNeutralForeground1,
-  },
-  cellStatus: {
-    display: "inline-flex",
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-  },
-  quiet: {
-    fontVariantNumeric: "tabular-nums",
+  label: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
-  mono: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-  },
-  span: {
-    display: "block",
-    width: "100%",
-    height: "auto",
-    padding: "0",
-    justifyContent: "stretch",
-    textAlign: "start",
-    fontWeight: tokens.fontWeightRegular,
-  },
-  step: {
-    minHeight: "36px",
-    borderBlockEndWidth: "1px",
-    borderBlockEndColor: tokens.colorNeutralStroke2,
-    borderBlockEndStyle: "solid",
+  value: {
+    margin: 0,
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    color: tokens.colorNeutralForeground2,
-    '&[aria-current="step"]': {
-      color: tokens.colorNeutralForeground1,
-      fontWeight: tokens.fontWeightSemibold,
-    },
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    fontVariantNumeric: "tabular-nums",
   },
+  statusCount: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXXS },
+  sub: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+    whiteSpace: "nowrap",
+  },
+  section: { display: "grid", minWidth: 0 },
+  sectionHead: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: tokens.spacingHorizontalS,
+    paddingBlockEnd: tokens.spacingVerticalS,
+    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+  },
+  sectionTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  muted: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  end: { marginInlineStart: "auto", fontSize: tokens.fontSizeBase200 },
+  table: { width: "100%", borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" },
+  th: {
+    paddingBlock: tokens.spacingVerticalS,
+    textAlign: "start",
+    fontWeight: tokens.fontWeightRegular,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground2,
+    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+  },
+  td: {
+    height: "26px",
+    paddingBlock: tokens.spacingVerticalXXS,
+    fontSize: tokens.fontSizeBase300,
+    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+    whiteSpace: "nowrap",
+  },
+  right: { textAlign: "end" },
+  runCell: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalXS },
+  chevron: { alignSelf: "center", color: tokens.colorNeutralForeground3 },
+  runLabel: { fontWeight: tokens.fontWeightSemibold },
+  job: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  oldest: { fontWeight: tokens.fontWeightSemibold },
+  empty: {
+    display: "grid",
+    justifyItems: "start",
+    rowGap: tokens.spacingVerticalM,
+    maxWidth: "36rem",
+  },
+  emptyTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  emptyText: { margin: 0, color: tokens.colorNeutralForeground2 },
+  command: { justifySelf: "stretch" },
 });
 
-const RUN_WORDING = { unit: ["run", "runs"] } as const;
-
 export interface ProjectOverviewProps {
-  projectId: string;
-  experiments: readonly ExperimentSummary[];
-  /** Each run of the project with its latest status (from the run inventory). */
-  runs: readonly ScopeRun[];
-  /** The same runs as the workspace inventory has them (attempt rows), for gauges and durations. */
+  projectName: string;
+  experiments: readonly OverviewExperiment[];
+  /** The project's runs from the run inventory (attempt rows). */
   rows: readonly WorkspaceRunRow[];
-  partial: boolean;
   /** The run inventory has not answered yet. */
   loading: boolean;
-  /** Documents in the project; null while the list is loading. */
-  knowledgeCount: number | null;
-  /** Project assets; null while the list is loading. */
-  assetCount: number | null;
-  /** The actions a row of the experiments list offers. */
-  experimentActions?: (experimentId: string) => DataTableRowAction<ExperimentFacts>[];
+  /** The project Goal document, when there is one. */
+  goal: { title: string; relPath: string } | null;
+  now?: number;
+  writeDeniedReason?: string | null;
+  onOpenGoal: (relPath: string) => void;
+  onOpenRun: (run: WorkspaceRunRow, view?: string) => void;
+  onOpenRunById: (runId: string) => void;
   onOpenRuns: (filter?: string) => void;
-  onOpenRun: (run: WorkspaceRunRow) => void;
-  onPreviewExperiment: (experimentId: string) => void;
   onOpenExperiment: (experimentId: string) => void;
-  newExperiment: ReactNode;
+  onNewExperiment: () => void;
+  onResolve: (items: readonly AttentionItem[]) => Promise<void>;
+  onReopen: (item: AttentionItem) => Promise<void>;
 }
 
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
 export const ProjectOverview = ({
-  projectId,
+  projectName,
   experiments,
-  runs,
   rows,
-  partial,
   loading,
-  knowledgeCount,
-  assetCount,
-  experimentActions,
-  onOpenRuns,
+  goal,
+  now: fixedNow,
+  writeDeniedReason,
+  onOpenGoal,
   onOpenRun,
-  onPreviewExperiment,
+  onOpenRunById,
+  onOpenRuns,
   onOpenExperiment,
-  newExperiment,
+  onNewExperiment,
+  onResolve,
+  onReopen,
 }: ProjectOverviewProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+  const styles = useStyles();
+  // One clock for the page: every "ago", the now line and the wall time agree.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read the clock when the runs change
+  const now = useMemo(() => fixedNow ?? Date.now(), [fixedNow, rows]);
+  const readouts = useMemo(() => readoutsOf(experiments, rows, now), [experiments, rows, now]);
+  const attention = useMemo(() => attentionItemsOf(rows), [rows]);
+  const inFlight = useMemo(() => inFlightOf(rows), [rows]);
+  const timeline = useMemo(() => timelineOf(experiments, rows, now), [experiments, rows, now]);
 
-  const named = useMemo(
-    () => experiments.map((experiment) => ({ id: experiment.id, name: experiment.name })),
-    [experiments],
-  );
-  const verdict = useMemo(() => scopeVerdict(runs, named), [runs, named]);
-  const groups = useMemo(() => outcomeByGroup(runs, named), [runs, named]);
-
-  const durations = useMemo(
-    () =>
-      durationSeriesBy(rows, "experiment").map((series) => {
-        const seconds = series.points.map((point) => point.seconds).sort((a, b) => a - b);
-        return {
-          id: series.id,
-          label: series.label,
-          min: seconds[0],
-          max: seconds[seconds.length - 1],
-          median: quantile(seconds, 0.5),
-        };
-      }),
-    [rows],
-  );
-  const axis = spanScale(durations.flatMap(({ min, max }) => [min, max]));
-  const failed = rows.find((row) => row.id === verdict.attention[0]);
-  const facts = useMemo(() => projectFactsOf(experiments, rows), [experiments, rows]);
-  const spans = useMemo(() => experimentSpansOf(facts), [facts]);
-  const attention = useMemo(
-    () => attentionOf(rows, new Map(runs.map((run) => [run.id, run.errorMessage]))),
-    [rows, runs],
-  );
-
-  const experimentColumns: DataTableColumn<ExperimentFacts>[] = [
-    {
-      key: "name",
-      flexible: true,
-      header: "Experiment",
-      cell: (fact) => (
-        <span className={layoutStyles.cellText} title={fact.name}>
-          {fact.name}
+  const header = (
+    <header className={styles.header}>
+      <h1 className={styles.title}>{projectName}</h1>
+      {goal && (
+        <span className={styles.goal}>
+          <TargetRegular aria-hidden />
+          <span className={styles.goalWord}>Goal</span>
+          <Link onClick={() => onOpenGoal(goal.relPath)}>{goal.title}</Link>
         </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (fact) => (
-        <span className={layoutStyles.cellStatus}>
-          <StatusIcon status={fact.status} />
-        </span>
-      ),
-    },
-    {
-      key: "runs",
-      header: "Runs",
-      align: "right",
-      cell: (fact) => <span className={layoutStyles.quiet}>{fact.runCount}</span>,
-    },
-    {
-      key: "activity",
-      header: "Last activity",
-      align: "right",
-      cell: (fact) => (
-        <span className={layoutStyles.quiet}>
-          <RelativeTime
-            iso={fact.lastActivityAt === null ? null : new Date(fact.lastActivityAt).toISOString()}
-          />
-        </span>
-      ),
-    },
-    {
-      key: "wall",
-      header: "Wall time",
-      align: "right",
-      cell: (fact) => (
-        <span className={layoutStyles.quiet}>
-          {fact.wallSeconds === null ? "—" : formatDuration(fact.wallSeconds)}
-        </span>
-      ),
-    },
-  ];
-
-  const empty = loading ? (
-    <WorkbenchOperationState
-      kind="loading"
-      density="compact"
-      title="Loading runs…"
-      skeletonRows={3}
-    />
-  ) : runs.length === 0 ? (
-    <div className={layoutStyles.summary}>
-      <EmptyState
-        title={experiments.length ? "No runs" : "No experiments"}
-        action={
-          experiments[0] ? (
-            <Button appearance="primary" onClick={() => onOpenExperiment(experiments[0].id)}>
-              Open {experiments[0].name}
-            </Button>
-          ) : (
-            newExperiment
-          )
-        }
-      />
-      {!experiments.length && (
-        <ol className={layoutStyles.steps} aria-label="First steps">
-          {["Create an experiment", "Add a workflow", "Start a run"].map((step, index) => (
-            <li
-              key={step}
-              className={layoutStyles.step}
-              aria-current={index === 0 ? "step" : undefined}
-            >
-              {index === 0 ? (
-                <CircleFilled color={tokens.colorBrandForeground1} aria-hidden />
-              ) : (
-                <CircleRegular aria-hidden />
-              )}
-              {step}
-            </li>
-          ))}
-        </ol>
       )}
-    </div>
-  ) : undefined;
-
-  const dashboard = (
-    <div className={layoutStyles.project}>
-      <div className={layoutStyles.summary}>
-        <div className={layoutStyles.headline}>
-          <StatusIcon status={verdict.status} />
-          <Subtitle2 as="h2">{verdict.subject}</Subtitle2>
-          {verdict.aside && <span className={layoutStyles.active}>{verdict.aside}</span>}
-          {failed && (
-            <Link
-              className={layoutStyles.link}
-              to={runPath(failed.projectId, failed.experimentId, failed.id)}
-            >
-              {failed.experimentName} · {runLabel(failed)}
-            </Link>
-          )}
-        </div>
-        <Gauges
-          runs={runs}
-          rows={rows}
-          partial={partial}
-          onOpenRuns={onOpenRuns}
-          label="Project gauges"
-        />
-      </div>
-      <div className={layoutStyles.charts}>
-        <GaugeSection title="Outcome by experiment">
-          <MixChart
-            groups={groups}
-            label="Outcome by experiment"
-            onPick={onPreviewExperiment}
-            wording={RUN_WORDING}
-          />
-        </GaugeSection>
-        {durations.length === 0 ? null : (
-          <GaugeSection title="Duration by experiment">
-            {durations.length ? (
-              <div className={layoutStyles.ranges}>
-                {durations.map(({ id, label, min, max, median }) => {
-                  const description = `${label}: ${min.toLocaleString()} to ${max.toLocaleString()} seconds, median ${formatDuration(median)}`;
-                  return (
-                    <Fragment key={id}>
-                      <FluentLink
-                        appearance="subtle"
-                        as="button"
-                        className={layoutStyles.experiment}
-                        onClick={() => onPreviewExperiment(id)}
-                      >
-                        {label}
-                      </FluentLink>
-                      <span
-                        role="img"
-                        aria-label={description}
-                        title={description}
-                        className={layoutStyles.track}
-                      >
-                        <span
-                          className={layoutStyles.interval}
-                          style={{
-                            left: `${100 * axis.at(min)}%`,
-                            width: `${100 * (axis.at(max) - axis.at(min))}%`,
-                          }}
-                        />
-                        <span
-                          className={layoutStyles.median}
-                          style={{ left: `${100 * axis.at(median)}%` }}
-                        />
-                      </span>
-                      <span>{formatDuration(median)}</span>
-                    </Fragment>
-                  );
-                })}
-              </div>
-            ) : null}
-          </GaugeSection>
-        )}
-      </div>
-    </div>
+    </header>
   );
+
+  if (experiments.length === 0) {
+    return (
+      <div className={styles.page}>
+        {header}
+        <div className={styles.empty}>
+          <h2 className={styles.emptyTitle}>No experiments yet</h2>
+          <p className={styles.emptyText}>
+            An experiment holds one workflow and its runs. Create one when its work starts, not
+            in advance.
+          </p>
+          <CommandBlock
+            className={styles.command}
+            command={`molab experiment create NAME -p ${projectName}`}
+          />
+          <Button
+            appearance="primary"
+            icon={<AddRegular />}
+            disabled={Boolean(writeDeniedReason)}
+            title={writeDeniedReason ?? undefined}
+            onClick={onNewExperiment}
+          >
+            New experiment
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className={styles.page}>
+        {header}
+        <WorkbenchOperationState kind="loading" density="compact" title="Loading runs…" skeletonRows={4} />
+      </div>
+    );
+  }
+
+  const idle = readouts.running === 0 && readouts.queued === 0;
+  const oldest = inFlight[0]?.run.id;
 
   return (
-    <OverviewTemplate
-      label="Project overview"
-      // The headline verdict below is the status; it is not a tile again.
-      tiles={
-        loading
-          ? pendingTiles().filter((tile) => tile.key !== "Status")
-          : runs.length === 0
-            ? []
-            : overviewTilesOf(facts).filter((tile) => tile.key !== "status")
-      }
-      empty={empty}
-      dashboard={dashboard}
-      timeline={{
-        readout: `${spans.length} ${spans.length === 1 ? "experiment" : "experiments"}`,
-        children: (
-          <Schedule
-            items={spans.map((span) => ({
-              ...span,
-              render: (row: ReactNode) => (
-                <Button
-                  appearance="subtle"
-                  aria-label={`Open experiment ${span.label}`}
-                  onClick={() => onOpenExperiment(span.id)}
-                  className={layoutStyles.span}
-                >
-                  {row}
-                </Button>
-              ),
-            }))}
-          />
-        ),
-      }}
-      list={{
-        title: "Experiments",
-        readout: `${experiments.length}`,
-        children: (
-          <DataTable
-            columns={experimentColumns}
-            data={facts.experiments}
-            getRowKey={(fact) => fact.id}
-            getRowLabel={(fact) => `Experiment ${fact.name}`}
-            onRowActivate={(fact) => onOpenExperiment(fact.id)}
-            getRowPreview={(fact) => ({ kind: "experiment", projectId, experimentId: fact.id })}
-            rowActions={experimentActions ? (fact) => experimentActions(fact.id) : undefined}
-            empty={<EmptyState title={EMPTY_COPY.experiments.title} />}
-          />
-        ),
-      }}
-      attention={attention.map((item) => {
-        const run = rows.find((row) => row.id === item.runId);
-        return {
-          key: item.key,
-          title: item.title,
-          reason: item.reason,
-          status: item.status,
-          onSelect: run ? () => onOpenRun(run) : undefined,
-        };
-      })}
-      definition={{
-        rows: [
-          { key: "experiments", label: "Experiments", value: experiments.length },
-          { key: "knowledge", label: "Knowledge", value: knowledgeCount ?? "…" },
-          { key: "assets", label: "Assets", value: assetCount ?? "…" },
-          {
-            key: "id",
-            label: "Id",
-            value: (
-              <>
-                <span className={layoutStyles.mono} title={projectId}>
-                  {projectId}
+    <div className={styles.page}>
+      {header}
+      <dl className={styles.readouts} aria-label="Project readouts">
+        <div className={styles.readout}>
+          <dt className={styles.label}>Now</dt>
+          <dd className={styles.value}>
+            {idle ? "Idle" : readouts.running > 0 ? `${readouts.running} running` : `${readouts.queued} queued`}
+          </dd>
+          <dd className={styles.sub}>
+            {idle || readouts.running === 0
+              ? `${readouts.running} running · ${readouts.queued} queued`
+              : `${readouts.queued} queued`}
+          </dd>
+        </div>
+        <div className={styles.readout}>
+          <dt className={styles.label}>Runs</dt>
+          <dd className={styles.value}>{readouts.runCount}</dd>
+          <dd className={styles.sub}>
+            {plural(readouts.experimentCount, "experiment", "experiments")}
+            {readouts.experimentsWithoutRuns > 0
+              ? `, ${readouts.experimentsWithoutRuns} without runs`
+              : ""}
+          </dd>
+        </div>
+        {readouts.byStatus.length > 0 && (
+          <div className={styles.readout}>
+            <dt className={styles.label}>By status</dt>
+            <dd className={styles.value}>
+              {readouts.byStatus.map(({ status, count }) => (
+                <span key={status} className={styles.statusCount}>
+                  <StatusIcon status={status} />
+                  {count}
                 </span>
-                <CopyButton value={projectId} label="project id" />
-              </>
-            ),
-          },
-        ],
-      }}
-    />
+              ))}
+            </dd>
+            <dd className={styles.sub}>
+              {readouts.byStatus.map(({ status }) => statusWord(status).toLowerCase()).join(" · ")}
+            </dd>
+          </div>
+        )}
+        <div className={styles.readout}>
+          <dt className={styles.label}>Last activity</dt>
+          <dd className={styles.value}>
+            {readouts.lastActivity ? formatRelative(readouts.lastActivity.at, now) : ""}
+          </dd>
+          <dd className={styles.sub}>
+            {readouts.lastActivity
+              ? [readouts.lastActivity.experimentName, readouts.lastActivity.label]
+                  .filter(Boolean)
+                  .join(" · ")
+              : ""}
+          </dd>
+        </div>
+        <div className={styles.readout}>
+          <dt className={styles.label}>Wall time</dt>
+          <dd className={styles.value}>{formatDuration(readouts.wallSeconds)}</dd>
+          <dd className={styles.sub}>
+            {readouts.wallSeconds === null ? "" : `summed over ${plural(readouts.runCount, "run", "runs")}`}
+          </dd>
+        </div>
+      </dl>
+
+      {inFlight.length > 0 && (
+        <section aria-labelledby="in-flight" className={styles.section}>
+          <div className={styles.sectionHead}>
+            <h2 id="in-flight" className={styles.sectionTitle}>
+              In flight
+            </h2>
+            <span className={styles.muted}>
+              {readouts.running} running · {readouts.queued} queued · oldest heartbeat first
+            </span>
+            <Link className={styles.end} onClick={() => onOpenRuns("status:running,queued")}>
+              Show in Runs
+            </Link>
+          </div>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th className={styles.th}>Run</th>
+                <th className={mergeClasses(styles.th, styles.right)}>Last heard</th>
+              </tr>
+            </thead>
+            <tbody>
+              {inFlight.map((item) => (
+                <tr key={item.run.id}>
+                  <td className={styles.td}>
+                    <span className={styles.runCell}>
+                      <StatusIcon status={item.status} />
+                      <span className={styles.muted}>{item.run.experimentName}</span>
+                      <ChevronRight12Regular aria-hidden className={styles.chevron} />
+                      <Link
+                        appearance="subtle"
+                        className={styles.runLabel}
+                        onClick={() => onOpenRun(item.run)}
+                      >
+                        {item.label}
+                      </Link>
+                      {item.jobId && <span className={styles.job}>{item.jobId}</span>}
+                    </span>
+                  </td>
+                  <td
+                    className={mergeClasses(
+                      styles.td,
+                      styles.right,
+                      item.run.id === oldest && inFlight.length > 1 && styles.oldest,
+                    )}
+                  >
+                    {item.lastHeard === null ? "" : formatRelative(item.lastHeard, now)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <NeedsAttention
+        open={attention.open}
+        resolved={attention.resolved}
+        now={now}
+        writeDeniedReason={writeDeniedReason}
+        onResolve={onResolve}
+        onReopen={onReopen}
+        onOpenRun={onOpenRun}
+        onOpenRerun={(item) => item.rerun && onOpenRunById(item.rerun.runId)}
+        onShowInRuns={() => onOpenRuns("status:failed,interrupted")}
+      />
+
+      <ProjectTimeline
+        timeline={timeline}
+        now={now}
+        onOpenRun={(run) => onOpenRun(run)}
+        onOpenExperiment={onOpenExperiment}
+      />
+    </div>
   );
 };

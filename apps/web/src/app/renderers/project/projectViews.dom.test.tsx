@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
-import { scopeRunsOf } from "@/app/renderers/scopeStory";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import type { ExperimentSummary } from "@/app/types";
 import { ProjectExperiments } from "./ProjectExperiments";
@@ -36,7 +35,13 @@ const experiment = (id: string, name: string): ExperimentSummary => ({
   workflowSource: null,
 });
 
-const row = (id: string, experimentId: string, status: string): WorkspaceRunRow =>
+const row = (
+  id: string,
+  experimentId: string,
+  status: string,
+  extra: Partial<WorkspaceRunRow> = {},
+  execution: Record<string, unknown> = {},
+): WorkspaceRunRow =>
   ({
     id,
     name: id,
@@ -51,8 +56,10 @@ const row = (id: string, experimentId: string, status: string): WorkspaceRunRow 
     inputs: [],
     targetHint: null,
     statusSummary: { total: 1, active: 0, notStarted: false, byStatus: {} },
-    parameters: {},
+    parameters: { kind: "teacher-md", system: `peo_${id}`, job: Number(id.replace(/\D/g, "")) },
     createdAt: "2026-11-02T00:00:00Z",
+    attention: status === "failed" || status === "interrupted" ? "open" : null,
+    ...extra,
     executions: [
       {
         executionId: "e01",
@@ -66,90 +73,111 @@ const row = (id: string, experimentId: string, status: string): WorkspaceRunRow 
         basedOnExecutionId: null,
         schedulerJobId: null,
         backend: null,
+        ...execution,
       },
     ],
   }) as unknown as WorkspaceRunRow;
 
-const experiments = [experiment("a", "Alpha"), experiment("b", "Beta")];
-const rows = [row("r1", "a", "succeeded"), row("r2", "b", "failed")];
+const NOW = Date.parse("2026-11-03T00:00:00Z");
+const experiments = [experiment("a", "Alpha"), experiment("b", "Beta"), experiment("c", "Gamma")];
+const rows = [
+  row("r1", "a", "succeeded"),
+  row("r2", "b", "failed", {
+    supersededBy: { runId: "r1", jobLabel: "7001", status: "succeeded" },
+  }),
+  row("r3", "b", "interrupted", {
+    attention: "resolved",
+    resolution: { executionId: "e01", resolvedAt: "2026-11-02T12:00:00Z", resolvedBy: "you" },
+  }),
+];
+
+const overview = (overrides: Partial<Parameters<typeof ProjectOverview>[0]> = {}) => {
+  const calls = { resolved: [] as string[][], reopened: [] as string[], runs: [] as string[] };
+  wrap(
+    <ProjectOverview
+      projectName="distil"
+      experiments={experiments}
+      rows={rows}
+      loading={false}
+      goal={{ title: "A potential that reproduces the teacher", relPath: "knowledges/goal.md" }}
+      now={NOW}
+      onOpenGoal={() => undefined}
+      onOpenRun={(run) => calls.runs.push(run.id)}
+      onOpenRunById={(id) => calls.runs.push(id)}
+      onOpenRuns={() => undefined}
+      onOpenExperiment={() => undefined}
+      onNewExperiment={() => undefined}
+      onResolve={async (items) => {
+        calls.resolved.push(items.map((item) => item.run.id));
+      }}
+      onReopen={async (item) => {
+        calls.reopened.push(item.run.id);
+      }}
+      {...overrides}
+    />,
+  );
+  return calls;
+};
 
 describe("ProjectOverview", () => {
-  it("keeps the project gauges and adds the experiments, attention and definition", () => {
-    const opened: string[] = [];
-    wrap(
-      <ProjectOverview
-        projectId="p"
-        experiments={experiments}
-        runs={scopeRunsOf(rows, "experiment")}
-        rows={rows}
-        partial={false}
-        loading={false}
-        knowledgeCount={2}
-        assetCount={null}
-        onOpenRuns={() => undefined}
-        onOpenRun={(run) => opened.push(run.id)}
-        onPreviewExperiment={() => undefined}
-        onOpenExperiment={() => undefined}
-        newExperiment={null}
-      />,
+  it("reads the project: goal, readouts, the open set and one lane per run", () => {
+    overview();
+    expect(screen.getByRole("heading", { level: 1, name: "distil" })).toBeTruthy();
+    expect(screen.getByText("A potential that reproduces the teacher")).toBeTruthy();
+    expect(screen.getByLabelText("Project readouts").textContent).toContain(
+      "3 experiments, 1 without runs",
     );
-    const page = screen.getByRole("region", { name: "Project overview" });
-    expect(within(page).getByRole("region", { name: "Project gauges" })).toBeTruthy();
-    expect(within(page).getByRole("heading", { name: "Outcome by experiment" })).toBeTruthy();
-    expect(within(page).getByRole("list", { name: "Headline" }).textContent).toContain("1 of 2");
-    const list = within(page).getByRole("region", { name: "Experiments" });
-    expect(within(list).getByText("Alpha")).toBeTruthy();
-    expect(within(list).getByText("Beta")).toBeTruthy();
-    const definition = within(page).getByRole("region", { name: "Definition" });
-    expect(definition.textContent).toContain("Knowledge2");
-    expect(definition.textContent).toContain("Assets…");
-    const attention = within(page).getByRole("region", { name: "Needs attention" });
-    fireEvent.click(within(attention).getByRole("button", { name: /Beta/ }));
-    expect(opened).toEqual(["r2"]);
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    // A superseded failure stays open (owner decision 4); the resolved one is apart.
+    expect(attention.textContent).toContain("1 open · 1 resolved");
+    expect(within(attention).getByRole("list", { name: /superseded by a rerun/ })).toBeTruthy();
+    expect(within(attention).getByText(/Rerun 7001/)).toBeTruthy();
+    const timeline = screen.getByRole("region", { name: /Timeline/ });
+    expect(
+      within(timeline).getAllByRole("img", { name: /^teacher-md · peo_r\d .*: / }),
+    ).toHaveLength(3);
+    expect(within(timeline).getByText("No runs")).toBeTruthy();
   });
 
-  it("says what to do first when nothing has run", () => {
-    wrap(
-      <ProjectOverview
-        projectId="p"
-        experiments={[]}
-        runs={[]}
-        rows={[]}
-        partial={false}
-        loading={false}
-        knowledgeCount={0}
-        assetCount={0}
-        onOpenRuns={() => undefined}
-        onOpenRun={() => undefined}
-        onPreviewExperiment={() => undefined}
-        onOpenExperiment={() => undefined}
-        newExperiment={null}
-      />,
-    );
-    expect(screen.getByRole("list", { name: "First steps" })).toBeTruthy();
+  it("resolves a group and undoes a resolution", async () => {
+    const calls = overview();
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    fireEvent.click(within(attention).getByRole("button", { name: "Mark 1 resolved" }));
+    await waitFor(() => expect(calls.resolved).toEqual([["r2"]]));
+    fireEvent.click(within(attention).getByRole("button", { name: "Show resolved" }));
+    fireEvent.click(within(attention).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.reopened).toEqual(["r3"]));
+  });
+
+  it("says how to start when the project has no experiment", () => {
+    overview({ experiments: [], rows: [] });
+    expect(screen.getByRole("heading", { name: "No experiments yet" })).toBeTruthy();
+    expect(screen.getByText("molab experiment create NAME -p distil")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
   });
 });
 
 describe("ProjectExperiments", () => {
-  it("lists every experiment grouped by status and filters them", () => {
+  it("groups experiments by whether they ran, filters and opens one", () => {
     const opened: string[] = [];
     wrap(
       <ProjectExperiments
         experiments={experiments}
-        runs={scopeRunsOf(rows, "experiment")}
         rows={rows}
         loading={false}
+        now={NOW}
         onOpenExperiment={(id) => opened.push(id)}
-        onPreviewExperiment={() => undefined}
+        onNewExperiment={() => undefined}
       />,
     );
-    expect(screen.getByText("2 of 2 shown")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Experiments" });
+    expect(table.textContent).toContain("With runs");
+    expect(table.textContent).toContain("No runs");
     fireEvent.change(screen.getByRole("searchbox", { name: "Filter experiments" }), {
       target: { value: "Beta" },
     });
-    expect(screen.getByText("1 of 2 shown")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Beta" }));
+    expect(within(table).queryByText("Alpha")).toBeNull();
+    fireEvent.click(screen.getByRole("row", { name: "Experiment Beta" }));
     expect(opened).toEqual(["b"]);
   });
 });
