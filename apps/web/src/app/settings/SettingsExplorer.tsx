@@ -54,6 +54,7 @@ export const SettingsExplorer = (): JSX.Element => {
     <LeftExplorer title="Settings">
       <div className={styles.search}>
         <Input
+          appearance="underline"
           type="search"
           value={query}
           placeholder="Search settings"

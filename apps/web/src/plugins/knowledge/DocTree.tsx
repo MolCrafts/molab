@@ -660,6 +660,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
     >
       <div className={layoutStyles.toolbar}>
         <Input
+          appearance="underline"
           className={layoutStyles.find}
           type="search"
           value={search}

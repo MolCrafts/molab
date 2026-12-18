@@ -98,7 +98,7 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
   },
   activeFilter: {
-    ...shorthands.borderColor(tokens.colorBrandStroke1),
+    borderBottomColor: tokens.colorBrandStroke1,
   },
   filterIcon: {
     width: "16px",
@@ -352,6 +352,7 @@ export const RunsPage = ({ snapshot: _snapshot }: RunsPageProps): JSX.Element =>
       <div className={layoutStyles.column}>
         <div className={layoutStyles.row}>
           <Input
+            appearance="underline"
             className={mergeClasses(
               layoutStyles.filterField,
               (chips.length > 0 || !!filters.q) && layoutStyles.activeFilter,

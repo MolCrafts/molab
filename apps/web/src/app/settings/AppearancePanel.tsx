@@ -14,6 +14,7 @@ function ColorTheme({ category }: { category?: string }) {
       hint="System follows your operating system: light or dark."
     >
       <Dropdown
+        appearance="underline"
         className={styles.control}
         value={themeChoices[theme]}
         selectedOptions={[theme]}
@@ -38,6 +39,7 @@ function TextSize({ category }: { category?: string }) {
   return (
     <Field label={category ? `${category} › Text size` : "Text size"}>
       <Dropdown
+        appearance="underline"
         className={styles.control}
         value={label(TEXT_SCALES.find((option) => option.id === active) ?? TEXT_SCALES[0])}
         selectedOptions={[active]}

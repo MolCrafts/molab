@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
+  Tooltip,
   tokens,
 } from "@fluentui/react-components";
 import { MoreHorizontalRegular } from "@fluentui/react-icons";
@@ -380,13 +381,14 @@ export const WorkspaceRunsTable = ({
     rowActions ? (
       <Menu positioning="below-end">
         <MenuTrigger disableButtonEnhancement>
-          <Button
-            appearance="subtle"
-            size="small"
-            aria-label={`Actions for ${row.label}`}
-            icon={<MoreHorizontalRegular />}
-            className={mergeClasses("runs-row-menu", styles.menuButton)}
-          />
+          <Tooltip content={`Actions for ${row.label}`} relationship="label">
+            <Button
+              appearance="subtle"
+              size="small"
+              icon={<MoreHorizontalRegular />}
+              className={mergeClasses("runs-row-menu", styles.menuButton)}
+            />
+          </Tooltip>
         </MenuTrigger>
         <MenuPopover>
           <MenuList>
