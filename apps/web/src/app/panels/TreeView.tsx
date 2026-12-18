@@ -53,10 +53,11 @@ const useLayoutStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   // A row's own id beside its name: muted monospace ("dp25_n4 6852861").
-  // Gives way before the name does: the job id ellipsizes first.
+  // Gives way before the name does: the job id ellipsizes first, down to a
+  // stub ("68…") that still says an id is there, never to nothing.
   detail: {
     flex: "0 100 auto",
-    minWidth: 0,
+    minWidth: "3ch",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
