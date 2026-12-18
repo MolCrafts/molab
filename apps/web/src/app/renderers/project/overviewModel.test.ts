@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@rstest/core";
+import type { RunSeries } from "@/app/renderers/experiment/runSeriesModel";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import {
   attentionItemsOf,
-  causeOf,
   inFlightOf,
   inFlightProgress,
   readoutsOf,
@@ -39,24 +39,49 @@ const run = (
     ...extra,
   }) as unknown as WorkspaceRunRow;
 
-describe("causeOf", () => {
+/** The cause line Needs attention shows for one row. */
+const causeOf = (row: WorkspaceRunRow, series?: RunSeries): string =>
+  attentionItemsOf([row], () => series).open[0]?.cause ?? "";
+
+describe("cause line (attentionCause, shared with the experiment)", () => {
   it("gives both instants when the last heartbeat is long before molab noticed", () => {
-    const row = run("a", "x", "interrupted", {
+    const row = run("a", "x", "failed", {
+      displayStatus: "interrupted",
       startedAt: "2026-12-16T09:00:00Z",
       finishedAt: "2026-12-17T03:00:00Z",
       errorMessage:
         "Execution e01 was left in 'running' state on host n239 (pid=1) and its directory's heartbeat is 7200s old (threshold 600s).",
     });
-    const cause = causeOf(row, "interrupted");
+    const cause = causeOf(row);
     expect(cause).toContain("Lost contact 16 h after start on n239.");
     expect(cause).toContain("molab marked it interrupted at");
   });
 
+  it("names the step the run reached once its metrics are read", () => {
+    const row = run("a", "x", "failed", {
+      displayStatus: "interrupted",
+      errorMessage: "left in 'running' state on host n239 (pid=2), heartbeat is 7200s old",
+    });
+    const series: RunSeries = {
+      id: "a",
+      label: "a",
+      color: "",
+      series: [
+        { key: "train/F_RMSE", points: [{ step: 75_001, wall: 0, y: 400 }], latest: 400 },
+        { key: "eval/F_RMSE", points: [{ step: 70_000, wall: 0, y: 380 }], latest: 380 },
+      ],
+    } as unknown as RunSeries;
+    expect(causeOf(row, series)).toMatch(
+      /^Lost contact after step 75\u2009001 on n239\. Last heartbeat .*\. Last evaluation: step 70\u2009000\.$/,
+    );
+  });
+
   it("says how long a lost run ran when molab noticed promptly", () => {
-    const row = run("a", "x", "interrupted", {
+    const row = run("a", "x", "failed", {
+      displayStatus: "interrupted",
       errorMessage: "left in 'running' state on host n230 (pid=2), heartbeat is 300s old",
     });
-    expect(causeOf(row, "interrupted")).toBe("Lost contact 1 h after start on n230.");
+    expect(causeOf(row)).toBe("Lost contact 1 h after start on n230.");
   });
 
   it("names an MD job that exited without an exit status", () => {
@@ -70,7 +95,7 @@ describe("causeOf", () => {
       },
       { parameters: { kind: "teacher-md", system: "peo_dp25_n25" } },
     );
-    expect(causeOf(row, "failed")).toBe(
+    expect(causeOf(row)).toBe(
       "The MD job exited 14 s after start without recording an exit status. The log may say why.",
     );
   });

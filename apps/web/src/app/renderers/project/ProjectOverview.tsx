@@ -15,6 +15,7 @@ import {
 } from "@fluentui/react-components";
 import { AddRegular, ChevronRight12Regular, TargetRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo } from "react";
+import { useRunSeries } from "@/app/renderers/experiment/useRunSeries";
 import { NeedsAttention } from "@/app/renderers/project/NeedsAttention";
 import {
   type AttentionItem,
@@ -27,6 +28,7 @@ import {
 } from "@/app/renderers/project/overviewModel";
 import { ProjectTimeline } from "@/app/renderers/project/ProjectTimeline";
 import { useInFlightFacts } from "@/app/renderers/project/useInFlightFacts";
+import { runSummaryFromRow } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { statusWord } from "@/app/status/vocabulary";
 import { CommandBlock } from "@/components/CommandBlock";
@@ -204,7 +206,21 @@ export const ProjectOverview = ({
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-read the clock when the runs change
   const now = useMemo(() => fixedNow ?? Date.now(), [fixedNow, rows]);
   const readouts = useMemo(() => readoutsOf(experiments, rows, now), [experiments, rows, now]);
-  const attention = useMemo(() => attentionItemsOf(rows), [rows]);
+  // The open runs' metrics (the shared attempt read): the cause names the step reached.
+  const attentionSources = useMemo(
+    () =>
+      attentionItemsOf(rows).open.map((item) => ({
+        run: runSummaryFromRow(item.run),
+        label: item.label,
+        color: "",
+      })),
+    [rows],
+  );
+  const attentionSeries = useRunSeries(attentionSources, attentionSources.length > 0);
+  const attention = useMemo(() => {
+    const byRun = new Map(attentionSeries.runs.map((series) => [series.id, series]));
+    return attentionItemsOf(rows, (runId) => byRun.get(runId));
+  }, [rows, attentionSeries.runs]);
   const inFlight = useMemo(() => inFlightOf(rows), [rows]);
   const inFlightFacts = useInFlightFacts(inFlight);
   const timeline = useMemo(() => timelineOf(experiments, rows, now), [experiments, rows, now]);

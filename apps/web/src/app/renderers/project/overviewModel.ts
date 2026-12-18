@@ -6,8 +6,11 @@
 // experiment). Every label comes from the run's parameters.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { attentionCause } from "@/app/renderers/experiment/attentionCause";
+import { type RunFacts, runFacts } from "@/app/renderers/experiment/runFacts";
+import type { RunSeries } from "@/app/renderers/experiment/runSeriesModel";
 import type { MetricFacts } from "@/app/renderers/run/runOps";
-import { runPresentationStatus } from "@/app/runs/projections";
+import { runPresentationStatus, runSummaryFromRow } from "@/app/runs/projections";
 import type { RunSupersededBy, WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
 import {
   ATTENTION_GROUPS,
@@ -20,9 +23,6 @@ import {
 import {
   attemptsSeconds,
   buildRunLabel,
-  formatClock,
-  formatDateTime,
-  formatDuration,
   formatJobRange,
   formatStep,
   formatValue,
@@ -126,55 +126,20 @@ export interface AttentionItem {
   resolvedAt: number | null;
 }
 
-const HEARTBEAT = /heartbeat is (\d+(?:\.\d+)?)s old/;
-const HOST = /host[= ](\S+?)[\s),]/;
-/** An interrupted run whose last heartbeat was this long before molab noticed gets both times. */
-const LONG_SILENCE_S = 3600;
-
-const durationOf = (execution: WorkspaceExecutionRow): number | null => {
-  const start = parseInstant(execution.startedAt);
-  const end = parseInstant(execution.finishedAt);
-  return start === null || end === null ? null : Math.max(0, (end - start) / 1000);
-};
-
-const jobNoun = (run: WorkspaceRunRow): string => {
-  const kind = typeof run.parameters.kind === "string" ? run.parameters.kind : "";
-  return /(^|-)md$/.test(kind) ? "MD job" : "job";
-};
-
 /**
- * One sentence of what happened to the run's latest attempt: where molab lost
- * contact, or how the job ended. Product language, never the raw record.
+ * The run as the experiment views see it (`RunFacts`), with each attempt's
+ * error sentence, so its cause is the one `attentionCause` writes.
  */
-export const causeOf = (run: WorkspaceRunRow, status: StatusKey): string => {
-  const attempts = attemptsOf(run);
-  const last = attempts[attempts.length - 1];
-  if (!last) return "";
-  const message = last.errorMessage ?? "";
-  const host = message.match(HOST)?.[1] ?? last.backendMetadata?.host ?? null;
-  const on = host ? ` on ${host}` : "";
-  const seconds = durationOf(last);
-  if (status === "interrupted") {
-    const silence = Number(message.match(HEARTBEAT)?.[1] ?? Number.NaN);
-    const marked = parseInstant(last.finishedAt);
-    if (Number.isFinite(silence) && silence > LONG_SILENCE_S && marked !== null) {
-      const heard = marked - silence * 1000;
-      const start = parseInstant(last.startedAt);
-      const after =
-        start === null ? "" : ` ${formatDuration(Math.max(0, (heard - start) / 1000))} after start`;
-      return `Lost contact${after}${on}. Last heartbeat ${formatDateTime(heard)}; molab marked it interrupted at ${formatClock(marked)}.`;
-    }
-    return seconds === null
-      ? `Lost contact${on}.`
-      : `Lost contact ${formatDuration(seconds)} after start${on}.`;
-  }
-  const after = seconds === null ? "" : ` ${formatDuration(seconds)} after start`;
-  if (/no exit|exit status|never ran/i.test(message))
-    return `The ${jobNoun(run)} exited${after} without recording an exit status. The log may say why.`;
-  const first = message.split("\n")[0]?.trim();
-  return first
-    ? `The ${jobNoun(run)} failed${after}: ${first}`
-    : `The ${jobNoun(run)} failed${after}.`;
+const factsOfRow = (run: WorkspaceRunRow, status: StatusKey): RunFacts => {
+  const summary = runSummaryFromRow(run);
+  const facts = runFacts({
+    ...summary,
+    executionHistory: summary.executionHistory.map((attempt, index) => {
+      const message = run.executions[index]?.errorMessage;
+      return message ? { ...attempt, error: { message } } : attempt;
+    }),
+  });
+  return { ...facts, status };
 };
 
 /**
@@ -183,6 +148,8 @@ export const causeOf = (run: WorkspaceRunRow, status: StatusKey): string => {
  */
 export const attentionItemsOf = (
   rows: readonly WorkspaceRunRow[],
+  /** A run's metric series, once read: the cause then names the step it reached. */
+  seriesOf: (runId: string) => RunSeries | undefined = () => undefined,
 ): { open: AttentionItem[]; resolved: AttentionItem[] } => {
   const items = rows.flatMap((run): AttentionItem[] => {
     const status = runPresentationStatus(run);
@@ -197,7 +164,7 @@ export const attentionItemsOf = (
         status,
         label,
         jobId,
-        cause: causeOf(run, status),
+        cause: attentionCause(factsOfRow(run, status), seriesOf(run.id)),
         rerun,
         resolved: !needsAttention(status, run.attention),
         resolvedAt: parseInstant(run.resolution?.resolvedAt),
