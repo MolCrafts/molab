@@ -14,6 +14,12 @@ export type { RunLogChunkResponse } from "@/api/generated/models/RunLogChunkResp
 export const runsApi = {
   listRuns: (projectId: string, experimentId: string) =>
     RunsService.listRuns(projectId, experimentId),
+  /** Mark a failed or interrupted run resolved (it leaves the open-attention set). */
+  resolveRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.resolveRunRoute(projectId, experimentId, runId),
+  /** Undo a resolution: the run is open again. */
+  reopenRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.reopenRunRoute(projectId, experimentId, runId),
   createScopedRun: (projectId: string, experimentId: string, data: RunCreateRequest) =>
     RunsService.createScopedRun(projectId, experimentId, data),
   getRun: (projectId: string, experimentId: string, runId: string) =>

@@ -69,6 +69,34 @@ export const runHandlers = [
       },
     });
   }),
+  // Mark resolved (POST) and reopen (DELETE): the open-attention set (decision 4).
+  http.post(workspaceRoute(`${BASE}/:runId/resolve`), ({ params }) => {
+    const run = getRun(String(params.runId));
+    if (!run || run.projectId !== params.projectId)
+      return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+    if (run.attention !== "open")
+      return HttpResponse.json({ detail: "Nothing to resolve" }, { status: 409 });
+    const latest = run.executions?.at(-1);
+    setRun({
+      ...run,
+      attention: "resolved",
+      resolution: {
+        executionId: latest?.id ?? "",
+        resolvedAt: new Date().toISOString(),
+        resolvedBy: "you",
+      },
+    });
+    return HttpResponse.json(getRun(run.id));
+  }),
+  http.delete(workspaceRoute(`${BASE}/:runId/resolve`), ({ params }) => {
+    const run = getRun(String(params.runId));
+    if (!run || run.projectId !== params.projectId)
+      return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+    if (run.attention !== "resolved")
+      return HttpResponse.json({ detail: "Not resolved" }, { status: 409 });
+    setRun({ ...run, attention: "open", resolution: null });
+    return HttpResponse.json(getRun(run.id));
+  }),
   http.get(workspaceRoute(`${BASE}/:runId`), ({ params }) => {
     const run = getRun(String(params.runId));
     return run && run.projectId === params.projectId && run.experimentId === params.experimentId

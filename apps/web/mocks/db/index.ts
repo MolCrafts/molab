@@ -13,6 +13,7 @@ import type {
   ApiProjectResponse,
   ApiRunResponse,
 } from "../../src/app/types";
+import { seedDistilMaceLes } from "./distilMaceLes";
 
 /**
  * File tree node structure for mock filesystem
@@ -1219,6 +1220,8 @@ outputs:
     writeFile(`/managed-assets/${asset.id}/payload`, content);
     asset.extra = { ...asset.extra, size: new TextEncoder().encode(content).byteLength };
   }
+  // The real distil-mace-les lab: peo-gen0 and its neighbours (redesign v2 frames).
+  seedDistilMaceLes({ setProject, setExperiment, setRun, createDirectory, writeFile });
 }
 
 /**

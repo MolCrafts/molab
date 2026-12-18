@@ -137,6 +137,8 @@ export const executionSummary = (
   environment: rec.environment ?? {},
   error: rec.error ?? null,
   lastActivityAt: rec.lastActivityAt ?? null,
+  displayStatus: rec.displayStatus ?? null,
+  outcomeReason: rec.outcomeReason ?? null,
 });
 
 export const mapRuns = (
@@ -212,6 +214,9 @@ export const mapRuns = (
           : (run.error?.message ?? null),
       ...(run.ref ? { ref: run.ref } : {}),
       ...(workspaceKey ? { workspaceKey } : {}),
+      attention: run.attention ?? null,
+      resolution: run.resolution ?? null,
+      supersededBy: run.supersededBy ?? null,
     };
   });
   return withRunTitles(mapped);

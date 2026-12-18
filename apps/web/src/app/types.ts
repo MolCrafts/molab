@@ -185,6 +185,18 @@ export interface ExecutionRecordSummary {
    * from the journal and the metrics, so every level shows one Last activity.
    */
   lastActivityAt?: string | null;
+  /** The server's word for the attempt (a ZombieRun failure reads "interrupted"). */
+  displayStatus?: string | null;
+  /** Why a `stopped` attempt stopped ("Reached its step limit…"); null otherwise. */
+  outcomeReason?: string | null;
+}
+
+/** The run that superseded a failed or interrupted one: same system and kind, finished later. */
+export interface RunSupersession {
+  runId: string;
+  /** The rerun's job id(s) as recorded ("6825293,6825294"); format with `formatJobRange`. */
+  jobLabel?: string | null;
+  status: string;
 }
 
 export interface RunSummary {
@@ -215,6 +227,15 @@ export interface RunSummary {
   ref?: string;
   /** Served-workspace key, stamped at expand time. */
   workspaceKey?: string;
+  /**
+   * The open-attention mark: "open" while a failed or interrupted run is not
+   * marked resolved (even when a rerun superseded it), "resolved" after.
+   */
+  attention?: "open" | "resolved" | null;
+  /** Who resolved the run and when; null while open. */
+  resolution?: { executionId: string; resolvedAt: string; resolvedBy: string } | null;
+  /** The rerun that superseded this run, when one did. */
+  supersededBy?: RunSupersession | null;
 }
 
 export interface AssetSummary {
@@ -339,13 +360,15 @@ export type CoreObjectView = "overview" | "executions" | "logs" | "metrics" | "s
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 
+/** An experiment's tabs, in order: Overview · Metrics · Runs · Parameters · Workflow · Knowledge · Assets. */
 export type ExperimentView =
   | "overview"
-  | "workflow"
+  | "metrics"
   | "runs"
   | "parameters"
-  | "notebook"
-  | "products";
+  | "workflow"
+  | "knowledge"
+  | "assets";
 /** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
 export type ProjectView = "overview" | "experiments" | "knowledge" | "assets";
 
