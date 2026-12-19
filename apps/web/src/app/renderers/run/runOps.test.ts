@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import type { MetricRecordSample } from "@/lib/contribution-types";
+import { formatClock, formatDateTime } from "@/lib/format";
 import {
   attemptOrigin,
   attemptSentence,
@@ -175,7 +176,8 @@ describe("an interrupted attempt", () => {
 
   it("names the lost contact, the heartbeat and the last evaluation", () => {
     expect(causeSentence(input)).toBe(
-      "Lost contact after step 71\u2009001 on n239. Last heartbeat 17 Dec 09:41; molab marked it interrupted at 13:15. Last evaluation: step 70\u2009000.",
+      // Wall-clock times in the machine's zone: 17 Dec 09:41 and 13:15 in Stockholm.
+      `Lost contact after step 71\u2009001 on n239. Last heartbeat ${formatDateTime("2026-12-17T08:41:00Z")}; molab marked it interrupted at ${formatClock("2026-12-17T12:15:00Z")}. Last evaluation: step 70\u2009000.`,
     );
   });
 

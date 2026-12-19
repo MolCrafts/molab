@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 import { runsApi } from "@/api";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
+import { formatDateTime } from "@/lib/format";
 import { RunOverview } from "./RunOverview";
 
 afterEach(() => {
@@ -82,7 +83,7 @@ describe("RunOverview", () => {
     const events: string[] = [];
     overview(run(), events);
     const strip = screen.getByLabelText("Run readouts");
-    expect(within(strip).getByText("17 Dec 09:41")).toBeTruthy();
+    expect(within(strip).getByText(formatDateTime("2026-12-17T08:41:00Z"))).toBeTruthy();
     expect(within(strip).getByText("Superseded by a rerun")).toBeTruthy();
     const banner = screen.getByRole("region", { name: "Interrupted, attempt e01" });
     expect(banner.textContent).toContain("Lost contact");
