@@ -8,8 +8,8 @@ import { StatusBadge } from "@/components/workbench/StatusBadge";
 
 import type { JSX } from "react";
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import { formatSpan } from "@/app/components/entity";
 import { statusSpec, toneColor } from "@/app/status/vocabulary";
+import { formatDuration } from "@/lib/format";
 import { jobSeconds, jobVerdict, type Lifetime, lifetime, submissionFacts } from "./job";
 
 const useLayoutStyles = makeStyles({
@@ -143,7 +143,7 @@ export const MolqDuration = ({
 
   const seconds = jobSeconds(record);
   return seconds === null ? null : (
-    <span className={layoutStyles.detail}>{formatSpan(seconds)}</span>
+    <span className={layoutStyles.detail}>{formatDuration(seconds)}</span>
   );
 };
 

@@ -3,6 +3,8 @@
  * `where` conjunction, the `columns` list, and how one cell is printed.
  */
 
+import { formatNumber } from "@/lib/format";
+
 export type WhereOp = "=" | "!=" | "<" | "<=" | ">" | ">=";
 
 export interface WhereCondition {
@@ -109,22 +111,13 @@ export interface Cell {
   numeric: boolean;
 }
 
-/** A number as a table prints it: 2 · 0.5 · 3.75e-5 · 1.50e+6. */
-export const formatNumber = (value: number): string => {
-  if (Number.isInteger(value) && Math.abs(value) < 1e6) return String(value);
-  const abs = Math.abs(value);
-  return abs !== 0 && (abs < 1e-3 || abs >= 1e6)
-    ? value.toExponential(2)
-    : String(Number(value.toPrecision(4)));
-};
-
-/** One cell: numbers right-aligned, a missing value as "—". */
+/** One cell: numbers right-aligned, a missing value blank. */
 export const formatCell = (value: unknown): Cell => {
   if (typeof value === "number" && Number.isFinite(value)) {
     return { text: formatNumber(value), numeric: true };
   }
   if (value === null || value === undefined || value === "" || typeof value === "number") {
-    return { text: "—", numeric: false };
+    return { text: "", numeric: false };
   }
   if (typeof value === "string") return { text: value, numeric: false };
   if (typeof value === "boolean") return { text: String(value), numeric: false };

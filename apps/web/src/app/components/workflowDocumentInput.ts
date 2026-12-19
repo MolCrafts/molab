@@ -4,8 +4,7 @@
  */
 
 export type WorkflowDocumentInputResult =
-  | { ok: true; document: Record<string, unknown> | undefined }
-  | { ok: false; error: string };
+  { ok: true; document: Record<string, unknown> | undefined } | { ok: false; error: string };
 
 const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

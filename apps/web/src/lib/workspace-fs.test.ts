@@ -2,7 +2,10 @@ import { describe, expect, it } from "@rstest/core";
 import type { WorkspaceTreeNode } from "@/app/types";
 import {
   HttpWorkspaceFs,
+  ListdirError,
+  listErrorReason,
   mapDirent,
+  markTreeListError,
   mergeTreeChildren,
   treeRootFromListing,
 } from "@/lib/workspace-fs";
@@ -101,5 +104,33 @@ describe("HttpWorkspaceFs.listdir", () => {
     const root = treeRootFromListing("/home/ws", entries);
     expect(root.id).toBe("workspace-root");
     expect(root.children).toHaveLength(2);
+  });
+});
+
+describe("folders that cannot be listed", () => {
+  const dir = (path: string, children: WorkspaceTreeNode[] = []): WorkspaceTreeNode => ({
+    id: path,
+    name: path.split("/").pop() ?? path,
+    path,
+    kind: "directory",
+    children,
+    sizeBytes: 0,
+    updatedAt: "",
+  });
+
+  it("marks only the folder, and a later listing clears the mark", () => {
+    const root = dir("/w", [dir("/w/a", [dir("/w/a/scratch")]), dir("/w/b")]);
+    const marked = markTreeListError(root, "/w/a/scratch", "permission denied");
+    expect(marked.children[0]?.children[0]?.listError).toBe("permission denied");
+    expect(marked.children[1]).toBe(root.children[1]);
+    const listed = mergeTreeChildren(marked, "/w/a/scratch", []);
+    expect(listed.children[0]?.children[0]?.listError).toBeUndefined();
+  });
+
+  it("words the reason for the row", () => {
+    expect(listErrorReason(new ListdirError(403, "Forbidden"))).toBe("permission denied");
+    expect(listErrorReason(new ListdirError(500, "Disk quota exceeded."))).toBe(
+      "disk quota exceeded",
+    );
   });
 });

@@ -6,8 +6,7 @@
 
 import { Tooltip } from "@fluentui/react-components";
 import { type JSX, useEffect, useState } from "react";
-import { formatDateTime } from "@/lib/datetime";
-import { formatRelative } from "@/lib/format-time";
+import { formatDateTime, formatRelative } from "@/lib/format";
 
 const TICK_MS = 30_000;
 

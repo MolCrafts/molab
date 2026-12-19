@@ -12,7 +12,7 @@ import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { DataTable, type DataTableColumn, EmptyState } from "@/app/components/entity";
 import type { RendererSnapshot } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { formatRelative } from "@/lib/format-time";
+import { formatRelative } from "@/lib/format";
 import { CreateDocDialog, type CreateDocInput } from "@/plugins/knowledge/CreateDocDialog";
 import { runsForHost } from "@/plugins/knowledge/docTemplates";
 import { hostLabel } from "@/plugins/knowledge/hostLabel";
@@ -96,9 +96,9 @@ export const ProjectKnowledge = ({
     }
   };
 
-  const Quiet = ({ children }: { children: string }): JSX.Element => (
-    <span className={layoutStyles.quiet} title={children}>
-      {children}
+  const quiet = (text: string): JSX.Element => (
+    <span className={layoutStyles.quiet} title={text}>
+      {text}
     </span>
   );
 
@@ -113,17 +113,17 @@ export const ProjectKnowledge = ({
         </span>
       ),
     },
-    { key: "class", header: "Class", cell: (doc) => <Quiet>{doc.cls}</Quiet> },
+    { key: "class", header: "Class", cell: (doc) => quiet(doc.cls) },
     {
       key: "where",
       header: "Where",
-      cell: (doc) => <Quiet>{hostLabel(snapshot, doc.hostPath ?? "")}</Quiet>,
+      cell: (doc) => quiet(hostLabel(snapshot, doc.hostPath ?? "")),
     },
     {
       key: "updated",
       header: "Updated",
       align: "right",
-      cell: (doc) => <Quiet>{formatRelative(doc.updatedAt ?? null)}</Quiet>,
+      cell: (doc) => quiet(formatRelative(doc.updatedAt ?? null)),
     },
   ];
 

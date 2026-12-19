@@ -1,8 +1,6 @@
 import {
   Button,
   Caption1Strong,
-  createFocusOutlineStyle,
-  Divider,
   Menu,
   MenuDivider,
   MenuItem,
@@ -14,21 +12,14 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import {
-  type ComponentType,
-  Fragment,
-  type JSX,
-  type ReactNode,
-  type SVGProps,
-  useEffect,
-  useRef,
-} from "react";
-import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { type ComponentType, Fragment, type ReactNode, type SVGProps } from "react";
 import type { TreeNodeAction } from "@/app/panels/TreeView";
 
 const useStyles = makeStyles({
   current: { boxShadow: `inset 3px 0 ${tokens.colorBrandStroke1}` },
   destination: { display: "grid", justifyItems: "center" },
+  // A section kept on the rail but not open yet (Dashboard during the redesign): 38 % ink.
+  unavailable: { opacity: 0.38 },
   rail: {
     width: "44px",
     boxSizing: "border-box",
@@ -40,6 +31,7 @@ const useStyles = makeStyles({
     flexShrink: 0,
     backgroundColor: tokens.colorNeutralBackground2,
   },
+  spacer: { flexGrow: 1 },
   footer: { marginTop: "auto", display: "grid", gap: tokens.spacingVerticalXS },
   column: {
     display: "flex",
@@ -57,14 +49,6 @@ const useStyles = makeStyles({
   },
   actions: { display: "flex", alignItems: "center" },
   body: { minHeight: 0, flexGrow: 1, overflow: "auto" },
-  group: { minHeight: 0, flexGrow: 1 },
-  separator: {
-    height: tokens.strokeWidthThick,
-    position: "relative",
-    backgroundColor: tokens.colorNeutralStroke1,
-    ":focus-visible": { backgroundColor: tokens.colorBrandStroke1 },
-    ...createFocusOutlineStyle(),
-  },
 });
 export interface LeftIconRailItem {
   id: string;
@@ -74,6 +58,8 @@ export interface LeftIconRailItem {
   separatorBefore?: boolean;
   /** Hover / focus intent: start loading this section before click. */
   onIntent?: () => void;
+  /** Shown but not selectable; the tooltip says why. */
+  disabledReason?: string;
 }
 
 export interface LeftIconRailProps {
@@ -84,6 +70,8 @@ export interface LeftIconRailProps {
   footer?: LeftIconRailItem | null;
   /** Controls above the footer item (the account menu). */
   footerSlot?: ReactNode;
+  /** Controls below the footer item, at the very foot of the rail (Help). */
+  tailSlot?: ReactNode;
   ariaLabel?: string;
   className?: string;
 }
@@ -94,21 +82,33 @@ export function LeftIconRail({
   onSelect,
   footer,
   footerSlot,
+  tailSlot,
   ariaLabel = "Activity bar",
   className,
 }: LeftIconRailProps) {
   const styles = useStyles();
-  const itemButton = ({ id, label, icon: Icon, onIntent }: LeftIconRailItem) => (
-    <div className={mergeClasses(styles.destination, id === activeId && styles.current)}>
-      <Tooltip content={label} relationship="label" positioning="after">
+  const itemButton = ({ id, label, icon: Icon, onIntent, disabledReason }: LeftIconRailItem) => (
+    <div
+      className={mergeClasses(
+        styles.destination,
+        id === activeId && !disabledReason && styles.current,
+        disabledReason && styles.unavailable,
+      )}
+    >
+      <Tooltip
+        content={disabledReason ? `${label}: ${disabledReason}` : label}
+        relationship="label"
+        positioning="after"
+      >
         <Button
           appearance="subtle"
-          aria-pressed={id === activeId}
+          aria-pressed={id === activeId && !disabledReason}
           aria-label={label}
+          disabledFocusable={Boolean(disabledReason)}
           icon={<Icon width={20} height={20} />}
           onClick={() => onSelect(id)}
-          onPointerEnter={onIntent}
-          onFocus={onIntent}
+          onPointerEnter={disabledReason ? undefined : onIntent}
+          onFocus={disabledReason ? undefined : onIntent}
         />
       </Tooltip>
     </div>
@@ -121,13 +121,15 @@ export function LeftIconRail({
     >
       {items.map((item) => (
         <Fragment key={item.id}>
-          {item.separatorBefore && <Divider />}
+          {/* The secondary group sits at the foot, with no rule above it (frames). */}
+          {item.separatorBefore && <div aria-hidden className={styles.spacer} />}
           {itemButton(item)}
         </Fragment>
       ))}
       <div className={styles.footer}>
         {footerSlot}
         {footer && itemButton(footer)}
+        {tailSlot}
       </div>
     </nav>
   );
@@ -154,7 +156,7 @@ export function LeftExplorer({
 }: LeftExplorerProps) {
   const styles = useStyles();
   const column = (
-    <div className={mergeClasses(styles.column, className)}>
+    <div className={mergeClasses(styles.column, className)} data-testid="explorer">
       <header className={styles.header}>
         <Caption1Strong as="h2">{title}</Caption1Strong>
         {actions && <div className={styles.actions}>{actions}</div>}
@@ -180,83 +182,5 @@ export function LeftExplorer({
         </MenuList>
       </MenuPopover>
     </Menu>
-  );
-}
-export interface ExplorerDockProps {
-  /** The explorer column; takes whatever height the dock leaves it. */
-  children: ReactNode;
-  /** The surface pinned below it, resizable and persisted across sessions. */
-  dock: ReactNode;
-  /**
-   * Panel-group id. Products namespace it so two docks in one app — or two
-   * apps in one browser origin — do not share a persisted height.
-   */
-  id?: string;
-  /** Storage key for the persisted split. Defaults to `${id}.size`. */
-  autoSaveId?: string;
-  /**
-   * Fold the dock to its header (`collapsedSize`) without unmounting the
-   * explorer above it; the persisted split is left alone while folded.
-   */
-  collapsed?: boolean;
-  collapsedSize?: string;
-}
-
-export function ExplorerDock({
-  children,
-  dock,
-  id = "explorer-dock",
-  autoSaveId,
-  collapsed = false,
-  collapsedSize = "32px",
-}: ExplorerDockProps): JSX.Element {
-  const styles = useStyles();
-  const saved = useDefaultLayout({
-    id: `${autoSaveId ?? id}.v4`,
-    panelIds: ["explorer", "dock"],
-    onlySaveAfterUserInteractions: true,
-  });
-  const panel = usePanelRef();
-  const expandedSize = useRef<string>(
-    saved.defaultLayout?.dock ? `${saved.defaultLayout.dock}%` : "160px",
-  );
-  useEffect(() => {
-    // Constraints register with the group after the panel commits.
-    const frame = requestAnimationFrame(() =>
-      panel.current?.resize(collapsed ? collapsedSize : expandedSize.current),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [collapsed, collapsedSize, panel]);
-  return (
-    <Group
-      id={id}
-      orientation="vertical"
-      className={styles.group}
-      defaultLayout={collapsed ? undefined : saved.defaultLayout}
-      onLayoutChanged={(layout, meta) => {
-        if (!collapsed && meta.isUserInteraction) {
-          expandedSize.current = `${layout.dock}%`;
-          saved.onLayoutChanged(layout, meta);
-        }
-      }}
-    >
-      <Panel id="explorer" minSize="88px">
-        {children}
-      </Panel>
-      <Separator
-        aria-label="Resize pinned items"
-        disabled={collapsed}
-        className={styles.separator}
-      />
-      <Panel
-        id="dock"
-        panelRef={panel}
-        defaultSize={collapsed ? collapsedSize : "160px"}
-        minSize={collapsed ? collapsedSize : "88px"}
-        maxSize={collapsed ? collapsedSize : "70%"}
-      >
-        {dock}
-      </Panel>
-    </Group>
   );
 }

@@ -20,12 +20,7 @@ const useStyles = makeStyles({
   skeleton: { display: "grid", gap: tokens.spacingVerticalS },
 });
 export type WorkbenchOperationKind =
-  | "idle"
-  | "loading"
-  | "empty"
-  | "running"
-  | "success"
-  | "disabled";
+  "idle" | "loading" | "empty" | "running" | "success" | "disabled";
 
 export interface WorkbenchOperationStateProps {
   kind: WorkbenchOperationKind;

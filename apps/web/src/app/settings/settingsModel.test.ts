@@ -12,10 +12,6 @@ describe("categoryFromPath", () => {
     expect(categoryFromPath("/settings", known)).toBe("appearance");
     expect(categoryFromPath("/settings/nope", known)).toBe("appearance");
   });
-
-  it("keeps the old ui-plugins link working", () => {
-    expect(categoryFromPath("/settings/ui-plugins", known)).toBe("plugins");
-  });
 });
 
 describe("matchesQuery", () => {

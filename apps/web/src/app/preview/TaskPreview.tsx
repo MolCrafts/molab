@@ -6,14 +6,13 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { formatSpan } from "@/app/components/entity/gauges/scale";
 import { entityMeta } from "@/app/entities/kinds";
 import { experimentPath } from "@/app/entities/paths";
 import { executionJournalQueryOptions, journalRefetchInterval } from "@/app/state/entityQueries";
 import { statusWord } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
-
+import { formatDuration } from "@/lib/format";
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 import { KindIcon, PreviewFrame, PreviewKV, PreviewLink, PreviewSubhead } from "./PreviewFrame";
@@ -122,7 +121,8 @@ export const TaskPreview = ({
   const status = target.kind === "task" ? (node.status ?? "pending") : null;
   const start = node.startedAt ? Date.parse(node.startedAt) : null;
   const end = node.finishedAt ? Date.parse(node.finishedAt) : null;
-  const took = start !== null && end !== null ? formatSpan(Math.max(0, end - start) / 1000) : null;
+  const took =
+    start !== null && end !== null ? formatDuration(Math.max(0, end - start) / 1000) : null;
   const inputs = Object.entries(node.params ?? node.config ?? {}).slice(0, 6);
 
   return (

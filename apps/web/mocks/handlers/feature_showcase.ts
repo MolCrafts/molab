@@ -12,7 +12,7 @@ import type { EntityCard } from "@/api/generated/models/EntityCard";
 import { deleteFile, getAsset, getExperiment, getFile, getProject, getRun, writeFile } from "../db";
 import { lineageLinks, lineageNotes } from "../db/knowledge-lineage";
 import { showcaseHistoryHandlers } from "./knowledge-history";
-import { showcaseKnowledgeEdges } from "./knowledge-links";
+import { showcaseKnowledgeEdges, showcaseNarrative } from "./knowledge-links";
 import { createKnowledgeRelationHandlers } from "./knowledge-relations";
 import { workspaceRoute } from "./workspaceRoute";
 
@@ -129,6 +129,28 @@ for (const [cls, name, excerpt, hostPath] of [
     links: [],
   };
   notes.set(relPath, note);
+}
+
+// distil-mace-les: the project Goal and the scaling Plan the redesign frames show.
+for (const note of [
+  {
+    cls: "Goal",
+    name: "goal",
+    relPath: "projects/distil-mace-les/knowledges/goal.md",
+    hostPath: "projects/distil-mace-les",
+    excerpt: "A PiNet2 potential for EC/EMC 3:7 w/w that reproduces MACE-LES-S at 363 K",
+    body: "# A PiNet2 potential for EC/EMC 3:7 w/w that reproduces MACE-LES-S at 363 K\n\n## Outcome\n\nA distilled PiNet2 model whose 363 K density and RDFs match the MACE-LES-S teacher.\n",
+  },
+  {
+    cls: "Plan",
+    name: "scaling-plan",
+    relPath: "projects/distil-mace-les/experiments/scaling/knowledges/scaling-plan.md",
+    hostPath: "projects/distil-mace-les/experiments/scaling",
+    excerpt: "GAFF timings on ecemc_80, ecemc_160 and ecemc_640.",
+    body: "# Scaling plan\n\nGAFF timings on ecemc_80, ecemc_160 and ecemc_640.\n",
+  },
+]) {
+  notes.set(note.relPath, { ...note, status: "active", tags: [], links: [] });
 }
 
 // L10: one document stored as HTML — prose in <molab-markdown>, components as elements.
@@ -314,9 +336,14 @@ const showcaseTimes = (relPath: string): { updatedAt: string; createdAt: string 
   };
 };
 
+/** The server's display title: the first H1, else the name (mock records carry no `title`). */
+const noteTitle = (note: ShowcaseNote): string =>
+  /^#\s+(.+)$/m.exec(note.body ?? "")?.[1]?.trim() || note.name;
+
 const noteSummary = (note: ShowcaseNote) => ({
   cls: note.cls ?? "Note",
   name: note.name,
+  title: noteTitle(note),
   relPath: note.relPath,
   hostPath: note.hostPath,
   excerpt: note.excerpt,
@@ -435,6 +462,7 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",
@@ -510,6 +538,7 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",

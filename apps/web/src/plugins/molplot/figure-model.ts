@@ -45,7 +45,12 @@ export interface FigureSeries {
   /** Every point has a measured wall clock. */
   timed: boolean;
   replayedFrom: readonly string[];
+  /** The `<key>_sd` companion of the same file, drawn as this series' ± sd. */
+  spread?: readonly ScalarPoint[];
 }
+
+/** How a line is drawn: a line (train), or dots with error bars on a thin line (eval). */
+export type LineMark = "line" | "errdot";
 
 export interface PanelLine {
   id: string;
@@ -55,7 +60,38 @@ export interface PanelLine {
   /** Dash pattern index; 0 is solid. */
   dash: number;
   series: FigureSeries;
+  /** Defaults to "line"; `eval/…` series are "errdot". */
+  mark?: LineMark;
 }
+
+/** An evaluation is a set of measurements: dots with error bars, not a trace. */
+export const markOf = (key: string): LineMark =>
+  /(^|\/)eval(\/|_|$)/i.test(key) ? "errdot" : "line";
+
+const SPREAD_SUFFIX = /_(sd|std)$/;
+
+/**
+ * Fold each `<key>_sd` series into `<key>` of the same file (its ± sd band or
+ * error bars). An `_sd` series without its base stays a series of its own.
+ */
+export const foldSpreads = (series: readonly FigureSeries[]): FigureSeries[] => {
+  const byId = new Map(series.map((item) => [`${item.file}\u0000${item.key}`, item]));
+  const folded = new Set<string>();
+  const spreads = new Map<string, readonly ScalarPoint[]>();
+  for (const item of series) {
+    if (!SPREAD_SUFFIX.test(item.key)) continue;
+    const base = `${item.file}\u0000${item.key.replace(SPREAD_SUFFIX, "")}`;
+    if (!byId.has(base)) continue;
+    spreads.set(base, item.points);
+    folded.add(item.id);
+  }
+  return series
+    .filter((item) => !folded.has(item.id))
+    .map((item) => {
+      const spread = spreads.get(`${item.file}\u0000${item.key}`);
+      return spread ? { ...item, spread } : item;
+    });
+};
 
 export interface PanelModel {
   id: string;
@@ -154,21 +190,27 @@ interface Paint {
   seriesColor: (id: string) => string;
 }
 
-const byFile = (paint: Paint) => (series: FigureSeries, dash: number) => ({
-  id: series.id,
-  label: paint.labels.get(series.id) ?? series.key,
-  color: paint.fileColor(series.file),
-  dash,
-  series,
-});
+const byFile =
+  (paint: Paint) =>
+  (series: FigureSeries, dash: number): PanelLine => ({
+    id: series.id,
+    label: paint.labels.get(series.id) ?? series.key,
+    color: paint.fileColor(series.file),
+    dash,
+    series,
+    mark: markOf(series.key),
+  });
 
-const bySeries = (paint: Paint) => (series: FigureSeries) => ({
-  id: series.id,
-  label: paint.labels.get(series.id) ?? series.key,
-  color: paint.seriesColor(series.id),
-  dash: 0,
-  series,
-});
+const bySeries =
+  (paint: Paint) =>
+  (series: FigureSeries): PanelLine => ({
+    id: series.id,
+    label: paint.labels.get(series.id) ?? series.key,
+    color: paint.seriesColor(series.id),
+    dash: 0,
+    series,
+    mark: markOf(series.key),
+  });
 
 const quantityPanels = (series: readonly FigureSeries[], paint: Paint): PanelModel[] =>
   bucket(series, (item) => item.key).map(([key, items]) => ({
@@ -230,11 +272,12 @@ const nonePanel = (series: readonly FigureSeries[], paint: Paint): PanelModel[] 
 
 /** The series of the checked files, as panels for one Group by choice. */
 export const groupPanels = (
-  series: readonly FigureSeries[],
+  drawn: readonly FigureSeries[],
   groupBy: GroupBy,
   colors: ReadonlyMap<string, string>,
-  labels: ReadonlyMap<string, string> = fileLabels([...new Set(series.map((s) => s.file))]),
+  labels: ReadonlyMap<string, string> = fileLabels([...new Set(drawn.map((s) => s.file))]),
 ): PanelModel[] => {
+  const series = foldSpreads(drawn);
   const order = new Map(series.map((item, index) => [item.id, index]));
   const paint: Paint = {
     labels: seriesLabels(series),
@@ -264,4 +307,86 @@ export const legendOf = (
       seen.set(line.id, { id: line.id, label: line.label, color: line.color });
   }
   return [...seen.values()];
+};
+
+/** Each key once, in the order the records first name it. */
+export const writtenKeys = (
+  sources: readonly { records: readonly { k: string }[] }[],
+): string[] => [...new Set(sources.flatMap((source) => source.records.map((record) => record.k)))];
+
+/** Dataset splits a key may be prefixed with: `train/F_RMSE`, `eval/F_RMSE`. */
+const SPLIT = /^(train|eval|val|valid|validation|test)\/(.+)$/i;
+const SPLIT_ORDER = ["", "train", "val", "valid", "validation", "eval", "test"];
+
+/** A key's split and quantity: `eval/F_RMSE` → ["eval", "F_RMSE"]; no split → [null, key]. */
+export const splitOf = (key: string): [string | null, string] => {
+  const match = SPLIT.exec(key);
+  return match ? [match[1] as string, match[2] as string] : [null, key];
+};
+
+/**
+ * One panel per quantity with its splits overlaid (a run's Metrics tab): train
+ * as a line on its ± sd band, eval as dots with error bars, in the file's colour
+ * (one file: the single-series ink). A key with no split keeps a panel of its own.
+ */
+/**
+ * The panels that draw a curve. A series of one point beside curves is a
+ * summary the run derived (`eval/F_RMSE_drop_over_window`, written once at
+ * the end), not a trace: it is no panel of its own. A run that wrote only
+ * single values keeps them, so its page is not empty.
+ */
+export const curvePanels = (panels: readonly PanelModel[]): PanelModel[] => {
+  const curve = (panel: PanelModel): boolean =>
+    panel.lines.some((line) => line.series.points.length > 1);
+  return panels.some(curve) ? panels.filter(curve) : [...panels];
+};
+
+export const splitPanels = (
+  drawn: readonly FigureSeries[],
+  colors: ReadonlyMap<string, string>,
+  labels: ReadonlyMap<string, string> = fileLabels([...new Set(drawn.map((s) => s.file))]),
+  /** Keys in the order the files wrote them: panels follow it (F RMSE before E RMSE). */
+  written: readonly string[] = [],
+): PanelModel[] => {
+  const series = foldSpreads(drawn);
+  const files = new Set(series.map((item) => item.file));
+  const first = (key: string): number => {
+    const index = written.indexOf(key);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const buckets = bucket(series, (item) => splitOf(item.key)[1])
+    .map(([quantity, items], index) => ({
+      quantity,
+      items,
+      index,
+      at: Math.min(...items.map((item) => first(item.key))),
+    }))
+    .sort((a, b) => a.at - b.at || a.index - b.index);
+  return buckets.map(({ quantity, items }) => {
+    const split = items.some((item) => splitOf(item.key)[0] !== null);
+    // Training first, then what it is measured against: the legend reads in that order.
+    const rank = (item: FigureSeries): number =>
+      SPLIT_ORDER.indexOf((splitOf(item.key)[0] ?? "").toLowerCase());
+    return {
+      id: `split:${quantity}`,
+      title: split ? quantity : (items[0]?.key ?? quantity),
+      unit: sharedUnit(items),
+      note: replayNote(items),
+      normalised: false,
+      lines: [...items]
+        .sort((a, b) => rank(a) - rank(b))
+        .map((item) => {
+          const name = splitOf(item.key)[0] ?? item.key;
+          return {
+            id: item.id,
+            label:
+              files.size > 1 ? `${name} · ${labels.get(item.file) ?? baseName(item.file)}` : name,
+            color: colors.get(item.file) ?? PALETTE[0],
+            dash: 0,
+            series: item,
+            mark: markOf(item.key),
+          };
+        }),
+    };
+  });
 };

@@ -8,9 +8,11 @@ import type { RunResponse } from "../../../src/api/generated/models/RunResponse"
 import {
   getAllProjects,
   getExperimentsByProject,
+  getFile,
   getRunsByExperiment,
   resetDatabase,
 } from "../../db";
+import { DISTIL_PROJECT } from "../../db/distilMaceLesData";
 import { handlers } from "../index";
 
 Reflect.set(globalThis, "location", new URL("http://localhost/"));
@@ -54,6 +56,9 @@ describe("offline showcase contracts", () => {
               const content = await request(
                 `${path}/runs/${run.id}/executions/${execution.id}/assets/${asset.id}/content`,
               );
+              // distil-mace-les lists the lab's products at their real size; only 6852861's
+              // figure carries bytes, so the others answer 404.
+              if (project.id === DISTIL_PROJECT.id && content.status === 404) continue;
               expect((await content.arrayBuffer()).byteLength).toBe(asset.size);
             }
           }
@@ -152,7 +157,16 @@ describe("offline showcase contracts", () => {
   it("covers knowledge classes, search, harvest, task registry and notebook export", async () => {
     const knowledge = await json<{ notes: Array<{ cls: string }> }>("/knowledge");
     expect(new Set(knowledge.notes.map((n) => n.cls))).toEqual(
-      new Set(["Note", "Finding", "Observation", "Report", "Plan", "Literature", "Hypothesis"]),
+      new Set([
+        "Note",
+        "Finding",
+        "Observation",
+        "Report",
+        "Plan",
+        "Literature",
+        "Hypothesis",
+        "Goal",
+      ]),
     );
     const search = await json<{ hits: unknown[] }>("/knowledge/search?q=energy");
     expect(search.hits.length).toBeGreaterThan(0);
@@ -216,5 +230,59 @@ describe("offline showcase contracts", () => {
     ).toContain("data:");
     const history = await json<unknown[]>("/history");
     expect(history.length).toBeGreaterThan(10);
+  });
+
+  it("carries distil-mace-les as the lab has it, plus the two state examples beside it", async () => {
+    const project = DISTIL_PROJECT.id;
+    const experiments = getExperimentsByProject(project);
+    expect(experiments).toHaveLength(8);
+    const runs = experiments.flatMap((exp) => getRunsByExperiment(exp.id));
+    expect(runs).toHaveLength(29);
+    const shown = (run: Pick<RunResponse, "executions">) => run.executions?.at(-1)?.displayStatus;
+    const counts = Object.fromEntries(
+      ["succeeded", "stopped", "cancelled", "interrupted", "failed"].map((status) => [
+        status,
+        runs.filter((run) => shown(run) === status).length,
+      ]),
+    );
+    expect(counts).toEqual({ succeeded: 18, stopped: 5, cancelled: 3, interrupted: 2, failed: 1 });
+    expect(runs.filter((run) => run.supersededBy)).toHaveLength(3);
+    // 6852861 (stopped): its logs, metrics with units and wall clocks, and its figure's bytes.
+    const peo = experiments.find((exp) => exp.name === "peo-gen0");
+    const stopped = runs.find((run) => run.id === "01a283a3-fe59-75f7-b469-71646efab807");
+    const path = `/projects/${project}/experiments/${peo?.id}/runs/${stopped?.id}/executions/e02`;
+    const outputs = await json<ExecutionOutputsResponse>(`${path}/outputs`);
+    const [figure] = outputs.assets ?? [];
+    expect(figure?.title).toBe("peo_dp25_n4-teacher-md-and-training.png");
+    const bytes = await request(`${path}/assets/${figure?.id}/content`);
+    expect((await bytes.arrayBuffer()).byteLength).toBe(figure?.size);
+    const states = getExperimentsByProject("state-examples").flatMap((exp) =>
+      getRunsByExperiment(exp.id),
+    );
+    expect(states.map(shown).sort()).toEqual(["queued", "running"]);
+    // Each example reads as its moment: 6852861's e01 started 10:54:53 UTC and the
+    // moment is 11:50 UTC, so it began about 55 m ago, never in the future.
+    const running = states.find((run) => shown(run) === "running");
+    const startedAt = Date.parse(running?.executions?.[0]?.startedAt ?? "");
+    const ago = (Date.now() - startedAt) / 60_000;
+    expect(ago).toBeGreaterThan(54);
+    expect(ago).toBeLessThan(57);
+  });
+
+  it("serves the teacher MD densities at 250, 363 and 473 K only (573 K never ran)", () => {
+    const teacher = getExperimentsByProject(DISTIL_PROJECT.id)
+      .flatMap((exp) => getRunsByExperiment(exp.id))
+      .filter((run) => run.parameters?.kind === "teacher-md");
+    const keys = new Set(
+      teacher.flatMap((run) =>
+        (run.executions ?? []).flatMap((execution) =>
+          (getFile(`/${run.path}/executions/${execution.id}/metrics.mlp.jsonl`)?.content ?? "")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => (JSON.parse(line) as { k: string }).k),
+        ),
+      ),
+    );
+    expect([...keys].sort()).toEqual(["rho/T250", "rho/T363a", "rho/T363b", "rho/T473"]);
   });
 });

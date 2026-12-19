@@ -1,7 +1,7 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import type { ComponentType, JSX, ReactNode } from "react";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
-import { EditorActions } from "@/app/shell/editorActions";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EntityTabBar, EntityTabContent, type EntityTabItem, EntityTabs } from "./EntityTabs";
 
@@ -225,6 +225,11 @@ interface EntityPageProps {
 
   /** Body rendered when ``tabs`` is omitted. */
   children?: ReactNode;
+  /**
+   * No title row: the breadcrumb already names the page (workspace pages such
+   * as Runs). The title still names the region for assistive technology.
+   */
+  headerless?: boolean;
 }
 
 export const EntityPage = ({
@@ -240,14 +245,15 @@ export const EntityPage = ({
   onActiveTabChange,
   tabsTrailing,
   children,
+  headerless = false,
 }: EntityPageProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
   // One heading for the page. Actions stay on the editor tab row.
   return (
     <section aria-label={titleTooltip ?? title} className={layoutStyles.entityPageColumn}>
-      <EditorActions>{actions}</EditorActions>
-      {tabs?.length ? (
+      <WorkspaceDocumentActions>{actions}</WorkspaceDocumentActions>
+      {tabs?.length || headerless ? (
         afterTitle
       ) : (
         <EntityHeader

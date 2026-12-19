@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
-import { experimentPath, legacyCompareRedirect, projectPath, runPath } from "@/app/entities/paths";
+import { experimentPath, projectPath, runPath } from "@/app/entities/paths";
 import {
   buildSelectionFromLocation,
   getSelectionPath,
@@ -107,12 +107,6 @@ describe("experiment navigation", () => {
     );
   });
 
-  it("redirects legacy compare URLs to /compare", () => {
-    expect(legacyCompareRedirect("/runs", "tab=compare")).toBe("/compare");
-    expect(legacyCompareRedirect("/projects/p/experiments/e/compare", "")).toBe("/compare");
-    expect(legacyCompareRedirect("/runs", "")).toBeNull();
-  });
-
   it("parses route-backed experiment tabs", () => {
     expect(
       buildSelectionFromLocation(
@@ -123,13 +117,22 @@ describe("experiment navigation", () => {
     expect(
       buildSelectionFromLocation("/experiments/e%2F1/parameters", new URLSearchParams()),
     ).toEqual({ objectType: "experiment", objectId: "e/1", experimentView: "parameters" });
-    // The Structures view deep-links too (audit X1: it used to land on the empty editor).
+    // Every tab deep-links: Metrics, Knowledge and Assets too.
+    for (const view of ["metrics", "knowledge", "assets"] as const) {
+      expect(
+        buildSelectionFromLocation(
+          `/projects/p%201/experiments/e%2F1/${view}`,
+          new URLSearchParams(),
+        ),
+      ).toEqual({ objectType: "experiment", objectId: "e/1", experimentView: view });
+    }
+    // The old view names are gone, not redirected.
     expect(
       buildSelectionFromLocation(
-        "/projects/p%201/experiments/e%2F1/products",
+        "/projects/p%201/experiments/e%2F1/notebook",
         new URLSearchParams(),
       ),
-    ).toEqual({ objectType: "experiment", objectId: "e/1", experimentView: "products" });
+    ).toBeNull();
   });
 
   it("routes workflow selections into their owning experiment", () => {

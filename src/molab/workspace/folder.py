@@ -259,12 +259,14 @@ class Folder:
         return self._kind
 
     @property
-    def metadata(self) -> FolderMetadata:
+    def folder_metadata(self) -> FolderMetadata:
+        """The kind-uniform view every folder has; an entity's own record is its ``metadata``."""
         return self._metadata
 
     @property
-    def folder_metadata(self) -> FolderMetadata:
-        return self._metadata
+    def id(self) -> str:
+        """This folder's id; an entity answers with its own record's id."""
+        return self._metadata.id
 
     def _disk(self) -> FileSystem:
         """The disk this location lives on (walks to the workspace root)."""
@@ -421,8 +423,7 @@ class Folder:
         found = self.ancestor(kind)
         if found is None:
             return ""
-        ident = getattr(found, "id", None)
-        return str(ident) if ident else found.metadata.id
+        return found.id
 
     # ── Index filename ───────────────────────────────────────────────────
     #
@@ -792,7 +793,7 @@ class Folder:
         display names stay on :meth:`_find_folder`.
         """
         for child in self.list_folders(cls=cls):
-            if child.metadata.id == entity_id:
+            if child.id == entity_id:
                 return child
         return None
 

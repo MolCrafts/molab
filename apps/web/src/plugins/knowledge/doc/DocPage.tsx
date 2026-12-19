@@ -7,11 +7,11 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { ArrowLeftRegular, ArrowRightRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { type JSX, useMemo, useRef, useState } from "react";
 import type { NoteDetailResponse } from "@/api/generated/models/NoteDetailResponse";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { knowledgePath } from "@/app/entities/paths";
-import { EditorActions } from "@/app/shell/editorActions";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { RendererSnapshot } from "@/app/types";
 
@@ -308,7 +308,7 @@ export const DocPage = ({
 
   return (
     <DocContextProvider value={context}>
-      <EditorActions>
+      <WorkspaceDocumentActions>
         <DocActions
           relPath={note.relPath}
           cls={cls}
@@ -322,7 +322,7 @@ export const DocPage = ({
           snapshot={snapshot}
           writable={writable}
         />
-      </EditorActions>
+      </WorkspaceDocumentActions>
       {leave}
       <div className={layoutStyles.docPageColumn}>
         {draft.error ? (

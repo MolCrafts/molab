@@ -34,7 +34,9 @@ describe("UnitMeter", () => {
 describe("DurationRange", () => {
   it("names the spread for assistive tech, not just the median", () => {
     const html = renderWorkbench(<DurationRange seconds={[60, 120, 180, 240, 3600]} />);
-    expect(html.getByRole("figure", { name: /Fastest 1m.*median 3m.*slowest 1h/ })).toBeDefined();
+    expect(
+      html.getByRole("figure", { name: /Fastest 1 m.*median 3 m.*slowest 1 h/ }),
+    ).toBeDefined();
   });
 
   it("draws nothing for an empty sample", () => {

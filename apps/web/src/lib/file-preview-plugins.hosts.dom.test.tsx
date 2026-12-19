@@ -26,6 +26,11 @@ const asset: AssetSummary = {
   sizeBytes: 5,
 };
 
+const BytesPreview = ({ content, bytes }: { content: string; bytes?: Uint8Array }) => (
+  <output>{bytes ? Array.from(bytes).join(",") : `text:${content}`}</output>
+);
+const LengthPreview = ({ content }: { content: string }) => <output>{content.length}</output>;
+
 beforeEach(() => {
   filePreviewPluginRegistry.clear();
   filePreviewPluginRegistry.register({
@@ -33,9 +38,7 @@ beforeEach(() => {
     name: "Binary preview",
     extensions: [".dcd"],
     payload: "bytes",
-    Component: ({ content, bytes }) => (
-      <output>{bytes ? Array.from(bytes).join(",") : `text:${content}`}</output>
-    ),
+    Component: BytesPreview,
   });
 });
 
@@ -109,7 +112,7 @@ describe("file preview hosts", () => {
       name: "Whole preview",
       extensions: [".custom"],
       whole: true,
-      Component: ({ content }) => <output>{content.length}</output>,
+      Component: LengthPreview,
     });
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },

@@ -6,8 +6,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { type JSX, useMemo } from "react";
-
-import { formatSpan, quantile, spanScale } from "./scale";
+import { formatDuration } from "@/lib/format";
+import { quantile, spanScale } from "./scale";
 import { RANGE_HEIGHT, rangeSpec } from "./vega/instrumentSpecs";
 import { OverviewChart } from "./vega/OverviewChart";
 
@@ -42,30 +42,30 @@ export const DurationRange = ({ seconds, className }: DurationRangeProps): JSX.E
           part: "whisker",
           from: min,
           to: max,
-          tip: `Fastest ${formatSpan(min)} · slowest ${formatSpan(max)}`,
+          tip: `Fastest ${formatDuration(min)} · slowest ${formatDuration(max)}`,
         },
         {
           key: "box",
           part: "box",
           from: low,
           to: high,
-          tip: `Middle half ${formatSpan(low)} – ${formatSpan(high)}`,
+          tip: `Middle half ${formatDuration(low)} – ${formatDuration(high)}`,
         },
         {
           key: "median",
           part: "median",
           from: median,
           to: median,
-          tip: `Median ${formatSpan(median)}`,
+          tip: `Median ${formatDuration(median)}`,
         },
       ],
     };
   }, [summary]);
   if (!summary) return null;
   const { axis, min, max, low, high, median } = summary;
-  const label = `Fastest ${formatSpan(min)}, middle half ${formatSpan(low)} to ${formatSpan(
+  const label = `Fastest ${formatDuration(min)}, middle half ${formatDuration(low)} to ${formatDuration(
     high,
-  )}, median ${formatSpan(median)}, slowest ${formatSpan(max)}`;
+  )}, median ${formatDuration(median)}, slowest ${formatDuration(max)}`;
   return (
     <OverviewChart
       label={label}

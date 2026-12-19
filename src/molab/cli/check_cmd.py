@@ -88,7 +88,9 @@ def check_hook_cmd() -> None:
     """Answer an agent hook: its event as JSON on stdin, the hook's answer as JSON on stdout.
 
     The whole of a hook is ``molab check hook``. Exit 1 when the event cannot
-    be read, which an agent reports without blocking anything.
+    be read, which an agent reports without blocking anything. When the check
+    itself fails, the answer is one line for the user (``systemMessage``) and
+    exit 0: never a traceback, and the session is not blocked by molab's own fault.
     """
     import sys
 
@@ -107,6 +109,9 @@ def check_hook_cmd() -> None:
     except (OSError, ValueError, TypeError, KeyError) as exc:
         err_console.print(f"[red]Error:[/red] cannot read stop record: {exc}")
         raise typer.Exit(1) from None
+    except Exception as exc:  # the checker itself failed: say so in one line
+        first = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+        said = {"systemMessage": f"molab could not check this session's files: {first}"}
     if said is not None:
         print(json.dumps(said, ensure_ascii=False))
 

@@ -55,7 +55,7 @@ describe("baseline and parameter rows", () => {
     expect(parameterRows(self, siblings, baseline)).toEqual([
       { key: "driver", value: "ase", role: "swept", differs: false },
       { key: "timestep_fs", value: "2 fs", role: "swept", differs: true },
-      { key: "steps", value: "500 000", role: "fixed", differs: false },
+      { key: "steps", value: "500\u2009000", role: "fixed", differs: false },
     ]);
   });
 });

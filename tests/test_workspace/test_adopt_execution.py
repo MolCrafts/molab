@@ -1,7 +1,8 @@
 """Adopting an attempt that ran outside molab (``Run.adopt_execution``).
 
 A finished scheduler job is recorded as a sealed attempt with its real
-times, and its bytes are renamed — never copied — into the attempt.
+times. Its products, job files and log are moved into the attempt (renamed
+on one filesystem); its source files are copied and stay where they are.
 """
 
 from __future__ import annotations
@@ -86,6 +87,31 @@ def test_a_refused_adoption_moves_everything_back_and_writes_nothing(run, arm):
     assert (arm / "out" / "nve.csv").is_file()
     assert run.executions == []
     assert not run.execution_dir("e01").exists()
+
+
+def test_files_on_another_filesystem_are_moved_in(run, arm, monkeypatch):
+    """Regression: adopting from /tmp failed with ``OSError: [Errno 18] Invalid
+    cross-device link`` because the move was a bare ``Path.rename``."""
+    import errno
+    import os
+
+    rename = os.rename
+
+    def cross_device(src, dst) -> None:
+        if str(src).startswith(str(arm)) or str(dst).startswith(str(arm)):
+            raise OSError(errno.EXDEV, "Invalid cross-device link", str(src))
+        rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", cross_device)
+
+    run.adopt_execution(
+        started_at=T0, finished_at=T1, products={"nve": arm / "out"}, log=arm / "run.log"
+    )
+
+    attempt = run.execution_dir("e01")
+    assert (attempt / "out" / "nve" / "nve.csv").read_text() == "t,E\n0,1\n"
+    assert (attempt / "run.log").read_text() == "TARGET REACHED\n"
+    assert not (arm / "out").exists() and not (arm / "run.log").exists()
 
 
 def test_a_missing_source_is_refused_before_anything_moves(run, arm):
@@ -220,3 +246,86 @@ class TestObserved:
         (attempt,) = run.executions
         assert attempt.observed is True
         assert "observed" not in self._record(run, attempt.id)
+
+
+def test_a_source_on_another_filesystem_is_refused_before_anything_moves(run, arm, monkeypatch):
+    """A rename cannot cross filesystems; the refusal names the file instead of an OSError mid-way."""
+    import molab.workspace.execution_repository as repo
+
+    real = repo._device
+    monkeypatch.setattr(repo, "_device", lambda p: -1 if Path(p) == arm / "run.log" else real(p))
+
+    with pytest.raises(ValueError, match="another filesystem"):
+        run.adopt_execution(
+            started_at=T0, finished_at=T1, products={"nve": arm / "out"}, log=arm / "run.log"
+        )
+
+    assert (arm / "out" / "nve.csv").exists() and (arm / "run.log").exists()
+    assert run.executions == []
+
+
+PARAMS = {"pot": "fp32", "seed": 0}
+
+
+class TestAdoptRun:
+    """``Experiment.adopt_run``: the run for a job's parameters, and no leftovers."""
+
+    @pytest.fixture
+    def experiment(self, tmp_path):
+        if shutil.which("git") is None:
+            pytest.skip("git is not installed")
+        from molab.workspace.history import GitHistory
+
+        ws = Workspace(tmp_path / "lab", name="lab")
+        ws.materialize()
+        GitHistory(ws.root).init()
+        return ws.add_project("p").add_experiment("e")
+
+    def test_a_failed_adoption_leaves_no_run_and_a_retry_takes_the_name(self, experiment, arm):
+        """Regression: a failed ``runs adopt --params`` left its new run behind (a
+        committed RunDefined with no attempt), and each retry made ``<name>-2``."""
+        twice = {"nve": [arm / "out" / "nve.csv", arm / "out" / "nve.csv"]}
+
+        with pytest.raises(FileExistsError):
+            experiment.adopt_run(
+                dict(PARAMS),
+                lambda run: run.adopt_execution(started_at=T0, finished_at=T1, products=twice),
+            )
+
+        assert experiment.list_runs() == []
+        root = Path(str(experiment.project.workspace.root))
+        last = subprocess.run(
+            ["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True
+        ).stdout
+        assert last == "RunDeleted: pot=fp32_seed=0 (adopt failed)\n"
+
+        run, record, created = experiment.adopt_run(
+            dict(PARAMS),
+            lambda run: run.adopt_execution(
+                started_at=T0, finished_at=T1, products={"nve": arm / "out"}
+            ),
+        )
+
+        assert created and record.id == "e01"
+        assert Path(str(run.resolve())).name == "pot=fp32_seed=0"
+
+    def test_a_run_with_no_attempt_is_reused(self, experiment, arm):
+        made = experiment.add_run(params=dict(PARAMS))
+
+        run, _record, created = experiment.adopt_run(
+            dict(PARAMS), lambda run: run.adopt_execution(started_at=T0, finished_at=T1)
+        )
+
+        assert run.id == made.id and not created
+        assert [r.id for r in experiment.list_runs()] == [made.id]
+
+    def test_a_run_that_got_its_attempt_is_kept_when_a_later_step_fails(self, experiment, arm):
+        def adopt_then_fail(run):
+            run.adopt_execution(started_at=T0, finished_at=T1, products={"nve": arm / "out"})
+            raise RuntimeError("asset registration failed")
+
+        with pytest.raises(RuntimeError):
+            experiment.adopt_run(dict(PARAMS), adopt_then_fail)
+
+        [run] = experiment.list_runs()
+        assert (run.execution_dir("e01") / "out" / "nve" / "nve.csv").is_file()

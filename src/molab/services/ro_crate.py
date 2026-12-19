@@ -44,6 +44,9 @@ _STATUS: Final = {
     "failed": "http://schema.org/FailedActionStatus",
     "cancelled": "http://schema.org/FailedActionStatus",
     "interrupted": "http://schema.org/FailedActionStatus",
+    # Finished, goal not met: the action completed; whether it converged is
+    # the attempt's ``outcome_reason``, not a failure.
+    "stopped": "http://schema.org/CompletedActionStatus",
 }
 
 Entity = dict[str, Any]

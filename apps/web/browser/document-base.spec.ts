@@ -24,7 +24,7 @@ for (const { colorScheme, width, height } of [
     });
     expect(theme.font).toContain("Segoe UI");
     expect(theme.background).toBe(
-      colorScheme === "dark" ? "rgb(41, 41, 41)" : "rgb(255, 255, 255)",
+      colorScheme === "dark" ? "rgb(31, 31, 31)" : "rgb(255, 255, 255)",
     );
     const body = page.locator("body");
     await expect(body).toHaveCSS("font-family", theme.font);
@@ -59,7 +59,10 @@ for (const { colorScheme, width, height } of [
     });
 
     await page.goto("/projects");
-    const opener = page.getByRole("button", { name: "New project", exact: true });
+    // The side bar's opener: the Dashboard tab stays open in the editor beside it.
+    const opener = page
+      .getByTestId("explorer")
+      .getByRole("button", { name: "New project", exact: true });
     await page.getByRole("treeitem", { name: "Protein Folding", exact: true }).waitFor();
     const openerFont = await opener.evaluate((el) => getComputedStyle(el).fontFamily);
     await opener.click();
@@ -72,14 +75,13 @@ for (const { colorScheme, width, height } of [
     await dialog.getByRole("textbox", { name: "Name" }).fill("Spectroscopy");
     await dialog.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("treeitem", { name: "Spectroscopy", exact: true }).press("Enter");
-    const heading = page.getByRole("heading", { name: "No experiments" });
+    // States board, "Project · no experiments": what to do, the command, one action.
+    const heading = page.getByRole("heading", { name: "No experiments yet" });
     await expect(heading).toBeVisible();
     const empty = heading.locator("..");
     await expect(empty.getByRole("button", { name: "New experiment" })).toBeVisible();
+    await expect(empty.getByText("molab experiment create NAME -p Spectroscopy")).toBeVisible();
     await expect(empty.locator(".fui-Badge")).toHaveCount(0);
-    const steps = page.getByRole("list", { name: "First steps" }).getByRole("listitem");
-    await expect(steps).toHaveText(["Create an experiment", "Add a workflow", "Start a run"]);
-    await expect(steps.first()).toHaveAttribute("aria-current", "step");
   });
 }
 
@@ -89,7 +91,9 @@ test("C3.7 Markdown keeps its heading hierarchy and list markers in the file pre
   await page.goto("/workspace?file=%2FREADME.md&fileKind=markdown");
   const source = page.getByRole("textbox", { name: "Editor content" });
   await source.focus();
-  await source.press("Control+End");
+  // Monaco binds "end of document" to Cmd+Down on Apple keyboards and Ctrl+End elsewhere.
+  const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform));
+  await source.press(apple ? "Meta+ArrowDown" : "Control+End");
   await page.keyboard.insertText("\n\n- Spectrometer\n\n1. Calibrate");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const heading = page.getByRole("heading", { name: "Molab Workspace" });

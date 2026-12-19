@@ -33,13 +33,13 @@ import {
   SplitHorizontalRegular,
 } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type JSX, Suspense, useCallback, useMemo, useState } from "react";
 import { workspaceApi } from "@/api";
 import { apiErrorMessage } from "@/api/errors";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { fileEditorMark } from "@/app/shell/dirtyEditors";
-import { EditorActions } from "@/app/shell/editorActions";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import {
   fileKeys,
@@ -344,7 +344,7 @@ const FileEditor = ({
 
   return (
     <div className={layoutStyles.column}>
-      <EditorActions>{actions}</EditorActions>
+      <WorkspaceDocumentActions>{actions}</WorkspaceDocumentActions>
       {error ? (
         <ErrorBar
           sentence="Could not save the file."

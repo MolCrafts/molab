@@ -21,6 +21,25 @@ export interface WorkspaceExecutionRow {
   backendMetadata: Record<string, string>;
   /** A live attempt's newest task event or metric record (server-read); null once sealed. */
   lastActivityAt?: string | null;
+  /** The server's display status (a ZombieRun failure reads "interrupted"). */
+  displayStatus?: string | null;
+  /** Why a stopped attempt stopped. */
+  outcomeReason?: string | null;
+}
+
+/** Who marked a failed or interrupted run resolved, and when. */
+export interface RunResolution {
+  executionId: string;
+  resolvedAt: string;
+  resolvedBy: string;
+}
+
+/** The rerun of the same system and kind that finished after this run. */
+export interface RunSupersededBy {
+  runId: string;
+  /** Its job id(s), comma-joined ("6825293,6825294"). */
+  jobLabel: string;
+  status: string;
 }
 
 export interface RunStatusSummary {
@@ -66,6 +85,12 @@ export interface WorkspaceRunRow {
   parameters: Record<string, unknown>;
   createdAt: string;
   executions: WorkspaceExecutionRow[];
+  /** The run's display status, as the server reads it. */
+  displayStatus?: string | null;
+  /** Open until someone marks a failed or interrupted run resolved (owner decision 4). */
+  attention?: "open" | "resolved" | null;
+  resolution?: RunResolution | null;
+  supersededBy?: RunSupersededBy | null;
 }
 
 export interface WorkspaceRunsStats {
@@ -82,8 +107,8 @@ export interface WorkspaceRunsResponse {
   truncated: boolean;
 }
 
-/** How recently a run started (or was created): the Started facet. */
-export type RunsStartedWindow = "24h" | "7d";
+/** How recently a run's latest attempt finished: the Finished facet (absent: any time). */
+export type RunsFinishedWindow = "24h" | "7d";
 
 export interface WorkspaceRunsFilters {
   projectId?: string[];
@@ -92,7 +117,7 @@ export interface WorkspaceRunsFilters {
   cluster?: string[];
   target?: string[];
   status?: string[];
-  started?: RunsStartedWindow[];
+  finished?: RunsFinishedWindow;
   /** The filter bar's free tokens (`driver:ase timestep_fs>1 nve`), as `runsFilter` reads them. */
   q?: string;
   limit?: number;

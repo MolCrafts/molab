@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { shortcut } from "../src/app/shell/keys";
 import { accessibilityViolations } from "./axe";
 
 import { bounds } from "./bounds";
@@ -29,11 +30,15 @@ for (const { theme, viewport } of acceptance) {
       await skip.focus();
       await skip.press("Enter");
       await expect(row).toBeFocused();
-      const badge = row.locator(".fui-Badge");
+      // The row names its state by its glyph, at least body-small in size.
+      const status = row.getByRole("img").first();
+      await expect(status).toHaveAccessibleName(
+        /^(Running|Queued|Interrupted|Failed|Stopped|Cancelled|Succeeded)$/,
+      );
       expect(
-        await badge.evaluate(
+        await status.evaluate(
           (el) =>
-            parseFloat(getComputedStyle(el).fontSize) /
+            el.getBoundingClientRect().height /
             parseFloat(getComputedStyle(el).getPropertyValue("--fontSizeBase200")),
         ),
       ).toBeGreaterThanOrEqual(1);
@@ -95,7 +100,8 @@ for (const { theme, viewport } of acceptance) {
       await page.goto("/");
       const message = page.getByRole("region", { name: "Workspace problems" }).getByRole("alert");
       await expect(message.getByText("Runs are unavailable.", { exact: true })).toBeVisible();
-      await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
+      // States board, "Status bar · offline": the bar says Offline and keeps retrying.
+      await expect(page.getByText("Offline", { exact: true })).toBeVisible();
       await expect(page.getByText(/Synced just now/i)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "No runs yet" })).toHaveCount(0);
       await expect(message.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
@@ -160,19 +166,15 @@ for (const { theme, viewport } of acceptance) {
       page,
     }) => {
       await page.goto("/knowledge");
-      const trigger = page.getByRole("button", { name: "Search knowledge", exact: true });
-      await trigger.click();
-      const input = page.getByRole("textbox", { name: "Search knowledge" });
+      const input = page.getByRole("searchbox", { name: "Find a document" });
       await input.fill("zzznomatch");
       await expect(page.getByText("No document matches “zzznomatch”.")).toBeVisible();
-      const anchor = await bounds(trigger);
       const field = await bounds(input);
-      expect(field.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
-      const sidebar = await bounds(trigger.locator("xpath=ancestor::aside[1]"));
+      const sidebar = await bounds(input.locator("xpath=ancestor::aside[1]"));
       expect(field.x).toBeGreaterThanOrEqual(sidebar.x);
       expect(field.x + field.width).toBeLessThanOrEqual(sidebar.x + sidebar.width);
-      await input.press("Escape");
       await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+      await expect(input).toHaveValue("");
       await expect(page.getByRole("heading", { name: "No matching documents" })).toHaveCount(0);
     });
 
@@ -202,8 +204,9 @@ for (const { theme, viewport } of acceptance) {
       await page.keyboard.press("Control+Shift+P");
       const option = page.getByRole("option", { name: /Close editor/ });
       const hint = option.locator("kbd");
-      await expect(hint).toHaveAccessibleName("Alt+W");
-      await expect(hint.locator("span")).toHaveText(["Alt", "W"]);
+      const binding = shortcut("alt+w", await page.evaluate(() => navigator.platform));
+      await expect(hint).toHaveAccessibleName(binding);
+      await expect(hint.locator("span")).toHaveText(binding.split("+"));
       const offset = await hint.evaluate((el) => {
         const parent = el.closest('[role="option"]');
         if (!parent) throw new Error("Shortcut is outside its command option");
@@ -217,7 +220,6 @@ for (const { theme, viewport } of acceptance) {
     });
 
     for (const [path, title] of [
-      ["/compare", "Nothing to compare"],
       ["/settings?q=zzz", "No setting matches “zzz”."],
       ["/runs?q=zzz", "No run matches “zzz”."],
     ]) {

@@ -4,9 +4,7 @@ import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGra
 import { knowledgeLineage } from "./knowledge-map";
 
 export type KnowledgeAuditCode =
-  | "missing-reference"
-  | "unresolved-contradiction"
-  | "verdict-evidence-review";
+  "missing-reference" | "unresolved-contradiction" | "verdict-evidence-review";
 
 export interface KnowledgeAuditIssue {
   id: string;

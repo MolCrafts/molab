@@ -10,17 +10,14 @@ const useLayoutStyles = makeStyles({
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorNeutralForeground1,
   },
+  // A view's count is a quiet number after its name, "Assets 0" (frames 211:6742, 213:6558).
   caption: {
-    marginLeft: "4px",
-    minWidth: "16px",
-    borderRadius: tokens.borderRadiusCircular,
-    backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: "4px",
-    textAlign: "center",
+    marginLeft: tokens.spacingHorizontalSNudge,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightRegular,
     fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground3,
   },
 });
 
@@ -38,7 +35,7 @@ export function ViewLabel({
     <>
       {label}
       {dirty && <span role="img" aria-label="Unsaved" className={styles.unsaved} />}
-      {count ? <span className={styles.caption}>{count}</span> : null}
+      {count === undefined ? null : <span className={styles.caption}>{count}</span>}
     </>
   );
 }

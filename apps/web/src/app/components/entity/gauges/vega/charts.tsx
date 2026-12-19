@@ -6,10 +6,10 @@
 import { type JSX, type ReactNode, useMemo } from "react";
 
 import { CHART_GROUPS, type ChartGroupId } from "@/app/status/vocabulary";
-
+import { formatDuration } from "@/lib/format";
 import type { BreakdownGroup } from "../../Encodings";
 import { useStatusColors } from "../../InstrumentChart";
-import { formatSpan, spanScale, stackLanes, type TimeBucket } from "../scale";
+import { spanScale, stackLanes, type TimeBucket } from "../scale";
 import {
   ACTIVITY_HEIGHT,
   activitySpec,
@@ -244,7 +244,7 @@ export const durationRows = (series: readonly DurationSeries[], colors: Colors) 
       // Lanes alternate around the row's centre line, a tenth of a row apart (±4 lanes stay inside it).
       row: gorder + (lanes[index] ?? 0) * 0.1,
       color: point.status ? colors[point.status] : "transparent",
-      tip: `${point.label} · ${formatSpan(point.seconds)}`,
+      tip: `${point.label} · ${formatDuration(point.seconds)}`,
     }));
   });
   const groups = series.map((item) => (typeof item.label === "string" ? item.label : item.id));

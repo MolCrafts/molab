@@ -155,7 +155,8 @@ class Workspace(Folder):
         self._parent = None
         self._name = entity_meta.id
         self._kind = WORKSPACE_ROOT_KIND
-        self._root_path: Path = Path(resolved_raw)
+        root = Path(resolved_raw)
+        self._root_path = root
         self._metadata = FolderMetadata(
             id=entity_meta.id,
             name=entity_meta.name,
@@ -169,14 +170,14 @@ class Workspace(Folder):
         # Entity-specific state — ``root`` is :class:`molab.Path` for both
         # local and remote workspaces; wrap with :class:`pathlib.Path` at
         # genuine-local-I/O sites.
-        self.root: Path = self._root_path
+        self.root: Path = root
         self._entity_metadata: WorkspaceMetadata = entity_meta
 
     # ── Folder hooks ─────────────────────────────────────────────────────
 
     def resolve(self) -> Path:
         """Workspace IS its own on-disk dir; no parent nesting."""
-        return self._root_path
+        return self.root
 
     @classmethod
     def from_disk(cls, child_dir: PathArg, parent: Folder) -> Workspace:
@@ -367,7 +368,7 @@ class Workspace(Folder):
     # ── Properties (entity-specific) ─────────────────────────────────────
 
     @property
-    def metadata(self) -> WorkspaceMetadata:  # type: ignore[override]
+    def metadata(self) -> WorkspaceMetadata:
         """Workspace-entity metadata (shadows :attr:`Folder.metadata`).
 
         :attr:`Folder.folder_metadata` still returns the kind-uniform

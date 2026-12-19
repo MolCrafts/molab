@@ -168,12 +168,11 @@ class PrefetchWarning:
 class IndexProgress:
     """Live remote-index progress for the status bar.
 
-    *counting* — recursive total is still being computed.
     *fetching* — ``done/total`` advance as files are force-fetched.
     *done* / *error* — terminal.
     """
 
-    phase: str = "idle"  # idle | counting | fetching | done | error
+    phase: str = "idle"  # idle | fetching | done | error
     total: int = 0
     done: int = 0
     message: str = ""

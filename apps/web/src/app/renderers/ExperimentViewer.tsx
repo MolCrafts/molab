@@ -1,16 +1,18 @@
 /**
- * The experiment page (Figma L03): views Overview · Runs (n) · Params ·
- * Workflow · Notebook, a rule, then Assets. Overview and Runs are the two
- * templates every entity level shares (`OverviewTemplate`, `ExploreTemplate`),
- * with runs as their children. The state's primary action and ⋯ sit at the
- * right of the editor tab row. The Runs filters live in the URL — the text
- * (`…/runs?filter=status:failed,interrupted`) and a parameter with one of its
- * values (`&param=alpha&value=2`) — so the Overview can open exactly the runs
- * it counts and a link keeps what was narrowed.
+ * The experiment page: Overview · Metrics · Runs N · Parameters N · Workflow ·
+ * Knowledge N · Assets N. The ⋯ menu sits at the right of the tab row.
+ *
+ * Compare is a mode of Metrics: `…/metrics?compare=a,b,c` shows only those
+ * runs (see `compareInMetrics.ts`). The Runs narrowing lives in the URL too —
+ * the filter text (`?filter=kind:train-monitor`), the status checkboxes
+ * (`&status=failed,interrupted`), the Kind and System menus and the grouping
+ * (`&group=kind`) — so the Overview and Parameters can open exactly the runs
+ * they count, and a link keeps what was narrowed.
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
 import {
   BeakerRegular,
+  DataLineRegular,
   DocumentTextRegular,
   FlowRegular,
   LibraryRegular,
@@ -22,22 +24,21 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { experimentsApi } from "@/api";
-import { activeNeedsAuth, shouldShowFailure } from "@/api/errors";
-import { useCompareSet } from "@/app/compare";
-import { activeWorkspace, itemFromRunSummary } from "@/app/compare/entries";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
 import { EmptyState, EntityPage } from "@/app/components/entity";
-import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
-import { experimentPath } from "@/app/entities/paths";
+import { experimentPath, runPath } from "@/app/entities/paths";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { usePreview } from "@/app/preview/PreviewContext";
-import type { PreviewTarget } from "@/app/preview/target";
-import { ExperimentStructures } from "@/app/renderers/ExperimentStructures";
+import { ExperimentStructures, useExperimentAssets } from "@/app/renderers/ExperimentStructures";
 import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
+import { COMPARE_PARAM, comparedRunIds } from "@/app/renderers/experiment/compareInMetrics";
 import { ExperimentEditorActions } from "@/app/renderers/experiment/ExperimentEditorActions";
+import { ExperimentMetrics } from "@/app/renderers/experiment/ExperimentMetrics";
 import { ExperimentOverview } from "@/app/renderers/experiment/ExperimentOverview";
-import { ExperimentParams } from "@/app/renderers/experiment/ExperimentParams";
-import { ExperimentRuns } from "@/app/renderers/experiment/ExperimentRunsPanel";
+import { ExperimentParams, parameterCount } from "@/app/renderers/experiment/ExperimentParams";
+import { ExperimentRuns, type RunsNarrowing } from "@/app/renderers/experiment/ExperimentRunsPanel";
+import { factsOf } from "@/app/renderers/experiment/experimentOverviewModel";
+import { RecordJobDialog } from "@/app/renderers/experiment/RecordJobDialog";
 import { UnboundWorkflow } from "@/app/renderers/experiment/UnboundWorkflow";
 import { runLabel } from "@/app/runs/runTitle";
 import { isEditorDirty, useDirtyEditors } from "@/app/shell/dirtyEditors";
@@ -50,7 +51,7 @@ import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
-import { ExperimentNotebook } from "@/plugins/knowledge/ExperimentNotebook";
+import { ExperimentNotebook, useHostDocs } from "@/plugins/knowledge/ExperimentNotebook";
 import { isPluginEnabled, usePluginPreferencesGeneration } from "@/plugins/preferences";
 
 const useLayoutStyles = makeStyles({
@@ -79,12 +80,45 @@ const WorkflowGraphViewer = lazy(() =>
 
 const VIEWS: readonly ExperimentView[] = [
   "overview",
+  "metrics",
   "runs",
   "parameters",
   "workflow",
-  "notebook",
-  "products",
+  "knowledge",
+  "assets",
 ];
+
+/** URL params of the Runs narrowing; every other param is left alone. */
+const NARROWING_PARAMS = {
+  filter: "filter",
+  statuses: "status",
+  kind: "kind",
+  system: "system",
+  group: "group",
+} as const;
+
+const narrowingOf = (params: URLSearchParams): RunsNarrowing => ({
+  filter: params.get("filter") ?? "",
+  statuses: (params.get("status") ?? "").split(",").filter(Boolean),
+  kind: params.get("kind"),
+  system: params.get("system"),
+  group: params.get("group"),
+});
+
+const narrowingSearch = (
+  narrowing: Partial<RunsNarrowing>,
+  base = new URLSearchParams(),
+): URLSearchParams => {
+  const params = new URLSearchParams(base);
+  for (const [field, name] of Object.entries(NARROWING_PARAMS) as [keyof RunsNarrowing, string][]) {
+    if (!(field in narrowing)) continue;
+    const value = narrowing[field];
+    const text = Array.isArray(value) ? value.join(",") : (value ?? "");
+    if (text) params.set(name, String(text));
+    else params.delete(name);
+  }
+  return params;
+};
 
 export const ExperimentViewer = ({
   selection,
@@ -98,10 +132,10 @@ export const ExperimentViewer = ({
   const layoutStyles = useLayoutStyles();
 
   const [sweepOpen, setSweepOpen] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const preview = usePreview();
-  const compare = useCompareSet();
   // `?run=new` (a Preview's New run) opens the dialog once, then leaves the URL.
   const [searchParams, setSearchParams] = useSearchParams();
   const [createRunOpen, setCreateRunOpen] = useState(false);
@@ -126,6 +160,7 @@ export const ExperimentViewer = ({
   const experimentId = selection.objectId;
   const experiment = snapshot.experiments.find((e) => e.id === experimentId);
   const projectId = experiment?.projectId || "";
+  const projectName = snapshot.projects.find((item) => item.id === projectId)?.name ?? projectId;
   // A view this page does not have (an old link) opens the Overview.
   const askedView = selection.objectType === "experiment" ? selection.experimentView : undefined;
   const activeTab: ExperimentView = askedView && VIEWS.includes(askedView) ? askedView : "overview";
@@ -144,61 +179,34 @@ export const ExperimentViewer = ({
     () => snapshot.runs.filter((r) => r.experimentId === experimentId),
     [snapshot.runs, experimentId],
   );
-  const {
-    query: scopeRuns,
-    rows: scopeRows,
-    truncated,
-  } = useScopeRuns({ experimentId }, Boolean(experimentId) && activeTab === "overview");
-
-  const compareScope = useMemo(() => {
-    const ws = activeWorkspace(snapshot.workspaces);
-    if (!ws) return null;
-    return {
-      workspaceKey: ws.key,
-      workspaceLabel: ws.label,
-      projectName: snapshot.projects.find((project) => project.id === projectId)?.name ?? projectId,
-      experimentName: experiment?.name ?? experimentId,
-    };
-  }, [snapshot.workspaces, snapshot.projects, projectId, experiment?.name, experimentId]);
-
-  const compareRuns = useCallback(
-    (picked: readonly RunSummary[]) => {
-      if (!compareScope) return;
-      compare.addMany(picked.map((run) => itemFromRunSummary(run, compareScope)));
-      navigate("/compare");
-    },
-    [compare, compareScope, navigate],
+  const facts = useMemo(() => factsOf(runs), [runs]);
+  const assets = useExperimentAssets(runs);
+  const knowledge = useHostDocs(experiment?.path ?? "");
+  const experimentName = useCallback(
+    (id: string) => snapshot.experiments.find((item) => item.id === id)?.name ?? id,
+    [snapshot.experiments],
   );
 
-  const filter = searchParams.get("filter") ?? "";
-  const setFilter = (next: string): void =>
-    setSearchParams(
-      (previous) => {
-        const params = new URLSearchParams(previous);
-        if (next) params.set("filter", next);
-        else params.delete("filter");
-        return params;
-      },
-      { replace: true },
-    );
-  const parameter = searchParams.get("param");
-  const parameterValue = searchParams.get("value");
-  const setParameterFilter = (nextParameter: string | null, nextValue: string | null): void =>
-    setSearchParams(
-      (previous) => {
-        const params = new URLSearchParams(previous);
-        if (nextParameter) params.set("param", nextParameter);
-        else params.delete("param");
-        if (nextParameter && nextValue !== null) params.set("value", nextValue);
-        else params.delete("value");
-        return params;
-      },
-      { replace: true },
-    );
-  const openRuns = (next?: string): void => {
+  const narrowing = narrowingOf(searchParams);
+  const setNarrowing = (next: Partial<RunsNarrowing>): void =>
+    setSearchParams((previous) => narrowingSearch(next, previous), { replace: true });
+  const openRuns = (next: Partial<RunsNarrowing> = {}): void => {
+    const query = narrowingSearch(next).toString();
     const base = experimentPath(projectId, experimentId, "runs");
-    navigate(next ? `${base}?${new URLSearchParams({ filter: next })}` : base);
+    navigate(query ? `${base}?${query}` : base);
   };
+
+  const compared = activeTab === "metrics" ? comparedRunIds(searchParams) : [];
+  const setCompared = (ids: readonly string[]): void =>
+    setSearchParams(
+      (previous) => {
+        const params = new URLSearchParams(previous);
+        if (ids.length > 0) params.set(COMPARE_PARAM, ids.join(","));
+        else params.delete(COMPARE_PARAM);
+        return params;
+      },
+      { replace: ids.length > 0 },
+    );
 
   const handleDelete = async (): Promise<void> => {
     if (!projectId) return;
@@ -247,58 +255,24 @@ export const ExperimentViewer = ({
   const { runsComplete } = experimentRunCompleteness(experiment, runs.length);
   const workflowDirty = isEditorDirty(dirtyEditors, experimentPath(projectId, experimentId));
 
-  const needsAuth = activeNeedsAuth(snapshot.workspaces);
-  const overviewError = shouldShowFailure(scopeRuns.error, {
-    fetching: scopeRuns.isFetching,
-    needsAuth,
-  })
-    ? scopeRuns.error instanceof Error
-      ? scopeRuns.error.message
-      : "Could not load experiment activity"
-    : null;
-
-  const previewRun = (run: RunSummary | string): void => {
-    const target = typeof run === "string" ? runs.find((item) => item.id === run) : run;
+  const previewRun = (run: RunSummary): void =>
     preview.preview({
       kind: "run",
-      runId: typeof run === "string" ? run : run.id,
+      runId: run.id,
       projectId,
       experimentId,
-      ...(target ? { label: runLabel(target) } : {}),
+      label: runLabel(run),
     });
-  };
+  const openRun = (runId: string): void =>
+    preview.open({ kind: "run", runId, projectId, experimentId });
 
-  const previewTargetOf = (runId: string): PreviewTarget => ({
-    kind: "run",
-    runId,
-    projectId,
-    experimentId,
-  });
-  const openRun = (runId: string): void => preview.open(previewTargetOf(runId));
-
-  const overview = overviewError ? (
-    <ErrorBar sentence="Could not load experiment activity." detail={overviewError} />
-  ) : !runsComplete && runs.length === 0 ? (
+  const loadingRuns = !runsComplete && runs.length === 0;
+  const loading = (
     <WorkbenchOperationState
       kind="loading"
       density="compact"
       title="Loading runs…"
       skeletonRows={3}
-    />
-  ) : (
-    <ExperimentOverview
-      experiment={experiment}
-      runs={runs}
-      rows={scopeRows}
-      partial={truncated || !runsComplete}
-      hasWorkflow={hasWorkflow}
-      taskLabels={(workflowGraph?.task_configs ?? []).map((task) => task.label || task.id)}
-      onOpenRuns={openRuns}
-      onPreviewRun={previewRun}
-      onOpenRun={openRun}
-      previewTargetOf={previewTargetOf}
-      onOpenWorkflow={() => setEntityTab("workflow")}
-      onNewRun={() => setCreateRunOpen(true)}
     />
   );
 
@@ -307,44 +281,68 @@ export const ExperimentViewer = ({
       value: "overview",
       label: "Overview",
       icon: PulseRegular,
-      content: overview,
-    },
-    {
-      value: "runs",
-      label: "Runs",
-      icon: TableRegular,
-      count: runs.length,
-      content: (
-        <ExperimentRuns
+      content: loadingRuns ? (
+        loading
+      ) : (
+        <ExperimentOverview
           runs={runs}
-          experimentId={experimentId}
-          filter={filter}
-          onFilterChange={setFilter}
-          parameter={parameter}
-          value={parameterValue}
-          onParameterChange={setParameterFilter}
-          onNewRun={() => setCreateRunOpen(true)}
-          onPreview={previewRun}
-          onOpen={(run, background) =>
-            preview.open({ kind: "run", runId: run.id, projectId, experimentId }, { background })
-          }
-          compareDisabledReason={
-            compareScope ? null : "No served workspace to attribute these runs to."
-          }
-          onCompare={compareRuns}
+          facts={facts}
+          onOpenRuns={openRuns}
+          onOpenRun={openRun}
+          onOpenWorkflow={() => setEntityTab("workflow")}
+          onRecordJob={() => setRecordOpen(true)}
           onChanged={onRefresh}
         />
       ),
     },
     {
+      value: "metrics",
+      label: "Metrics",
+      icon: DataLineRegular,
+      content: loadingRuns ? (
+        loading
+      ) : (
+        <ExperimentMetrics
+          runs={runs}
+          facts={facts}
+          compared={compared}
+          onCompareChange={setCompared}
+        />
+      ),
+    },
+    {
+      value: "runs",
+      label: "Runs",
+      icon: TableRegular,
+      count: loadingRuns ? undefined : runs.length,
+      content: loadingRuns ? (
+        loading
+      ) : (
+        <ExperimentRuns
+          runs={runs}
+          facts={facts}
+          narrowing={narrowing}
+          onNarrowingChange={setNarrowing}
+          experimentName={experimentName}
+          onPreview={previewRun}
+          onOpen={(run) => openRun(run.id)}
+          onOpenMetrics={(run) => navigate(runPath(projectId, experimentId, run.id, "metrics"))}
+        />
+      ),
+    },
+    {
       value: "parameters",
-      label: "Params",
+      label: "Parameters",
       icon: OptionsRegular,
+      count: parameterCount(facts),
       content: (
         <ExperimentParams
-          onNewRun={() => setCreateRunOpen(true)}
           experiment={experiment}
           runs={runs}
+          facts={facts}
+          onGroupRuns={(key) => openRuns({ group: key })}
+          onFilterRuns={(filter) => openRuns({ filter })}
+          onOpenRun={openRun}
           onSweep={() => setSweepOpen(true)}
         />
       ),
@@ -377,8 +375,9 @@ export const ExperimentViewer = ({
         </Suspense>
       ) : workflowPluginEnabled ? (
         <UnboundWorkflow
-          projectName={snapshot.projects.find((item) => item.id === projectId)?.name ?? projectId}
+          projectName={projectName}
           experimentName={experiment.name}
+          runCount={runs.length}
         />
       ) : (
         <div className={layoutStyles.emptyFrame}>
@@ -387,9 +386,13 @@ export const ExperimentViewer = ({
       ),
     },
     {
-      value: "notebook",
-      label: "Notebook",
+      value: "knowledge",
+      label: "Knowledge",
       icon: DocumentTextRegular,
+      count:
+        (knowledge.loading && knowledge.docs.length === 0) || knowledge.error
+          ? undefined
+          : knowledge.docs.length,
       content: (
         <div className={layoutStyles.column}>
           <ExperimentNotebook
@@ -400,17 +403,13 @@ export const ExperimentViewer = ({
         </div>
       ),
     },
-    ...(runs.length > 0
-      ? [
-          {
-            value: "products",
-            dividerBefore: true,
-            label: "Assets",
-            icon: LibraryRegular,
-            content: <ExperimentStructures runs={runs} />,
-          },
-        ]
-      : []),
+    {
+      value: "assets",
+      label: "Assets",
+      icon: LibraryRegular,
+      count: assets.loading ? undefined : assets.listed.length,
+      content: <ExperimentStructures runs={runs} />,
+    },
   ];
 
   return (
@@ -421,12 +420,9 @@ export const ExperimentViewer = ({
         actions={
           <ExperimentEditorActions
             experiment={experiment}
-            runs={runs}
             onNewRun={() => setCreateRunOpen(true)}
             onSweep={() => setSweepOpen(true)}
-            onCompareAll={compareScope ? () => compareRuns(runs) : null}
             onDelete={() => void handleDelete()}
-            onChanged={onRefresh}
           />
         }
         activeTab={activeTab}
@@ -434,6 +430,12 @@ export const ExperimentViewer = ({
         tabs={tabs}
       />
       {confirmDialog}
+      <RecordJobDialog
+        open={recordOpen}
+        onOpenChange={setRecordOpen}
+        projectName={projectName}
+        experimentName={experiment.name}
+      />
       <CreateRunDialog
         projectId={projectId}
         experimentId={experimentId}

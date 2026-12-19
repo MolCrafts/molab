@@ -15,7 +15,7 @@ export interface NavigationFileSystemPorts {
   onOpenWorkspace: (path: string, options?: { createIfMissing?: boolean }) => Promise<void>;
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   dataEpoch: number;
 }
 
@@ -185,23 +185,16 @@ const PRODUCT_ROUTE_FALLBACK: ReadonlyArray<{
   { id: "dashboard", matches: (pathname) => pathname === "/" || pathname.startsWith("/dashboard") },
   {
     id: "projects",
-    matches: (pathname) =>
-      pathname.startsWith("/projects") ||
-      pathname.startsWith("/experiments") ||
-      pathname.startsWith("/run/"),
+    matches: (pathname) => pathname.startsWith("/projects"),
   },
   { id: "runs", matches: (pathname) => pathname.startsWith("/runs") },
-  {
-    id: "compare",
-    matches: (pathname) => pathname === "/compare" || pathname.startsWith("/compare/"),
-  },
   { id: "knowledge", matches: (pathname) => pathname.startsWith("/knowledge") },
   { id: "asset", matches: (pathname) => pathname.startsWith("/assets") },
   { id: "workspace", matches: (pathname) => pathname.startsWith("/workspace") },
   { id: "settings", matches: (pathname) => pathname.startsWith("/settings") },
 ];
 
-/** Pure pathname → product section mapping, including hidden compatibility routes. */
+/** Pure pathname → product section mapping; an unknown path reads as Projects. */
 export const leftPanelViewFromPath = (pathname: string): LeftPanelView =>
   listAllNavigationContributions().find(({ matches }) => matches(pathname))?.id ??
   PRODUCT_ROUTE_FALLBACK.find(({ matches }) => matches(pathname))?.id ??

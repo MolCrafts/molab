@@ -779,3 +779,51 @@ class TestMergeRemote:
             repo.merge_remote("e01", remote_doc)
 
         assert _state_bytes(repo) == before
+
+
+class TestStoppedSeal:
+    """``stopped``: terminal, not a failure, resumable; only a claimed attempt stops."""
+
+    def test_a_running_attempt_stops_with_its_reason(self, tmp_path: Path) -> None:
+        repo = _repo(tmp_path)
+        state = _running(repo)
+
+        sealed = repo.seal(state.id, ExecutionStatus.STOPPED, outcome_reason="step limit")
+
+        assert sealed.status is ExecutionStatus.STOPPED
+        assert sealed.outcome_reason == "step limit"
+        assert json.loads(Path(repo.state_path(state.id)).read_text(encoding="utf-8"))[
+            "outcome_reason"
+        ] == ("step limit")
+
+    def test_a_queued_attempt_cannot_stop(self, tmp_path: Path) -> None:
+        repo = _repo(tmp_path)
+        state = repo.create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT)
+
+        with pytest.raises(ValueError, match="queued"):
+            repo.seal(state.id, ExecutionStatus.STOPPED)
+
+    def test_a_reason_goes_only_with_stopped(self, tmp_path: Path) -> None:
+        repo = _repo(tmp_path)
+        state = _running(repo)
+
+        with pytest.raises(ValueError, match="stopped"):
+            repo.seal(state.id, ExecutionStatus.FAILED, outcome_reason="nope")
+        assert not repo.get(state.id).sealed
+
+    def test_no_reason_leaves_no_key(self, tmp_path: Path) -> None:
+        repo = _repo(tmp_path)
+        state = _sealed(repo)
+
+        assert "outcome_reason" not in json.loads(
+            Path(repo.state_path(state.id)).read_text(encoding="utf-8")
+        )
+
+    def test_a_stopped_run_resumes_and_is_retryable(self, run: Run) -> None:
+        repo = _run_repo(run)
+        _terminal(repo, ExecutionMode.INITIAL, ExecutionStatus.STOPPED)
+
+        assert run.is_retryable
+        assert not run.has_failures
+        resumed = repo.create(mode=ExecutionMode.RESUME, created_by=_TEST_AGENT)
+        assert resumed.based_on_execution_id == "e01"

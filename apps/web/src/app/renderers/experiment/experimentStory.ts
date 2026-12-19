@@ -11,6 +11,8 @@ import { formatParameterValue } from "@/app/runs/runTitle";
 import {
   countStatuses,
   isActiveStatus,
+  isNotStarted,
+  needsAttention,
   normalizeStatus,
   type StatusCounts,
   type StatusKey,
@@ -22,15 +24,12 @@ export interface StoryRun {
   status: string;
   parameters?: Record<string, unknown>;
   errorMessage?: string | null;
+  /** "resolved" closes a failed or interrupted run's attention; missing is open. */
+  attention?: string | null;
 }
 
 export type ExperimentState =
-  | "attention"
-  | "active"
-  | "succeeded"
-  | "planned"
-  | "empty"
-  | "settled";
+  "attention" | "active" | "succeeded" | "planned" | "empty" | "settled";
 
 export interface ExperimentVerdict {
   state: ExperimentState;
@@ -84,10 +83,8 @@ export const experimentVerdict = (
   const counts = countStatuses(statuses);
   const total = runs.length;
   const of = `of ${plural(total, "run")}`;
-  const active = statuses.filter((status) => isActiveStatus(status)).length;
-  const attentionRuns = runs.filter((_run, index) =>
-    ["failed", "interrupted"].includes(statuses[index] ?? ""),
-  );
+  const active = runs.filter((run) => isActiveStatus(run.status)).length;
+  const attentionRuns = runs.filter((run) => needsAttention(run.status, run.attention));
   const base = {
     subjectFilter: null,
     asideFilter: null,
@@ -99,7 +96,7 @@ export const experimentVerdict = (
       ? {
           ...base,
           state: "planned",
-          status: "pending",
+          status: "none",
           word: "Planned",
           subject: `${plural(declaredCells, "run")} declared`,
           aside: null,
@@ -108,7 +105,7 @@ export const experimentVerdict = (
       : {
           ...base,
           state: "empty",
-          status: "pending",
+          status: "none",
           word: "Empty",
           subject: "No runs yet",
           aside: null,
@@ -149,9 +146,7 @@ export const experimentVerdict = (
   }
 
   if (active > 0) {
-    const running = statuses.filter(
-      (status) => status === "running" || status === "finalizing",
-    ).length;
+    const running = statuses.filter((status) => status === "running").length;
     const queued = statuses.filter((status) => status === "queued").length;
     const parts = [running ? `${running} running` : null, queued ? `${queued} queued` : null]
       .filter(Boolean)
@@ -170,7 +165,7 @@ export const experimentVerdict = (
     };
   }
 
-  const notStarted = statuses.filter((status) => status === "pending").length;
+  const notStarted = runs.filter((run) => isNotStarted(run.status)).length;
   if (counts.succeeded === total) {
     return {
       ...base,
@@ -186,7 +181,7 @@ export const experimentVerdict = (
     return {
       ...base,
       state: "planned",
-      status: "pending",
+      status: "none",
       word: "Planned",
       subject: `${plural(total, "run")} not started`,
       aside: null,
@@ -195,6 +190,7 @@ export const experimentVerdict = (
     };
   }
   const rest = [
+    counts.stopped ? `${counts.stopped} stopped` : null,
     counts.cancelled ? `${counts.cancelled} cancelled` : null,
     notStarted ? `${notStarted} not started` : null,
   ]
@@ -203,13 +199,13 @@ export const experimentVerdict = (
   return {
     ...base,
     state: "settled",
-    status: counts.succeeded > 0 ? "succeeded" : "cancelled",
-    word: counts.succeeded > 0 ? "Succeeded" : "Cancelled",
+    status: counts.succeeded > 0 ? "succeeded" : counts.stopped > 0 ? "stopped" : "cancelled",
+    word: counts.succeeded > 0 ? "Succeeded" : counts.stopped > 0 ? "Stopped" : "Cancelled",
     subject: `${counts.succeeded} ${of}`,
     aside: rest || null,
     evidence: null,
     subjectFilter: "status:succeeded",
-    asideFilter: rest ? "status:cancelled,pending" : null,
+    asideFilter: rest ? "status:stopped,cancelled,pending" : null,
   };
 };
 

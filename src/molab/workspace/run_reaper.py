@@ -29,13 +29,15 @@ from __future__ import annotations
 
 import os
 import platform
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from .domain import ACTIVE_EXECUTION_STATUSES, ExecutionStatus
 from .run_heartbeat import HEARTBEAT_STALE_SECONDS, heartbeat_age, is_stale
 
 if TYPE_CHECKING:
+    from molab._typing import JSONValue
+
     from .domain import Execution
     from .run import Run
 
@@ -119,14 +121,17 @@ def reap_zombie_run(run: Run) -> bool:
             continue
         if _owner_is_live(state, run):
             continue
-        repo.seal(
-            state.id,
-            ExecutionStatus.FAILED,
-            error={
-                "type": "ZombieRun",
-                "message": _build_reason(state, run),
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
-        )
+        now = datetime.now(UTC)
+        error: dict[str, JSONValue] = {
+            "type": "ZombieRun",
+            "message": _build_reason(state, run),
+            "timestamp": now.isoformat(),
+        }
+        # When molab last heard the owner: the run page says it ("Last
+        # heartbeat 17 Dec 09:41") without parsing the message.
+        age = heartbeat_age(run, state.id)
+        if age is not None:
+            error["heartbeat_at"] = (now - timedelta(seconds=age)).isoformat()
+        repo.seal(state.id, ExecutionStatus.FAILED, error=error)
         reaped = True
     return reaped

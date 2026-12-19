@@ -280,9 +280,9 @@ def _seeding_closure(repo: object, execution_id: str) -> set[str]:
         if current in kept:
             continue
         kept.add(current)
-        journal = repo.fs.join(repo.execution_dir(current), "workflow.json")  # ty: ignore[unresolved-attribute]
+        journal = repo.fs.join(repo.execution_dir(current), "workflow.json")  # ty: ignore[missing-attribute]
         try:
-            seeded = json.loads(repo.fs.read_text(journal)).get("seeded_from") or {}  # ty: ignore[unresolved-attribute]
+            seeded = json.loads(repo.fs.read_text(journal)).get("seeded_from") or {}  # ty: ignore[missing-attribute]
         except (OSError, ValueError):
             continue
         for source in seeded.values():

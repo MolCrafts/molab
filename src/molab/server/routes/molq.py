@@ -145,7 +145,7 @@ class MolqJobDetailResponse(MolqJobSummary):
     downstreamTotal: int = 0
 
     @classmethod
-    def from_dataclass(cls, detail: JobDetail) -> MolqJobDetailResponse:  # ty: ignore[invalid-method-override]
+    def from_dataclass(cls, detail: JobDetail) -> MolqJobDetailResponse:  # ty: ignore[incompatible-method-override]
         base = MolqJobSummary.from_dataclass(detail.summary).model_dump()
         return cls(
             **base,

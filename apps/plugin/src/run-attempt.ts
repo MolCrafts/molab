@@ -13,8 +13,10 @@ const useHost = (): RunViewHost => {
 };
 
 /** The text of an attempt-relative file (null: nothing to read). */
-export const useAttemptText = (path: string | null): AttemptRead<string> =>
-  useHost().useAttemptText(path);
+export const useAttemptText = (path: string | null): AttemptRead<string> => {
+  const host = useHost();
+  return host.useAttemptText(host.attempt, host.rootFiles, path);
+};
 
 /** Open an attempt-relative file in the workbench editor. */
 export const useOpenAttemptFile = () => useHost().openFile;

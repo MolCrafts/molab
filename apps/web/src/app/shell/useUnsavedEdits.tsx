@@ -1,7 +1,9 @@
 /**
- * One guard for an editor with unsaved edits (L06, L07): ⌘S saves, closing
- * the browser tab asks the browser, and leaving the editor in the app asks
- * through the L13 dialog. It also marks the editor tab ● (`dirtyEditors`).
+ * One guard for an editor with unsaved edits (L06, L07): ⌘S saves while its
+ * tab is the active editor, closing the browser tab asks the browser, and
+ * leaving the editor within its own editor tab asks through the L13 dialog.
+ * Moving to another tab leaves the editor open behind it, and closing its tab
+ * asks in the editor area. It also marks the editor tab ● (`dirtyEditors`).
  */
 
 import {
@@ -15,7 +17,9 @@ import {
 } from "@fluentui/react-components";
 import { type JSX, useEffect } from "react";
 import { type Location, useBlocker } from "react-router-dom";
+import { useEditorDocument } from "./activeEditor";
 import { useMarkEditorDirty } from "./dirtyEditors";
+import { editorTabKeyOf } from "./useEditorTabs";
 
 export interface UnsavedEditsOptions {
   dirty: boolean;
@@ -44,18 +48,20 @@ export const useUnsavedEdits = ({
   sameEditor = samePathname,
 }: UnsavedEditsOptions): JSX.Element => {
   useMarkEditorDirty(markPath, dirty);
+  const document = useEditorDocument();
+  const active = document?.active ?? true;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        if (!dirty || saving) return;
+        if (!dirty || saving || !active) return;
         event.preventDefault();
         onSave();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dirty, saving, onSave]);
+  }, [active, dirty, saving, onSave]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -67,9 +73,15 @@ export const useUnsavedEdits = ({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && !sameEditor(currentLocation, nextLocation),
-  );
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!dirty || sameEditor(currentLocation, nextLocation)) return false;
+    // Outside the editor area (a page rendered alone) any departure leaves it.
+    if (!document) return true;
+    return (
+      editorTabKeyOf(currentLocation) === document.key &&
+      editorTabKeyOf(nextLocation) === document.key
+    );
+  });
   useEffect(() => {
     if (blocker.state === "blocked" && !dirty) blocker.reset?.();
   }, [blocker, dirty]);

@@ -39,6 +39,7 @@ class RunStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"
+    STOPPED = "stopped"
 
 
 # A Run does not store a workflow. The workflow is the experiment's property
@@ -147,6 +148,21 @@ class ProjectMetadata(BaseModel, frozen=True):
 WorkflowKind = Literal["code", "document"]
 
 
+class RunResolution(BaseModel, frozen=True):
+    """Someone looked at a run's failed or interrupted attempt and closed it.
+
+    A resolution names the exact attempt it closes: a newer failed or
+    interrupted attempt of the same run is open again. Kept in the
+    experiment's record (the run record is immutable intent).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    execution_id: str
+    resolved_at: UtcDatetime = Field(default_factory=utc_now)
+    resolved_by: str
+
+
 class ExperimentMetadata(BaseModel, frozen=True):
     """Repeatable experiment definition — a parameter-space container.
 
@@ -198,6 +214,12 @@ class ExperimentMetadata(BaseModel, frozen=True):
     # Default compute target for runs created under this experiment.
     # Validated against ``WorkspaceMetadata.targets`` at write time.
     default_target: str | None = None
+
+    # Run id -> the resolution of that run's failed or interrupted attempt
+    # (``molab runs resolve``). Not part of the definition: it is not hashed
+    # and never stamps a revision. A run absent here, or whose latest attempt
+    # is not the one named, needs attention.
+    resolved_runs: dict[str, RunResolution] = Field(default_factory=dict)
 
 
 class RunMetadata(BaseModel, frozen=True):

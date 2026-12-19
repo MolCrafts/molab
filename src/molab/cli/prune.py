@@ -99,7 +99,15 @@ def _select_many(
     if raw == "all":
         return list(range(len(rows)))
 
-    keyword_map = {"failed", "cancelled", "running", "succeeded", "pending"}
+    keyword_map = {
+        "failed",
+        "cancelled",
+        "interrupted",
+        "stopped",
+        "running",
+        "succeeded",
+        "pending",
+    }
     tokens = [t.strip() for t in raw.split(",") if t.strip()]
     if status_values and tokens and all(t in keyword_map for t in tokens):
         return [i for i, sv in enumerate(status_values) if sv.lower() in tokens]
@@ -379,7 +387,7 @@ def _sweep(ws: object, *, failed: bool, dry_run: bool) -> int:
 
     refused = 0
     total = 0
-    for project in ws.list_projects():  # ty: ignore[unresolved-attribute]
+    for project in ws.list_projects():  # ty: ignore[missing-attribute]
         for experiment in project.list_experiments():
             for run in experiment.list_runs():
                 label = f"{experiment.metadata.name}/{run.path.name}"
@@ -419,7 +427,7 @@ def _sweep_scratch(ws: object, *, dry_run: bool) -> int:
 
     refused = 0
     released = 0
-    for project in ws.list_projects():  # ty: ignore[unresolved-attribute]
+    for project in ws.list_projects():  # ty: ignore[missing-attribute]
         for experiment in project.list_experiments():
             for run in experiment.list_runs():
                 executions = run.executions

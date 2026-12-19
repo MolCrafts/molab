@@ -20,6 +20,7 @@ import { TexDocumentView } from "@/plugins/knowledge/TexDocumentView";
 import { bibliographyName, isTexDocument, withBibliography } from "@/plugins/knowledge/texDocument";
 import { DocPage } from "./doc/DocPage";
 import { VersionBanner, VersionDiff, VersionSwitcher } from "./doc/DocVersions";
+import { NoDocumentOpen } from "./NoDocumentOpen";
 
 const useLayoutStyles = makeStyles({
   icon: {
@@ -303,17 +304,5 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
       />
     );
   }
-  return (
-    <WorkbenchOperationState
-      kind="empty"
-      title="No document selected"
-      action={
-        data?.notes[0] && (
-          <Button onClick={() => open(data.notes[0].relPath)}>
-            Open {data.notes[0].title || data.notes[0].relPath}
-          </Button>
-        )
-      }
-    />
-  );
+  return <NoDocumentOpen notes={data?.notes ?? []} snapshot={snapshot} onOpen={open} />;
 };

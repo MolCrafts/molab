@@ -17,8 +17,8 @@ describe("legendEntries", () => {
       PALETTE,
     );
     expect(entries).toEqual([
-      { label: "nve", color: "#111", count: 2 },
-      { label: "npt", color: "#222", count: 1 },
+      { label: "nve", color: "#111", mark: "line", dash: 0, count: 2 },
+      { label: "npt", color: "#222", mark: "line", dash: 0, count: 1 },
     ]);
   });
 
@@ -29,5 +29,17 @@ describe("legendEntries", () => {
   it("cycles the palette by entry, matching how the chart assigns colour", () => {
     const entries = legendEntries([{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }], PALETTE);
     expect(entries.map((e) => e.color)).toEqual(["#a", "#b", "#c", "#a"]);
+  });
+
+  it("never lists a series the plot does not draw, and keeps each mark", () => {
+    const entries = legendEntries([
+      { id: "train", label: "train ± sd", mark: "band" },
+      { id: "eval", label: "eval ± sd", mark: "errdot" },
+      { id: "gone", label: "test", present: false },
+    ]);
+    expect(entries.map((entry) => [entry.label, entry.mark])).toEqual([
+      ["train ± sd", "band"],
+      ["eval ± sd", "errdot"],
+    ]);
   });
 });

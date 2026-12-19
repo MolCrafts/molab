@@ -20,7 +20,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime } from "@/lib/format";
 import { AssetSharingPanel } from "./AssetSharingPanel";
 import { PublicationPage } from "./PublicationPage";
 import { sharingList } from "./sharingStyles";

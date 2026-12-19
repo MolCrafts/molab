@@ -5,11 +5,12 @@
  * histogram. Neither is an arc.
  */
 
+import { webLightTheme } from "@fluentui/react-components";
 import type { VegaLiteSpec } from "@/plugins/molplot";
 import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
-export const INSTRUMENT_MONO =
-  '"JetBrains Mono", SFMono-Regular, Consolas, "Liberation Mono", monospace';
+/** Fluent's `fontFamilyMonospace`, resolved: a canvas cannot read the CSS variable. */
+export const INSTRUMENT_MONO = webLightTheme.fontFamilyMonospace;
 
 /** Vega-Lite's own pointer selection. An empty selection leaves every bar at rest. */
 const hoverEncoding = (ink: string) => ({
@@ -98,7 +99,7 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
           labelFlush: true,
           labelPadding: 8,
           labelLimit: 180,
-          labelFontSize: 11,
+          labelFontSize: 12,
           tickSize: 0,
         },
       },
@@ -115,7 +116,7 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
           format: "d",
           gridColor: rule,
           labelColor: label,
-          labelFontSize: 11,
+          labelFontSize: 12,
           labelPadding: 8,
         },
       },
@@ -128,7 +129,7 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
         tickColor: rule,
         gridColor: rule,
         labelColor: label,
-        labelFontSize: 11,
+        labelFontSize: 12,
       },
     },
   };
@@ -166,7 +167,7 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
           ticks: false,
           grid: false,
           labelColor: ink,
-          labelFontSize: 11,
+          labelFontSize: 12,
           labelLimit: 140,
           labelPadding: 8,
         },
@@ -185,7 +186,7 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
           grid: true,
           gridColor: rule,
           labelColor: ink,
-          labelFontSize: 11,
+          labelFontSize: 12,
           labelPadding: 6,
         },
       },
@@ -199,7 +200,7 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
         tickColor: rule,
         gridColor: rule,
         labelColor: ink,
-        labelFontSize: 11,
+        labelFontSize: 12,
       },
     },
   };

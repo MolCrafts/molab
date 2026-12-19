@@ -6,6 +6,7 @@ import type { ExecutionAttemptCreateRequest } from '../models/ExecutionAttemptCr
 import type { ExecutionCreateRequest } from '../models/ExecutionCreateRequest';
 import type { ExecutionOutputsResponse } from '../models/ExecutionOutputsResponse';
 import type { ExecutionResponse } from '../models/ExecutionResponse';
+import type { MessageResponse } from '../models/MessageResponse';
 import type { RunCreateRequest } from '../models/RunCreateRequest';
 import type { RunExecutionResponse } from '../models/RunExecutionResponse';
 import type { RunFilesResponse } from '../models/RunFilesResponse';
@@ -98,6 +99,115 @@ export class RunsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Delete Run Route
+     * Delete the run (``molab runs delete``): one ``RunDeleted`` commit.
+     *
+     * 409 while an attempt is active or away on a target, when the run has
+     * products and ``withAssets`` is false, or when a document or another run
+     * still cites it; the detail says which, and nothing is removed.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param withAssets
+     * @param molabSession
+     * @returns MessageResponse Successful Response
+     * @throws ApiError
+     */
+    public static deleteRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        withAssets: boolean = false,
+        molabSession?: (string | null),
+    ): CancelablePromise<MessageResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'withAssets': withAssets,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Resolve Run Route
+     * Mark the run's failed or interrupted latest attempt resolved (``molab runs resolve``).
+     *
+     * The run leaves the attention set and keeps its status. A newer failed or
+     * interrupted attempt is open again. 409 when the latest attempt is
+     * neither.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static resolveRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Reopen Run Route
+     * Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static reopenRunRoute(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
             path: {
                 'project_id': projectId,
                 'experiment_id': experimentId,
@@ -605,7 +715,8 @@ export class RunsService {
      * Ingest Run Metrics
      * Ingest foreign logs into the run host metrics surface (additive).
      *
-     * Shares :func:`molab.plugins.metrics_ingest.ingest_run` with the CLI.
+     * Shares :func:`molab.plugins.metrics_ingest.project_readers.ingest_attempt`
+     * with the CLI: the entry-point readers plus the project's own.
      * Skips are returned; the route does not fail the whole call when one
      * converter cannot run.
      * @param projectId
@@ -799,6 +910,124 @@ export class RunsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Delete Run Route
+     * Delete the run (``molab runs delete``): one ``RunDeleted`` commit.
+     *
+     * 409 while an attempt is active or away on a target, when the run has
+     * products and ``withAssets`` is false, or when a document or another run
+     * still cites it; the detail says which, and nothing is removed.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param withAssets
+     * @param molabSession
+     * @returns MessageResponse Successful Response
+     * @throws ApiError
+     */
+    public static deleteRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        withAssets: boolean = false,
+        molabSession?: (string | null),
+    ): CancelablePromise<MessageResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            query: {
+                'withAssets': withAssets,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Resolve Run Route
+     * Mark the run's failed or interrupted latest attempt resolved (``molab runs resolve``).
+     *
+     * The run leaves the attention set and keeps its status. A newer failed or
+     * interrupted attempt is open again. 409 when the latest attempt is
+     * neither.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static resolveRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Reopen Run Route
+     * Open the run's resolved attempt again (``molab runs resolve --undo``); 409 if not resolved.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param ws
+     * @param molabSession
+     * @returns RunResponse Successful Response
+     * @throws ApiError
+     */
+    public static reopenRunRouteWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<RunResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/resolve',
             path: {
                 'project_id': projectId,
                 'experiment_id': experimentId,
@@ -1346,7 +1575,8 @@ export class RunsService {
      * Ingest Run Metrics
      * Ingest foreign logs into the run host metrics surface (additive).
      *
-     * Shares :func:`molab.plugins.metrics_ingest.ingest_run` with the CLI.
+     * Shares :func:`molab.plugins.metrics_ingest.project_readers.ingest_attempt`
+     * with the CLI: the entry-point readers plus the project's own.
      * Skips are returned; the route does not fail the whole call when one
      * converter cannot run.
      * @param projectId

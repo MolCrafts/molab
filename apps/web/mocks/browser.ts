@@ -12,6 +12,6 @@ export const worker = setupWorker(...handlers);
  */
 export async function start() {
     return worker.start({
-        onUnhandledRequest: "bypass",
+        onUnhandledFrame: "bypass",
     });
 }

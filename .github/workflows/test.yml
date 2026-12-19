@@ -53,17 +53,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.context.outputs.tier == 'full' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        # A pull request into dev runs Linux; a push to dev or master, and a
+        # release pull request into master, run every OS.
+        os: ${{ fromJSON(needs.context.outputs.tier == 'full' && (github.event_name != 'pull_request' || github.base_ref == 'master') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: MolCrafts/molcrafts-ci/actions/setup-python@f545bed45f7b6314d81b926fdb7e819f040eeafd
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
+      # The molpy wheel is a function of the pinned molpy commit: built once per
+      # OS and commit, then restored.
+      - id: molpy
+        name: Key the molpy wheel by its commit
+        run: echo "key=molpy-test-wheel-${{ runner.os }}-$(git -C "$MOLPY_DIR" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: wheel
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/molpy-wheel
+          key: ${{ steps.molpy.outputs.key }}
       # molpy/rust-toolchain.toml pins the compiler that builds the molpy wheel.
-      - uses: MolCrafts/molcrafts-ci/actions/setup-rust@f545bed45f7b6314d81b926fdb7e819f040eeafd
+      - if: steps.wheel.outputs.cache-hit != 'true'
+        uses: MolCrafts/molcrafts-ci/actions/setup-rust@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           toolchain-dir: ../molpy
           cache: molpy
           workspaces: ../molpy/molpy -> ../target
+      # A test build: molpy's release profile (codegen-units 1, LTO) is for the
+      # published wheel; these tests need its behaviour, not its speed.
+      - if: steps.wheel.outputs.cache-hit != 'true'
+        name: Build the molpy wheel
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: uv build --wheel "$MOLPY_DIR/molpy" --out-dir "$RUNNER_TEMP/molpy-wheel"
+      - if: steps.wheel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/molpy-wheel
+          key: ${{ steps.molpy.outputs.key }}
       # Editable molq looks for src/molq/_bin/molq. uv's editable install does
       # not run setup.py's go build, and macOS then reports the binary missing.
       - uses: actions/setup-go@v5
@@ -77,8 +103,12 @@ jobs:
       - name: Verify partner pins
         if: runner.os == 'Linux'
         run: python3 scripts/partners.py check
+      # Everything but molpy from the lockfile, then the wheel: uv would
+      # otherwise build its editable path source again.
       - name: Install Python dependencies
-        run: uv sync --extra dev
+        run: |
+          uv sync --extra dev --no-install-package molcrafts-molpy
+          uv pip install --python .venv --no-index --find-links "$RUNNER_TEMP/molpy-wheel" molcrafts-molpy
       - name: Lint and type-check Python
         if: runner.os == 'Linux'
         run: |
@@ -117,16 +147,29 @@ jobs:
         with:
           install: "false"
       # molvis/core depends on file:../../molpy/molwasm/pkg. Build it the way
-      # molvis's own CI does at MOLVIS_REF (.github/actions/setup-source).
-      - uses: MolCrafts/molcrafts-ci/actions/setup-rust@f545bed45f7b6314d81b926fdb7e819f040eeafd
+      # molvis's own CI does at MOLVIS_REF (.github/actions/setup-source): once
+      # per molpy and molvis commit (molvis's package.json holds the build
+      # command), then restored.
+      - id: molwasm
+        name: Key MolWASM by the molpy and molvis commits
+        run: echo "key=molwasm-pkg-${{ runner.os }}-$(git -C "$MOLPY_DIR" rev-parse HEAD)-$(git -C "$MOLVIS_DIR" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: restore
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ env.MOLPY_DIR }}/molwasm/pkg
+          key: ${{ steps.molwasm.outputs.key }}
+      - if: steps.restore.outputs.cache-hit != 'true'
+        uses: MolCrafts/molcrafts-ci/actions/setup-rust@f545bed45f7b6314d81b926fdb7e819f040eeafd
         with:
           toolchain-dir: ../molpy
           cache: molwasm
           workspaces: ../molpy/molwasm -> ../target
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39
+      - if: steps.restore.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39
         with:
           tool: wasm-pack@0.15.0
-      - name: Install Binaryen
+      - if: steps.restore.outputs.cache-hit != 'true'
+        name: Install Binaryen
         run: |
           set -euo pipefail
           # The build-tool pin molvis's setup-source uses at MOLVIS_REF.
@@ -134,11 +177,18 @@ jobs:
           curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/${binaryen_version}/binaryen-${binaryen_version}-x86_64-linux.tar.gz" \
             | sudo tar -xz -C /usr/local --strip-components=1
           wasm-opt --version
-      - name: Build molwasm, then install molvis
+      - if: steps.restore.outputs.cache-hit != 'true'
+        name: Build molwasm
         working-directory: ../molvis
-        run: |
-          npm run build:molwasm
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        run: npm run build:molwasm
+      - if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ env.MOLPY_DIR }}/molwasm/pkg
+          key: ${{ steps.molwasm.outputs.key }}
+      - name: Install molvis
+        working-directory: ../molvis
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Build the molvis stage the web typecheck imports
         working-directory: ../molvis
         run: npm run build:stage
@@ -149,6 +199,16 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:web
+      # The browser suite against the MSW-mocked build: it rots unseen otherwise.
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: apps/web
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-test-results
+          path: apps/web/tmp/playwright
+          retention-days: 7
 
   docs:
     needs: context

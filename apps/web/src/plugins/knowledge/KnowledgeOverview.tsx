@@ -16,14 +16,13 @@ import {
   TableRow,
   tokens,
 } from "@fluentui/react-components";
-
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { type JSX, useMemo, useState } from "react";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { GaugeSection, Instrument, InstrumentStrip, OverviewCanvas } from "@/app/components/entity";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
-import { EditorActions } from "@/app/shell/editorActions";
 import type { RendererSnapshot } from "@/app/types";
-import { formatRelative } from "@/lib/format-time";
+import { formatRelative } from "@/lib/format";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { hostLabel } from "./hostLabel";
@@ -224,11 +223,11 @@ export const KnowledgeOverview = ({
       : `${notes.length} ${notes.length === 1 ? "document" : "documents"}`;
   return (
     <div className={layoutStyles.column}>
-      <EditorActions>
+      <WorkspaceDocumentActions>
         <Button onClick={() => setCreating(true)} appearance="primary" size="small">
           New document
         </Button>
-      </EditorActions>
+      </WorkspaceDocumentActions>
       <OverviewCanvas>
         <section aria-label={subject} className={layoutStyles.section}>
           <h2 className={layoutStyles.h2}>{subject}</h2>

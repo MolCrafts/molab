@@ -27,7 +27,8 @@
     "@milkdown/react": "Rich text and mathematical document editing",
     "@molcrafts/ui-vega-lite": "Render scientific Vega-Lite specifications, named datasets and interaction signals",
     "@molcrafts/ui-vega": "Manage scientific Vega views and map the active Fluent theme to chart chrome",
-    "texlyre-busytex": "Compile scientific manuscripts for the PDF preview"
+    "texlyre-busytex": "Compile scientific manuscripts for the PDF preview",
+    "dockview-react": "Editor panes: open editors side by side (through @molcrafts/ui/workspace)"
   },
   "plainCss": {
     "src/styles/document.css": "Document typography, theme colors and viewport sizing",
@@ -41,6 +42,7 @@
   },
   "scientificColor": {
     "src/lib/chart-tokens.ts": "Stable scientific series and cluster palettes",
-    "src/plugins/knowledge/graph-colors.ts": "Research relation and document class color encodings"
+    "src/plugins/knowledge/graph-colors.ts": "Research relation and document class color encodings",
+    "src/lib/status-ink.ts": "Status glyph ink per theme from the Foundations frames; status hues never colour data series"
   }
 }

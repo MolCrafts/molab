@@ -98,6 +98,14 @@ The activity bar on the left switches the panel between five views:
 - **Asset** — the asset inventory (artifacts, logs, checkpoints) with
   lineage back to the run and task that produced each one.
 
+Whatever you open — a project, a run, a workflow, a file — opens as a tab
+in the editor area. A single click opens an italic preview tab that the next
+click replaces; double-click it, or start editing in it, to keep it. Drag a
+tab to an edge of the editor area, or press **Ctrl+Shift+Arrow**, to put two
+editors side by side or one above the other; every tab keeps its page while
+another is in front, and the URL follows the tab you bring forward. Closing
+a tab with unsaved edits asks first. The arrangement is kept per workspace.
+
 A command palette and a **Settings** page (remote workspaces, compute
 targets, and Users when auth is on) round out the shell.
 

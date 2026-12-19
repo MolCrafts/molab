@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  Link,
   makeStyles,
   mergeClasses,
   Popover,
@@ -10,19 +11,16 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import {
-  CloudOffRegular,
-  DismissRegular,
-  ErrorCircle16Filled,
-  LaptopRegular,
-  ServerRegular,
-} from "@fluentui/react-icons";
+import { DismissRegular, LaptopRegular, ServerRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
+import { statusWord } from "@/app/status/vocabulary";
 import type { ServedWorkspaceSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
+import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
 import { useStatusMessage } from "@/hooks/useStatusMessage";
+import { formatClock, formatRelative } from "@/lib/format";
 import { reportStatus } from "@/lib/status-report";
 
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
@@ -45,25 +43,19 @@ export interface WorkbenchStatusStripProps {
   /** Right-aligned plugin status-bar items. */
   extras?: ReactNode;
   /**
-   * Runs that need attention (failed / interrupted). Zero hides the item;
-   * the click opens the workspace Runs table filtered to them (L00).
+   * Run counts at the right, in canonical order: running and queued when
+   * present, then the open-attention set ("2 interrupted", "1 failed"), the
+   * same set Needs attention and the tree badge count. Nothing when clear;
+   * a click opens the workspace Runs filtered to that state.
    */
-  attention?: { count: number; onOpen: () => void } | null;
+  counts?: readonly { status: string; count: number }[];
+  onOpenStatus?: (status: string) => void;
   /** When the workspace was last read; shown while nothing else is reporting. */
   lastSyncedAt?: Date | null;
   loadFailed?: boolean;
 }
 
 const LOADING_TIP = "Loading workspace…";
-
-const relativeAge = (since: Date, now: number): string => {
-  const seconds = Math.max(0, Math.round((now - since.getTime()) / 1000));
-  if (seconds < 45) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
-};
 
 interface CacheStatus {
   cached: boolean;
@@ -82,13 +74,22 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     display: "flex",
     alignItems: "center",
-    flexWrap: "wrap",
+    // One line at every width and text size: the activity text gives way first.
+    flexWrap: "nowrap",
+    overflow: "hidden",
+    // Never squeezed by a tall page: the page scrolls, the bar keeps its line.
+    flexShrink: 0,
     paddingInline: tokens.spacingHorizontalS,
     gap: tokens.spacingHorizontalS,
     backgroundColor: tokens.colorNeutralBackground2,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  offline: { backgroundColor: tokens.colorStatusDangerBackground1 },
+  count: {
+    minWidth: "auto",
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  },
   activity: {
     display: "flex",
     alignItems: "center",
@@ -107,8 +108,7 @@ const useStyles = makeStyles({
 });
 function isRemoteIndexing(body: CacheStatus | null): boolean {
   if (!body?.cached) return false;
-  // "counting" kept for back-compat with older servers; current code skips it.
-  return body.phase === "counting" || body.phase === "fetching" || body.indexing === true;
+  return body.phase === "fetching" || body.indexing === true;
 }
 
 function connectionHeadline(args: {
@@ -142,7 +142,8 @@ export const WorkbenchStatusStrip = ({
   activeWorkspace = null,
   onReconnect,
   extras,
-  attention = null,
+  counts = [],
+  onOpenStatus,
   lastSyncedAt = null,
   loadFailed = false,
 }: WorkbenchStatusStripProps): JSX.Element => {
@@ -228,7 +229,6 @@ export const WorkbenchStatusStrip = ({
   const remoteBusy = isRemoteIndexing(cacheStatus);
   const remotePercent: number | undefined = (() => {
     if (!remoteBusy || !cacheStatus) return undefined;
-    if (cacheStatus.phase === "counting") return undefined; // indeterminate
     if (cacheStatus.percent != null && Number.isFinite(cacheStatus.percent)) {
       return cacheStatus.percent;
     }
@@ -249,16 +249,14 @@ export const WorkbenchStatusStrip = ({
     ? activity.text
     : showRemote
       ? cacheStatus?.message ||
-        (cacheStatus?.phase === "counting"
-          ? "Counting remote files…"
-          : cacheStatus && cacheStatus.total > 0
-            ? `Syncing remote tree (${cacheStatus.done}/${cacheStatus.total})…`
-            : "Syncing remote tree…")
+        (cacheStatus && cacheStatus.total > 0
+          ? `Syncing remote tree (${cacheStatus.done}/${cacheStatus.total})…`
+          : "Syncing remote tree…")
       : showSyncing
         ? "Loading workspace…"
         : "";
 
-  // Determinate only when we know a real percent; counting / generic load →
+  // Determinate only when we know a real percent; a generic load is
   // indeterminate. Treat progress 0 as "started, unknown fraction" so the bar
   // never freezes as a zero-width determinate fill.
   const rawProgress: number | undefined = hasBusActivity ? activity.progress : remotePercent;
@@ -266,11 +264,7 @@ export const WorkbenchStatusStrip = ({
     rawProgress !== undefined && rawProgress > 0 ? rawProgress : undefined;
 
   const showProgressTrack = loading || lineProgress !== undefined;
-  const indeterminate =
-    loading &&
-    (lineProgress === undefined ||
-      cacheStatus?.phase === "counting" ||
-      (showSyncing && !remoteBusy));
+  const indeterminate = loading && (lineProgress === undefined || (showSyncing && !remoteBusy));
 
   const isAlert = hasBusActivity && activity.type === "warning";
   const busy = Boolean(isRefreshing || remoteBusy);
@@ -282,17 +276,12 @@ export const WorkbenchStatusStrip = ({
     needsAuth,
     hasWorkspace: Boolean(activeWorkspace),
   });
-  const WorkspaceIcon =
-    unreachable && !needsAuth
-      ? CloudOffRegular
-      : activeWorkspace?.isRemote
-        ? ServerRegular
-        : LaptopRegular;
+  const WorkspaceIcon = activeWorkspace?.isRemote ? ServerRegular : LaptopRegular;
   const disconnected = unreachable && !needsAuth;
 
   const host = activeWorkspace ? parseHostQualifiedLabel(activeWorkspace.label)?.host : null;
   const connectionLabel = unreachable
-    ? "Not connected"
+    ? "Offline"
     : activeWorkspace?.isRemote
       ? `SSH: ${host ?? "Remote"}`
       : activeWorkspace
@@ -305,10 +294,7 @@ export const WorkbenchStatusStrip = ({
       ? "Reconnect"
       : "Reload";
   return (
-    <footer
-      data-shell-region="statusbar"
-      className={mergeClasses(styles.strip, disconnected && styles.offline, className)}
-    >
+    <footer data-shell-region="statusbar" className={mergeClasses(styles.strip, className)}>
       <Popover
         open={statusOpen}
         onOpenChange={(_, data) => setStatusOpen(data.open)}
@@ -318,7 +304,13 @@ export const WorkbenchStatusStrip = ({
           <Button
             size="small"
             appearance="subtle"
-            icon={<WorkspaceIcon />}
+            icon={
+              disconnected ? (
+                <ProblemIcon detail="The server does not answer." />
+              ) : (
+                <WorkspaceIcon />
+              )
+            }
             aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
           >
             {connectionLabel}
@@ -362,11 +354,24 @@ export const WorkbenchStatusStrip = ({
               </Tooltip>
             )}
           </>
+        ) : disconnected ? (
+          // States board, "Status bar · offline": the last good data stays and says how old it is.
+          <>
+            <span className={styles.text}>
+              {lastSyncedAt
+                ? `Showing data from ${formatClock(lastSyncedAt)}. Retrying`
+                : "Retrying"}
+            </span>
+            {onReconnect && (
+              <Link as="button" onClick={onReconnect}>
+                Retry now
+              </Link>
+            )}
+          </>
         ) : (
-          !unreachable &&
           lastSyncedAt && (
             <span title={lastSyncedAt.toLocaleTimeString()}>
-              Synced {relativeAge(lastSyncedAt, Date.now())}
+              Synced {formatRelative(lastSyncedAt)}
             </span>
           )
         )}
@@ -382,7 +387,7 @@ export const WorkbenchStatusStrip = ({
             }
           />
         )}
-        {remoteBusy && cacheStatus && cacheStatus.total > 0 && cacheStatus.phase !== "counting" ? (
+        {remoteBusy && cacheStatus && cacheStatus.total > 0 ? (
           <span>
             {cacheStatus.done}/{cacheStatus.total}
           </span>
@@ -390,17 +395,24 @@ export const WorkbenchStatusStrip = ({
           lineProgress !== undefined && !indeterminate && <span>{Math.round(lineProgress)}%</span>
         )}
       </div>
-      {!unreachable && attention && attention.count > 0 && (
-        <Button
-          size="small"
-          appearance="subtle"
-          icon={<ErrorCircle16Filled color={tokens.colorStatusDangerForeground1} />}
-          aria-label={`${attention.count} runs need attention`}
-          onClick={attention.onOpen}
-        >
-          {attention.count}
-        </Button>
-      )}
+      {counts
+        .filter((item) => item.count > 0)
+        .map(({ status, count }) => {
+          const text = `${count} ${statusWord(status).toLowerCase()}`;
+          return (
+            <Button
+              key={status}
+              size="small"
+              appearance="subtle"
+              className={styles.count}
+              icon={<StatusIcon status={status} />}
+              aria-label={`${text}: show in Runs`}
+              onClick={() => onOpenStatus?.(status)}
+            >
+              {text}
+            </Button>
+          );
+        })}
       {extras}
     </footer>
   );

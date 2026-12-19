@@ -20,7 +20,7 @@ describe("slicesForView", () => {
   it("loads the file tree only on Files and lists projects elsewhere (L10)", () => {
     expect(slicesForView("workspace")).toEqual(["workspaces", "workspaceTree"]);
     // Knowledge lists projects to name hosts, without the file tree (L10).
-    for (const view of ["knowledge", "projects", "compare", "dashboard"] as const) {
+    for (const view of ["knowledge", "projects", "dashboard"] as const) {
       expect(slicesForView(view)).toEqual(["workspaces", "projectsList"]);
     }
   });

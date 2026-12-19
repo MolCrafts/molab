@@ -139,19 +139,27 @@ describe("applyFilters", () => {
     ]);
   });
 
-  it("keeps runs started within the Started window", () => {
+  it("keeps runs whose latest attempt finished within the Finished window", () => {
+    const attempt = (finishedAt: string | null) => ({
+      ...run({ id: "x" }).executions[0],
+      executionId: "e01",
+      createdAt: new Date(NOW - 40 * HOUR).toISOString(),
+      startedAt: new Date(NOW - 40 * HOUR).toISOString(),
+      finishedAt,
+    });
     const fresh = run({
       id: "fresh",
-      createdAt: new Date(NOW - 2 * HOUR).toISOString(),
-      executions: [],
+      executions: [attempt(new Date(NOW - 2 * HOUR).toISOString())] as never,
     });
     const old = run({
       id: "old",
-      createdAt: new Date(NOW - 30 * HOUR).toISOString(),
-      executions: [],
+      executions: [attempt(new Date(NOW - 30 * HOUR).toISOString())] as never,
     });
-    expect(applyFilters([fresh, old], { started: ["24h"] }, NOW)).toEqual([fresh]);
-    expect(applyFilters([fresh, old], { started: ["7d"] }, NOW)).toHaveLength(2);
+    const live = run({ id: "live", executions: [attempt(null)] as never });
+    expect(applyFilters([fresh, old, live], { finished: "24h" }, NOW)).toEqual([fresh]);
+    expect(applyFilters([fresh, old, live], { finished: "7d" }, NOW)).toHaveLength(2);
+    const counts = computeFacetCounts([fresh, old, live], {}, NOW).finished;
+    expect(counts).toEqual({ any: 3, "24h": 1, "7d": 2 });
   });
 
   it("reads the bar's free tokens like an experiment's Runs filter", () => {
@@ -174,11 +182,25 @@ describe("computeFacetCounts", () => {
       run({ id: "4", status: "succeeded", backend: "local" }),
     ];
     const facets = computeFacetCounts(runs, { backend: ["slurm"] }, NOW);
+    // Every run state is listed, in the vocabulary's order, 0 included.
     expect(Object.fromEntries(facets.status.map((item) => [item.value, item.count]))).toEqual({
       running: 1,
+      queued: 0,
+      interrupted: 0,
       failed: 1,
+      stopped: 0,
+      cancelled: 0,
+      succeeded: 0,
     });
-    expect(facets.status.map((item) => item.label)).toEqual(["Running", "Failed"]);
+    expect(facets.status.map((item) => item.label)).toEqual([
+      "Running",
+      "Queued",
+      "Interrupted",
+      "Failed",
+      "Stopped",
+      "Cancelled",
+      "Succeeded",
+    ]);
     expect(Object.fromEntries(facets.backend.map((item) => [item.value, item.count]))).toEqual({
       slurm: 2,
       local: 2,
@@ -206,7 +228,7 @@ describe("status facet", () => {
     const broken = run({ id: "broken", status: "failed" });
     const facets = computeFacetCounts([recovered, broken], {}, NOW);
     const counts = Object.fromEntries(facets.status.map((item) => [item.value, item.count]));
-    expect(counts).toEqual({ succeeded: 1, failed: 1 });
+    expect(counts).toMatchObject({ succeeded: 1, failed: 1, running: 0 });
     expect(applyFilters([recovered, broken], { status: ["failed"] }, NOW)).toHaveLength(
       counts.failed,
     );

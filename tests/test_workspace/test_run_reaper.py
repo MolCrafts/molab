@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import platform
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -98,6 +99,16 @@ class TestAnotherHost:
         message = _assert_reaped(run, execution_id)
         assert "hpc-login-01" in message
         assert f"threshold {int(HEARTBEAT_STALE_SECONDS)}s" in message
+
+    def test_the_error_records_when_the_heartbeat_was_last_heard(self, run) -> None:
+        run.materialize()
+        execution_id = _seed_running(run, pid=12345, host="hpc-login-01")
+        _age(run, execution_id, HEARTBEAT_STALE_SECONDS + 120)
+        assert reap_zombie_run(run) is True
+        error = _repo(run).get(execution_id).error or {}
+        heard = datetime.fromisoformat(str(error["heartbeat_at"]))
+        sealed = datetime.fromisoformat(str(error["timestamp"]))
+        assert abs((sealed - heard).total_seconds() - (HEARTBEAT_STALE_SECONDS + 120)) < 5
 
     def test_a_queued_attempt_is_never_reaped(self, run) -> None:
         """Another host and not stale (a queued attempt never is): left alone."""

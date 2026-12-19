@@ -23,10 +23,8 @@ import type { AssetSummary } from "@/app/types";
 import { KeyValueTag } from "@/components/KeyValueTag";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
-
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime, formatRelative } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
-import { formatRelative } from "@/lib/format-time";
 import { CountBadge } from "./AssetLineage";
 import { ASSET_KIND_META, kindOfAsset } from "./assetKinds";
 
@@ -456,7 +454,7 @@ export const RunDetails = ({
       <Group title="Attempt">
         <Fact label="Status">
           <span className={layoutStyles.runDetailsRow}>
-            <StatusBadge status={attempt?.status ?? "pending"} />
+            <StatusBadge of={attempt ?? null} />
           </span>
         </Fact>
         {attempt ? (

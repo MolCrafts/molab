@@ -84,17 +84,17 @@ describe("formatCell", () => {
     expect(formatCell(2)).toEqual({ text: "2", numeric: true });
     expect(formatCell(0.5)).toEqual({ text: "0.5", numeric: true });
     expect(formatCell(3.75e-5)).toEqual({ text: "3.75e-5", numeric: true });
-    expect(formatCell(1.5e-4)).toEqual({ text: "1.50e-4", numeric: true });
-    expect(formatCell(2_500_000)).toEqual({ text: "2.50e+6", numeric: true });
+    expect(formatCell(1.5e-4)).toEqual({ text: "0.00015", numeric: true });
+    expect(formatCell(2_500_000)).toEqual({ text: "2\u2009500\u2009000", numeric: true });
   });
 
-  it("prints a missing value as a dash and anything else as text", () => {
-    expect(formatCell(undefined)).toEqual({ text: "—", numeric: false });
-    expect(formatCell(null)).toEqual({ text: "—", numeric: false });
+  it("prints a missing value blank and anything else as text", () => {
+    expect(formatCell(undefined)).toEqual({ text: "", numeric: false });
+    expect(formatCell(null)).toEqual({ text: "", numeric: false });
     expect(formatCell("nve")).toEqual({ text: "nve", numeric: false });
     expect(formatCell(true)).toEqual({ text: "true", numeric: false });
     expect(formatCell([1, 2])).toEqual({ text: "[1,2]", numeric: false });
-    expect(formatCell(Number.NaN)).toEqual({ text: "—", numeric: false });
+    expect(formatCell(Number.NaN)).toEqual({ text: "", numeric: false });
   });
 });
 
