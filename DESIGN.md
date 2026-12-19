@@ -21,13 +21,13 @@ colors:
   dark-colorBrandBackgroundHover: "#0d7377"
   dark-colorBrandForeground1: "#5cbab9"
   dark-colorBrandBackground2: "#042124"
-  dark-colorNeutralBackground1: "#292929"
-  dark-colorNeutralBackground2: "#1f1f1f"
-  dark-colorNeutralForeground1: "#ffffff"
-  dark-colorNeutralForeground2: "#d6d6d6"
+  dark-colorNeutralBackground1: "#1f1f1f"
+  dark-colorNeutralBackground2: "#181818"
+  dark-colorNeutralForeground1: "#ececec"
+  dark-colorNeutralForeground2: "#cccccc"
   dark-colorNeutralForeground3: "#adadad"
   dark-colorNeutralStroke1: "#666666"
-  dark-colorNeutralStroke2: "#525252"
+  dark-colorNeutralStroke2: "#333333"
   dark-colorStrokeFocus2: "#ffffff"
   dark-colorStatusSuccessForeground1: "#54b054"
   dark-colorStatusDangerForeground1: "#dc626d"
@@ -114,7 +114,7 @@ The workbench keeps the explorer, open editors and the active scientific task in
 
 The web root supplies one `FluentProvider`. The web app and the VS Code webview apply their provider theme to the document body. Dialogs and menus inherit the theme through Fluent portals. The DSH panel scopes its theme, document reset and portals to its mount in the host page. The MolCrafts teal ramp feeds Fluent’s `createLightTheme` and `createDarkTheme`. The workbench follows the operating system’s color preference until the user chooses Light or Dark using **Theme** in the application bar or **Settings › Appearance**. That choice and the text-size choice are stored separately.
 
-The frontmatter lists resolved theme values at Compact size. Components read the corresponding Fluent tokens. For example, the light brand button background and brand text are both `#0d7377`. In dark mode those roles resolve to different steps, `#0b696d` for the background and `#5cbab9` for the text. The editor uses `colorNeutralBackground1`, the status strip uses `colorNeutralBackground2`, and quiet separators use `colorNeutralStroke2`.
+The frontmatter lists resolved theme values at Compact size. Components read the corresponding Fluent tokens. For example, the light brand button background and brand text are both `#0d7377`. In dark mode those roles resolve to different steps, `#0b696d` for the background and `#5cbab9` for the text. The editor uses `colorNeutralBackground1`, the status strip uses `colorNeutralBackground2`, and quiet separators use `colorNeutralStroke2`. In dark mode the chrome (title bar, explorer, tab strip, status strip) is one level, `#181818`, one step below the `#1f1f1f` content, and the workflow canvas draws its dot grid in `colorNeutralStroke2`.
 
 ## Typography
 
