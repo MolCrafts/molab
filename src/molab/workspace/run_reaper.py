@@ -36,6 +36,8 @@ from .domain import ACTIVE_EXECUTION_STATUSES, ExecutionStatus
 from .run_heartbeat import HEARTBEAT_STALE_SECONDS, heartbeat_age, is_stale
 
 if TYPE_CHECKING:
+    from molab._typing import JSONValue
+
     from .domain import Execution
     from .run import Run
 
@@ -120,7 +122,7 @@ def reap_zombie_run(run: Run) -> bool:
         if _owner_is_live(state, run):
             continue
         now = datetime.now(UTC)
-        error: dict[str, object] = {
+        error: dict[str, JSONValue] = {
             "type": "ZombieRun",
             "message": _build_reason(state, run),
             "timestamp": now.isoformat(),
