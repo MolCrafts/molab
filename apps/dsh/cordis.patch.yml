@@ -1,0 +1,3 @@
+- insert:
+    - id: molab-tasks
+      name: '@molcrafts/molab-dsh'

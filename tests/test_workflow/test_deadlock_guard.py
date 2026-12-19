@@ -16,8 +16,8 @@ import asyncio
 
 import pytest
 
-from molexp.workflow import WorkflowCompiler, WorkflowRuntime
-from molexp.workflow.types import Next, WorkflowDeadlockError
+from molab.workflow import Workflow, WorkflowRuntime
+from molab.workflow.types import Next, WorkflowDeadlockError
 
 
 class TestStructuralDeadlockDetection:
@@ -26,7 +26,7 @@ class TestStructuralDeadlockDetection:
         """A join depending on a branch-skipped task raises
         ``WorkflowDeadlockError`` (naming the dep) in bounded time rather than
         busy-polling forever."""
-        wf = WorkflowCompiler(name="deadlock", entry="route")
+        wf = Workflow(name="deadlock", entry="route")
 
         @wf.task(routes={"ok": "good", "fail": "bad"})
         async def route(ctx) -> Next:
@@ -47,31 +47,39 @@ class TestStructuralDeadlockDetection:
         with pytest.raises(WorkflowDeadlockError) as excinfo:
             # wait_for bounds the regression: if detection ever stopped being
             # structural this would hang and surface as TimeoutError instead.
-            await asyncio.wait_for(WorkflowRuntime().execute(wf.compile()), timeout=10)
+            await asyncio.wait_for(WorkflowRuntime().execute((wf).compile()), timeout=10)
 
         assert "bad" in str(excinfo.value), "the error must name the unsatisfied dependency"
 
     @pytest.mark.asyncio
     async def test_slow_upstream_is_not_mistaken_for_absent_dep(self) -> None:
-        """A genuinely slow but live upstream must NOT trip the guard —
-        detection is structural, never a timeout. ``slow`` sleeps past any
-        quiescence window; the join must still complete normally."""
-        wf = WorkflowCompiler(name="slow-ok")
+        """A live upstream still in flight must NOT trip the guard — detection
+        is structural, never a timeout. ``slow`` is held open until the engine
+        has recorded ``fast`` and launched its downstream ``after_fast``, so the
+        join is re-checked while ``slow`` is provably running; it must still
+        complete normally."""
+        release = asyncio.Event()
+        wf = Workflow(name="slow-ok")
 
         @wf.task
         async def fast(ctx) -> str:
             return "fast-out"
 
+        @wf.task(depends_on=["fast"])
+        async def after_fast(ctx) -> str:
+            release.set()
+            return "released"
+
         @wf.task
         async def slow(ctx) -> str:
-            await asyncio.sleep(1.0)  # body stays in flight
+            await release.wait()  # body stays in flight past fast's completion
             return "slow-out"
 
         @wf.task(depends_on=["fast", "slow"])
         async def join(ctx) -> str:
             return "joined"
 
-        result = await asyncio.wait_for(WorkflowRuntime().execute(wf.compile()), timeout=10)
+        result = await asyncio.wait_for(WorkflowRuntime().execute((wf).compile()), timeout=10)
         assert result.status == "succeeded"
         assert result.outputs["join"] == "joined"
         assert result.outputs["slow"] == "slow-out"

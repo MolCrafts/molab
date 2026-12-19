@@ -9,12 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from molexp.workflow import (
-    CompiledWorkflow,
-    WorkflowBindingRegistry,
-    WorkflowCompiler,
-    default_binding_registry,
-)
+from molab.workflow import CompiledWorkflow, Workflow, WorkflowBindingRegistry
 
 
 class _StubExperiment:
@@ -22,25 +17,17 @@ class _StubExperiment:
         self.id = exp_id
 
 
-@pytest.fixture(autouse=True)
-def _isolate_registry():
-    default_binding_registry.clear()
-    yield
-    default_binding_registry.clear()
-
-
 def _make_spec(name: str = "wf") -> CompiledWorkflow:
-    return WorkflowCompiler(name=name).compile()
+    builder = Workflow(name=name)
+
+    @builder.task
+    def noop() -> None:
+        return None
+
+    return (builder).compile()
 
 
 class TestWorkflowBindingRegistry:
-    def test_bind_then_for_experiment_returns_same_spec(self) -> None:
-        reg = WorkflowBindingRegistry()
-        spec = _make_spec("a")
-        exp = _StubExperiment("e1")
-        reg.bind(exp, spec)
-        assert reg.for_experiment(exp) is spec
-
     def test_unbind_returns_presence_and_clears_binding(self) -> None:
         reg = WorkflowBindingRegistry()
         spec = _make_spec("a")
@@ -49,15 +36,6 @@ class TestWorkflowBindingRegistry:
         reg.bind(exp, spec)
         assert reg.unbind(exp) is True
         assert reg.is_bound(exp, spec) is False
-
-    def test_rebinding_overwrites_previous_spec(self) -> None:
-        reg = WorkflowBindingRegistry()
-        s1 = _make_spec("a")
-        s2 = _make_spec("b")
-        exp = _StubExperiment("e1")
-        reg.bind(exp, s1)
-        reg.bind(exp, s2)
-        assert reg.for_experiment(exp) is s2
 
     def test_bind_rejects_target_without_string_id(self) -> None:
         reg = WorkflowBindingRegistry()

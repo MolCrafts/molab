@@ -13,45 +13,68 @@ Workspace          ← root directory (e.g. ./lab)
 
 | Level | What it is | On disk |
 |---|---|---|
-| **Workspace** | Root of a body of work | `workspace.json` |
-| **Project** | Groups related experiments | `projects/<slug>/project.json` |
-| **Experiment** | One workflow + parameter space | `projects/<slug>/experiments/<slug>/experiment.json` |
-| **Run** | One execution with status and outputs | `projects/<slug>/experiments/<slug>/runs/run-<id>/run.json` |
+| **Workspace** | Root of a body of work | `index.md` |
+| **Project** | Groups related experiments | `projects/<slug>/index.md` |
+| **Experiment** | One workflow + parameter space | `projects/<slug>/experiments/<slug>/index.md` |
+| **Run** | One execution with status and outputs | `projects/<slug>/experiments/<slug>/runs/<params>/index.md` |
+
+Each level keeps exactly one record file, its `index.md`. The YAML frontmatter at the top is the level's **record**: the fields molab writes (`type`, `id`, `name`, …). There is no version stamp. A record with a key this molab does not know is refused. The markdown after it is the narrative you write.
+
+The record holds nothing that can be derived from the tree. A level's children are the directories of its child container, so `ls` is the index. Each level also has an `AGENTS.md` that leads a coding agent one level down. Its `.molab/` holds a catalog of its children (`molab workspace ls`), a cache that is rebuilt whenever it is missing.
+
+```markdown
+---
+type: workspace.experiment
+id: 01a0f297-…
+name: lj-vcom
+revision_id: 01a0f298-…
+definition_hash: sha256:…
+parameter_space: {…}
+---
+# lj-vcom
+Notes about this experiment.
+```
 
 ## Definition vs. outcome
 
-The critical distinction is between **experiment** (what you intend to repeat) and **run** (what actually happened). An experiment carries the workflow reference, parameter space, and provenance. A run carries the things that vary per attempt: status, timestamps, profile, results, errors, and execution history.
+The critical distinction is between **experiment** (what you intend to repeat) and **run** (what actually happened). An experiment carries the workflow reference, parameter space, and provenance. A run is immutable intent (the record in its `index.md`). Each attempt is an Execution under `executions/eNN/` (`execution.json` holds status, results, errors).
 
 Without that split, retries and comparisons become ambiguous.
 
 ## Profiles and metadata
 
-Profiles (`molcfg.yaml`) live at the boundary between workflow execution and workspace persistence. Tasks read profile fields as named parameters. The resolved profile — name, merged config, `config_hash` — is stored on the run record. You can look at `run.json` later and recover the exact configuration a run used.
+Profiles (`molcfg.yaml`) live at the boundary between workflow execution and workspace persistence. Tasks read profile fields as named parameters. The resolved profile — name, merged config, `config_hash` — is stored on each attempt's record. You can look at `executions/eNN/execution.json` later and recover the exact configuration that attempt used.
 
 ## What's on disk
 
 ```
 workspace_root/
-├── workspace.json          ← entity metadata
-├── project.json            ← children index (projects)
-├── meta.yaml               ← OKF concept marker
-├── index.md                ← knowledge graph narrative
-└── projects/<project_id>/
-    ├── project.json        ← entity metadata
-    ├── experiment.json     ← children index (experiments)
-    └── experiments/<exp_id>/
-        ├── experiment.json ← entity metadata
-        ├── run.json        ← children index (runs)
-        └── runs/run-<id>/
-            ├── run.json    ← identity and provenance
-            ├── _ops/run.json ← hot state (status, ownership)
-            ├── assets.json ← run-scoped asset manifest
-            └── executions/<exec_id>/
+├── index.md                      ← workspace record (UUIDv7 `id`) + narrative
+├── AGENTS.md                     ← guide for coding agents; every level has one
+├── .molab/                       ← machine state: locks, catalog, caches (every level has one)
+├── knowledges/<name>.md          ← optional workspace-level knowledge (one markdown file)
+└── projects/<project-slug>/
+    ├── index.md                  ← project record + narrative
+    ├── knowledges/<name>.md      ← Finding / Plan / Note / …
+    └── experiments/<experiment-slug>/
+        ├── index.md              ← experiment record + narrative
+        ├── knowledges/<name>.md
+        ├── assets/<slug>/       ← one registered file: asset.json + payload
+        └── runs/<key=value_…>/   ← directory name is the parameters
+            ├── index.md          ← run record: logical definition, including inputs
+            ├── values/           ← every task input/output, stored once by content
+            ├── .molab/           ← the run's locks and node cache
+            └── executions/e01/   ← one attempt; `e01` is its id; its mtime is the owner heartbeat
                 ├── execution.json
-                ├── workflow.json  ← per-task outputs
-                ├── stdout.log
-                └── stderr.log
+                ├── workflow.json ← per-node journal; cites values/ by ref
+                ├── metrics.mlp.jsonl
+                ├── out/<task>/
+                └── jobs/
 ```
+
+There is no children-index file. Readers refuse a directory that still has `workspace.json` / `project.json` / `experiment.json` / `run.json` / `meta.json` and no current `index.md` record (`WorkspaceFormatError`). Before 1.0 the on-disk format changes without a migration path; nothing upgrades such a tree. The full specification is [Workspace format](../reference/workspace-format.md).
+
+Built-in knowledge lands as one markdown file per document — `knowledges/<name>.md`, with the Knowledge class named in the file's `class:` frontmatter. `.md` is the form that is written; `.mdx` is accepted on read only. The format belongs to `molab.knowledge`, which owns every knowledge document; the workspace treats it as a file in its tree and never names knowledge itself.
 
 ## Next
 

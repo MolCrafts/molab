@@ -1,12 +1,11 @@
-"""Tests for :class:`molexp.workflow.codec.WorkflowCodec`.
+"""Tests for :class:`molab.workflow.codec.WorkflowCodec`.
 
 The codec converts between four equivalent surfaces: IR (dict, the wire
 format), a runnable Python script (IR-as-literal), a :class:`CompiledWorkflow`
 spec, and read-only Mermaid. The IR↔Python round-trip is the load-bearing one;
 spec↔IR round-tripping is owned by ``test_ir_roundtrip``. This file pins the
 codec's rendering surfaces, the "never exec user code" extraction, and the
-single-owner delegation from ``CompiledWorkflow.to_ir``. The strict typed-edge
-``link.json`` schema (kind required) is pinned at the bottom.
+single-owner delegation from ``CompiledWorkflow.to_ir``.
 """
 
 from __future__ import annotations
@@ -14,10 +13,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import jsonschema
 import pytest
 
-from molexp.workflow.codec import default_codec
+from molab.workflow.codec import default_codec
 
 _GOLDEN = Path(__file__).parent / "golden"
 
@@ -35,7 +33,7 @@ def _sample_ir() -> dict:
 
 
 def _register_golden_task_types() -> None:
-    from molexp.workflow.registry import default_registry
+    from molab.workflow.registry import default_registry
 
     class _Noop:
         async def execute(self, ctx):
@@ -111,37 +109,52 @@ class TestWorkflowCodec:
         assert "step-one.v2" in out
 
     @pytest.mark.unit
-    def test_compiled_to_ir_delegates_to_codec(self) -> None:
-        """``CompiledWorkflow.to_ir`` is a thin delegator — the codec is the
-        single owner of IR conversion (spec ``workflow-refactor-01`` ac-004)."""
+    def test_spec_to_ir_matches_golden(self) -> None:
+        """The golden pins the wire shape (no identity, no contract sidecar);
+        ``CompiledWorkflow.to_ir`` is a thin delegator — the codec is the single
+        owner of IR conversion (spec ``workflow-refactor-01`` ac-004)."""
         _register_golden_task_types()
         ir = json.loads((_GOLDEN / "sample_ir.json").read_text())
         spec = default_codec.ir_to_spec(ir)
         assert spec.to_ir() == default_codec.spec_to_ir(spec)
-
-
-class TestLinkSchema:
-    """Strict typed-edge ``link.json`` schema (flowgram-workflow-canvas-01)."""
-
-    _SCHEMA_DIR = Path(__file__).resolve().parents[2] / "src" / "molexp" / "workflow" / "schema"
+        rendered = json.dumps(default_codec.spec_to_ir(spec), indent=2, sort_keys=True) + "\n"
+        assert rendered == (_GOLDEN / "sample_spec_to_ir.json").read_text()
 
     @pytest.mark.unit
-    def test_link_requires_a_valid_kind(self) -> None:
-        """``kind`` is required with a fixed enum: a link missing ``kind`` fails
-        (no default-to-data at the schema layer), and an out-of-enum kind fails."""
-        link_schema = json.loads((self._SCHEMA_DIR / "link.json").read_text())
-        validator = jsonschema.Draft7Validator(link_schema)
+    def test_spec_to_ir_is_independent_of_task_code(self) -> None:
+        from molab.workflow import Task, TaskTypeRegistry
 
-        valid = {
-            "source": "Inspect_aa11bb22",
-            "target": "Train_cc33dd44",
-            "mapping": {},
-            "status": "pending",
-            "kind": "data",
+        class StepV1(Task):
+            def __init__(self, value: int) -> None:
+                self.value = value
+
+            async def execute(self, ctx: object) -> int:
+                return self.value
+
+        class StepV2(Task):
+            def __init__(self, value: int) -> None:
+                self.value = value
+
+            async def execute(self, ctx: object) -> int:
+                return self.value + 1
+
+        registry_v1 = TaskTypeRegistry()
+        registry_v2 = TaskTypeRegistry()
+        registry_v1.register("test.step", StepV1)
+        registry_v2.register("test.step", StepV2)
+        document = {
+            "name": "d",
+            "task_configs": [{"task_id": "s", "task_type": "test.step", "config": {"value": 1}}],
+            "links": [],
+            "metadata": {},
         }
-        validator.validate(valid)  # does not raise
-
-        with pytest.raises(jsonschema.ValidationError):
-            validator.validate({k: v for k, v in valid.items() if k != "kind"})
-        with pytest.raises(jsonschema.ValidationError):
-            validator.validate({**valid, "kind": "bogus"})
+        spec_v1 = default_codec.ir_to_spec(document, registry=registry_v1)
+        spec_v2 = default_codec.ir_to_spec(document, registry=registry_v2)
+        assert spec_v1.workflow_hash != spec_v2.workflow_hash
+        dumped_v1 = json.dumps(default_codec.spec_to_ir(spec_v1), sort_keys=True)
+        dumped_v2 = json.dumps(default_codec.spec_to_ir(spec_v2), sort_keys=True)
+        assert dumped_v1 == dumped_v2
+        for digest in (spec_v1.workflow_hash, spec_v2.workflow_hash):
+            assert digest not in dumped_v1
+        assert "workflow_id" not in dumped_v1
+        assert "workflow_hash" not in dumped_v1
