@@ -248,6 +248,22 @@ class TestObserved:
         assert "observed" not in self._record(run, attempt.id)
 
 
+def test_a_source_on_another_filesystem_is_refused_before_anything_moves(run, arm, monkeypatch):
+    """A rename cannot cross filesystems; the refusal names the file instead of an OSError mid-way."""
+    import molab.workspace.execution_repository as repo
+
+    real = repo._device
+    monkeypatch.setattr(repo, "_device", lambda p: -1 if Path(p) == arm / "run.log" else real(p))
+
+    with pytest.raises(ValueError, match="another filesystem"):
+        run.adopt_execution(
+            started_at=T0, finished_at=T1, products={"nve": arm / "out"}, log=arm / "run.log"
+        )
+
+    assert (arm / "out" / "nve.csv").exists() and (arm / "run.log").exists()
+    assert run.executions == []
+
+
 PARAMS = {"pot": "fp32", "seed": 0}
 
 

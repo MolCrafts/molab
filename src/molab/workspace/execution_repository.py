@@ -490,6 +490,8 @@ class ExecutionRepository:
             ValueError: *status* is not terminal, a destination is not inside
                 a declared attempt directory, or the mode rules refuse.
             FileExistsError: A destination already exists.
+            ValueError: A source is on another filesystem than the workspace
+                (a rename cannot cross filesystems), refused before anything moves.
             FileNotFoundError: A source does not exist.
             NotImplementedError: The workspace filesystem is not local.
         """
@@ -506,6 +508,14 @@ class ExecutionRepository:
             if not src.exists():
                 raise FileNotFoundError(f"cannot adopt {src}: it does not exist")
         self.fs.mkdir(self.executions_dir, parents=True, exist_ok=True)
+        device = _device(Path(self.executions_dir))
+        for src, _dest, copy in planned:
+            if not copy and _device(src) != device:  # a copy may cross filesystems; a rename cannot
+                raise ValueError(
+                    f"cannot adopt {src}: it is on another filesystem than the workspace, and "
+                    "adoption renames bytes into the attempt. Move or copy it under the "
+                    "workspace's filesystem first."
+                )
         with file_lock(self._create_lock()):
             prior = self.list()
             predecessor = self._validate_creation(
@@ -1324,3 +1334,8 @@ def _check_outcome_reason(status: ExecutionStatus, reason: str | None) -> None:
 __all__ = [
     "ExecutionRepository",
 ]
+
+
+def _device(path: Path) -> int:
+    """The filesystem *path* lives on (``st_dev``), without following a final symlink."""
+    return path.lstat().st_dev
