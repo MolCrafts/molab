@@ -16,6 +16,7 @@ import { useRunViewHost, useRunViews } from "@/app/renderers/run/useRunViews";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { mapAssets } from "@/app/state/api";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
+import { normalizeStatus } from "@/app/status/vocabulary";
 import type { RendererSnapshot } from "@/app/types";
 import { formatBytes } from "@/lib/format-bytes";
 import { knowledgeEvidenceSource } from "./knowledge-evidence";
@@ -34,8 +35,8 @@ function EvidencePlots({ run, executionId }: { run: WorkspaceRunRow; executionId
       status: run.executions.find((item) => item.executionId === executionId)?.status ?? "pending",
       isLatest: latestExecution(run)?.executionId === executionId,
       isRunResult:
-        [...run.executions].reverse().find((item) => item.status === "succeeded")?.executionId ===
-        executionId,
+        [...run.executions].reverse().find((item) => normalizeStatus(item.status) === "succeeded")
+          ?.executionId === executionId,
       dir: null,
     }),
     [run, executionId],

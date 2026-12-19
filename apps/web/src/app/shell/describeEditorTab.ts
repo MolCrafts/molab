@@ -5,12 +5,12 @@
  */
 
 import type { ComponentType, SVGProps } from "react";
-import { compareSet } from "@/app/compare/useCompareSet";
 import { entityMeta } from "@/app/entities/kinds";
 import { listAllNavigationContributions } from "@/app/navigation/sections";
 import { listEntityTabs } from "@/app/registry";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceSnapshot } from "@/app/types";
+import { runJobId } from "@/lib/format";
 import type { EditorTab } from "./editorTabs";
 
 type TabSnapshot = Pick<
@@ -26,6 +26,8 @@ export interface EditorTabPresentation {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   /** Run state, drawn as the tab's leading glyph. */
   status?: string;
+  /** A run's job id, muted monospace after the label. */
+  detail?: string;
   /** Parent context for the tooltip and the mobile app bar. */
   context?: string;
 }
@@ -38,21 +40,8 @@ export const describeEditorTab = (tab: EditorTab, snapshot: TabSnapshot): Editor
   const id = idOf(tab);
   if (tab.kind === "section") {
     const section = listAllNavigationContributions().find((candidate) => candidate.id === id);
-    // The Compare tab says how big the set is (L05): “Compare · 3 runs”.
-    const pinned = id === "compare" ? compareSet.entries() : [];
-    // Runs are counted as runs; a pinned project or experiment makes it “items”.
-    const noun = pinned.every((item) => item.ref.kind === "run")
-      ? pinned.length === 1
-        ? "run"
-        : "runs"
-      : pinned.length === 1
-        ? "item"
-        : "items";
     return {
-      label:
-        pinned.length > 0
-          ? `${section?.label ?? tab.label} · ${pinned.length} ${noun}`
-          : (section?.label ?? tab.label),
+      label: section?.label ?? tab.label,
       icon: section?.icon ?? entityMeta("project").icon,
     };
   }
@@ -90,6 +79,7 @@ export const describeEditorTab = (tab: EditorTab, snapshot: TabSnapshot): Editor
         label: run ? runLabel(run) : tab.label,
         icon,
         status: run?.status,
+        detail: run ? runJobId(run.parameters) || undefined : undefined,
         context: experiment?.name,
       };
     }

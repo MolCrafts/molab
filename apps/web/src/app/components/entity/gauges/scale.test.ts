@@ -1,19 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 import { emptyCounts } from "@/app/status/vocabulary";
 
-import { formatSpan, spanScale, stackLanes, successShare, timeBuckets } from "./scale";
-
-describe("formatSpan", () => {
-  it("reads at a glance at every magnitude", () => {
-    expect(formatSpan(2.43)).toBe("2.4s");
-    expect(formatSpan(42)).toBe("42s");
-    expect(formatSpan(48 * 60)).toBe("48m");
-    expect(formatSpan(88 * 60)).toBe("1h 28m");
-    expect(formatSpan(2 * 3600)).toBe("2h");
-    expect(formatSpan(76 * 3600)).toBe("3d 4h");
-    expect(formatSpan(-1)).toBe("—");
-  });
-});
+import { spanScale, stackLanes, successShare, timeBuckets } from "./scale";
 
 describe("spanScale", () => {
   it("centres a single value and pads a linear axis around the sample", () => {

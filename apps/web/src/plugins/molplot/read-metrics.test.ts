@@ -132,3 +132,32 @@ describe("tier ordering", () => {
     ]);
   });
 });
+
+describe("readExecutionMetrics size limit", () => {
+  beforeEach(() => registerMetricReaderContribution(reader("t-big", "lammps", ["**/*.log"])));
+  afterEach(() => {
+    unregisterMetricReaderContribution("t-big");
+  });
+
+  it("reports a file past the limit instead of downloading it", async () => {
+    const { rs } = await import("@rstest/core");
+    const { runsApi } = await import("@/api/runs");
+    const { MAX_READ_BYTES, readExecutionMetrics } = await import("./read-metrics");
+    const list = rs.spyOn(runsApi, "getRunFiles").mockResolvedValue({
+      nodes: [file("out/huge.log", MAX_READ_BYTES + 1)],
+      dirs: [],
+    } as never);
+    const text = rs.spyOn(runsApi, "getRunFileText");
+    const read = await readExecutionMetrics({
+      projectId: "p",
+      experimentId: "e",
+      runId: "r",
+      executionId: "e01",
+    });
+    expect(text).not.toHaveBeenCalled();
+    expect(read.records).toEqual([]);
+    expect(read.sources[0]?.error).toMatch(/too large to chart/);
+    list.mockRestore();
+    text.mockRestore();
+  });
+});

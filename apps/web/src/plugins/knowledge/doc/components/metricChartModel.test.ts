@@ -77,6 +77,7 @@ describe("metricSpec", () => {
       succeeded: swatch,
       failed: "currentColor",
       cancelled: swatch,
+      stopped: swatch,
     },
     accent: swatch,
     ink: swatch,

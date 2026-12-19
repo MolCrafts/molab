@@ -157,6 +157,26 @@ class AttemptNotHomeError(ValueError):
     """
 
 
+class RunDeleteRefusedError(ValueError):
+    """Raised when a run is not deleted, and nothing of it was removed.
+
+    Either an attempt is still active (``active`` names it: cancel it
+    first), or the run registered products and the caller did not ask for
+    them to go too (``assets`` names their slot directories).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        active: tuple[str, ...] = (),
+        assets: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(message)
+        self.active = active
+        self.assets = assets
+
+
 class WorkspaceFormatError(RuntimeError):
     """A file on disk is not in the format this molab reads.
 
@@ -202,6 +222,7 @@ __all__ = [
     "ProjectExistsError",
     "ProjectNotFoundError",
     "RefNotFoundError",
+    "RunDeleteRefusedError",
     "RunExistsError",
     "RunNotFoundError",
     "WorkspaceFormatError",

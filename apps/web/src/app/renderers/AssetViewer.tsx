@@ -48,7 +48,7 @@ import { useNavigationState } from "@/app/state/useNavigationState";
 import type { AssetSummary, ScopedRendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatRelative } from "@/lib/format-time";
+import { formatRelative } from "@/lib/format";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
 
 const useLayoutStyles = makeStyles({
@@ -284,7 +284,7 @@ export const AssetViewer = (
       return (
         <DetailsPanel
           title={runLabel(run)}
-          icon={<StatusIcon status={latestExecution(run)?.status ?? null} />}
+          icon={<StatusIcon of={latestExecution(run) ?? null} />}
           openLabel="Open run"
           onOpen={() => openRun(run)}
           onClose={close}

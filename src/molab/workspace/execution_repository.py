@@ -18,7 +18,8 @@ Sealed records are immutable. *Sealing* is how a finished attempt is frozen:
 ``seal`` sets ``sealed_at`` and the terminal fields in one write, then history
 commits the record together with the run's asset slots, so a sealed attempt
 leaves a clean tree. After that there is one exception, ``_POST_SEAL_FIELDS``: the
-prune stamp ``pruned_at`` / ``pruned_dirs``, written only by ``mark_pruned``.
+prune stamp ``pruned_at`` / ``pruned_dirs``, written only by ``mark_pruned``,
+and an adopted attempt's job times, corrected only by ``retime_adopted``.
 Every other field is never rewritten after ``sealed_at``. *Pruning* deletes a
 sealed attempt's bulk directories (reproducible bytes such as ``out/``) to
 free disk space while keeping its record. The stamp is how the record says
@@ -278,6 +279,14 @@ def _read_execution(fs: FileSystem, path: str) -> Execution:
     return _execution_from(document, path)
 
 
+def _copy_in(src: Path, target: Path) -> None:
+    """Copy *src* (a file or a directory) to *target*, keeping times; *src* stays."""
+    if src.is_dir():
+        shutil.copytree(src, target)
+    else:
+        shutil.copy2(src, target)
+
+
 class ExecutionRepository:
     """Own each Execution independently; never mutates Run history."""
 
@@ -424,30 +433,34 @@ class ExecutionRepository:
         started_at: datetime,
         finished_at: datetime,
         moves: Sequence[tuple[PathArg, str]] = (),
+        copies: Sequence[tuple[PathArg, str]] = (),
         mode: ExecutionMode = ExecutionMode.INITIAL,
         based_on_execution_id: str | None = None,
         executor: dict[str, JSONValue] | None = None,
         environment: dict[str, JSONValue] | None = None,
         error: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
         digest: bool = True,
     ) -> Execution:
         """Record an attempt that already ran outside molab, sealed in one write.
 
         The attempt ran under a scheduler or by hand, before this run existed
-        in a workspace. Its bytes are *moved* (renamed; same filesystem only)
-        into the next ``eNN``, and the record is written once, already sealed,
-        with the times the attempt really started and finished. Nothing is
-        ever QUEUED or RUNNING, so no reaper or dashboard sees a live attempt
-        that is not one.
+        in a workspace. Its bytes are *moved* into the next ``eNN`` (a rename
+        on one filesystem; from another filesystem, a copy and then the
+        source's removal), except *copies*, which are copied and stay where
+        they are. The record is written once, already sealed, with the times
+        the attempt really started and finished. Nothing is ever QUEUED or
+        RUNNING, so no reaper or dashboard sees a live attempt that is not
+        one.
 
-        Each move is ``(source, attempt-relative destination)``. The
+        Each move or copy is ``(source, attempt-relative destination)``. The
         destination's first component must be a declared attempt directory
         (``out/nve``, ``jobs/slurm-1.out``) or an evidence file
-        (``run.log``). With *digest*, every moved path is hashed in place and
+        (``run.log``). With *digest*, every adopted path is hashed in place and
         recorded as ``EvidenceRef(kind="adopted")``, so the record proves which
-        bytes it adopted. If any move or hash fails, every completed move is
-        renamed back and the attempt directory removed: a refused adoption
-        leaves the source as it was and writes no record.
+        bytes it adopted. If any move, copy or hash fails, every completed move
+        is moved back and the attempt directory removed: a refused adoption
+        leaves the sources as they were and writes no record.
 
         A file worth citing is registered afterwards as an asset. This method
         only moves bytes into the attempt.
@@ -459,12 +472,15 @@ class ExecutionRepository:
             created_by: Who adopts the attempt.
             started_at: When the attempt started.
             finished_at: When the attempt ended.
-            moves: ``(source, destination)`` pairs.
+            moves: ``(source, destination)`` pairs whose source is moved in.
+            copies: ``(source, destination)`` pairs whose source is copied in
+                and left in place (a source snapshot).
             mode: How this attempt relates to earlier ones.
             based_on_execution_id: The predecessor, when *mode* needs one.
             executor: Executor facts (scheduler, job ids, host).
             environment: Environment facts (python, package versions).
             error: The failure, for a failed attempt.
+            outcome_reason: Why a ``stopped`` attempt stopped.
             digest: Whether to hash every moved path into the record.
 
         Returns:
@@ -474,18 +490,32 @@ class ExecutionRepository:
             ValueError: *status* is not terminal, a destination is not inside
                 a declared attempt directory, or the mode rules refuse.
             FileExistsError: A destination already exists.
+            ValueError: A source is on another filesystem than the workspace
+                (a rename cannot cross filesystems), refused before anything moves.
             FileNotFoundError: A source does not exist.
             NotImplementedError: The workspace filesystem is not local.
         """
         if status not in TERMINAL_EXECUTION_STATUSES:
             raise ValueError(f"cannot adopt an attempt in non-terminal status {status.value!r}")
+        _check_outcome_reason(status, outcome_reason)
         if not isinstance(self.fs, LocalFS):
             raise NotImplementedError("adopting an attempt moves local bytes; the disk is remote")
-        planned = [(Path(str(src)), _adopted_destination(dest)) for src, dest in moves]
-        for src, _dest in planned:
+        planned = [
+            *((Path(str(src)), _adopted_destination(dest), False) for src, dest in moves),
+            *((Path(str(src)), _adopted_destination(dest), True) for src, dest in copies),
+        ]
+        for src, _dest, _copy in planned:
             if not src.exists():
                 raise FileNotFoundError(f"cannot adopt {src}: it does not exist")
         self.fs.mkdir(self.executions_dir, parents=True, exist_ok=True)
+        device = _device(Path(self.executions_dir))
+        for src, _dest, copy in planned:
+            if not copy and _device(src) != device:  # a copy may cross filesystems; a rename cannot
+                raise ValueError(
+                    f"cannot adopt {src}: it is on another filesystem than the workspace, and "
+                    "adoption renames bytes into the attempt. Move or copy it under the "
+                    "workspace's filesystem first."
+                )
         with file_lock(self._create_lock()):
             prior = self.list()
             predecessor = self._validate_creation(
@@ -502,13 +532,18 @@ class ExecutionRepository:
             done: list[tuple[Path, Path]] = []
             try:
                 adopted: list[EvidenceRef] = []
-                for src, dest in planned:
+                for src, dest, copy in planned:
                     target = attempt / dest
                     if target.exists():
                         raise FileExistsError(f"{dest} is adopted twice")
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    src.rename(target)
-                    done.append((src, target))
+                    if copy:
+                        _copy_in(src, target)
+                    else:
+                        # A rename on one filesystem; across filesystems (a job
+                        # in /tmp or on scratch) a copy, then the source removed.
+                        shutil.move(src, target)
+                        done.append((src, target))
                     if digest and dest not in _EVIDENCE_FILES.values():
                         content = content_ref(self.fs, target)
                         adopted.append(
@@ -537,13 +572,14 @@ class ExecutionRepository:
                     evidence=(*self._collect_evidence(slug), *adopted),
                     observed=False,
                     error=error,
+                    outcome_reason=outcome_reason,
                     sealed_at=now,
                 )
                 self._write_state(state)
             except BaseException:
                 for src, target in reversed(done):
                     src.parent.mkdir(parents=True, exist_ok=True)
-                    target.rename(src)
+                    shutil.move(target, src)
                 shutil.rmtree(attempt, ignore_errors=True)
                 raise
         self._record("ExecutionAdopted", state, when=now)
@@ -975,8 +1011,13 @@ class ExecutionRepository:
         *,
         error: dict[str, JSONValue] | None = None,
         declaration_diff: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
     ) -> Execution:
         """Freeze the attempt in place, then record the fact in history.
+
+        *outcome_reason* says why a ``stopped`` attempt stopped; it is refused
+        with any other status. Only a claimed attempt (running/finalizing)
+        can stop.
 
         Takes the seal lock, then the state lock (fixed order), so the
         read-modify-write of the record cannot interleave with
@@ -992,6 +1033,7 @@ class ExecutionRepository:
                     status,
                     error=error,
                     declaration_diff=declaration_diff,
+                    outcome_reason=outcome_reason,
                 )
             if not newly_sealed:
                 return sealed
@@ -1005,6 +1047,7 @@ class ExecutionRepository:
         *,
         error: dict[str, JSONValue] | None = None,
         declaration_diff: dict[str, JSONValue] | None = None,
+        outcome_reason: str | None = None,
     ) -> tuple[Execution, bool]:
         """Seal kernel; the caller must hold the seal lock and the state lock.
 
@@ -1014,6 +1057,7 @@ class ExecutionRepository:
         """
         if status not in TERMINAL_EXECUTION_STATUSES:
             raise ValueError(f"cannot seal non-terminal status {status.value!r}")
+        _check_outcome_reason(status, outcome_reason)
         current = self.get(execution_id)
         if current.sealed:
             return current, False
@@ -1039,6 +1083,7 @@ class ExecutionRepository:
                 "evidence": tuple(self._collect_evidence(execution_id)),
                 "declaration_diff": declaration_diff or {},
                 "error": error,
+                "outcome_reason": outcome_reason,
                 "sealed_at": finished_at,
             }
         )
@@ -1094,6 +1139,56 @@ class ExecutionRepository:
             state = current.model_copy(update=update)
             self._write_state(state)
         self._record("ExecutionPruned", state, when=state.pruned_at)
+        return state
+
+    def retime_adopted(
+        self, execution_id: str, *, started_at: datetime, finished_at: datetime
+    ) -> Execution | None:
+        """Correct the job times of a sealed attempt ``adopt`` recorded.
+
+        ``adopt`` takes an attempt's times from file mtimes; this rewrites
+        them when that reading was wrong. It writes only ``started_at`` and
+        ``finished_at`` (``_ADOPTED_TIME_FIELDS``), under the state lock, then
+        records an ``ExecutionRetimed`` fact. ``created_at`` and ``sealed_at``
+        stay: they are when molab made and froze the record.
+
+        Args:
+            execution_id: The sealed, adopted attempt (``e01``).
+            started_at: When the job started (timezone-aware).
+            finished_at: When the job ended; not before *started_at*.
+
+        Returns:
+            The record as written, or ``None`` when it already held these times
+            (nothing is written or recorded).
+
+        Raises:
+            ValueError: A time is naive, the end is before the start, the
+                attempt is not sealed, or ``adopt`` did not record it (molab's
+                own times are observed, never corrected).
+            KeyError: No attempt ``execution_id`` exists under this Run.
+        """
+        if started_at.tzinfo is None or finished_at.tzinfo is None:
+            raise ValueError("retime_adopted takes timezone-aware times")
+        if finished_at < started_at:
+            raise ValueError(
+                f"an attempt cannot end ({finished_at.isoformat()}) before it starts "
+                f"({started_at.isoformat()})"
+            )
+        with file_lock(self._state_lock(execution_id)):
+            current = self.get(execution_id)
+            if not current.sealed:
+                raise ValueError(f"Execution {execution_id!r} is not sealed")
+            if not any(ref.kind == ADOPTED_EVIDENCE_KIND for ref in current.evidence):
+                raise ValueError(
+                    f"Execution {execution_id!r} was not adopted: molab observed its times, "
+                    "and observed times are never rewritten"
+                )
+            start, end = started_at.astimezone(UTC), finished_at.astimezone(UTC)
+            if current.started_at == start and current.finished_at == end:
+                return None
+            state = current.model_copy(update={"started_at": start, "finished_at": end})
+            self._write_state(state)
+        self._record("ExecutionRetimed", state, when=datetime.now(UTC))
         return state
 
     # ── internals ────────────────────────────────────────────────────────
@@ -1220,9 +1315,27 @@ def _write_execution(fs: FileSystem, path: str | Path, state: Execution) -> None
         del record["observed"]
     if not state.inputs:
         del record["inputs"]
+    if state.outcome_reason is None:
+        del record["outcome_reason"]
     fs.atomic_write_json(str(path), record)
+
+
+def _check_outcome_reason(status: ExecutionStatus, reason: str | None) -> None:
+    """Refuse an outcome reason on anything but a ``stopped`` seal.
+
+    A failure's reason is ``error``; one fact, one home.
+    """
+    if reason is not None and status is not ExecutionStatus.STOPPED:
+        raise ValueError(
+            f"an outcome reason is recorded only on a stopped attempt, not {status.value!r}"
+        )
 
 
 __all__ = [
     "ExecutionRepository",
 ]
+
+
+def _device(path: Path) -> int:
+    """The filesystem *path* lives on (``st_dev``), without following a final symlink."""
+    return path.lstat().st_dev

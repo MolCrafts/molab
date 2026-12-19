@@ -2,7 +2,7 @@ import { experimentPath, projectPath, runPath } from "@/app/entities/paths";
 import { runActivityAt, runPresentationStatus } from "@/app/runs/projections";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { chartGroupOf } from "@/app/status/vocabulary";
+import { attentionMark, chartGroupOf, isInFlight, needsAttention } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
 
 const MAX_ATTENTION_ITEMS = 5;
@@ -297,11 +297,10 @@ export const buildDashboardModel = (
       status: null,
     })),
     ...runs
+      // Recent settled work: in-flight and open-attention runs have their own lists.
       .filter((run) => {
-        const group = chartGroupOf(runPresentationStatus(run));
-        return (
-          group !== "running" && group !== "queued" && group !== "failed" && group !== "interrupted"
-        );
+        const status = runPresentationStatus(run);
+        return !isInFlight(status) && !needsAttention(status, attentionMark(run));
       })
       .map((run) => ({
         id: `run-${run.workspaceKey}:${run.id}`,

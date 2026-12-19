@@ -105,6 +105,28 @@ Architecture`.
   instead of re-parsing. Server-side, the same formats reach `ingest_run`
   through the `molcrafts.metric_readers` entry-point group (molpy →
   molrs-python) — one Rust parser, two bindings, never two implementations.
+  **A project's own readers run at ingest, never at view time** (owner
+  decision 5, redesign v2): a format nobody packages (a training script's
+  text log) gets a Python class following the same `MetricReader` protocol in
+  a file under the project (`work/readers/`), registered in the project
+  record's `config.metric_readers` (`[{name, source: "work/readers/x.py:Cls",
+  patterns: [...]}]`, the registration's one home;
+  `plugins/metrics_ingest/project_readers.py`). `ingest_attempt` (what `molab
+  runs ingest-metrics` and `molplot/ingest` call) loads them with
+  `source_loader`, asks each first — only about a file whose attempt-relative
+  path matches its gitignore-style patterns and that its `sniff` accepts —
+  and writes their records into the attempt's `metrics.mlp.jsonl`. A reader
+  that does not load is a per-reader error (a skip at ingest, an `error` in
+  the list), never a crash. The browser still reads only `*.mlp.jsonl` and
+  molrs-wasm formats and never asks Python about a format when it draws.
+  `molab project readers add|ls|test|remove` and `GET|POST
+  /projects/{p}/readers`, `POST …/readers/{name}/test`, `POST
+  …/readers/test` (a dry run of a spec not registered yet), `DELETE
+  …/readers/{name}` are the surface; a config change is one
+  `ProjectConfigured` commit. The project Metrics tab's saved views live
+  beside them in `config.metrics_views` (`molab.plugins.metrics.views`,
+  `GET|PUT /projects/{p}/metrics-views`), also one `ProjectConfigured`
+  commit per change.
   `molab.plugins.metrics` still owns the *writing* surface
   (`executions/eNN/<stem>.mlp.jsonl` WAL, default `metrics.mlp.jsonl` beside
   `run.log`) through the `workspace.metrics_seam` inversion seam; ingest
@@ -155,7 +177,12 @@ Architecture`.
   - Cancel and prune each have one core. `cancel_execution` calls
     `molab.workspace.lifecycle_ops.cancel_run` (the CLI's `molab runs cancel`
     calls it too). `POST …/runs/{id}/prune` calls `plan_execution_prune` /
-    `apply_execution_prune`, the same pair `molab runs prune` calls.
+    `apply_execution_prune`, the same pair `molab runs prune` calls. `molab
+    runs delete` calls `molab.services.run_delete.delete_run` (the citation
+    check), which calls `lifecycle_ops.delete_run`: refused while an attempt
+    is active or the run has products and no `--with-assets`; it removes the
+    run directory and its products, refreshes the catalogs that list it, and
+    is one `RunDeleted` commit.
 - **Workflow public API**: decorator and OOP styles on `Workflow`.
   `wf.compile()` freezes a `CompiledWorkflow` (`compile_registrations` is the
   only lowering). `wf.run()` / `await wf.arun()` run that graph in memory and
@@ -566,12 +593,22 @@ host; it reaches `workspace` only through function-body imports.
   attempt's status (`"pending"` when there is no attempt; QUEUED reads as
   `"queued"`). `Run.has_failures` is true when any attempt is failed,
   cancelled, or interrupted. `Run.is_retryable` is true when nothing is active
-  and `has_failures` is true. So a run that fails and then resumes to success
-  has `status_label == "succeeded"` and `has_failures is True`. Cloning params
+  and an attempt is in `RETRYABLE_STATUSES` (a failed outcome, or `stopped`).
+  So a run that fails and then resumes to success has `status_label ==
+  "succeeded"` and `has_failures is True`. **`stopped` is the eighth word**:
+  terminal, *not* in `FAILED_EXECUTION_STATUSES`, and resumable — the attempt
+  ran to an end of its own (a step limit, a training job that ended) before
+  its goal or stop rule was met. Only a claimed attempt stops (running /
+  finalizing → stopped, through `seal`); `Execution.outcome_reason` (one
+  sentence, set only with `stopped`; a failure's reason stays `error`) says
+  why. A task body calls `ctx.mark_stopped(reason)` (`TaskContext`, which
+  forwards to the owning `ExecutionContext.mark_stopped`); an exception or
+  `mark_failed` still seals `failed`. `molab runs adopt --status stopped
+  [--reason TEXT]` records one that ran outside molab. Cloning params
   into a fresh `run_id` is NOT a molab operation. **Success requires
   evidence**: an attempt that runs nothing flips nothing — the sealed
-  `Execution`'s terminal status is the engine's signal (`succeeded` / `failed`
-  / `cancelled` / `interrupted`); a task failure is recorded on
+  `Execution`'s terminal status is the engine's signal (`succeeded` /
+  `stopped` / `failed` / `cancelled` / `interrupted`); a task failure is recorded on
   `Execution.error` and its traceback lands in that attempt's `run.log` and
   `traceback.txt`. `Run.create_execution` and `Run.start` (with no
   `execution_id`, via `ExecutionContext`) both reach
@@ -602,6 +639,28 @@ host; it reaches `workspace` only through function-body imports.
   `ExecutionRepository`; the CLI noun group stays plural (`molab runs …`)
   deliberately (typer's flat per-level namespace means a `run` group would
   shadow the top-level `molab run` verb).
+- **Attention, resolution and supersession are derived on read
+  (`workspace.run_attention`).** Every run status reader (`GET …/runs`, `GET
+  …/runs/{id}`, `GET /workspace/runs`, `molab runs list|info --json`) adds
+  three fields: `displayStatus` (the latest attempt's status, except that a
+  `failed` attempt the reaper sealed with `error.type == "ZombieRun"` reads
+  `interrupted`, so no client inspects error types; attempts carry their own),
+  `attention` (`open` while that word is `failed` or `interrupted`,
+  `resolved` once a person resolved that exact attempt, `null` otherwise) and
+  `supersededBy` (`{runId, jobLabel, status}`: the other run of the same
+  experiment whose parameters equal its own once `IDENTIFIER_PARAMETER_KEYS`
+  (`job` / `jobs`) are dropped, and whose latest attempt `succeeded` or
+  `stopped` and was created after the failed one — attempts are compared, not
+  run records, so a run recorded earlier and retried after the failure counts;
+  the newest such attempt wins). Supersession is never stored and never
+  resolves a run. **A resolution's one home is the experiment record**
+  (`ExperimentMetadata.resolved_runs`: run id → `{execution_id, resolved_at,
+  resolved_by}`; not hashed, no revision) — the run record stays immutable
+  intent. `lifecycle_ops.resolve_run` is the one core (`molab runs resolve RUN
+  [--undo]`, `POST|DELETE …/runs/{id}/resolve`), written under the
+  experiment's record lock by `Experiment.set_run_resolution` and committed as
+  one `RunResolved` / `RunReopened` fact. A newer failed or interrupted
+  attempt reopens without anyone undoing anything.
 - **One source of truth — and it is the files.** The canonical zone of each
   Folder's `index.md` (D88) and each asset's `asset.json` are authoritative.
   There is **no** second store to reconcile, and a record holds nothing derived

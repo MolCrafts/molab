@@ -80,6 +80,10 @@ AGENT_COMMANDS: Final[tuple[tuple[str, str], ...]] = (
     ("A run and every attempt, as JSON", "molab runs info RUN --json"),
     ("Read an attempt's log or traceback", "molab runs logs RUN [--stream traceback]"),
     (
+        "Delete a run (cancel an active attempt first)",
+        "molab runs delete RUN [-e EXPERIMENT] [--with-assets] --yes",
+    ),
+    (
         "Compare runs by parameters and metrics",
         "molab runs compare [-e EXPERIMENT] [--where EXPR] [--sort KEY] [--json]",
     ),
@@ -312,11 +316,17 @@ def render_agent_guide(ws: Workspace) -> str:
         "",
         f"### `{SCRATCH_CONTAINER}/`",
         "",
-        f"Each experiment may have a `{SCRATCH_CONTAINER}/` for quick tests: a smoke run, "
-        "a throwaway plot. Nothing in it is cited and it is not in git. A long job, "
-        "or anything a result depends on, becomes a run: execute it through molab, "
-        "or record a finished job with `molab runs adopt`. `molab experiment scratch clean` "
-        "empties old entries.",
+        f"Each experiment may have a `{SCRATCH_CONTAINER}/` for tests whose output nothing "
+        "uses: a smoke run, a timing benchmark, a throwaway plot. A test may go through the "
+        "scheduler like any job (sbatch, molq). Nothing in it is cited and it is not in git.",
+        "",
+        "What decides is the use of the output, not its length or how it was submitted. A job "
+        "whose output a later step or a document uses (production MD, a dataset, a training, "
+        "an evaluation) is a run from the moment it is submitted: execute it through molab, or "
+        "open a live run for it with `molab.track()`. Record a finished outside job with "
+        "`molab runs adopt`. molab's UI and the agents that read the workspace see only runs "
+        "and documents, so work left in scratch is invisible to them. "
+        "`molab experiment scratch clean` empties old entries.",
         "",
         "### Keep the workspace tidy",
         "",

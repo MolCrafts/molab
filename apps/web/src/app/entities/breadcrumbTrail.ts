@@ -60,14 +60,44 @@ const shownAttempt = (
     item(
       "attempt",
       attemptLabel(history, shown),
-      runPath(run.projectId, run.experimentId, run.id, "executions", {
+      runPath(run.projectId, run.experimentId, run.id, "attempts", {
         attempt: attemptId ? shown.executionId : null,
       }),
     ),
   ];
 };
 
+/**
+ * Sections that belong to the workspace, not to a project: their trail starts
+ * "Workspace ›" (Runs, Knowledge, Assets, Settings, Files). A project's pages start at
+ * the project ("distil-mace-les"), with nothing above it.
+ */
+export const WORKSPACE_SECTIONS: ReadonlySet<string> = new Set([
+  "runs",
+  "knowledge",
+  "assets",
+  "settings",
+  "workspace",
+]);
+
+const WORKSPACE_ROOT: BreadcrumbItem = item("section", "Workspace");
+
 export const buildTrail = (
+  selection: Selection | null,
+  leftPanelView: LeftPanelView,
+  snapshot: TrailSnapshot,
+): BreadcrumbItem[] => {
+  const trail = sectionTrail(selection, leftPanelView, snapshot);
+  const workspacePage =
+    WORKSPACE_SECTIONS.has(leftPanelView) &&
+    (!selection ||
+      selection.objectType === "knowledge" ||
+      selection.objectType === "asset" ||
+      selection.objectType === "workspace-file");
+  return workspacePage && trail.length > 0 ? [WORKSPACE_ROOT, ...trail] : trail;
+};
+
+const sectionTrail = (
   selection: Selection | null,
   leftPanelView: LeftPanelView,
   snapshot: TrailSnapshot,
@@ -122,7 +152,8 @@ export const buildTrail = (
       return [root, item("asset", asset?.name ?? selection.objectId)];
     }
     case "knowledge": {
-      if (!selection.objectId) return [];
+      // Nothing open: the trail is the section ("Workspace › Knowledge").
+      if (!selection.objectId) return section ? [item("section", section.breadcrumbLabel)] : [];
       // The tab names the document; the trail says where it lives (L10), by name.
       const at = selection.objectId.lastIndexOf("/knowledges/");
       const hostPath = at >= 0 ? selection.objectId.slice(0, at) : "";

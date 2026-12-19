@@ -25,7 +25,7 @@ describe("run titles", () => {
     expect(parameterUnit("top_k")).toBeNull();
     expect(formatParameter("timestep_fs", 0.5)).toBe("0.5 fs");
     expect(formatParameter("seed", 42)).toBe("seed 42");
-    expect(formatParameter("lr", 0.0001)).toBe("lr 1e-4");
+    expect(formatParameter("lr", 0.0001)).toBe("lr 0.0001");
     expect(formatParameter("driver", "ase")).toBe("ase");
     expect(formatParameter("thermostat", true)).toBe("thermostat");
   });

@@ -6,7 +6,7 @@
 // or the id. Every term must hold.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { chartGroupOf, normalizeStatus } from "@/app/status/vocabulary";
+import { isNotStarted, normalizeStatus } from "@/app/status/vocabulary";
 
 export type FilterTerm =
   | { kind: "status"; values: string[] }
@@ -52,18 +52,12 @@ export const parseFilter = (text: string): FilterTerm[] =>
 const matches = (run: FilterableRun, term: FilterTerm): boolean => {
   switch (term.kind) {
     case "status": {
+      // "pending" asks for runs that never started; every other word its vocabulary state.
       const key = normalizeStatus(run.status);
-      const group = chartGroupOf(key);
-      return term.values.some((value) => {
-        const wanted = normalizeStatus(value);
-        return (
-          wanted === key ||
-          (group !== null &&
-            chartGroupOf(wanted) === group &&
-            wanted !== "pending" &&
-            key !== "pending")
-        );
-      });
+      const notStarted = isNotStarted(run.status);
+      return term.values.some((value) =>
+        isNotStarted(value) ? notStarted : !notStarted && normalizeStatus(value) === key,
+      );
     }
     case "equals": {
       if (!(term.key in run.parameters)) return false;

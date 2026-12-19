@@ -110,8 +110,8 @@ describe("instrument marks", () => {
     ];
     const marks = inFlightMarks(rows, 3600, now);
     expect(marks.map((mark) => mark.title)).toEqual([
-      "slow · e1 · running 2h",
-      "fast · e1 · running 30m",
+      "slow · e1 · running 2 h",
+      "fast · e1 · running 30 m",
       expect.stringContaining("waiting · e1 · queued"),
     ]);
     expect(marks[0]?.level).toBe(1);

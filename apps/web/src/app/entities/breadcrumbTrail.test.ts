@@ -46,7 +46,7 @@ describe("buildTrail", () => {
     // Every ancestor navigates; the attempt opens the run's attempts view.
     expect(trail[0]?.to).toBeTruthy();
     expect(trail[1]?.to).toBeTruthy();
-    expect(trail[3]?.to).toContain("tab=executions");
+    expect(trail[3]?.to).toContain("tab=attempts");
   });
 
   it("names a run that has no attempt yet without an attempt segment", () => {
@@ -101,5 +101,24 @@ describe("buildTrail", () => {
       { kind: "section", label: "Dashboard" },
     ]);
     expect(buildTrail(null, "missing", snapshot)).toEqual([]);
+  });
+
+  it("starts a workspace page at Workspace and a project page at the project", () => {
+    expect(buildTrail(null, "runs", snapshot).map((item) => item.label)).toEqual([
+      "Workspace",
+      "Runs",
+    ]);
+    expect(buildTrail(null, "settings", snapshot).map((item) => item.label)).toEqual([
+      "Workspace",
+      "Settings",
+    ]);
+    expect(buildTrail({ objectType: "asset", objectId: "a1" }, "assets", snapshot)[0]?.label).toBe(
+      "Workspace",
+    );
+    expect(
+      buildTrail({ objectType: "project", objectId: "p1" }, "runs", snapshot).map(
+        (item) => item.label,
+      ),
+    ).toEqual(["NVE Drift"]);
   });
 });

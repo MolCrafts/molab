@@ -2,18 +2,14 @@ import { Badge } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
 import type { TargetTestResponse } from "@/api/generated/models/TargetTestResponse";
+import { formatRelative } from "@/lib/format";
 
 export interface TestOutcome {
   result: TargetTestResponse;
   at: number;
 }
 
-const ago = (at: number): string => {
-  const seconds = Math.round((Date.now() - at) / 1000);
-  if (seconds < 60) return "tested now";
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `tested ${minutes} min ago` : `tested ${Math.round(minutes / 60)} h ago`;
-};
+const ago = (at: number): string => `tested ${formatRelative(at)}`;
 
 export function TestStatus({ outcome }: { outcome: TestOutcome | null }): JSX.Element {
   if (!outcome) return <Badge appearance="outline">Not tested</Badge>;

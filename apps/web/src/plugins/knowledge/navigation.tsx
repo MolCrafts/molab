@@ -21,8 +21,8 @@ export const KNOWLEDGE_NAVIGATION: NavigationContribution = {
   shellMode: "explorer",
   explorer: KnowledgeExplorer,
   emptySelection: {
-    title: "No document selected",
-    description: "Choose a note from the explorer, or create a new one.",
+    title: "No document open",
+    description: "Pick a document on the left, or write the first one.",
   },
   retainSelectionFor: ["knowledge"],
   matches: (pathname) => pathname.startsWith("/knowledge"),

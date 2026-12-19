@@ -17,23 +17,36 @@ const STEP_COLUMN = "Step";
  *
  * Per series, because series are emitted interleaved and each must be thinned
  * on its own timeline. A sample with no step is always kept — it is a one-off
- * scalar, not a point on a curve.
+ * scalar, not a point on a curve. A series' newest sample is always kept as
+ * well (`tail`): it is the reading a view reports ("step 75 001", the current
+ * steps/s) and where the curve ends, and thinning must not move either back
+ * to the last multiple of the interval.
  */
 class StepGate {
   private readonly lastKept = new Map<string, number>();
+  private readonly held = new Map<string, { step: number; record: MetricRecordSample }>();
 
   constructor(private readonly interval: number | undefined) {}
 
-  keeps(key: string, step: number | undefined): boolean {
+  keeps(key: string, step: number | undefined, record?: MetricRecordSample): boolean {
     if (!this.interval || this.interval <= 0 || step === undefined) {
       return true;
     }
     const previous = this.lastKept.get(key);
     if (previous !== undefined && step - previous < this.interval) {
+      if (record) this.held.set(key, { step, record });
       return false;
     }
     this.lastKept.set(key, step);
+    this.held.delete(key);
     return true;
+  }
+
+  /** Each series' newest sample the interval dropped, if it is newer than the last one kept. */
+  tail(): MetricRecordSample[] {
+    return [...this.held.entries()].flatMap(([key, { step, record }]) =>
+      step > (this.lastKept.get(key) ?? Number.NEGATIVE_INFINITY) ? [record] : [],
+    );
   }
 }
 
@@ -66,21 +79,22 @@ export const thermoRecords = (
         if (position === stepAt) continue;
         const key = `lammps/${table.columns[position]}`;
         if (wanted && !wanted.has(key)) continue;
-        if (!gate.keeps(key, step)) continue;
-        records.push({
+        const record: MetricRecordSample = {
           t: "scalar",
           k: key,
           ...(step === undefined ? {} : { s: step }),
           v: row[position],
           tags: { run_index: table.runIndex, wall_time_source: "read", source },
-        });
+        };
+        if (!gate.keeps(key, step, record)) continue;
+        records.push(record);
         if (request.limit !== undefined && records.length >= request.limit) {
           return records;
         }
       }
     }
   }
-  return records;
+  return [...records, ...gate.tail()];
 };
 
 /**
@@ -125,12 +139,15 @@ export const walRecords = (
     if (typeof record?.k !== "string") continue;
     if (wanted && !wanted.has(record.k)) continue;
     const step = typeof record.s === "number" ? record.s : undefined;
-    if (!UNTHINNED_TYPES.has(record.t) && !gate.keeps(`${record.t}\u0000${record.k}`, step)) {
+    record.tags = { source, ...(record.tags ?? {}) };
+    if (
+      !UNTHINNED_TYPES.has(record.t) &&
+      !gate.keeps(`${record.t}\u0000${record.k}`, step, record)
+    ) {
       continue;
     }
-    record.tags = { source, ...(record.tags ?? {}) };
     records.push(record);
-    if (request.limit !== undefined && records.length >= request.limit) break;
+    if (request.limit !== undefined && records.length >= request.limit) return records;
   }
-  return records;
+  return [...records, ...gate.tail()];
 };

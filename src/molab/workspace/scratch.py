@@ -2,9 +2,10 @@
 
 Every experiment may hold a ``scratch/`` directory beside ``runs/``
 (:data:`~molab.workspace.naming.SCRATCH_CONTAINER`). It is where a quick test
-goes: a smoke run of a script, a throwaway plot, a probe of an input file.
-The contract is that nothing in it is cited. A long job, or anything a result
-depends on, becomes a run — ``molab runs adopt`` records one that ran outside
+goes: a smoke run of a script, a throwaway plot, a probe of an input file;
+a test may go through the scheduler. The contract is that nothing in it is
+cited. A job whose output a later step or a document uses is a run from its
+submission, however short — ``molab runs adopt`` records one that ran outside
 molab. So scratch is gitignored, never listed as a child, and emptied by age.
 
 The clean follows the prune core's shape (``prune.plan_execution_prune`` /

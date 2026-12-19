@@ -1,6 +1,6 @@
 import { toast } from "@/components/ui/toast";
 /**
- * Stop one attempt, after asking. One path for every place that offers it
+ * Cancel one attempt, after asking. One path for every place that offers it
  * (the run page toolbar, the Preview's primary action).
  */
 
@@ -22,9 +22,10 @@ export const confirmAndStopExecution = async ({
 }): Promise<void> => {
   if (!canCancel(execution.status)) return;
   const confirmed = await confirm({
-    title: `Stop ${execution.executionId}?`,
-    description: "The attempt stops. Dismiss leaves it running.",
-    confirmLabel: `Stop ${execution.executionId}`,
+    title: `Cancel ${execution.executionId}?`,
+    description:
+      "molab cancels the attempt and its scheduler job. Keep running leaves it as it is.",
+    confirmLabel: `Cancel ${execution.executionId}`,
     cancelLabel: "Keep running",
     destructive: true,
   });
@@ -34,7 +35,7 @@ export const confirmAndStopExecution = async ({
     onStopped();
   } catch (error) {
     toast.error(
-      `Could not stop ${execution.executionId}.`,
+      `Could not cancel ${execution.executionId}.`,
       error instanceof Error ? error.message : String(error),
     );
   }

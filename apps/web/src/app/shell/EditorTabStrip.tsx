@@ -6,6 +6,7 @@ import {
   MenuPopover,
   MenuTrigger,
   makeStyles,
+  mergeClasses,
   Tab,
   TabList,
   Toolbar,
@@ -16,13 +17,30 @@ import { ChevronDownRegular, DismissRegular } from "@fluentui/react-icons";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 
 const useStyles = makeStyles({
+  // Each open editor reads as a tab: a box on a recessed strip, divided from
+  // its neighbours; the active one takes the page's background and opens
+  // into the page below (frames 207:3057 ff.). Fluent tokens only.
   row: {
     display: "flex",
-    alignItems: "center",
-    backgroundColor: tokens.colorNeutralBackground2,
+    alignItems: "stretch",
+    backgroundColor: tokens.colorNeutralBackground3,
+    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
     gap: tokens.spacingHorizontalXS,
   },
-  tabs: { minWidth: 0, overflowX: "auto" },
+  tabs: { minWidth: 0, overflowX: "auto", alignItems: "stretch", marginBottom: "-1px" },
+  tab: {
+    backgroundColor: tokens.colorNeutralBackground3,
+    borderRight: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: 0,
+    ":first-child": { borderLeft: `1px solid ${tokens.colorNeutralStroke2}` },
+    ":hover": { backgroundColor: tokens.colorNeutralBackground3Hover },
+  },
+  selected: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderBottomColor: tokens.colorNeutralBackground1,
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1 },
+  },
   caption: {
     display: "inline-flex",
     alignItems: "center",
@@ -30,6 +48,11 @@ const useStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   preview: { fontStyle: "italic" },
+  detail: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+  },
   actions: {
     marginInlineStart: "auto",
     display: "flex",
@@ -59,8 +82,12 @@ interface EditorTabStripProps {
   actionsRef: Ref<HTMLDivElement>;
 }
 
-const tabTitle = (presentation: EditorTabPresentation): string =>
-  presentation.context ? `${presentation.label} — ${presentation.context}` : presentation.label;
+const tabTitle = (presentation: EditorTabPresentation): string => {
+  const name = presentation.detail
+    ? `${presentation.label} ${presentation.detail}`
+    : presentation.label;
+  return presentation.context ? `${name} — ${presentation.context}` : name;
+};
 
 export const EditorTabStrip = ({
   state,
@@ -105,6 +132,7 @@ export const EditorTabStrip = ({
           <Tab
             key={tab.key}
             value={tab.key}
+            className={mergeClasses(styles.tab, tab.key === state.activeKey && styles.selected)}
             icon={presentation.status ? undefined : <presentation.icon />}
             title={tab.preview ? `${tabTitle(presentation)} (preview)` : tabTitle(presentation)}
             onDoubleClick={() => onPin(tab.key)}
@@ -121,6 +149,7 @@ export const EditorTabStrip = ({
                 {presentation.label}
                 {isEditorDirty(dirtyEditors, tab.path) && " (unsaved)"}
               </span>
+              {presentation.detail && <span className={styles.detail}>{presentation.detail}</span>}
             </span>
           </Tab>
         ))}

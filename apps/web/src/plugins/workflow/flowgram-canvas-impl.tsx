@@ -43,6 +43,7 @@ import {
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
+import { useWorkbenchTheme } from "@/lib/ui-theme";
 
 const useLayoutStyles = makeStyles({
   content: {
@@ -460,6 +461,9 @@ export const FlowgramCanvas = ({
   // Visual gate: keep a solid mask up while coarse-grid → dagre still jumps.
   // Ref for dirty tracking; state for the overlay (ref alone cannot re-render).
   const [layoutReady, setLayoutReady] = useState(false);
+  // The dot grid is drawn as SVG attributes, which cannot read a CSS variable: pass the
+  // theme's quiet stroke so the dots stay faint on the dark canvas as on the light one.
+  const dotColor = useWorkbenchTheme().colorNeutralStroke2;
 
   const editorProps = useMemo<FreeLayoutProps>(() => {
     // Resolve each edge's status so its colour/animation tracks the run. An edge
@@ -468,7 +472,7 @@ export const FlowgramCanvas = ({
     const nodeStatusById = new Map(document.nodes.map((n) => [n.id, n.data.status ?? "pending"]));
     // An edge is coloured by its status's tone; it flows while that status runs.
     const edgeStatusByKey = new Map<string, { tone: StatusTone; flowing: boolean }>();
-    // A definition's links are all neutral: no key resolves, so every line is "ready".
+    // A definition's links are all neutral: no key resolves, so every line is "none".
     for (const edge of definition ? [] : document.edges) {
       const explicit = edge.data?.status ?? edge.status;
       const raw =
@@ -486,11 +490,11 @@ export const FlowgramCanvas = ({
     }): { tone: StatusTone; flowing: boolean } => {
       const from = line.from?.id ?? line.info?.from;
       const to = line.to?.id ?? line.info?.to;
-      return edgeStatusByKey.get(`${from}->${to}`) ?? { tone: "ready", flowing: false };
+      return edgeStatusByKey.get(`${from}->${to}`) ?? { tone: "none", flowing: false };
     };
 
     return {
-      background: true,
+      background: { dotColor, dotOpacity: 0.8 },
       readonly: !editable,
       initialData: document,
       nodeRegistries: [],
@@ -564,7 +568,7 @@ export const FlowgramCanvas = ({
         setLayoutReady(true);
       },
     };
-  }, [document, editable, definition]);
+  }, [document, editable, definition, dotColor]);
 
   // Per-node display data keyed by id — buildFlowgramDocument already computed
   // role/status/parallel on each node, so just index it for NodeCard lookup.

@@ -7,25 +7,16 @@ import {
   CopyRegular,
   CubeMultipleRegular,
   FlowRegular,
-  FolderAddRegular,
   FolderOpenRegular,
   FolderRegular,
   OpenRegular,
   PlayCircleRegular,
 } from "@fluentui/react-icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { experimentsApi, projectsApi, workspaceApi, workspacesApi } from "@/api";
 import { ApiError } from "@/api/generated";
 import { usePermissions } from "@/app/auth";
-import {
-  itemFromExperiment,
-  itemFromProject,
-  itemFromRunSummary,
-  useCompareSet,
-} from "@/app/compare";
-import { isSubtreeLoaded, siblingRunItems } from "@/app/compare/expandToRuns";
-import { itemKey, parseItemKey } from "@/app/compare/types";
 import { AddWorkspaceDialog } from "@/app/components/AddWorkspaceDialog";
 import { CreateExperimentDialog } from "@/app/components/CreateExperimentDialog";
 import { CreateProjectDialog } from "@/app/components/CreateProjectDialog";
@@ -37,9 +28,18 @@ import type { NavigationExplorerProps } from "@/app/navigation/sections";
 import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { defaultExecutionId } from "@/app/renderers/useRunViewer";
+import { runPresentationStatus } from "@/app/runs/projections";
 import { runLabel } from "@/app/runs/runTitle";
+import type { WorkspaceRunRow } from "@/app/runs/types";
+import { workspaceRunsQueryOptions } from "@/app/runs/useWorkspaceRuns";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
+import {
+  ATTENTION_GROUPS,
+  needsAttention,
+  type StatusKey,
+  treeRollup,
+} from "@/app/status/vocabulary";
 import type {
   ExperimentSummary,
   ObjectView,
@@ -53,9 +53,9 @@ import type {
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { toast } from "@/components/ui/toast";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-
+import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
 import { countLabel } from "@/lib/count-label";
+import { buildTreeRowLabel, runJobId, sharedSystemPrefix } from "@/lib/format";
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
   formatQualifiedPath,
@@ -93,16 +93,86 @@ const errorDetail = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-const CONTAINER_DECORATED: ReadonlySet<SemanticStatus> = new Set([
-  "failed",
-  "interrupted",
-  "rejected",
-]);
+/** A collapsed container shows only Failed > Interrupted > Running > Queued (vocabulary `treeRollup`). */
+const treeStatusGlyph = (status: SemanticStatus): ReactNode => {
+  const shown = treeRollup([status]);
+  return shown ? <StatusIcon status={shown} /> : undefined;
+};
 
-const treeStatusGlyph = (
-  status: SemanticStatus,
-  decorated: ReadonlySet<SemanticStatus>,
-): ReactNode => (decorated.has(status) ? <StatusIcon status={status} /> : undefined);
+/**
+ * The roll-up a collapsed project or experiment shows, from the run inventory:
+ * a failed or interrupted run counts only while it is open (owner decision 4),
+ * so the tree badge, Needs attention and the status bar agree; "none" marks an
+ * experiment with no run.
+ */
+export interface TreeRollups {
+  project: (projectId: string) => StatusKey | null | undefined;
+  /** "none" when the inventory holds no run of the experiment. */
+  experiment: (experimentId: string) => StatusKey | "none" | null;
+}
+
+export const treeRollupsOf = (rows: readonly WorkspaceRunRow[]): TreeRollups => {
+  const byProject = new Map<string, (string | null)[]>();
+  const byExperiment = new Map<string, (string | null)[]>();
+  for (const run of rows) {
+    const status = runPresentationStatus(run);
+    const shown =
+      (ATTENTION_GROUPS as readonly string[]).includes(status) &&
+      !needsAttention(status, run.attention)
+        ? null
+        : status;
+    byProject.set(run.projectId, [...(byProject.get(run.projectId) ?? []), shown]);
+    byExperiment.set(run.experimentId, [...(byExperiment.get(run.experimentId) ?? []), shown]);
+  }
+  return {
+    project: (id) => (byProject.has(id) ? treeRollup(byProject.get(id) ?? []) : undefined),
+    experiment: (id) => (byExperiment.has(id) ? treeRollup(byExperiment.get(id) ?? []) : "none"),
+  };
+};
+
+const rollupGlyph = (status: StatusKey | null | undefined, fallback: ReactNode): ReactNode =>
+  status === undefined ? fallback : status === null ? undefined : <StatusIcon status={status} />;
+
+const kindOf = (run: RunSummary): string =>
+  typeof run.parameters?.kind === "string" ? run.parameters.kind : "";
+const systemOf = (run: RunSummary): string | null =>
+  typeof run.parameters?.system === "string" ? run.parameters.system : null;
+const NATURAL = new Intl.Collator(undefined, { numeric: true });
+
+/**
+ * An experiment's runs as tree rows: grouped under one header per kind
+ * ("teacher-md 4"), each row its system and step limit with the shared system
+ * prefix dropped ("dp25_n4 · 500k") and its job id beside it. Runs that name
+ * no kind (sweeps, cells) are rows of their own.
+ */
+const runChildren = (
+  runs: readonly RunSummary[],
+  rowOf: (run: RunSummary, prefix: string) => TreeNode,
+  headerIdPrefix: string,
+): TreeNode[] => {
+  const prefix = sharedSystemPrefix(runs.map(systemOf));
+  const ordered = [...runs].sort(
+    (left, right) =>
+      NATURAL.compare(systemOf(left) ?? "", systemOf(right) ?? "") ||
+      NATURAL.compare(runLabel(left), runLabel(right)) ||
+      NATURAL.compare(runJobId(left.parameters), runJobId(right.parameters)),
+  );
+  const kinds = [...new Set(ordered.map(kindOf).filter(Boolean))].sort(NATURAL.compare);
+  if (kinds.length === 0) return ordered.map((run) => rowOf(run, prefix));
+  return [
+    ...kinds.map((kind): TreeNode => {
+      const members = ordered.filter((run) => kindOf(run) === kind);
+      return {
+        id: `${headerIdPrefix}${kind}`,
+        label: kind,
+        count: members.length,
+        strong: true,
+        children: members.map((run) => rowOf(run, prefix)),
+      };
+    }),
+    ...ordered.filter((run) => !kindOf(run)).map((run) => rowOf(run, prefix)),
+  ];
+};
 
 const copyText = async (text: string): Promise<void> => {
   try {
@@ -110,47 +180,6 @@ const copyText = async (text: string): Promise<void> => {
   } catch (error) {
     console.warn("Failed to copy to clipboard:", error);
   }
-};
-
-const itemFromSelectionKey = (
-  snapshot: WorkspaceSnapshot,
-  key: string,
-  fallbackKey: string,
-  fallbackLabel: string,
-) => {
-  const ref = parseItemKey(key);
-  if (!ref) return null;
-  const workspace =
-    snapshot.workspaces.find((ws) => ws.key === ref.workspaceKey) ??
-    snapshot.workspaces.find((ws) => ws.active) ??
-    snapshot.workspaces[0];
-  const workspaceLabel = workspace?.label ?? fallbackLabel;
-  const workspaceKey = ref.workspaceKey || fallbackKey;
-  if (ref.kind === "project") {
-    const project = snapshot.projects.find((row) => row.id === ref.projectId);
-    if (!project) return null;
-    return itemFromProject(project, { key: workspaceKey, label: workspaceLabel });
-  }
-  if (ref.kind === "experiment") {
-    const experiment = snapshot.experiments.find((row) => row.id === ref.experimentId);
-    const project = snapshot.projects.find((row) => row.id === ref.projectId);
-    if (!experiment || !project) return null;
-    return itemFromExperiment(
-      experiment,
-      { key: workspaceKey, label: workspaceLabel },
-      project.name,
-    );
-  }
-  const run = snapshot.runs.find((row) => row.id === ref.runId);
-  const experiment = snapshot.experiments.find((row) => row.id === ref.experimentId);
-  const project = snapshot.projects.find((row) => row.id === ref.projectId);
-  if (!run || !experiment || !project) return null;
-  return itemFromRunSummary(run, {
-    workspaceKey,
-    workspaceLabel,
-    projectName: project.name,
-    experimentName: experiment.name,
-  });
 };
 
 export interface ProjectTreeActions {
@@ -183,6 +212,8 @@ export interface ProjectTreeActions {
   /** Served-workspace key stamped onto bag identities. */
   workspaceKey: string;
   workspaceLabel: string;
+  /** Open-set roll-ups from the run inventory; absent, the snapshot's statuses are used. */
+  rollups?: TreeRollups;
 }
 
 const gateTreeWrite = (
@@ -256,7 +287,6 @@ export const buildProjectNodes = (
     const workspaceKey = project.workspaceKey ?? actions.workspaceKey;
     return {
       id: project.id,
-      selectionKey: itemKey({ kind: "project", workspaceKey, projectId: project.id }),
       label: project.name,
       preview: { kind: "project", projectId: project.id },
       hoverTitle:
@@ -265,7 +295,7 @@ export const buildProjectNodes = (
           : project.name,
       icon: CubeMultipleRegular,
       iconColor: tokens.colorNeutralForeground2,
-      right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
+      rollup: rollupGlyph(actions.rollups?.project(project.id), treeStatusGlyph(project.status)),
       onPrefetch: () => {
         if (!actions.pathContext.workspace?.isRemote) actions.onExpandProject?.(project.id);
         actions.onIntentProject?.(project.id);
@@ -330,14 +360,11 @@ export const buildProjectNodes = (
           ? experiment.runs.length
           : (experiment.runCount ?? experiment.runs.length);
         const hasRunCount = dataLoaded || experiment.runCount != null;
+        const experimentRollup = actions.rollups
+          ? actions.rollups.experiment(experiment.id)
+          : undefined;
         return {
           id: experiment.id,
-          selectionKey: itemKey({
-            kind: "experiment",
-            workspaceKey,
-            projectId: project.id,
-            experimentId: experiment.id,
-          }),
           label: experiment.name,
           preview: { kind: "experiment", projectId: project.id, experimentId: experiment.id },
           hoverTitle: experiment.runsError
@@ -348,10 +375,14 @@ export const buildProjectNodes = (
           icon: BeakerRegular,
           iconColor: tokens.colorNeutralForeground2,
           right: experiment.runsError ? (
-            <StatusIcon status="unavailable" />
-          ) : (
-            treeStatusGlyph(experiment.status, CONTAINER_DECORATED)
-          ),
+            <ProblemIcon detail="The runs could not be loaded." />
+          ) : experimentRollup === "none" || (hasRunCount && runCount === 0) ? (
+            <StatusIcon status="none" />
+          ) : undefined,
+          rollup:
+            experiment.runsError || experimentRollup === "none" || (hasRunCount && runCount === 0)
+              ? undefined
+              : rollupGlyph(experimentRollup, treeStatusGlyph(experiment.status)),
           onPrefetch: () => {
             if (!actions.pathContext.workspace?.isRemote) {
               actions.onExpandProject?.(project.id);
@@ -424,31 +455,31 @@ export const buildProjectNodes = (
             : dataLoaded
               ? EMPTY_COPY.runs.title
               : "Loading…",
-          children: experiment.runs.map((run) => ({
-            id: run.id,
-            selectionKey: itemKey({
-              kind: "run",
-              workspaceKey,
-              projectId: project.id,
-              experimentId: experiment.id,
-              runId: run.id,
-            }),
-            label: runLabel(run),
-            preview: {
-              kind: "run",
-              runId: run.id,
-              projectId: project.id,
-              experimentId: experiment.id,
-              workspaceKey,
-              label: runLabel(run),
+          children: runChildren(
+            experiment.runs,
+            (run, prefix) => {
+              const row = buildTreeRowLabel(run.parameters, prefix, runLabel(run));
+              return {
+                id: run.id,
+                label: row.label,
+                detail: row.jobId || undefined,
+                hoverTitle: [runLabel(run), row.jobId].filter(Boolean).join(" "),
+                preview: {
+                  kind: "run",
+                  runId: run.id,
+                  projectId: project.id,
+                  experimentId: experiment.id,
+                  workspaceKey,
+                  label: runLabel(run),
+                },
+                right: <StatusIcon status={run.status} />,
+                onPrefetch: () => actions.onIntentRun?.(run),
+                onSelect: () => actions.onOpenRunView(run),
+                actions: buildRunActions(run, actions),
+              };
             },
-            right: <StatusIcon status={run.status} />,
-            icon: PlayCircleRegular,
-            iconColor: tokens.colorNeutralForeground2,
-            onPrefetch: () => actions.onIntentRun?.(run),
-            onSelect: () => actions.onOpenRunView(run),
-            actions: buildRunActions(run, actions),
-          })),
+            `${experiment.id}:kind:`,
+          ),
         };
       }),
     };
@@ -471,7 +502,7 @@ const buildShallowProjectNodes = (
     .map((project) => ({
       id: `${workspaceKey}/${project.id}`,
       label: project.name,
-      right: treeStatusGlyph(project.status, CONTAINER_DECORATED),
+      right: treeStatusGlyph(project.status),
       icon: CubeMultipleRegular,
       iconColor: tokens.colorNeutralForeground4,
       onSelect: onActivate,
@@ -627,13 +658,6 @@ export const buildServedRootNodes = (
     return [
       {
         id: run.id,
-        selectionKey: itemKey({
-          kind: "run",
-          workspaceKey: actions.workspaceKey,
-          projectId: run.projectId,
-          experimentId: run.experimentId,
-          runId: run.id,
-        }),
         label: runLabel(run),
         preview: {
           kind: "run",
@@ -703,6 +727,8 @@ export const buildProjectExpandPath = (
   const run = snapshot.runs.find((r) => r.id === activeId);
   if (run) {
     ids.push(run.projectId, run.experimentId);
+    // The kind header the run sits under (`runChildren`).
+    if (kindOf(run)) ids.push(`${run.experimentId}:kind:${kindOf(run)}`);
   }
   return ids;
 };
@@ -734,7 +760,6 @@ export const ProjectsExplorer = ({
   const { confirm, dialog: confirmDialog } = useConfirm();
   const { writeDeniedReason } = usePermissions();
   const queryClient = useQueryClient();
-  const compare = useCompareSet();
   const activeId = selection?.objectId;
   const fallbackWorkspace = snapshot.workspaces.find((ws) => ws.active) ?? snapshot.workspaces[0];
   const fallbackWorkspaceKey = fallbackWorkspace?.key ?? "local";
@@ -787,7 +812,16 @@ export const ProjectsExplorer = ({
     }
   };
 
+  // The same inventory the status bar reads (one cache entry): the tree badges
+  // count the open set, not every failure ever recorded.
+  const inventory = useQuery(workspaceRunsQueryOptions());
+  const rollups = useMemo(
+    () => (inventory.data ? treeRollupsOf(inventory.data.runs) : undefined),
+    [inventory.data],
+  );
+
   const actions: ProjectTreeActions = {
+    rollups,
     onSelect,
     onCreateExperiment: setCreateExperimentProjectId,
     onCreateRun: setCreateRunExperimentId,
@@ -852,8 +886,10 @@ export const ProjectsExplorer = ({
   };
 
   const workspaceScoped = !snapshot.serveScope || snapshot.serveScope.kind === "workspace.root";
+  // One served folder lists its projects at the root (frames 211:6742 ff.);
+  // a workspace header appears only once a second folder is added.
   const nodes = workspaceScoped
-    ? snapshot.workspaces.length >= 1
+    ? snapshot.workspaces.length > 1
       ? buildWorkspaceGroupedNodes(
           snapshot,
           actions,
@@ -898,18 +934,6 @@ export const ProjectsExplorer = ({
     !snapshot.workspaces.some((ws) => ws.unreachable);
   const headerActions = (
     <>
-      {workspaceScoped ? (
-        <Tooltip content={writeDeniedReason ?? "Add Folder to Workspace"} relationship="label">
-          <Button
-            onClick={() => setAddWorkspaceOpen(true)}
-            appearance="subtle"
-            size="small"
-            aria-label="Add Folder to Workspace"
-            icon={<FolderAddRegular className={layoutStyles.icon} />}
-            disabled={Boolean(writeDeniedReason)}
-          />
-        </Tooltip>
-      ) : null}
       <Tooltip content="Refresh projects" relationship="label">
         <Button
           onClick={onRefresh}
@@ -964,32 +988,6 @@ export const ProjectsExplorer = ({
             activeId={activeId}
             expandPath={expandPath}
             dataEpoch={dataEpoch}
-            selectedIds={compare.keys}
-            onModifierSelect={(ids, modifiers) => {
-              const items = ids
-                .map((key) =>
-                  itemFromSelectionKey(snapshot, key, fallbackWorkspaceKey, fallbackWorkspaceLabel),
-                )
-                .filter((item): item is NonNullable<typeof item> => item !== null);
-              if (items.length === 0) return;
-              const ctx = {
-                isSubtreeLoaded: (ref: Parameters<typeof isSubtreeLoaded>[1]) =>
-                  isSubtreeLoaded(snapshot, ref),
-                siblingRuns: siblingRunItems.bind(null, snapshot),
-              };
-              if (modifiers.meta && ids.length === 1) {
-                const key = ids[0];
-                if (key && compare.has(key)) {
-                  compare.remove(key);
-                  return;
-                }
-              }
-              try {
-                compare.addMany(items, ctx);
-              } catch {
-                // Subtree not loaded: leave the bag unchanged (mergeIntoBag throws).
-              }
-            }}
             emptyTitle={searchQuery ? EMPTY_COPY.projectsFilter.title : EMPTY_COPY.entries.title}
             onExpand={(nodeId) => {
               if (snapshot.projects.some((project) => project.id === nodeId)) {

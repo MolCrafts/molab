@@ -11,7 +11,8 @@ async function expectContinuousRail(slider: Locator) {
   await expect(rail).toHaveCSS("background-image", "none", { pseudo: "before" });
 }
 
-for (const path of ["/runs", `${experiment}/runs`]) {
+// The experiment Runs table (glyph rows, Figma 211:5917) is covered in experiment.spec.ts.
+for (const path of ["/runs"]) {
   test(`C5.5 C7.1 C8.2 run rows keep names, badges and selection inside their cells at ${path}`, async ({
     page,
   }) => {
@@ -36,8 +37,11 @@ for (const path of ["/runs", `${experiment}/runs`]) {
     expect(indicator.left).toBeGreaterThanOrEqual(box.left);
     expect(indicator.top).toBeGreaterThanOrEqual(box.top);
     expect(indicator.bottom).toBeLessThanOrEqual(box.bottom);
-    const badge = await bounds(row.locator(".fui-Badge"));
-    expect(badge.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
+    // The workspace table shows a run's state as its glyph beside the name.
+    const status = await bounds(
+      path === "/runs" ? row.getByRole("img").first() : row.locator(".fui-Badge"),
+    );
+    expect(status.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
     await expect(row).toHaveCSS("outline-style", "none");
     await expect(row).toHaveCSS("border-bottom-width", "1px");
     await row.focus();
@@ -77,43 +81,6 @@ test("C5.1 C8.2 the palette shows multiple results below its labeled input", asy
   await expect(dialog).toHaveCount(0);
 });
 
-test("C3.7 C5.5 C8.2 C8.3 metric detail fills the dialog and smoothing steps along a continuous rail", async ({
-  page,
-}) => {
-  await page.goto("/projects/nve-drift/experiments/exp-nve/runs");
-  const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
-  for (const index of [1, 2, 7, 8]) await boxes.nth(index).press("Space");
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
-  await page.getByRole("tab", { name: "MolPlot", exact: true }).click();
-  const trigger = page.getByRole("button", { name: "Metrics", exact: true });
-  await trigger.click();
-  const popup = page
-    .getByRole("group")
-    .filter({ has: page.getByRole("checkbox", { name: "potential_energy" }) })
-    .last();
-  const button = await bounds(trigger);
-  await expect
-    .poll(async () => (await bounds(popup)).top)
-    .toBeGreaterThanOrEqual(button.bottom - 1);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Show identical columns" }).click();
-  const metric = page
-    .getByRole("columnheader", { name: /potential_energy/ })
-    .getByRole("button")
-    .first();
-  const font = await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily);
-  await metric.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Color by", { exact: true })).toHaveCSS("font-family", font);
-  const chart = dialog.getByLabel("Vega visualization", { exact: true });
-  expect((await bounds(chart)).width).toBeGreaterThan((await bounds(dialog)).width / 2);
-  const smoothing = dialog.getByRole("slider", { name: "EMA smoothing weight" });
-  await expectContinuousRail(smoothing);
-  await smoothing.press("Home");
-  await smoothing.press("ArrowRight");
-  await expect(smoothing).toHaveValue("0.01");
-});
-
 test("C5.1 registered run output opens with its own metadata before visiting Assets", async ({
   page,
 }) => {
@@ -123,9 +90,13 @@ test("C5.1 registered run output opens with its own metadata before visiting Ass
     .locator("> :first-child")
     .first()
     .click();
+  // A run's registered products head its Files view.
+  await page.getByRole("tab", { name: /^Files/ }).click();
   await page
-    .getByRole("region", { name: "Outputs" })
-    .getByRole("button", { name: "metrics.json" })
+    .getByRole("navigation", { name: "Run files" })
+    .getByRole("region", { name: "Products" })
+    .getByRole("button", { name: /^metrics\.json/ })
+    .first()
     .click();
   const download = page.getByRole("link", { name: "Download", exact: true });
   await expect(download).toBeVisible();
@@ -189,8 +160,8 @@ test("C5.1 the publication project select and its indicator share one field", as
 test("C4.3 narrow workbench titles and primary actions occupy separate rows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   for (const [path, name] of [
-    ["/projects/protein-folding", "New experiment"],
-    [`${experiment}/runs/run-001`, "Compare"],
+    ["/projects/protein-folding", "More actions"],
+    [`${experiment}/runs/run-001`, "More actions"],
   ]) {
     await page.goto(path);
     const toolbar = page.getByRole("toolbar", { name: "Document commands" });
@@ -210,20 +181,6 @@ test("C5.1 direct workspace asset links distinguish registered assets from a con
   await expect(
     page.getByRole("alert").getByText("Asset not found.", { exact: true }),
   ).toBeVisible();
-});
-
-test("C5.1 C8.2 MolPlot smoothing steps by hundredths along a continuous rail", async ({
-  page,
-}) => {
-  await page.goto(`${experiment}/runs/run-001`);
-  await page.getByRole("tab", { name: /^MolPlot/ }).click();
-  const smoothing = page.getByRole("slider", { name: "Smoothing", exact: true });
-  await expectContinuousRail(smoothing);
-  await smoothing.click();
-  expect(Number(await smoothing.inputValue())).toBeCloseTo(0.5, 1);
-  await smoothing.press("End");
-  await smoothing.press("ArrowLeft");
-  await expect(smoothing).toHaveValue("0.98");
 });
 
 test("C5.1 C8.2 a long trajectory scrubs one frame at a time along a continuous rail", async ({
@@ -282,20 +239,39 @@ for (const width of [1440, 2560]) {
       test("C4.2 C4.3 C7.1 run headers align with their values and explorer statuses fit", async ({
         page,
       }) => {
-        for (const path of ["/runs", `${experiment}/runs`]) {
+        for (const path of ["/runs"]) {
           await page.goto(path);
           const table = page.getByRole("table", { name: "Runs" });
-          const cells = table.locator("tbody tr").first().getByRole("cell");
+          // A run in flight has no Finished value yet; measure a settled one.
+          const rows = table.locator("tbody tr");
+          const cells = (
+            path === "/runs"
+              ? rows.filter({
+                  hasNot: page.getByRole("img", { name: /^(Running|Queued|No runs)$/ }),
+                })
+              : rows
+          )
+            .first()
+            .getByRole("cell");
           const heads = table.getByRole("columnheader");
-          await expect(cells.nth(1).locator(".fui-Badge")).toBeVisible();
+          await expect(
+            path === "/runs"
+              ? cells.nth(1).getByRole("img").first()
+              : cells.nth(1).locator(".fui-Badge"),
+          ).toBeVisible();
           for (let i = 1; i < (await heads.count()); i++) {
             const head = heads.nth(i);
             const cell = cells.nth(i);
             const name = (await head.innerText()).trim();
+            // The row-menu column has no visible header or value.
+            if (path === "/runs" && name === "") continue;
             const [label] = await textBoxes(head, name);
             const edge = await cell.evaluate((td) => {
               const badge = td.querySelector(".fui-Badge");
               if (badge) return { numeric: false, x: badge.getBoundingClientRect().left };
+              // A workspace run cell leads with its status glyph; the header aligns with it.
+              const glyph = td.querySelector(':scope > span > [role="img"]');
+              if (glyph) return { numeric: false, x: glyph.getBoundingClientRect().left };
               const numeric = getComputedStyle(td).textAlign === "right";
               const nodes = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
               for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
@@ -334,6 +310,11 @@ for (const width of [1440, 2560]) {
             }
           }
         }
+        // The Runs side bar is its filter view; the explorer tree is the Projects one.
+        // Open the running state example so its run row (and glyph) is in the tree.
+        await page.goto(
+          "/projects/state-examples/experiments/state-examples-peo-gen0/runs/01a283a3-fe59-75f7-b469-71646efab807-running",
+        );
         const tree = page.getByRole("tree", { name: "Explorer", exact: true });
         const badge = tree.getByRole("img", { name: "Running", exact: true }).last();
         await expect(badge).toBeVisible();
@@ -370,83 +351,34 @@ for (const width of [1440, 2560]) {
         expect(clipped.overflow).toBeLessThanOrEqual(1);
       });
 
-      test("C4.2 C4.3 C7.1 attempt and scheduler identities fit beside labelled status and metadata", async ({
+      test("C4.2 C4.3 C7.1 attempt rows fit their identity, status, times and actions", async ({
         page,
       }) => {
         const run = `${experiment}/runs/run-001`;
-        await page.goto(`${run}?tab=executions`);
-        const metadata = page.getByRole("region", { name: "Molq submission" });
-        await expect(metadata.getByText("scheduler_job_id", { exact: true })).toBeVisible();
-        const row = page
-          .getByRole("table", { name: "Attempts" })
-          .getByRole("row", { name: /^exec-run-001-01/ });
-        const cells = row.getByRole("cell");
-        const geometry = await row.evaluate((element) => {
-          const values = Array.from(element.querySelectorAll("td"), (td) =>
-            td.getBoundingClientRect(),
-          );
-          const status = element.querySelector(".fui-Badge");
-          if (!status || !values[1]) throw new Error("Missing attempt status or identifier");
-          return {
-            gap: values[1].left - status.getBoundingClientRect().right,
-            widths: values.map((rect) => rect.width),
-          };
-        });
-        expect(geometry.gap).toBeGreaterThan(0);
-        for (const index of [0, 1, 2, 3, 4, 5, 6, 8]) {
-          expect(geometry.widths[index]).toBeGreaterThan(0);
-          expect(geometry.widths[index]).toBeLessThan(180);
-        }
-        const id = (await cells.nth(1).innerText()).trim();
-        expect(await textBoxes(cells.nth(1), id)).toHaveLength(1);
-        await expect(cells.nth(6)).toHaveCSS("font-variant-numeric", "tabular-nums");
-        for (const name of ["Executor", "Molq submission"]) {
-          const list = page.getByRole("region", { name, exact: true });
-          const labels = list.locator("dt");
-          await expect(labels.first()).toBeVisible();
-          for (let i = 0; i < (await labels.count()); i++) {
-            const label = labels.nth(i);
-            const value = list.locator("dd").nth(i);
-            const [key] = await textBoxes(label, (await label.innerText()).trim());
-            const gap = (await bounds(value)).left - key.right;
-            expect(gap).toBeGreaterThanOrEqual(0);
-            expect(gap).toBeLessThan(320);
+        await page.goto(`${run}?tab=attempts`);
+        const rows = page.getByRole("list", { name: "Attempts" }).getByRole("listitem");
+        await expect(rows.first()).toBeVisible();
+        for (const row of await rows.all()) {
+          const box = await bounds(row);
+          for (const part of await row.locator(":scope > *").all()) {
+            const inner = await bounds(part);
+            expect(inner.left).toBeGreaterThanOrEqual(box.left - 1);
+            expect(inner.right).toBeLessThanOrEqual(box.right + 1);
           }
+          const id = row
+            .locator("span")
+            .filter({ hasText: /^exec-run-001-\d+$/ })
+            .first();
+          const text = (await id.innerText()).trim();
+          expect(await textBoxes(id, text)).toHaveLength(1);
+          await expect(row.getByRole("button", { name: /^Open log of / })).toBeVisible();
         }
-        await page.goto(`${run}?tab=molq`);
-        const job = page.getByRole("button", { name: /Job 421337/i });
-        const jobText = job.getByText(/^Job 421337/i, { exact: false });
-        const text = await bounds(jobText);
-        const status = await bounds(job.locator(".fui-Badge"));
-        expect(status.right <= text.left || status.bottom <= text.top).toBeTruthy();
-      });
-
-      test("C4.3 C8.2 comparison headers expose each complete run name and single-line ID", async ({
-        page,
-      }) => {
-        await page.goto("/projects/nve-drift/experiments/exp-nve/runs");
-        const boxes = page.getByRole("table", { name: "Runs" }).getByRole("checkbox");
-        for (const i of [1, 2, 7, 8]) await boxes.nth(i).press("Space");
-        await page.getByRole("button", { name: "Compare", exact: true }).press("Enter");
-        const table = page.getByRole("table", { name: "Compared runs" });
-        const heads = table.locator("thead th");
-        await expect(heads).toHaveCount(5);
-        for (let i = 1; i <= 4; i++) {
-          const head = heads.nth(i);
-          const open = head.getByRole("button").first();
-          const name = (await open.innerText()).trim();
-          await expect(open).toHaveAccessibleName(name);
-          await open.focus();
-          await expect(open).toBeFocused();
-          const rect = await bounds(open);
-          for (const line of await textBoxes(open, name)) {
-            expect(line.left).toBeGreaterThanOrEqual(rect.left - 1);
-            expect(line.right).toBeLessThanOrEqual(rect.right + 1);
-          }
-          await open.hover({ trial: true });
-          const id = `md-${["001", "002", "007", "008"][i - 1]}`;
-          expect(await textBoxes(head, id)).toHaveLength(1);
-        }
+        await expect(
+          rows
+            .first()
+            .locator("div", { hasText: /\d{2}:\d{2}/ })
+            .last(),
+        ).toHaveCSS("font-variant-numeric", "tabular-nums");
       });
     });
   }

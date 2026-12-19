@@ -1,28 +1,24 @@
 /**
- * An experiment with no workflow (Figma L06-6, decision 6): what binds one, as
- * Python to copy. No empty canvas, and no “open a workflow file” with nothing
- * to click.
+ * Experiment · Workflow, none bound (States board): what binds one, as Python
+ * to copy, and how the runs got here without one. No empty canvas.
  */
-import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, Link, makeStyles, tokens } from "@fluentui/react-components";
 import { CopyRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
-import { EmptyState } from "@/app/components/entity/EmptyState";
-import { toast } from "@/components/ui/toast";
+import { CommandBlock, copyText } from "@/app/renderers/experiment/CommandBlock";
+import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
 
-const useLayoutStyles = makeStyles({
-  scrollArea: {
-    height: "100%",
-    minHeight: "0",
-    overflow: "auto",
-    backgroundColor: tokens.colorNeutralBackground1,
+const WORKFLOW_GUIDE = "https://docs.molcrafts.org/molab/getting-started/first-workflow/";
+
+const useStyles = makeStyles({
+  body: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    maxWidth: "80ch",
   },
-  content: {
-    "& > :not(:last-child)": {
-      marginBlockEnd: tokens.spacingVerticalL,
-    },
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalXXL,
-  },
+  text: { margin: "0", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
+  actions: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
 });
 
 const py = (text: string): string => JSON.stringify(text);
@@ -38,30 +34,34 @@ export const bindSnippet = (projectName: string, experimentName: string): string
 export const UnboundWorkflow = ({
   projectName,
   experimentName,
+  runCount,
 }: {
   projectName: string;
   experimentName: string;
+  runCount: number;
 }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
+  const layout = useExperimentLayout();
+  const styles = useStyles();
   const snippet = bindSnippet(projectName, experimentName);
   return (
-    <div className={layoutStyles.scrollArea}>
-      <div className={layoutStyles.content}>
-        <EmptyState
-          title="No workflow bound yet"
-          action={
-            <Button
-              icon={<CopyRegular />}
-              onClick={async () => {
-                await navigator.clipboard.writeText(snippet);
-                toast("Copied");
-              }}
-            >
-              Copy Python command
-            </Button>
-          }
-        />
+    <div className={layout.page}>
+      <div className={styles.body}>
+        <h2 className={layout.heading}>No workflow bound yet</h2>
+        <p className={styles.text}>
+          {runCount > 0
+            ? `This experiment's ${runCount} ${runCount === 1 ? "run was" : "runs were"} recorded without a workflow (adopted jobs and monitors). Bind one to start new runs from here.`
+            : "Bind a workflow to start runs from here."}{" "}
+          Run this in Python after you build wf:
+        </p>
+        <CommandBlock code={snippet} copyButton={false} />
+        <div className={styles.actions}>
+          <Button icon={<CopyRegular />} onClick={() => void copyText(snippet)}>
+            Copy
+          </Button>
+          <Link href={WORKFLOW_GUIDE} target="_blank" rel="noreferrer">
+            Workflow guide
+          </Link>
+        </div>
       </div>
     </div>
   );

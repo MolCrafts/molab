@@ -1,11 +1,14 @@
 /**
  * Display formatting for one-shot scalar metric values.
  *
- * ``auto`` picks scientific notation for large / tiny magnitudes (the
- * previous default). ``scientific`` always uses exponential form.
+ * ``auto`` is the app's one value format (`@/lib/format`): significant
+ * figures, thin-space groups, an exponent only at extreme magnitudes.
+ * ``scientific`` always uses exponential form.
  * ``decimal`` uses ``toPrecision`` so the digit count is significant
  * figures, not a fixed decimal place.
  */
+
+import { formatSignificant } from "@/lib/format";
 
 export type ScalarNotation = "auto" | "scientific" | "decimal";
 
@@ -17,7 +20,7 @@ export interface ScalarFormat {
 
 export const DEFAULT_SCALAR_FORMAT: ScalarFormat = {
   notation: "auto",
-  significantDigits: 4,
+  significantDigits: 3,
 };
 
 const clampDigits = (digits: number): number => Math.min(8, Math.max(1, Math.round(digits)));
@@ -35,8 +38,5 @@ export const formatScalar = (
   if (format.notation === "decimal") {
     return value.toPrecision(digits);
   }
-  if (Math.abs(value) >= 1000 || (Math.abs(value) > 0 && Math.abs(value) < 0.001)) {
-    return value.toExponential(expDigits);
-  }
-  return value.toPrecision(digits);
+  return formatSignificant(value, digits);
 };

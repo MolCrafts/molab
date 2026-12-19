@@ -12,6 +12,12 @@ export type { RunFileTextResponse } from "@/api/generated/models/RunFileTextResp
 export type { RunLogChunkResponse } from "@/api/generated/models/RunLogChunkResponse";
 
 export const runsApi = {
+  /** Mark the run's failed or interrupted latest attempt resolved; the run keeps its status. */
+  resolveRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.resolveRunRoute(projectId, experimentId, runId),
+  /** Open a resolved run's attempt again (Undo). */
+  reopenRun: (projectId: string, experimentId: string, runId: string) =>
+    RunsService.reopenRunRoute(projectId, experimentId, runId),
   listRuns: (projectId: string, experimentId: string) =>
     RunsService.listRuns(projectId, experimentId),
   createScopedRun: (projectId: string, experimentId: string, data: RunCreateRequest) =>
@@ -113,6 +119,9 @@ export const runsApi = {
     RunsService.listExecutions(projectId, experimentId, runId),
   listExecutionsWs: (ws: string, projectId: string, experimentId: string, runId: string) =>
     RunsService.listExecutionsWs(projectId, experimentId, runId, ws),
+  /** Delete the run (`molab runs delete`); 409 with the reason while it is active, has products or is cited. */
+  deleteRun: (projectId: string, experimentId: string, runId: string, withAssets = false) =>
+    RunsService.deleteRunRoute(projectId, experimentId, runId, withAssets),
   cancelExecution: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     RunsService.cancelExecution(projectId, experimentId, runId, executionId),
   prune: (

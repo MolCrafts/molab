@@ -4,7 +4,7 @@
  * `executionModeOptions` mirrors the server rule:
  *   initial    — only when the run has no attempt
  *   rerun      — any terminal predecessor, including skipped and succeeded
- *   resume     — a failed, cancelled, or interrupted predecessor
+ *   resume     — a failed, cancelled, interrupted or stopped predecessor
  *   reproduce  — a succeeded predecessor; the request always bypasses the cache
  * An active predecessor (queued, running, finalizing) enables nothing.
  * A still-active attempt anywhere else in the history does the same, even when
@@ -14,20 +14,28 @@
  * Harvest is not a creation mode. It is available on every terminal status.
  */
 
-import { isActiveStatus, normalizeStatus } from "@/app/status/vocabulary";
+import {
+  FINISHED_GROUPS,
+  isActiveStatus,
+  isNotStarted,
+  normalizeStatus,
+  type StatusKey,
+} from "@/app/status/vocabulary";
+
+const keyIn =
+  (keys: readonly StatusKey[]) =>
+  (status: string | null | undefined): boolean =>
+    status !== null && status !== undefined && keys.includes(normalizeStatus(status));
 
 /** Terminal outcomes that may be interpreted into Knowledge. */
-export const HARVESTABLE_STATUSES = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
+export const isHarvestable = keyIn(FINISHED_GROUPS);
 
-export const TERMINAL_STATUSES = new Set([
-  "succeeded",
-  "failed",
-  "cancelled",
-  "interrupted",
-  "skipped",
-]);
+/** Every finished outcome; a skipped journal word reads Cancelled. */
+export const isTerminal = keyIn(FINISHED_GROUPS);
 
-export const RESUMABLE_STATUSES = new Set(["failed", "cancelled", "interrupted"]);
+/** Outcomes an attempt can resume from; Stopped continues training. */
+const RESUMABLE: readonly StatusKey[] = ["failed", "cancelled", "interrupted", "stopped"];
+export const isResumable = keyIn(RESUMABLE);
 
 export type ExecutionModeValue = "initial" | "rerun" | "resume" | "reproduce";
 
@@ -42,17 +50,16 @@ export interface ExecutionModeOption {
 export type RunLifecyclePhase = "pending" | "running" | "retryable" | "succeeded" | "other";
 
 /** A run's phase decides its one row verb: Start · Cancel · Resume. */
-export function runPhase(status: string): RunLifecyclePhase {
-  const key = normalizeStatus(status);
-  if (key === "pending") return "pending";
-  if (isActiveStatus(key)) return "running";
-  if (RESUMABLE_STATUSES.has(key)) return "retryable";
-  if (key === "succeeded") return "succeeded";
+export function runPhase(status: string | null | undefined): RunLifecyclePhase {
+  if (isNotStarted(status)) return "pending";
+  if (isActiveStatus(status)) return "running";
+  if (isResumable(status)) return "retryable";
+  if (normalizeStatus(status) === "succeeded") return "succeeded";
   return "other";
 }
 
-export function canStart(status: string): boolean {
-  return normalizeStatus(status) === "pending";
+export function canStart(status: string | null | undefined): boolean {
+  return isNotStarted(status);
 }
 
 /** Queued, running, and finalizing — the same set the server will stop. */
@@ -61,15 +68,15 @@ export function canCancel(status: string): boolean {
 }
 
 export function canResume(status: string): boolean {
-  return RESUMABLE_STATUSES.has(status.toLowerCase());
+  return isResumable(status);
 }
 
 export function canRerun(status: string): boolean {
-  return TERMINAL_STATUSES.has(status.toLowerCase());
+  return isTerminal(status);
 }
 
 export function canReproduce(status: string): boolean {
-  return status.toLowerCase() === "succeeded";
+  return normalizeStatus(status) === "succeeded";
 }
 
 export function executionModeOptions(input: {
@@ -117,7 +124,7 @@ export function executionModeOptions(input: {
       enabled: hasAttempt && !active && status !== null && canResume(status),
       reason: reasonFor(
         hasAttempt && !active && status !== null && canResume(status),
-        status === "succeeded"
+        status !== null && normalizeStatus(status) === "succeeded"
           ? "A succeeded execution has nothing to resume; use Rerun or Reproduce."
           : null,
       ),
@@ -143,9 +150,9 @@ export function bypassCacheFor(mode: ExecutionModeValue, requested: boolean): bo
 }
 
 export function canHarvest(status: string): boolean {
-  return HARVESTABLE_STATUSES.has(status.toLowerCase());
+  return isHarvestable(status);
 }
 
 export function isTerminalStatus(status: string): boolean {
-  return TERMINAL_STATUSES.has(status.toLowerCase());
+  return isTerminal(status);
 }

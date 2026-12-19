@@ -1,146 +1,105 @@
 /**
- * The selection bar of a runs list (Figma L03-5): Compare first, then only the
- * verbs that apply to some of the selected runs, each with how many it touches
- * (“Resume 1”), then clear. Each verb sends one request per run; a new attempt
- * goes to the target its based-on attempt ran on.
+ * The selection bar of a runs table: "3 selected", "Compare 3 in Metrics",
+ * "Clear selection". Compare opens the runs' experiment's Metrics tab showing
+ * only them (`openCompareInMetrics`). A selection that spans experiments, or
+ * holds one run, keeps the button disabled with its reason beside it and as
+ * its tooltip. No lifecycle verbs here: Resume lives on the run page.
  */
-import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
-
-import { DismissRegular } from "@fluentui/react-icons";
-import { type JSX, useState } from "react";
-import { runsApi } from "@/api";
-import { apiErrorMessage } from "@/api/errors";
-import type { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
-import type { RunSummary } from "@/app/types";
-
-import { toast } from "@/components/ui/toast";
-
-import { type PlannedAttempt, planSelection, type SelectionMode } from "./selectionVerbs";
+import { Button, Link, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import { InfoRegular } from "@fluentui/react-icons";
+import type { JSX } from "react";
+import {
+  type ComparableRun,
+  checkCompareSelection,
+  useOpenCompareInMetrics,
+} from "@/app/renderers/experiment/compareInMetrics";
 
 const useLayoutStyles = makeStyles({
-  text: {
+  bar: {
+    display: "flex",
+    flex: "1",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalXS,
+    minWidth: "0",
+  },
+  count: {
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightMedium,
+    fontWeight: tokens.fontWeightSemibold,
     color: tokens.colorNeutralForeground1,
   },
-  detail: {
-    flex: "1",
+  reason: {
+    display: "flex",
+    flexBasis: "100%",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
   },
-  selectionActionsDetail: {
-    marginInline: "4px",
-    height: "16px",
-    width: "1px",
-    backgroundColor: tokens.colorNeutralStroke2,
-  },
-  icon: {
-    width: "1rem",
-    height: "1rem",
+  reasonIcon: { flexShrink: "0", width: "16px", height: "16px" },
+  note: {
+    marginInlineStart: "auto",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
   },
 });
 
 export interface SelectionActionsProps {
-  runs: readonly RunSummary[];
-  compareDisabledReason: string | null;
-  onCompare: () => void;
+  runs: readonly ComparableRun[];
+  /** An experiment's name, for the refusal and the note ("All 3 from peo-gen0"). */
+  experimentName: (experimentId: string) => string;
   onClear: () => void;
-  onChanged: () => void;
+  /** Say which experiment's Metrics Compare opens: on a table that lists several. */
+  showScope?: boolean;
 }
-
-const applyOne = async (item: PlannedAttempt): Promise<void> => {
-  if (item.mode === "cancel") {
-    if (!item.executionId) return;
-    await runsApi.cancelExecution(item.projectId, item.experimentId, item.runId, item.executionId);
-    return;
-  }
-  await runsApi.createExecution(item.projectId, item.experimentId, item.runId, {
-    mode: item.mode as ExecutionAttemptCreateRequest.mode,
-    ...(item.executionId ? { basedOnExecutionId: item.executionId } : {}),
-    ...(item.target ? { target: item.target } : {}),
-  });
-};
-
-/** Apply one verb to every planned run; one notification says how it went. */
-export const applyPlanned = async (
-  items: readonly PlannedAttempt[],
-  done: string,
-): Promise<void> => {
-  const failures: string[] = [];
-  for (const item of items) {
-    try {
-      await applyOne(item);
-    } catch (err) {
-      failures.push(`${item.runId}: ${apiErrorMessage(err, "failed")}`);
-    }
-  }
-  if (failures.length > 0) {
-    toast.error(`${failures.length} of ${items.length} operations failed.`, failures.join("\n"));
-  } else {
-    toast.success(done);
-  }
-};
-
-const VERBS: readonly {
-  key: "start" | "resume" | "rerun" | "cancel";
-  label: string;
-  mode: SelectionMode;
-  past: string;
-}[] = [
-  { key: "resume", label: "Resume", mode: "resume", past: "resumed" },
-  { key: "start", label: "Start", mode: "initial", past: "started" },
-  { key: "rerun", label: "Rerun", mode: "rerun", past: "rerun" },
-  { key: "cancel", label: "Cancel", mode: "cancel", past: "cancelled" },
-];
 
 export const SelectionActions = ({
   runs,
-  compareDisabledReason,
-  onCompare,
+  experimentName,
   onClear,
-  onChanged,
+  showScope = false,
 }: SelectionActionsProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
-
-  const plan = planSelection(runs);
-  const [busy, setBusy] = useState<SelectionMode | null>(null);
-  const run = async (key: (typeof VERBS)[number]): Promise<void> => {
-    setBusy(key.mode);
-    await applyPlanned(plan[key.key], `${plan[key.key].length} ${key.past}`);
-    setBusy(null);
-    onChanged();
-  };
+  const openCompare = useOpenCompareInMetrics();
+  const check = checkCompareSelection(runs, experimentName);
+  const label = `Compare ${runs.length} in Metrics`;
   return (
-    <>
-      <span className={layoutStyles.text}>{runs.length} selected</span>
-      <span className={layoutStyles.detail} />
-      <Button
-        disabled={runs.length < 1 || compareDisabledReason !== null}
-        title={compareDisabledReason ?? undefined}
-        onClick={onCompare}
-        appearance="primary"
-      >
-        Compare
-      </Button>
-      {VERBS.filter((verb) => plan[verb.key].length > 0).map((verb) => (
+    <div className={layoutStyles.bar}>
+      <span className={layoutStyles.count}>{runs.length} selected</span>
+      {check.ok ? (
         <Button
-          key={verb.key}
-          disabled={busy !== null}
-          onClick={() => void run(verb)}
-          appearance="secondary"
-        >
-          {verb.label} {plan[verb.key].length}
-        </Button>
-      ))}
-      <span aria-hidden className={layoutStyles.selectionActionsDetail} />
-      <Tooltip content="Clear selection" relationship="label">
-        <Button
-          onClick={onClear}
-          appearance="subtle"
+          appearance="primary"
           size="small"
-          aria-label="Clear selection"
-          icon={<DismissRegular aria-hidden className={layoutStyles.icon} />}
-        />
-      </Tooltip>
-    </>
+          onClick={() => openCompare(check.ref, check.runIds)}
+        >
+          {label}
+        </Button>
+      ) : (
+        <Tooltip content={check.reason} relationship="description">
+          <Button appearance="primary" size="small" disabledFocusable>
+            {label}
+          </Button>
+        </Tooltip>
+      )}
+      <Link as="button" onClick={onClear}>
+        Clear selection
+      </Link>
+      {showScope && check.ok ? (
+        <span className={layoutStyles.note}>
+          {runs.length === 2 ? "Both" : `All ${runs.length}`} from{" "}
+          {experimentName(check.ref.experimentId)}; Compare opens its Metrics tab
+        </span>
+      ) : null}
+      {!check.ok && runs.length > 1 ? (
+        <span className={layoutStyles.reason}>
+          <InfoRegular aria-hidden className={layoutStyles.reasonIcon} />
+          {check.reason}
+        </span>
+      ) : null}
+    </div>
   );
 };

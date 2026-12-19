@@ -1,12 +1,6 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  experimentPath,
-  knowledgePath,
-  legacyCompareRedirect,
-  projectPath,
-  runPath,
-} from "@/app/entities/paths";
+import { experimentPath, knowledgePath, projectPath, runPath } from "@/app/entities/paths";
 import { getNavigationContribution, leftPanelViewFromPath } from "@/app/navigation/sections";
 import type {
   ExperimentView,
@@ -66,11 +60,12 @@ const parseRunFocus = (searchParams: URLSearchParams): { attemptId?: string; log
 
 const parseExperimentView = (raw: string | undefined): ExperimentView | undefined => {
   if (
-    raw === "workflow" ||
+    raw === "metrics" ||
     raw === "runs" ||
     raw === "parameters" ||
-    raw === "notebook" ||
-    raw === "products"
+    raw === "workflow" ||
+    raw === "knowledge" ||
+    raw === "assets"
   ) {
     return raw;
   }
@@ -78,7 +73,8 @@ const parseExperimentView = (raw: string | undefined): ExperimentView | undefine
 };
 
 const parseProjectView = (raw: string | undefined): ProjectView | undefined => {
-  if (raw === "experiments" || raw === "knowledge" || raw === "assets") return raw;
+  if (raw === "metrics" || raw === "experiments" || raw === "knowledge" || raw === "assets")
+    return raw;
   // attention / timeline / settings left the project in L02: their links open the Overview.
   return undefined;
 };
@@ -143,7 +139,7 @@ export const buildSelectionFromLocation = (
   }
 
   const scopedExperimentViewMatch = pathname.match(
-    /^\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook|products)$/,
+    /^\/experiments\/([^/]+)\/(metrics|runs|parameters|workflow|knowledge|assets)$/,
   );
   if (scopedExperimentViewMatch) {
     return {
@@ -186,7 +182,7 @@ export const buildSelectionFromLocation = (
   }
 
   const experimentViewMatch = pathname.match(
-    /^\/projects\/([^/]+)\/experiments\/([^/]+)\/(workflow|runs|parameters|notebook|products)$/,
+    /^\/projects\/([^/]+)\/experiments\/([^/]+)\/(metrics|runs|parameters|workflow|knowledge|assets)$/,
   );
   if (experimentViewMatch) {
     return {
@@ -205,7 +201,7 @@ export const buildSelectionFromLocation = (
   }
 
   const projectViewMatch = pathname.match(
-    /^\/projects\/([^/]+)\/(experiments|knowledge|assets|attention|timeline|settings)$/,
+    /^\/projects\/([^/]+)\/(metrics|experiments|knowledge|assets|attention|timeline|settings)$/,
   );
   if (projectViewMatch) {
     return {
@@ -383,11 +379,6 @@ export const useNavigationState = (snapshot: NavigationSnapshot): NavigationStat
     () => leftPanelViewFromPath(location.pathname),
     [location.pathname],
   );
-
-  useEffect(() => {
-    const redirect = legacyCompareRedirect(location.pathname, location.search);
-    if (redirect) navigate(redirect, { replace: true });
-  }, [location.pathname, location.search, navigate]);
 
   const selection = useMemo(
     () => buildSelectionFromLocation(location.pathname, searchParams),

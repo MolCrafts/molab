@@ -11,6 +11,7 @@ import { executionHandlers } from "./execution";
 import { experimentHandlers } from "./experiments";
 import { featureShowcaseHandlers } from "./feature_showcase";
 import { molqHandlers } from "./molq";
+import { projectMetricsHandlers } from "./project_metrics";
 import { projectHandlers } from "./projects";
 import { registryHandlers } from "./registry";
 import { runHandlers } from "./runs";
@@ -38,6 +39,7 @@ export const handlers = [
   ...experimentHandlers,
   ...featureShowcaseHandlers,
   ...molqHandlers,
+  ...projectMetricsHandlers,
   ...projectHandlers,
   ...registryHandlers,
   ...runHandlers,

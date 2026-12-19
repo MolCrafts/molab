@@ -44,13 +44,22 @@ class ExecutionStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"
+    STOPPED = "stopped"
+    """Finished without meeting its goal: a step limit or a stop rule ended it.
+
+    Terminal and not a failure: nothing went wrong, the attempt simply did
+    not converge. It is resumable like a failed attempt (a resume is a new
+    derived attempt). Only a claimed attempt can stop (running/finalizing →
+    stopped); ``Execution.outcome_reason`` says why.
+    """
 
 
 ACTIVE_EXECUTION_STATUSES = frozenset(
     {ExecutionStatus.QUEUED, ExecutionStatus.RUNNING, ExecutionStatus.FINALIZING}
 )
 TERMINAL_EXECUTION_STATUSES = frozenset(set(ExecutionStatus) - ACTIVE_EXECUTION_STATUSES)
-#: Terminal outcomes that count as a failed attempt (anything but success).
+#: Terminal outcomes that count as a failed attempt. ``succeeded`` and
+#: ``stopped`` (finished, goal not met) are not failures.
 FAILED_EXECUTION_STATUSES = frozenset(
     {ExecutionStatus.FAILED, ExecutionStatus.CANCELLED, ExecutionStatus.INTERRUPTED}
 )
@@ -272,6 +281,12 @@ class Execution(BaseModel):
     """
     declaration_diff: dict[str, JSONValue] = Field(default_factory=dict)
     error: dict[str, JSONValue] | None = None
+    outcome_reason: str | None = None
+    """Why a ``stopped`` attempt stopped, in one sentence (``ctx.mark_stopped``).
+
+    A seal-time fact, set only together with ``status: stopped``; a failure's
+    reason is ``error``. Left out of ``execution.json`` when ``None``.
+    """
     sealed_at: datetime | None = None
     pruned_at: datetime | None = None
     """When bulk directories were last pruned from this sealed attempt (UTC).

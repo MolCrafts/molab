@@ -118,3 +118,29 @@ class TestErrorTxtOnSwallowedFailure:
         assert "Traceback (most recent call last):" in content
         assert "raise ZeroDivisionError" in content
         assert "No Python traceback was captured" not in content
+
+
+class TestMarkStopped:
+    def test_mark_stopped_seals_stopped_with_its_reason(self, run):
+        with run.start() as ctx:
+            ctx.mark_stopped("step limit 500000 reached before the stop rule")
+            ctx.mark_succeeded()  # the engine's clean finish does not override it
+
+        last = run.executions[-1]
+        assert last.status is ExecutionStatus.STOPPED
+        assert last.outcome_reason == "step limit 500000 reached before the stop rule"
+
+    def test_a_failure_wins_over_mark_stopped(self, run):
+        with run.start() as ctx:
+            ctx.mark_stopped("step limit")
+            ctx.mark_failed("diverged")
+
+        last = run.executions[-1]
+        assert last.status is ExecutionStatus.FAILED
+        assert last.outcome_reason is None
+
+    def test_an_empty_reason_is_refused(self, run):
+        with run.start() as ctx:
+            with pytest.raises(ValueError):
+                ctx.mark_stopped("  ")
+            ctx.mark_succeeded()

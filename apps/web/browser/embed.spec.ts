@@ -7,21 +7,29 @@ test("one embedded run adapts to its container and preserves attempt and view", 
 }) => {
   await page.setViewportSize({ width: 392, height: 850 });
   await page.goto(`/embed${path}?attempt=exec-run-001-01`);
-  await expect(page.getByRole("tab")).toHaveCount(4);
-  for (const name of ["Overview", "Figures", "Logs", "Assets"])
-    await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
+  // The same views as the full page (those that do not fit wait under More views);
+  // the attempt sits in the compact header.
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Monitor" })).toHaveCount(0);
   await expect(page.getByRole("main", { name: "Editor" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Timeline" })).toHaveCount(0);
+  await expect(page.getByLabel("Run readouts")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Attempt exec-run-001-01/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open in molab" })).toHaveAttribute(
     "href",
     `${path}?attempt=exec-run-001-01`,
   );
-  await page.getByRole("button", { name: "More views" }).click();
-  await page.getByRole("menuitem", { name: "Params" }).click();
+  const parameters = page.getByRole("tab", { name: "Parameters", exact: true });
+  if (await parameters.isVisible()) await parameters.click();
+  else {
+    await page.getByRole("button", { name: "More views" }).click();
+    await page.getByRole("menuitem", { name: "Parameters" }).click();
+  }
   await expect(page).toHaveURL(/tab=parameters&attempt=exec-run-001-01/);
   await page.setViewportSize({ width: 1100, height: 850 });
-  await expect(page.getByRole("tab", { name: "Params" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Parameters", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first(),
   ).toHaveAttribute("target", "_blank");
@@ -35,6 +43,7 @@ test("the workbench responds to editor width independently of the viewport", asy
   await editor.evaluate((element) => {
     element.style.maxWidth = "392px";
   });
-  await expect(editor.getByRole("tab", { name: "Figures", exact: true })).toBeVisible();
-  await expect(editor.getByRole("heading", { name: "Timeline" })).toHaveCount(0);
+  // Narrow, the page keeps its readouts and draws no chart.
+  await expect(editor.getByLabel("Run readouts")).toBeVisible();
+  await expect(editor.locator("canvas, .vega-embed")).toHaveCount(0);
 });

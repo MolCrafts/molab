@@ -4,6 +4,7 @@ import type { RunCreateRequest } from "../../src/api/generated/models/RunCreateR
 import type { ApiRunResponse } from "../../src/app/types";
 import {
   createDirectory,
+  deleteRun,
   type FileNode,
   getExperiment,
   getFile,
@@ -69,6 +70,46 @@ export const runHandlers = [
       },
     });
   }),
+  http.delete(workspaceRoute(`${BASE}/:runId`), ({ params }) => {
+    const run = getRun(String(params.runId));
+    if (!run || run.projectId !== params.projectId || run.experimentId !== params.experimentId)
+      return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+    if ((run.executions ?? []).some((e) => ["queued", "running", "finalizing"].includes(e.status)))
+      return HttpResponse.json(
+        { detail: `run ${run.name} has an active attempt; cancel it first` },
+        { status: 409 },
+      );
+    deleteRun(run.id);
+    return HttpResponse.json({ message: `Run ${run.name} deleted` });
+  }),
+  // Mark resolved / reopen (owner decision 4): the run keeps its status; only `attention` moves.
+  ...(["post", "delete"] as const).map((method) =>
+    http[method](workspaceRoute(`${BASE}/:runId/resolve`), ({ params }) => {
+      const run = getRun(String(params.runId));
+      if (!run || run.projectId !== params.projectId || run.experimentId !== params.experimentId)
+        return HttpResponse.json({ detail: "Run not found" }, { status: 404 });
+      const undo = method === "delete";
+      const latest = run.executions?.at(-1);
+      const shown = latest?.displayStatus ?? latest?.status;
+      if (undo ? run.attention !== "resolved" : run.attention !== "open" || !latest)
+        return HttpResponse.json(
+          { detail: undo ? "Nothing to reopen." : `The latest attempt is ${shown ?? "absent"}.` },
+          { status: 409 },
+        );
+      setRun({
+        ...run,
+        attention: undo ? "open" : "resolved",
+        resolution: undo
+          ? null
+          : {
+              executionId: latest?.id ?? "",
+              resolvedAt: new Date().toISOString(),
+              resolvedBy: "Molab UI",
+            },
+      });
+      return HttpResponse.json(getRun(String(params.runId)));
+    }),
+  ),
   http.get(workspaceRoute(`${BASE}/:runId`), ({ params }) => {
     const run = getRun(String(params.runId));
     return run && run.projectId === params.projectId && run.experimentId === params.experimentId

@@ -18,6 +18,7 @@ from molab.cli.workspace.runs_cmd import run_app
 from molab.workspace.run import TERMINAL_STATUSES as _TERMINAL_STATUSES
 
 if TYPE_CHECKING:
+    from molab.workspace import Experiment
     from molab.workspace.run import Run
 
 
@@ -50,12 +51,32 @@ def _classify_container_id(ws, candidate: str) -> str | None:  # noqa: ANN001
     return None
 
 
+def _find(ws, spec: str, scope: Experiment | None) -> Run | None:  # noqa: ANN001
+    """The run *spec* names, as ``runs info`` resolves it (in *scope* first), or ``None``."""
+    from molab.cli._address import RunLookupError, find_run
+    from molab.workspace import RunNotFoundError
+
+    if scope is not None:
+        try:
+            return scope.get_run(spec)
+        except RunNotFoundError:
+            pass
+    try:
+        found = find_run(ws, spec)
+    except RunLookupError:
+        return None
+    if scope is not None and found.experiment.id != scope.id:
+        return None
+    return found
+
+
 @run_app.command("cancel")
 def run_cancel(
     run_ids: Annotated[
         list[str] | None,
         typer.Argument(
-            help="Runs to cancel (id or directory). Omit to use -e with --all or --status."
+            help="Runs to cancel: id, molab: ref, directory, or directory name (in -e "
+            "when given). Omit to use -e with --all or --status."
         ),
     ] = None,
     project_id: ProjectOption = None,
@@ -76,21 +97,11 @@ def run_cancel(
     ws = open_ws(target_spec)
     target_runs: list[Run] = []
 
-    from molab.workspace import RunNotFoundError as _RunNotFound
-
     if run_ids:
         misclassified: list[tuple[str, str]] = []
+        scope = experiment_of(ws, project_id, experiment_id) if experiment_id else None
         for rid in run_ids:
-            found = None
-            for proj in ws.list_projects():
-                for exp in proj.list_experiments():
-                    try:
-                        found = exp.get_run(rid)
-                    except _RunNotFound:
-                        continue
-                    break
-                if found:
-                    break
+            found = _find(ws, rid, scope)
             if found is not None:
                 target_runs.append(found)
                 continue

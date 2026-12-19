@@ -15,7 +15,7 @@ export interface NavigationFileSystemPorts {
   onOpenWorkspace: (path: string, options?: { createIfMissing?: boolean }) => Promise<void>;
   onCreateDirectory: (path: string) => void;
   onCreateFile: (path: string) => void;
-  onExpandDirectory?: (dirPath: string) => void;
+  onExpandDirectory?: (dirPath: string, options?: { retry?: boolean }) => void;
   dataEpoch: number;
 }
 
@@ -191,10 +191,6 @@ const PRODUCT_ROUTE_FALLBACK: ReadonlyArray<{
       pathname.startsWith("/run/"),
   },
   { id: "runs", matches: (pathname) => pathname.startsWith("/runs") },
-  {
-    id: "compare",
-    matches: (pathname) => pathname === "/compare" || pathname.startsWith("/compare/"),
-  },
   { id: "knowledge", matches: (pathname) => pathname.startsWith("/knowledge") },
   { id: "asset", matches: (pathname) => pathname.startsWith("/assets") },
   { id: "workspace", matches: (pathname) => pathname.startsWith("/workspace") },

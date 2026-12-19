@@ -56,7 +56,7 @@ export const scopeVerdict = (
   if (groups.length === 0 && runs.length === 0) {
     return {
       state: "empty",
-      status: "pending",
+      status: "none",
       word: "Empty",
       subject: `No ${noun[1]} yet`,
       aside: null,

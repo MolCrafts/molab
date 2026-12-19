@@ -197,6 +197,8 @@ class RunContextLike(Protocol):
 
     def mark_succeeded(self) -> None: ...
 
+    def mark_stopped(self, reason: str) -> None: ...
+
 
 @runtime_checkable
 class Runnable(Protocol):

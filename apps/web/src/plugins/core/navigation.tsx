@@ -1,11 +1,10 @@
 import {
   BoardRegular,
-  BranchCompareRegular,
   CubeMultipleRegular,
   FolderLinkRegular,
   LibraryRegular,
+  PlayCircleRegular,
   SettingsRegular,
-  VideoClipRegular,
 } from "@fluentui/react-icons";
 import type { PluginAPI } from "@molcrafts/molab-plugin";
 import type { NavigationContribution } from "@/app/navigation/sections";
@@ -16,9 +15,6 @@ const DashboardPage = lazyWithPrefetch(() =>
 );
 const RunsPage = lazyWithPrefetch(() =>
   import("@/app/runs/RunsPage").then((module) => ({ default: module.RunsPage })),
-);
-const ComparePane = lazyWithPrefetch(() =>
-  import("@/app/compare/ComparePane").then((module) => ({ default: module.ComparePane })),
 );
 const SettingsPage = lazyWithPrefetch(() =>
   import("@/app/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })),
@@ -93,7 +89,7 @@ export const CORE_NAVIGATION: readonly NavigationContribution[] = [
     label: "Runs",
     explorerTitle: "Runs",
     breadcrumbLabel: "Runs",
-    icon: VideoClipRegular,
+    icon: PlayCircleRegular,
     route: "/runs",
     placement: "primary",
     order: 30,
@@ -102,21 +98,6 @@ export const CORE_NAVIGATION: readonly NavigationContribution[] = [
     landing: RunsPage,
     retainSelectionFor: [],
     matches: (pathname) => pathname.startsWith("/runs"),
-  },
-  {
-    id: "compare",
-    label: "Compare",
-    explorerTitle: "Projects",
-    breadcrumbLabel: "Compare",
-    icon: BranchCompareRegular,
-    route: "/compare",
-    placement: "legacy",
-    order: 35,
-    shellMode: "explorer",
-    explorer: ProjectsExplorer,
-    landing: ComparePane,
-    retainSelectionFor: [],
-    matches: (pathname) => pathname === "/compare" || pathname.startsWith("/compare/"),
   },
   {
     id: "asset",

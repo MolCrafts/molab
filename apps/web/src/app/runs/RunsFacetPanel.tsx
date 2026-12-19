@@ -1,10 +1,19 @@
 /**
- * The Runs filter view (Figma L05-1): the side bar of the Runs tab. Status (by
- * each run's latest attempt, in the vocabulary's words and glyphs), Project,
- * Experiment (once a project is picked), Target and Started. A facet's count
- * is how many runs picking it would show, so a pick and the table agree.
+ * The Runs filter view (Figma "Runs" 207:2187): the side bar of the Runs tab.
+ * Project, Status (every run state in the vocabulary's order, with its glyph
+ * and word, 0 included), Experiment, and Finished (Any time / Last 24 hours /
+ * Last 7 days). A facet's count is how many runs picking it would show, so a
+ * pick and the table agree.
  */
-import { Button, Checkbox, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import {
+  Button,
+  Checkbox,
+  makeStyles,
+  Radio,
+  RadioGroup,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
 import { ArrowResetRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
@@ -13,10 +22,10 @@ import type { FacetCount, FacetSnapshot } from "./aggregates";
 import {
   type ArrayFilterKey,
   hasActiveFilters,
+  setFinished,
   toggleArrayFilter,
-  toggleStarted,
 } from "./filterParams";
-import type { RunsStartedWindow, WorkspaceRunsFilters } from "./types";
+import type { RunsFinishedWindow, WorkspaceRunsFilters } from "./types";
 
 const useLayoutStyles = makeStyles({
   row: {
@@ -29,11 +38,8 @@ const useLayoutStyles = makeStyles({
     paddingInline: "4px",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightMedium,
-    color: tokens.colorNeutralForeground2,
-    "&:hover": {
-      color: tokens.colorNeutralForeground1,
-    },
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
     "&:focus-visible": {
       outlineStyle: "solid",
       outline: "2px solid var(--colorStrokeFocus2)",
@@ -86,6 +92,17 @@ const useLayoutStyles = makeStyles({
       marginBlockEnd: tokens.spacingVerticalXS,
     },
   },
+  lead: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalS },
+  radios: { display: "grid", paddingBottom: tokens.spacingVerticalS },
+  radioRow: {
+    display: "flex",
+    minHeight: "2rem",
+    alignItems: "center",
+    paddingRight: tokens.spacingHorizontalS,
+    paddingLeft: tokens.spacingHorizontalXS,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+  },
   runsFacetPanelContent: {
     paddingLeft: tokens.spacingHorizontalL,
   },
@@ -97,7 +114,8 @@ interface RunsFacetPanelProps {
   onFiltersChange: (next: WorkspaceRunsFilters) => void;
 }
 
-const STARTED: readonly { id: RunsStartedWindow; label: string }[] = [
+const FINISHED: readonly { id: RunsFinishedWindow | "any"; label: string }[] = [
+  { id: "any", label: "Any time" },
   { id: "24h", label: "Last 24 hours" },
   { id: "7d", label: "Last 7 days" },
 ];
@@ -194,7 +212,14 @@ const FacetSection = ({
         <Row
           key={option.value}
           label={option.label}
-          lead={glyphs ? <StatusIcon status={option.value} /> : undefined}
+          lead={
+            glyphs ? (
+              <span className={layoutStyles.lead}>
+                <StatusIcon status={option.value} />
+                {option.label}
+              </span>
+            ) : undefined
+          }
           count={option.count}
           checked={selected.has(option.value)}
           onToggle={() => onFiltersChange(toggleArrayFilter(filters, facetKey, option.value))}
@@ -225,6 +250,13 @@ export const RunsFacetPanel = ({
   return (
     <div className={layoutStyles.content}>
       <FacetSection
+        title="Project"
+        facetKey="projectId"
+        options={facets.projectId}
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+      />
+      <FacetSection
         title="Status"
         facetKey="status"
         options={facets.status}
@@ -233,38 +265,35 @@ export const RunsFacetPanel = ({
         glyphs
       />
       <FacetSection
-        title="Project"
-        facetKey="projectId"
-        options={facets.projectId}
+        title="Experiment"
+        facetKey="experimentId"
+        options={facets.experimentId}
         filters={filters}
         onFiltersChange={onFiltersChange}
       />
-      {(filters.projectId?.length ?? 0) > 0 ? (
-        <FacetSection
-          title="Experiment"
-          facetKey="experimentId"
-          options={facets.experimentId}
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-        />
-      ) : null}
-      <FacetSection
-        title="Target"
-        facetKey="target"
-        options={facets.target}
-        filters={filters}
-        onFiltersChange={onFiltersChange}
-      />
-      <Section title="Started">
-        {STARTED.map((window) => (
-          <Row
-            key={window.id}
-            label={window.label}
-            count={facets.started[window.id]}
-            checked={filters.started?.includes(window.id) ?? false}
-            onToggle={() => onFiltersChange(toggleStarted(filters, window.id))}
-          />
-        ))}
+      <Section title="Finished">
+        <li>
+          <RadioGroup
+            aria-label="Finished"
+            className={layoutStyles.radios}
+            value={filters.finished ?? "any"}
+            onChange={(_event, data) =>
+              onFiltersChange(
+                setFinished(
+                  filters,
+                  data.value === "any" ? null : (data.value as RunsFinishedWindow),
+                ),
+              )
+            }
+          >
+            {FINISHED.map((window) => (
+              <span key={window.id} className={layoutStyles.radioRow}>
+                <Radio value={window.id} label={window.label} />
+                <span className={layoutStyles.caption}>{facets.finished[window.id]}</span>
+              </span>
+            ))}
+          </RadioGroup>
+        </li>
       </Section>
       {hasActiveFilters(filters) ? (
         <div className={layoutStyles.runsFacetPanelContent}>

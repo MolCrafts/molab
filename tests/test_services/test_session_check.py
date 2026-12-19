@@ -40,7 +40,40 @@ def _break_record(index: Path) -> None:
     index.write_text(frontmatter.dump(meta, body), encoding="utf-8")
 
 
+def _old_format(path: Path) -> Path:
+    """A workspace an older molab wrote: its root record carries keys this molab refuses."""
+    root = _lab(path)["root"]
+    index = root / "index.md"
+    meta, body = frontmatter.split(index.read_text(encoding="utf-8"))
+    meta["schema_version"] = 1
+    index.write_text(frontmatter.dump(meta, body), encoding="utf-8")
+    return root
+
+
 class TestCheckSession:
+    def test_a_workspace_in_an_older_format_is_named_not_fatal(
+        self, writes: SessionWrites, tmp_path: Path
+    ) -> None:
+        # A shell command only named the old tree (a find over it); the hook must still answer.
+        old = _old_format(tmp_path / "old")
+        writes.since[old / "projects"] = 0.0
+        verdict = session_check.check_session(writes)
+        assert (verdict.in_workspace, verdict.allowed) == (False, True)
+        assert os.path.realpath(old) in verdict.reason
+
+    def test_an_older_workspace_does_not_hide_errors_in_another(
+        self, writes: SessionWrites, lab: dict[str, Any], tmp_path: Path
+    ) -> None:
+        old = _old_format(tmp_path / "old")
+        writes.since[old / "projects"] = 0.0
+        index = lab["exp"] / "index.md"
+        writes.files.add(index)
+        _break_record(index)
+        verdict = session_check.check_session(writes)
+        assert verdict.allowed is False
+        assert verdict.root == os.path.realpath(lab["root"])
+        assert os.path.realpath(old) in verdict.reason
+
     def test_a_session_that_wrote_nothing_owes_nothing(
         self, writes: SessionWrites, lab: dict[str, Any]
     ) -> None:

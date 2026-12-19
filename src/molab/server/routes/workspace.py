@@ -18,11 +18,12 @@ from pydantic import BaseModel, Field
 from molab.fs.window import iter_file_chunks
 from molab.server.deps.scope_root import ScopeRoot
 from molab.services.auth import AuthError, AuthUser, get_auth_service, is_auth_enabled
-from molab.workspace import ContextFocus, Run
+from molab.workspace import ContextFocus, Experiment, Run
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_local import LocalFS
 from molab.workspace.fs_prefetch import prefetch_workspace_indices
+from molab.workspace.run_attention import RunState, run_states
 from molab.workspace.scope import as_folder, descendants, display_name, open_serve_root
 
 from ..dependencies import (
@@ -277,20 +278,30 @@ def list_workspace_runs(
     """
 
     rows: list[WorkspaceRunRow] = []
+    # Runs grouped by experiment: a run is superseded only by a sibling, so
+    # each experiment is judged once, over its runs and their attempts.
+    grouped: dict[str, list[Run]] = {}
     for node in descendants(as_folder(workspace), Run):
         if not isinstance(node, Run):
             continue
-        run = node
+        if project_id and node.ancestor_id(WORKSPACE_PROJECT_KIND) != project_id:
+            continue
+        if experiment_id and node.ancestor_id(WORKSPACE_EXPERIMENT_KIND) != experiment_id:
+            continue
+        grouped.setdefault(node.ancestor_id(WORKSPACE_EXPERIMENT_KIND), []).append(node)
+    states: dict[str, RunState] = {}
+    for siblings in grouped.values():
+        owner = siblings[0].ancestor(WORKSPACE_EXPERIMENT_KIND)
+        if isinstance(owner, Experiment):
+            states.update(run_states(owner, siblings))
+    for run in (run for siblings in grouped.values() for run in siblings):
         project = run.ancestor(WORKSPACE_PROJECT_KIND)
         experiment = run.ancestor(WORKSPACE_EXPERIMENT_KIND)
-        if project_id and run.ancestor_id(WORKSPACE_PROJECT_KIND) != project_id:
-            continue
-        if experiment_id and run.ancestor_id(WORKSPACE_EXPERIMENT_KIND) != experiment_id:
-            continue
         row = WorkspaceRunRow.from_run(
             run,
             project_name=display_name(project),
             experiment_name=display_name(experiment),
+            state=states.get(run.id),
         )
         if backend and not any(
             (execution.backend or "").lower() == backend.lower() for execution in row.executions
@@ -414,7 +425,17 @@ def list_workspace_files(
                 }
 
     # Single tree walk — same implementation as GET …/runs/{id}/files.
-    nodes = list_tree_children(fs, requested, max_depth=effective_depth, ignore=ignore_fn)
+    # A folder the server may not read is an error, not an empty folder: the
+    # Files row says so and offers Retry.
+    try:
+        nodes = list_tree_children(
+            fs, requested, max_depth=effective_depth, ignore=ignore_fn, strict=True
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Permission denied") from exc
+    except OSError:
+        # Not a folder, or gone mid-walk: an empty listing, as before.
+        nodes = []
     children = tree_to_workspace_file_dicts(nodes)
     if asset_index_by_abs:
 

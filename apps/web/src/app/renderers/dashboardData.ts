@@ -3,6 +3,7 @@
 // Project overviews report identical numbers.
 
 import type { RunSummary } from "@/app/types";
+import { formatNumber } from "@/lib/format";
 
 /** Wall-clock seconds of runs that have both a start and a finish. */
 export const finishedDurationSeconds = (
@@ -16,9 +17,10 @@ export const finishedDurationSeconds = (
 
 /** Compact scalar rendering for params/results cells. */
 export const formatScalar = (value: unknown): string => {
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "number") return formatNumber(value);
+  if (typeof value === "boolean") return String(value);
   try {
     return JSON.stringify(value);
   } catch {

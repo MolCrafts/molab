@@ -278,3 +278,12 @@ class TestSync:
         assert check_path(goal, op="edit", content=updated).allowed
         goal.write_text(updated, encoding="utf-8")
         assert validate_knowledge(ws) == []
+
+
+def test_scratch_section_decides_by_use_of_the_output(ws: Workspace) -> None:
+    """A scheduled test may live in scratch; a job whose output is used is a run from submission."""
+    block = render_agent_guide(ws)
+    section = block.split("### `scratch/`", 1)[1].split("### ", 1)[0]
+    assert "may go through the scheduler" in section
+    assert "from the moment it is submitted" in section
+    assert "molab.track()" in section

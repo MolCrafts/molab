@@ -227,6 +227,7 @@ def _fold_status(node: TreeNode) -> str:
         "pending",
         "failed",
         "interrupted",
+        "stopped",
         "cancelled",
         "succeeded",
     )

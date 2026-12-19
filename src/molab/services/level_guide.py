@@ -75,6 +75,7 @@ LEVEL_COMMANDS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("Why the last attempt failed", "molab runs logs RUN --stream traceback"),
         ("Record a job that ran outside molab", _RUN_ADOPT),
         ("Cancel the active attempt", "molab runs cancel RUN"),
+        ("Delete the run (cancel an active attempt first)", "molab runs delete RUN --yes"),
     ),
 }
 
@@ -131,7 +132,8 @@ def _down(level: str) -> list[str]:
             "`molab workspace ls .`. An attempt is a leaf with no guide:",
             "",
             f"- `{EXECUTION_RECORD_FILENAME}` is the attempt: its `status` goes `queued` → "
-            "`running` → `succeeded`, `failed`, `cancelled` or `interrupted`, and it is sealed "
+            "`running` → `succeeded`, `stopped` (finished, goal not met; `outcome_reason` says "
+            "why), `failed`, `cancelled` or `interrupted`, and it is sealed "
             "(`sealed_at`) when the attempt ends. A sealed attempt never changes.",
             "- Failure evidence is `run.log` and `traceback.txt`; what each task wrote is "
             "`out/<task>/`.",

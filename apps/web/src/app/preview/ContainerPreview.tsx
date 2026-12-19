@@ -15,6 +15,7 @@ import { experimentPath } from "@/app/entities/paths";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import {
+  attentionMark,
   countStatuses,
   isActiveStatus,
   latestStatus,
@@ -89,7 +90,8 @@ const previewRunOf = (row: WorkspaceRunRow): PreviewRun => {
   };
 };
 
-const runNeedsAttention = (run: PreviewRun): boolean => needsAttention(run.status);
+const runNeedsAttention = (run: PreviewRun): boolean =>
+  needsAttention(run.status, attentionMark(run));
 const isActive = (run: PreviewRun): boolean => isActiveStatus(run.status);
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -252,7 +254,7 @@ export const ContainerPreview = ({
       ) : null}
       {!loaded && target.kind === "experiment" ? (
         <p className={layoutStyles.row}>
-          <StatusBadge status="pending" />
+          <StatusBadge status="none" />
           Nothing has run in this experiment.
         </p>
       ) : null}

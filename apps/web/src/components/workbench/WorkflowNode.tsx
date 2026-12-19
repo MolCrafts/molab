@@ -130,7 +130,7 @@ export const WorkflowNode = ({
           )}
         </span>
       ) : (
-        taskType && <code>{taskType}</code>
+        taskType && taskType !== title && <code>{taskType}</code>
       )}
       {subworkflow && (
         <span>

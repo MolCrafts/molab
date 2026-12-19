@@ -32,11 +32,12 @@ import posixpath
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from molab.param import ParamSpace
 
     from .asset_repository import AssetRepository
+    from .domain import Execution
     from .project import Project
     from .runset import RunSet
     from .workspace import Workspace
@@ -63,7 +64,7 @@ from .folder import (
 )
 from .fs import PathArg
 from .fs_local import LocalFS
-from .models import ExperimentMetadata, FolderMetadata, WorkflowKind
+from .models import ExperimentMetadata, FolderMetadata, RunResolution, WorkflowKind
 from .naming import EXPERIMENT_CONTAINER, RUN_CONTAINER, disambiguate, entity_slug, run_slug
 from .run import Run, compute_run_definition_hash
 
@@ -690,6 +691,30 @@ class Experiment(Folder):
         """
         self._write_record(self._canonical_record())
 
+    def set_run_resolution(self, run_id: str, resolution: RunResolution | None) -> None:
+        """Record (or, with ``None``, drop) the resolution of one run's attempt.
+
+        A read-modify-write of the record's ``resolved_runs`` under the
+        experiment's record lock, from what is on disk now, so two people
+        resolving two runs at once both land. The definition (and its hash
+        and revision) is untouched. Records no history; the verb that calls
+        this does (:func:`molab.workspace.lifecycle_ops.resolve_run`).
+        """
+        from .entity_record import EntityRecord, update_record
+
+        def change(current: EntityRecord) -> EntityRecord:
+            meta = _load_metadata(ExperimentMetadata, current.canonical, where=self.experiment_dir)
+            resolved = dict(meta.resolved_runs)
+            if resolution is None:
+                resolved.pop(run_id, None)
+            else:
+                resolved[run_id] = resolution
+            updated = meta.model_copy(update={"resolved_runs": resolved})
+            self._entity_metadata = updated
+            return EntityRecord(canonical=_record_payload(updated), body=current.body)
+
+        update_record(self._disk(), self.path, change)
+
     @property
     def _workflow_doc_path(self) -> str:
         """Path of the standalone :data:`WORKFLOW_DOC_FILENAME` IR file."""
@@ -823,6 +848,67 @@ class Experiment(Folder):
             index=self._definition_index(),
         )
         return run
+
+    def adopt_run(
+        self,
+        params: dict[str, JSONValue] | None,
+        adopt: Callable[[Run], Execution],
+        *,
+        inputs: tuple[str, ...] = (),
+    ) -> tuple[Run, Execution, bool]:
+        """Adopt a finished job as an attempt of the run with *params*, creating it if needed.
+
+        The run is the earliest one with this definition that has no attempt
+        yet (one ``molab runs create`` made, or a retry's), else a new one.
+        When the adoption fails and leaves the run without an attempt, a run
+        this call created is deleted again (one ``RunDeleted`` commit), so a
+        retry with the same parameters finds no ``<name>-2`` beside it. A
+        run that did get its attempt (a staged asset failed to register
+        afterwards) is kept: the attempt holds the job's moved bytes.
+
+        Args:
+            params: The run's parameter cell.
+            adopt: Adopts the attempt into the run it is given, e.g. a
+                call of :meth:`Run.adopt_execution`.
+            inputs: Declared input asset ids.
+
+        Returns:
+            ``(run, attempt, created)``; ``created`` is ``True`` for a new run.
+        """
+        definition_hash = compute_run_definition_hash(
+            experiment_revision_id=self.metadata.revision_id,
+            parameters=params,
+            input_asset_ids=inputs,
+        )
+        unused = sorted(
+            (
+                run
+                for run in self.list_runs()
+                if run.metadata.definition_hash == definition_hash and not run.executions
+            ),
+            key=lambda run: (run.metadata.created_at, run.id),
+        )
+        created = not unused
+        run = unused[0] if unused else self.add_run(params, inputs=inputs)
+        try:
+            execution = adopt(run)
+        except BaseException:
+            if created and not run.executions:
+                self._forget_adopted_run(run)
+            raise
+        return run, execution, created
+
+    @staticmethod
+    def _forget_adopted_run(run: Run) -> None:
+        """Delete a run a failed adoption created; never mask the adoption's error."""
+        from mollog import get_logger
+
+        from .lifecycle_ops import delete_run
+
+        try:
+            delete_run(run, reason="adopt failed")
+        except Exception as exc:  # the adoption's error is the one to raise
+            get_logger(__name__).warning(f"run {run.id} left behind by a failed adopt: {exc}")
 
     def find_run(
         self,
