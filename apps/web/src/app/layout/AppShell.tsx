@@ -16,8 +16,6 @@ import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panel
 import { useLocation, useNavigate } from "react-router-dom";
 import { activeNeedsAuth, apiErrorMessage, shouldShowFailure } from "@/api/errors";
 import { UserMenu } from "@/app/auth";
-import { Breadcrumb } from "@/app/entities/Breadcrumb";
-import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { GlobalCommandPalette } from "@/app/entities/GlobalCommandPalette";
 import { RemoteConnectDialog } from "@/app/layout/RemoteConnectDialog";
 import {
@@ -30,13 +28,11 @@ import {
 } from "@/app/layout/remoteAuthPrompt";
 import { NavigationRail } from "@/app/navigation/NavigationRail";
 import { getNavigationContribution } from "@/app/navigation/sections";
-import { CenterPanel } from "@/app/panels/CenterPanel";
 import { LeftPanel } from "@/app/panels/LeftPanel";
 import { PreviewBody, PreviewOverlay } from "@/app/preview/Preview";
 import { PreviewProvider } from "@/app/preview/PreviewContext";
 import { type PreviewTarget, previewOverlaysEditor } from "@/app/preview/target";
-import { EditorTabStrip } from "@/app/shell/EditorTabStrip";
-import { EditorActionsSlotProvider } from "@/app/shell/editorActions";
+import { EditorArea } from "@/app/shell/EditorArea";
 import { focusShellRegion } from "@/app/shell/focusRegions";
 import { ConnectionBanner } from "@/app/shell/MobileChrome";
 import { useShellLayout } from "@/app/shell/shellLayout";
@@ -114,7 +110,6 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
   },
   editor: { display: "flex", flexDirection: "column", height: "100%", minWidth: 0, minHeight: 0 },
-  content: { flexGrow: 1, minHeight: 0, overflow: "hidden" },
   page: {
     position: "relative",
     display: "flex",
@@ -170,7 +165,6 @@ export const AppShell = ({
   const signals = useShellSignals();
   const navigate = useNavigate();
   const location = useLocation();
-  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   const [sideBarDrawerOpen, setSideBarDrawerOpen] = useState(false);
   useContributionGeneration();
   usePluginPreferencesGeneration();
@@ -368,33 +362,17 @@ export const AppShell = ({
     />
   );
 
-  const centerContent = (
-    <div className={styles.content}>
-      {shouldShowFailure(loadError, {
-        fetching: isRefreshing,
-        needsAuth: activeNeedsAuth(snapshot.workspaces),
-      }) && loadError ? (
-        <ErrorBar
-          sentence="Could not load workspace."
-          detail={apiErrorMessage(loadError, "Workspace request failed")}
-        />
-      ) : (
-        <CenterPanel
-          selection={selection}
-          snapshot={snapshot}
-          leftPanelView={leftPanelView}
-          inspectorTarget={inspectorTarget}
-          onInspectorTargetChange={onInspectorTargetChange}
-          onRefresh={onWorkspaceRefresh}
-        />
-      )}
-    </div>
-  );
+  const loadFailure =
+    shouldShowFailure(loadError, {
+      fetching: isRefreshing,
+      needsAuth: activeNeedsAuth(snapshot.workspaces),
+    }) && loadError ? (
+      <ErrorBar
+        sentence="Could not load workspace."
+        detail={apiErrorMessage(loadError, "Workspace request failed")}
+      />
+    ) : null;
 
-  const trail = useMemo(
-    () => buildTrail(selection, leftPanelView, snapshot),
-    [selection, leftPanelView, snapshot],
-  );
   const activeTab = editorTabs.state.tabs.find((tab) => tab.key === editorTabs.state.activeKey);
   const overlayOpen = previewOverlaysEditor(previewTarget, activeTab ?? null);
   // Pinning or leaving the italic tab retires a peek that belonged to it.
@@ -402,8 +380,8 @@ export const AppShell = ({
     if (previewTarget && !activeTab?.preview) setPreviewTarget(null);
   }, [activeTab, previewTarget]);
 
-  // Editor group: tab row (with the editor actions) · breadcrumb · the page.
-  // The docked right slot stays beside the page until the Preview lands (L12).
+  // The editor area: the open editors in panes, each with its breadcrumb and
+  // page. The Preview overlays it and never reflows it (L12).
   const editorMain = (
     <main
       id="editor-content"
@@ -412,35 +390,25 @@ export const AppShell = ({
       aria-label="Editor"
       data-shell-region="editor"
     >
-      {editorTabs.state.tabs.length > 0 ? (
-        <EditorTabStrip
-          state={editorTabs.state}
+      {isMobile && connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}
+      {loadFailure}
+      <div className={styles.page}>
+        <EditorArea
+          editorTabs={editorTabs}
           snapshot={snapshot}
-          onActivate={editorTabs.activate}
-          onClose={editorTabs.close}
-          onPin={editorTabs.pin}
-          actionsRef={setActionsSlot}
+          inspectorTarget={inspectorTarget}
+          onInspectorTargetChange={onInspectorTargetChange}
+          onRefresh={onWorkspaceRefresh}
         />
-      ) : null}
-      {/* Project pages start at the project; workspace pages at "Workspace" (buildTrail). */}
-      {trail.length > 0 && activeTab && <Breadcrumb items={trail} />}
-      {isMobile ? (
-        <>
-          {connectionTrouble ? <ConnectionBanner message={connectionTrouble} /> : null}
-          <div className={styles.page}>{centerContent}</div>
-        </>
-      ) : (
-        // The Preview overlays the page; it never reflows it (L12).
-        <div className={styles.page}>
-          {centerContent}
+        {!isMobile && (
           <PreviewOverlay
             snapshot={snapshot}
             narrow={isNarrow}
             open={overlayOpen}
             onRefresh={onWorkspaceRefresh}
           />
-        </div>
-      )}
+        )}
+      </div>
     </main>
   );
 
@@ -622,78 +590,76 @@ export const AppShell = ({
         activeEditor={activeTab ?? null}
         onOpenInBackground={editorTabs.openInBackground}
       >
-        <EditorActionsSlotProvider value={actionsSlot}>
-          <EntityExpansionProvider value={expansion}>
-            <CommandKeymap />
-            <div className={styles.shell}>
-              <Button
-                className={styles.skip}
-                onClick={() => {
-                  const editor = document.getElementById("editor-content");
-                  const firstRow = editor?.querySelector<HTMLElement>(
-                    'table[aria-label="Runs"] tbody tr[tabindex]',
-                  );
-                  (firstRow ?? editor)?.focus();
-                }}
-              >
-                Skip to content
-              </Button>
-              <TitleBar
-                search={<GlobalCommandPalette snapshot={snapshot} />}
-                sideBarVisible={
-                  sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
-                }
-                navigationLabel={isMobile ? "Open navigation" : "Toggle side bar"}
-                onToggleSideBar={toggleSideBar}
-                panelVisible={layout.panelVisible}
-                onTogglePanel={
-                  hasPanels && !isMobile ? () => layout.toggle("panelVisible") : undefined
-                }
-              />
-              {workbench}
-              <WorkbenchStatusStrip
-                isRefreshing={isRefreshing}
-                onRemoteIndexReady={onWorkspaceRefresh}
-                activeWorkspace={activeWorkspace}
-                onReconnect={handleReconnect}
-                loadFailed={Boolean(
-                  loadError ||
-                    signals.runsUnavailable ||
-                    (selection?.objectType === "project" &&
-                      snapshot.projects.find((project) => project.id === selection.objectId)
-                        ?.experimentsError),
-                )}
-                lastSyncedAt={signals.lastSyncedAt}
-                counts={signals.counts}
-                onOpenStatus={(status) => navigate(`/runs?status=${status}`)}
-                extras={statusBarExtras.map((item) => (
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    key={item.id}
-                    type="button"
-                    title={item.tooltip ?? item.text}
-                    onClick={() => {
-                      if (item.command) runCommand(item.command);
-                    }}
-                  >
-                    {item.text}
-                  </Button>
-                ))}
-              />
-              <NotificationHost />
-              <RemoteConnectDialog
-                workspace={connectWorkspace ?? activeWorkspace}
-                open={connectOpen}
-                onOpenChange={setConnectOpen}
-                onDismiss={() => {
-                  if (connectWorkspace) dismissRemoteAuth(connectWorkspace.key);
-                }}
-                onConnected={onWorkspaceRefresh}
-              />
-            </div>
-          </EntityExpansionProvider>
-        </EditorActionsSlotProvider>
+        <EntityExpansionProvider value={expansion}>
+          <CommandKeymap />
+          <div className={styles.shell}>
+            <Button
+              className={styles.skip}
+              onClick={() => {
+                const editor = document.getElementById("editor-content");
+                const firstRow = editor?.querySelector<HTMLElement>(
+                  'table[aria-label="Runs"] tbody tr[tabindex]',
+                );
+                (firstRow ?? editor)?.focus();
+              }}
+            >
+              Skip to content
+            </Button>
+            <TitleBar
+              search={<GlobalCommandPalette snapshot={snapshot} />}
+              sideBarVisible={
+                sideBarDocked ? sideBarShown : isMobile ? mobileNavOpen : sideBarDrawerOpen
+              }
+              navigationLabel={isMobile ? "Open navigation" : "Toggle side bar"}
+              onToggleSideBar={toggleSideBar}
+              panelVisible={layout.panelVisible}
+              onTogglePanel={
+                hasPanels && !isMobile ? () => layout.toggle("panelVisible") : undefined
+              }
+            />
+            {workbench}
+            <WorkbenchStatusStrip
+              isRefreshing={isRefreshing}
+              onRemoteIndexReady={onWorkspaceRefresh}
+              activeWorkspace={activeWorkspace}
+              onReconnect={handleReconnect}
+              loadFailed={Boolean(
+                loadError ||
+                  signals.runsUnavailable ||
+                  (selection?.objectType === "project" &&
+                    snapshot.projects.find((project) => project.id === selection.objectId)
+                      ?.experimentsError),
+              )}
+              lastSyncedAt={signals.lastSyncedAt}
+              counts={signals.counts}
+              onOpenStatus={(status) => navigate(`/runs?status=${status}`)}
+              extras={statusBarExtras.map((item) => (
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  key={item.id}
+                  type="button"
+                  title={item.tooltip ?? item.text}
+                  onClick={() => {
+                    if (item.command) runCommand(item.command);
+                  }}
+                >
+                  {item.text}
+                </Button>
+              ))}
+            />
+            <NotificationHost />
+            <RemoteConnectDialog
+              workspace={connectWorkspace ?? activeWorkspace}
+              open={connectOpen}
+              onOpenChange={setConnectOpen}
+              onDismiss={() => {
+                if (connectWorkspace) dismissRemoteAuth(connectWorkspace.key);
+              }}
+              onConnected={onWorkspaceRefresh}
+            />
+          </div>
+        </EntityExpansionProvider>
       </PreviewProvider>
     </MolabRefIndexContext.Provider>
   );

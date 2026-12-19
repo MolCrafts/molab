@@ -7,7 +7,8 @@
  * Charts need concrete colour strings because canvas renderers cannot
  * reliably resolve CSS custom properties; centralizing them here keeps
  * feature components free of palette literals. Dark values are from
- * Foundations · Dark (checked against #292929).
+ * Foundations · Dark (checked against #292929; the dark content surface,
+ * #1f1f1f, only raises their contrast).
  */
 
 export type ChartMode = "light" | "dark";

@@ -81,7 +81,7 @@ for (const [width, height, theme] of [
 test("Frame 03, narrow · C5.3 C5.8 · the experiment views stay named and inside a narrow pane", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 500, height: 900 });
+  await page.setViewportSize({ width: 400, height: 900 });
   await page.goto("/projects/protein-folding/experiments/exp-001/runs");
   const views = page.getByRole("tablist", { name: "Views" });
   await expect(views.getByRole("tab", { name: /^Runs/ })).toBeVisible();

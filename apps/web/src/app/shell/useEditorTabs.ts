@@ -1,6 +1,8 @@
 /**
  * React side of the editor tabs: the open set follows navigation, persists per
  * served workspace, and closing / cycling navigate to the tab's last location.
+ * Closing a tab with unsaved edits asks first (L06); editing in the italic
+ * preview tab keeps it, so a single click elsewhere never replaces unsaved work.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +15,7 @@ import {
 import { buildSelectionFromLocation } from "@/app/state/useNavigationState";
 import type { LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
 import { describeEditorTab } from "./describeEditorTab";
+import { isEditorDirty, useDirtyEditors } from "./dirtyEditors";
 import {
   addEditorTabInBackground,
   adjacentEditorTab,
@@ -48,6 +51,16 @@ const writeTabs = (key: string, state: EditorTabsState): void => {
   }
 };
 
+/** The tab a location belongs to: the entity (or section page) it shows; null for none. */
+export const editorTabKeyOf = ({ pathname, search }: { pathname: string; search: string }) => {
+  const view = leftPanelViewFromPath(pathname);
+  const landing = listAllNavigationContributions().find(({ id }) => id === view)?.landing;
+  return editorTabKey(buildSelectionFromLocation(pathname, new URLSearchParams(search)), {
+    id: view,
+    hasLanding: Boolean(landing),
+  });
+};
+
 /** Where the editor goes when the last tab closes: a section with no page of its own. */
 const emptyEditorRoute = (view: LeftPanelView): string => {
   const sections = listAllNavigationContributions();
@@ -58,9 +71,16 @@ const emptyEditorRoute = (view: LeftPanelView): string => {
 
 export interface EditorTabsControls {
   state: EditorTabsState;
+  /** The served workspace whose open set this is (its stable key; empty until one is known). */
+  scope: string;
+  /** The tab whose unsaved edits a close would discard, waiting for `discard` or `keep`. */
+  pendingDiscard: EditorTab | null;
+  discard: () => void;
+  keep: () => void;
   /** Add a tab for `path` without leaving the current one. */
   openInBackground: (path: string) => void;
   activate: (key: string) => void;
+  /** Close a tab; one with unsaved edits waits in `pendingDiscard`. */
   close: (key: string) => void;
   closeActive: () => void;
   /** Double-click an italic tab: it becomes concrete and stays put. */
@@ -138,7 +158,7 @@ export const useEditorTabs = (
     [navigate, state.tabs],
   );
 
-  const close = useCallback(
+  const closeNow = useCallback(
     (target: string) => {
       const result = closeEditorTab(state, target);
       if (result.state === state) return;
@@ -151,6 +171,30 @@ export const useEditorTabs = (
     },
     [leftPanelView, navigate, state],
   );
+
+  const dirtyEditors = useDirtyEditors();
+  const [pendingDiscard, setPendingDiscard] = useState<string | null>(null);
+  const close = useCallback(
+    (target: string) => {
+      const tab = state.tabs.find((candidate) => candidate.key === target);
+      if (tab && isEditorDirty(dirtyEditors, tab.path)) setPendingDiscard(target);
+      else closeNow(target);
+    },
+    [closeNow, dirtyEditors, state.tabs],
+  );
+  const discard = useCallback(() => {
+    if (pendingDiscard) closeNow(pendingDiscard);
+    setPendingDiscard(null);
+  }, [closeNow, pendingDiscard]);
+  const keep = useCallback(() => setPendingDiscard(null), []);
+
+  // Unsaved edits keep the preview tab they were made in (VS Code).
+  const dirtyPreview = state.tabs.find(
+    (tab) => tab.preview && isEditorDirty(dirtyEditors, tab.path),
+  )?.key;
+  useEffect(() => {
+    if (dirtyPreview) setState((previous) => pinEditorTab(previous, dirtyPreview));
+  }, [dirtyPreview]);
 
   const pin = useCallback((target: string) => {
     setState((previous) => pinEditorTab(previous, target));
@@ -171,11 +215,9 @@ export const useEditorTabs = (
   const openInBackground = useCallback(
     (target: string) => {
       const url = new URL(target, window.location.origin);
-      const opened = buildSelectionFromLocation(url.pathname, url.searchParams);
-      const view = leftPanelViewFromPath(url.pathname);
-      const landing = listAllNavigationContributions().find(({ id }) => id === view)?.landing;
-      const openedKey = editorTabKey(opened, { id: view, hasLanding: Boolean(landing) });
+      const openedKey = editorTabKeyOf(url);
       if (!openedKey) return;
+      const opened = buildSelectionFromLocation(url.pathname, url.searchParams);
       const openedKind: EditorTab["kind"] = opened ? opened.objectType : "section";
       const tab = {
         key: openedKey,
@@ -189,5 +231,17 @@ export const useEditorTabs = (
     [snapshot],
   );
 
-  return { state, openInBackground, activate, close, closeActive, pin, cycle };
+  return {
+    state,
+    scope: workspace?.key ?? "",
+    pendingDiscard: state.tabs.find((tab) => tab.key === pendingDiscard) ?? null,
+    discard,
+    keep,
+    openInBackground,
+    activate,
+    close,
+    closeActive,
+    pin,
+    cycle,
+  };
 };

@@ -314,7 +314,7 @@ class Experiment(Folder):
         return cast("Project", self._parent)
 
     @property
-    def metadata(self) -> ExperimentMetadata:  # type: ignore[override]
+    def metadata(self) -> ExperimentMetadata:
         return self._entity_metadata
 
     @metadata.setter

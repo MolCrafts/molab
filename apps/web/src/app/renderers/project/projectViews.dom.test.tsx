@@ -8,6 +8,7 @@ import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { attemptMetricsQueryOptions } from "@/app/state/attemptMetricsQuery";
 import type { ExperimentSummary } from "@/app/types";
+import { listMetricReaderContributions } from "@/lib/contribution-runtime";
 import { ProjectExperiments } from "./ProjectExperiments";
 import { ProjectKnowledge } from "./ProjectKnowledge";
 import { ProjectOverview } from "./ProjectOverview";
@@ -158,7 +159,9 @@ describe("ProjectOverview", () => {
       { finishedAt: null, lastActivityAt: "2026-11-02T23:00:00Z" },
     );
     const coords = { projectId: "p", experimentId: "a", runId: "r9", executionId: "e01" };
-    client.setQueryData(attemptMetricsQueryOptions(coords, []).queryKey, {
+    // The key the hook reads: the readers registered so far (an earlier test may load molrs).
+    const readerIds = listMetricReaderContributions().map((reader) => reader.id);
+    client.setQueryData(attemptMetricsQueryOptions(coords, readerIds).queryKey, {
       sources: [],
       records: [
         { t: "scalar", k: "train/F_RMSE", s: 70_001, v: 420 },

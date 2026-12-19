@@ -25,6 +25,7 @@ import { HarvestDialog } from "@/app/components/HarvestDialog";
 import { runPath } from "@/app/entities/paths";
 import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
 import { canHarvest, canResume } from "@/app/runs/runLifecycle";
+import { useIsActiveEditor } from "@/app/shell/activeEditor";
 import { shortcut } from "@/app/shell/keys";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import type { RunSummary } from "@/app/types";
@@ -117,7 +118,9 @@ export function RunEditorActions({
     if (canWrite && !dialog) setDialog(request);
   }, [request, onRequestHandled, canWrite, dialog]);
 
+  const activeEditor = useIsActiveEditor();
   useEffect(() => {
+    if (!activeEditor) return;
     const onKey = (event: KeyboardEvent): void => {
       if (altKey(event, "R", true)) {
         event.preventDefault();

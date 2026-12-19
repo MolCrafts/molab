@@ -127,6 +127,8 @@ export interface TreeNode {
   iconColor?: string;
   leadingAccessory?: ReactNode;
   right?: ReactNode;
+  /** The visible text of `right` ("Goal"): the row's accessible name holds it (WCAG 2.5.3). */
+  rightText?: string;
   /**
    * Shown at the right only while the branch is collapsed: the roll-up of its
    * runs (Failed > Interrupted > Running > Queued). An open branch shows its
@@ -252,7 +254,15 @@ const TreeRow = ({
       value={node.id}
       itemType={hasChildren ? "branch" : "leaf"}
       aria-selected={isActive || isBagSelected}
-      aria-label={node.detail ? `${node.label} ${node.detail}` : node.label}
+      aria-label={[
+        node.label,
+        node.count,
+        node.detail,
+        node.rightText,
+        typeof node.meta === "string" || typeof node.meta === "number" ? node.meta : undefined,
+      ]
+        .filter((part) => part !== undefined && part !== "")
+        .join(" ")}
       data-tree-id={node.id}
       onClick={(event) => onRowClick?.(node, event)}
       onDoubleClick={(event) => {

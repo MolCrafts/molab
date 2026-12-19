@@ -548,6 +548,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
             {cls}
           </span>
         ) : undefined,
+        rightText: !node.readOnly && cls ? cls : undefined,
         onPrefetch: () => {
           void import("./KnowledgeViewer");
           void queryClient.prefetchQuery(knowledgeNoteQueryOptions(path));

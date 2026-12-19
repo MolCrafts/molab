@@ -210,7 +210,9 @@ test("C5.1 C8.2 a long trajectory scrubs one frame at a time along a continuous 
   await page.getByRole("treeitem", { name: filename, exact: true }).dblclick();
   await page.getByRole("button", { name: "Preview to the side" }).click();
   const slider = page.getByRole("slider", { name: "Frame", exact: true });
-  await expect(page.getByText(`1 / ${frames}`, { exact: true })).toBeVisible();
+  // The first structure preview starts molvis (WASM and WebGL): about 5 s on a busy machine
+  // even for a two-frame file, so this wait has more than the default expect budget.
+  await expect(page.getByText(`1 / ${frames}`, { exact: true })).toBeVisible({ timeout: 20_000 });
   await expectContinuousRail(slider);
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("1");
@@ -305,8 +307,8 @@ for (const width of [1440, 2560]) {
               name,
             ).toBeLessThanOrEqual(1);
             if (name === "status") {
-              const badge = await bounds(cell.locator(".fui-Badge"));
-              expect(badge.right).toBeLessThan((await bounds(cells.nth(i + 1))).left);
+              const status = await bounds(cell.getByRole("img"));
+              expect(status.right).toBeLessThan((await bounds(cells.nth(i + 1))).left);
             }
           }
         }

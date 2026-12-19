@@ -132,7 +132,7 @@ def _scope_payload(workspace: object) -> ServeScopeResponse:
     folder = as_folder(workspace)
     return ServeScopeResponse(
         kind=folder.kind,
-        id=str(getattr(folder, "id", folder.metadata.id)),
+        id=folder.id,
         name=display_name(folder),
     )
 
@@ -927,7 +927,7 @@ def workspace_cache_status(workspace=Depends(get_workspace)) -> CacheStatusRespo
     """Poll remote-index progress (file-count total → fetch done).
 
     Local workspaces return ``cached=false`` with idle progress. The UI
-    status strip polls this while ``phase`` is ``counting`` / ``fetching``.
+    status strip polls this while ``phase`` is ``fetching``.
     """
     fs = getattr(workspace, "fs", None)
     if not isinstance(fs, CachedRemoteFS):

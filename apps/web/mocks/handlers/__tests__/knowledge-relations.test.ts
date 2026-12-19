@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@rstest/core";
 import { getResponse } from "msw";
 import type { DocRelations, DocRelationUpdate } from "@/api/knowledge";
-import { showcaseKnowledgeEdges } from "../knowledge-links";
+import cases from "../../../../../tests/test_knowledge/relations.json";
+import { showcaseKnowledgeEdges, showcaseNarrative } from "../knowledge-links";
 import { createKnowledgeRelationHandlers } from "../knowledge-relations";
 
 Reflect.set(globalThis, "location", new URL("http://localhost/"));
@@ -80,4 +81,18 @@ describe("showcase relation authoring", () => {
     });
     expect(rejected?.status).toBe(422);
   });
+});
+
+describe("showcase note narrative", () => {
+  // The server's own relations-block cases (tests/test_knowledge/test_relations.py).
+  for (const { name, body, narrative, links } of cases) {
+    it(`splits the trailing relations like the server: ${name}`, () => {
+      const note = { relPath: "knowledges/idea.md", body };
+      const split = showcaseNarrative(note, new Map([[note.relPath, note]]));
+      expect(split.narrative).toBe(narrative);
+      expect(split.relations.map(({ role, label }) => ({ role, label }))).toEqual(
+        links.map(({ role, label }) => ({ role, label })),
+      );
+    });
+  }
 });

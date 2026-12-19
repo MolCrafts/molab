@@ -4,14 +4,7 @@ import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 export type LeftPanelView = string;
 
 export type SemanticObjectType =
-  | "project"
-  | "experiment"
-  | "run"
-  | "asset"
-  | "workflow"
-  | "workspace-file"
-  | "task"
-  | "knowledge";
+  "project" | "experiment" | "run" | "asset" | "workflow" | "workspace-file" | "task" | "knowledge";
 
 export type BaseObjectType = "project" | "experiment" | "run" | "asset";
 
@@ -114,13 +107,7 @@ export type ApiRunSummary = ApiRunSummaryModel;
  * dedicated logic.
  */
 export type AssetKind =
-  | "data"
-  | "artifact"
-  | "log"
-  | "checkpoint"
-  | "error_trace"
-  | "execution_state"
-  | "output";
+  "data" | "artifact" | "log" | "checkpoint" | "error_trace" | "execution_state" | "output";
 
 export interface ProjectSummary {
   id: string;
@@ -376,13 +363,7 @@ export type ObjectView = CoreObjectView | (string & {});
 
 /** An experiment's tabs, in order: Overview · Metrics · Runs · Parameters · Workflow · Knowledge · Assets. */
 export type ExperimentView =
-  | "overview"
-  | "metrics"
-  | "runs"
-  | "parameters"
-  | "workflow"
-  | "knowledge"
-  | "assets";
+  "overview" | "metrics" | "runs" | "parameters" | "workflow" | "knowledge" | "assets";
 /** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
 export type ProjectView = "overview" | "metrics" | "experiments" | "knowledge" | "assets";
 
@@ -436,11 +417,7 @@ export interface KnowledgeSelection {
 }
 
 export type Selection =
-  | ObjectSelection
-  | WorkflowSelection
-  | WorkspaceFileSelection
-  | TaskSelection
-  | KnowledgeSelection;
+  ObjectSelection | WorkflowSelection | WorkspaceFileSelection | TaskSelection | KnowledgeSelection;
 
 export type InspectorTarget =
   | {

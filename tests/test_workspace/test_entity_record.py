@@ -9,6 +9,7 @@ another's work; a directory that still holds a JSON record is refused.
 from __future__ import annotations
 
 import multiprocessing
+from multiprocessing.synchronize import Barrier
 from pathlib import Path
 
 import pytest
@@ -77,14 +78,16 @@ class TestZones:
         assert read_body(_FS, tmp_path / "nope") == ""
 
 
-def _write_body(root: str, directory: str, worker: int, rounds: int) -> None:
+def _write_body(directory: str, worker: int, rounds: int, start: Barrier) -> None:
     fs = LocalFS()
+    start.wait()
     for i in range(rounds):
         write_record(fs, directory, body=f"# body {worker}-{i}\n")
 
 
-def _write_canonical(root: str, directory: str, worker: int, rounds: int) -> None:
+def _write_canonical(directory: str, worker: int, rounds: int, start: Barrier) -> None:
     fs = LocalFS()
+    start.wait()
     for i in range(rounds):
         write_record(fs, directory, canonical={**_CANONICAL, "name": f"{worker}-{i}"})
 
@@ -94,12 +97,15 @@ class TestConcurrency:
         """Record writes racing narrative edits keep a body and a record every time."""
         directory = tmp_path / "projects" / "alpha"
         write_record(_FS, directory, canonical=_CANONICAL, body="# start\n")
-        ctx = multiprocessing.get_context("fork")
+        # Spawned, not forked: forking this multi-threaded process can deadlock the child.
+        ctx = multiprocessing.get_context("spawn")
         rounds = 40
+        # The writers start together, so their writes overlap despite spawn's startup.
+        start = ctx.Barrier(3)
         procs = [
-            ctx.Process(target=_write_body, args=(str(tmp_path), str(directory), 0, rounds)),
-            ctx.Process(target=_write_canonical, args=(str(tmp_path), str(directory), 1, rounds)),
-            ctx.Process(target=_write_canonical, args=(str(tmp_path), str(directory), 2, rounds)),
+            ctx.Process(target=_write_body, args=(str(directory), 0, rounds, start)),
+            ctx.Process(target=_write_canonical, args=(str(directory), 1, rounds, start)),
+            ctx.Process(target=_write_canonical, args=(str(directory), 2, rounds, start)),
         ]
         for proc in procs:
             proc.start()

@@ -93,3 +93,46 @@ export const showcaseKnowledgeEdges = (
   }
   return [...edges.values()];
 };
+
+/** The body without its trailing relations list, and that list, as
+ * molab.knowledge.concept.split_relations splits a stored markdown or HTML body. */
+export const showcaseNarrative = (
+  note: MockNote,
+  notes: ReadonlyMap<string, MockNote>,
+): { narrative: string; relations: DocRelation[] } => {
+  const { body } = note;
+  const links = showcaseKnowledgeLinks(note, notes);
+  const html = note.relPath.endsWith(".html");
+  const close = "</molab-markdown>";
+  let end = body.trimEnd().length;
+  if (html && body.slice(0, end).endsWith(close))
+    end = body.slice(0, end - close.length).trimEnd().length;
+  let first = links.length;
+  let start = end;
+  for (let index = links.length - 1; index >= 0; index--) {
+    const link = links[index];
+    const line = body.lastIndexOf("\n", link.start - 1) + 1;
+    if (
+      link.end !== end ||
+      body.slice(line, link.start) !== "- " ||
+      body.slice(link.start, link.end).includes("\n")
+    )
+      break;
+    first = index;
+    start = line;
+    end = line - 1;
+    if (end > 0 && body[end - 1] === "\r") end--;
+    while (end > 0 && (body[end - 1] === " " || body[end - 1] === "\t")) end--;
+  }
+  const relations = links
+    .slice(first)
+    .map(({ id, target, role, label, kind }) => ({ id, target, role, label, kind }));
+  if (first === links.length) return { narrative: body, relations };
+  let narrative = body.slice(0, start);
+  if (html && body.trimEnd().endsWith(close)) {
+    narrative = narrative.trimEnd().endsWith("<molab-markdown>")
+      ? narrative.trimEnd().slice(0, -"<molab-markdown>".length)
+      : `${narrative}${close}\n`;
+  }
+  return { narrative, relations };
+};

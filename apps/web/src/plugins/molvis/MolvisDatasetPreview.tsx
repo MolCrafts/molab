@@ -60,10 +60,7 @@ const useLayoutStyles = makeStyles({
 });
 
 type LoadState =
-  | { kind: "idle" }
-  | { kind: "loading" }
-  | { kind: "ready" }
-  | { kind: "error"; message: string };
+  { kind: "idle" } | { kind: "loading" } | { kind: "ready" } | { kind: "error"; message: string };
 
 interface MolvisHandle {
   setBackgroundColor: (color: string) => void;

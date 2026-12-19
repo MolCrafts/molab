@@ -75,36 +75,36 @@ describe("OverviewTemplate", () => {
   });
 });
 
+const items = ["20031", "20032", "20033"].map((seed) => ({
+  id: seed,
+  label: `seed=${seed}`,
+  group: "6.1",
+  facets: { seed },
+}));
+
+const Explore = ({ initial = emptyExploreState() }: { initial?: ExploreState }) => {
+  const [state, setState] = useState(initial);
+  return (
+    <ExploreTemplate
+      noun={["run", "runs"]}
+      items={items}
+      facets={[
+        {
+          key: "seed",
+          label: "seed",
+          values: items.map((item) => ({ value: item.id })),
+        },
+      ]}
+      state={state}
+      onStateChange={setState}
+      groupLabel="field_GV_m"
+    >
+      {(plotted) => <output>{plotted.map((item) => item.id).join(",")}</output>}
+    </ExploreTemplate>
+  );
+};
+
 describe("ExploreTemplate", () => {
-  const items = ["20031", "20032", "20033"].map((seed) => ({
-    id: seed,
-    label: `seed=${seed}`,
-    group: "6.1",
-    facets: { seed },
-  }));
-
-  const Explore = ({ initial = emptyExploreState() }: { initial?: ExploreState }) => {
-    const [state, setState] = useState(initial);
-    return (
-      <ExploreTemplate
-        noun={["run", "runs"]}
-        items={items}
-        facets={[
-          {
-            key: "seed",
-            label: "seed",
-            values: items.map((item) => ({ value: item.id })),
-          },
-        ]}
-        state={state}
-        onStateChange={setState}
-        groupLabel="field_GV_m"
-      >
-        {(plotted) => <output>{plotted.map((item) => item.id).join(",")}</output>}
-      </ExploreTemplate>
-    );
-  };
-
   it("hands the plots every item until the panel says otherwise", () => {
     renderWorkbench(<Explore />);
     expect(screen.getByText("3 of 3 shown")).toBeTruthy();

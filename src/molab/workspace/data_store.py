@@ -152,7 +152,7 @@ class DataStore:
             if isinstance(self.fs, LocalFS):
                 shutil.copyfile(local, tmp)
             else:
-                self.fs.upload(str(local), tmp)  # ty: ignore[unresolved-attribute]
+                self.fs.upload(str(local), tmp)  # ty: ignore[missing-attribute]
             self.fs.mv(tmp, dest)
         finally:
             if self.fs.exists(tmp):
@@ -200,7 +200,7 @@ class DataStore:
         if isinstance(self.fs, LocalFS):
             shutil.copyfile(source, local)
         else:
-            self.fs.download(source, str(local))  # ty: ignore[unresolved-attribute]
+            self.fs.download(source, str(local))  # ty: ignore[missing-attribute]
         got, size = _file_digest(local)
         if got != digest:
             raise DataStoreError(f"the data remote's {digest} holds {got}")

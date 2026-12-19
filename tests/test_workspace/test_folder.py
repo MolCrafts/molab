@@ -128,8 +128,11 @@ class TestFolder:
 
         assert len(parent.children()) == 3
         assert all(isinstance(c, Folder) for c in parent.children())
-        assert {c.metadata.name for c in parent.children(kind="test.alpha")} == {"alpha1", "alpha2"}
-        assert [c.metadata.name for c in parent.children(kind="test.beta")] == ["beta"]
+        assert {c.folder_metadata.name for c in parent.children(kind="test.alpha")} == {
+            "alpha1",
+            "alpha2",
+        }
+        assert [c.folder_metadata.name for c in parent.children(kind="test.beta")] == ["beta"]
 
     def test_save_bumps_updated_at_past_created_at(self, tmp_path: Path) -> None:
         """``save()`` advances ``updated_at`` in the ``index.md`` record (sole concept file)."""
@@ -168,7 +171,7 @@ class TestFolder:
         folder = Folder(parent=parent_a, name="movable", kind="test.child")
         folder.materialize()
         old_path = Path(folder.path)
-        before = folder.metadata.updated_at
+        before = folder.folder_metadata.updated_at
 
         time.sleep(0.001)
         folder.move_to(parent_b)
@@ -177,7 +180,7 @@ class TestFolder:
         assert folder.parent is parent_b
         assert Path(folder.path) == Path(parent_b.path) / "movable"
         assert Path(folder.path).exists()
-        assert folder.metadata.updated_at > before
+        assert folder.folder_metadata.updated_at > before
 
     def test_move_to_collision_raises(self, tmp_path: Path) -> None:
         """``move_to`` raises ``FolderMoveCollisionError`` when the target exists."""

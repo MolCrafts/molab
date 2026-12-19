@@ -76,8 +76,7 @@ export interface ComparableRun {
 }
 
 export type CompareCheck =
-  | { ok: true; ref: ExperimentRef; runIds: string[] }
-  | { ok: false; reason: string };
+  { ok: true; ref: ExperimentRef; runIds: string[] } | { ok: false; reason: string };
 
 const runWords = (run: ComparableRun): string => {
   const { label, jobId } = buildRunLabel(run.parameters, run.name ?? run.id);

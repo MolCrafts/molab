@@ -132,14 +132,7 @@ export const workspaceRunKey = (run: Pick<WorkspaceRunRow, "workspaceKey" | "id"
   `${run.workspaceKey}:${run.id}`;
 
 export type Column =
-  | "run"
-  | "experiment"
-  | "attempts"
-  | "duration"
-  | "finished"
-  | "target"
-  | "id"
-  | "status";
+  "run" | "experiment" | "attempts" | "duration" | "finished" | "target" | "id" | "status";
 
 /** The columns a person may hide or show (Columns menu), in table order. */
 export const OPTIONAL_COLUMNS: readonly { column: Column; label: string; initial: boolean }[] = [

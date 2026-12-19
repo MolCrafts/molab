@@ -410,7 +410,7 @@ class Run(Folder):
         return cast("Experiment", self._parent)
 
     @property
-    def metadata(self) -> RunMetadata:  # type: ignore[override]
+    def metadata(self) -> RunMetadata:
         return self._entity_metadata
 
     @metadata.setter

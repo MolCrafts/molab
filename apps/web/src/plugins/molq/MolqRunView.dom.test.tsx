@@ -34,6 +34,8 @@ const idle: AttemptRead<string> = {
 };
 
 const host: RunViewHost = {
+  attempt,
+  rootFiles: new Set(),
   useAttemptText: () => idle,
   openFile: () => {},
 };

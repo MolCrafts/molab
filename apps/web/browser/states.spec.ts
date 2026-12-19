@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { shortcut } from "../src/app/shell/keys";
 import { accessibilityViolations } from "./axe";
 
 import { bounds } from "./bounds";
@@ -29,10 +30,18 @@ for (const { theme, viewport } of acceptance) {
       await skip.focus();
       await skip.press("Enter");
       await expect(row).toBeFocused();
-      // The row names its state by its glyph.
-      await expect(row.getByRole("img").first()).toHaveAccessibleName(
+      // The row names its state by its glyph, at least body-small in size.
+      const status = row.getByRole("img").first();
+      await expect(status).toHaveAccessibleName(
         /^(Running|Queued|Interrupted|Failed|Stopped|Cancelled|Succeeded)$/,
       );
+      expect(
+        await status.evaluate(
+          (el) =>
+            el.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(el).getPropertyValue("--fontSizeBase200")),
+        ),
+      ).toBeGreaterThanOrEqual(1);
     });
 
     test("C7.4 a failed project inventory reports the server detail and recovers from Refresh projects", async ({
@@ -195,8 +204,9 @@ for (const { theme, viewport } of acceptance) {
       await page.keyboard.press("Control+Shift+P");
       const option = page.getByRole("option", { name: /Close editor/ });
       const hint = option.locator("kbd");
-      await expect(hint).toHaveAccessibleName("Alt+W");
-      await expect(hint.locator("span")).toHaveText(["Alt", "W"]);
+      const binding = shortcut("alt+w", await page.evaluate(() => navigator.platform));
+      await expect(hint).toHaveAccessibleName(binding);
+      await expect(hint.locator("span")).toHaveText(binding.split("+"));
       const offset = await hint.evaluate((el) => {
         const parent = el.closest('[role="option"]');
         if (!parent) throw new Error("Shortcut is outside its command option");

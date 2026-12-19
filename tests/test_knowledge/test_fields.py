@@ -146,3 +146,16 @@ class TestFieldsComposeAlongTheClassTree:
         assert (reread.verdict(), reread.fields().grade) == ("refuted", 2)
         with pytest.raises(ValueError, match="verdict"):
             _sourced(lab, Graded, "Tg bad", {"verdict": "maybe"})
+
+    def test_a_subclass_whose_fields_drop_the_parent_s_is_refused(self, lab: Any) -> None:
+        class LooseFields(BaseModel):
+            model_config = ConfigDict(frozen=True, extra="forbid")
+
+            grade: int = 0
+
+        class Loose(Hypothesis):
+            FIELDS: ClassVar[type[BaseModel] | None] = LooseFields
+
+        doc = _sourced(lab, Loose, "Tg loose", {"grade": 2})
+        with pytest.raises(TypeError, match=r"Loose\.FIELDS must extend HypothesisFields"):
+            Loose(doc.path).fields()

@@ -74,7 +74,7 @@ def enclosing_workspace_root(path: PathArg, *, fs: FileSystem) -> Path | None:
     """
     from molab.workspace import Workspace
 
-    return Workspace.enclosing_root(path, fs=fs)  # ty: ignore[invalid-return-type]
+    return Workspace.enclosing_root(path, fs=fs)  # ty: ignore[invalid-explicit-return]
 
 
 def is_workspace_root(path: PathArg, *, fs: FileSystem) -> bool:

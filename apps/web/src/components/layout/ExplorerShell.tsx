@@ -156,7 +156,7 @@ export function LeftExplorer({
 }: LeftExplorerProps) {
   const styles = useStyles();
   const column = (
-    <div className={mergeClasses(styles.column, className)}>
+    <div className={mergeClasses(styles.column, className)} data-testid="explorer">
       <header className={styles.header}>
         <Caption1Strong as="h2">{title}</Caption1Strong>
         {actions && <div className={styles.actions}>{actions}</div>}

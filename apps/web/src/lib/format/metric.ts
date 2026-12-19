@@ -24,7 +24,7 @@ const RATE = /^([a-z]+)_per_s(?:_per_([a-z]+))?$/i;
  */
 export const formatMetricTitle = (key: string, unit?: string | null): string => {
   const parts = key.split("/").filter(Boolean);
-  const rate = RATE.exec(parts.at(-1) ?? "");
+  const rate = RATE.exec(parts[parts.length - 1] ?? "");
   if (!rate) return formatQuantity(formatMetricName(key), unit);
   const group = formatMetricName(parts.slice(0, -1).join("/"));
   const name = group === "speed" ? "train speed" : group ? `${group} speed` : "speed";

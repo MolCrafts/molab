@@ -14,10 +14,10 @@ import {
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular, FullScreenMaximizeRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { workspaceApi } from "@/api";
-import { EditorActions } from "@/app/shell/editorActions";
 import { workspaceFileBlobQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
@@ -92,7 +92,7 @@ export const ImageViewer = ({ selection }: RendererProps): JSX.Element => {
 
   return (
     <div className={layoutStyles.column}>
-      <EditorActions>
+      <WorkspaceDocumentActions>
         <div className={layoutStyles.row}>
           <Tooltip content={fit ? "Actual size" : "Fit"} relationship="label">
             <ToggleButton
@@ -116,7 +116,7 @@ export const ImageViewer = ({ selection }: RendererProps): JSX.Element => {
             />
           </Tooltip>
         </div>
-      </EditorActions>
+      </WorkspaceDocumentActions>
       <div
         className={mergeClasses(
           layoutStyles.imageViewerColumn,
