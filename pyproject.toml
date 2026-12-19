@@ -93,6 +93,7 @@ molcrafts-molpy = { path = "../molpy/molpy", editable = true }
 [tool.pytest.ini_options]
 addopts = '-m "not integration"'
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "unit: fast standalone tests for a single function/class",
     "integration: real subprocess, RPC, network, or multi-layer application tests",
