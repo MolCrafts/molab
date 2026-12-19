@@ -46,7 +46,7 @@ export async function accessibilityViolations(page: Page): Promise<string[]> {
     violation.nodes
       .filter(
         (node) =>
-          !/^<[^ >]+[^>]*\sdata-tabster-dummy(?:=|[ >])/.test(node.html.split(">")[0] + ">"),
+          !/^<[^ >]+[^>]*\sdata-tabster-dummy(?:=|[ >])/.test(`${node.html.split(">")[0]}>`),
       )
       .map((node) => ({ id: violation.id, node })),
   );
@@ -72,7 +72,7 @@ export async function accessibilityViolations(page: Page): Promise<string[]> {
 async function ownLabelMatches(page: Page, target: unknown): Promise<boolean> {
   const selector =
     Array.isArray(target) && target.every((part) => typeof part === "string") ? target : null;
-  if (!selector || selector.length !== 1) return false;
+  if (selector?.length !== 1) return false;
   return page.evaluate((css) => {
     const element = document.querySelector(css);
     if (element?.getAttribute("role") !== "treeitem") return false;
