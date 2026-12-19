@@ -147,7 +147,7 @@ class Project(Folder):
         return cast("Workspace", self._parent)
 
     @property
-    def metadata(self) -> ProjectMetadata:  # type: ignore[override]
+    def metadata(self) -> ProjectMetadata:
         """Project-entity metadata (shadows :attr:`Folder.metadata`)."""
         return self._entity_metadata
 
@@ -216,7 +216,7 @@ class Project(Folder):
         host = self.asset_host()
         ScientificRepository(host.resolve(), fs=self._disk()).record_project(
             self.metadata.model_dump(mode="json"),
-            workspace_id=host.metadata.id,
+            workspace_id=host.id,
             path=self.project_dir,
         )
         self._sync_scaffold()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
-import { experimentPath, legacyCompareRedirect, projectPath, runPath } from "@/app/entities/paths";
+import { experimentPath, projectPath, runPath } from "@/app/entities/paths";
 import {
   buildSelectionFromLocation,
   getSelectionPath,
@@ -105,12 +105,6 @@ describe("experiment navigation", () => {
     expect(experimentPath("p 1", "e/1", "workflow")).toBe(
       "/projects/p%201/experiments/e%2F1/workflow",
     );
-  });
-
-  it("redirects legacy compare URLs to /compare", () => {
-    expect(legacyCompareRedirect("/runs", "tab=compare")).toBe("/compare");
-    expect(legacyCompareRedirect("/projects/p/experiments/e/compare", "")).toBe("/compare");
-    expect(legacyCompareRedirect("/runs", "")).toBeNull();
   });
 
   it("parses route-backed experiment tabs", () => {

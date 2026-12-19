@@ -21,6 +21,7 @@ import {
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { apiErrorMessage } from "@/api/errors";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { useIsActiveEditor } from "@/app/shell/activeEditor";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
 import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
 import { useResearchStyles } from "./researchStyles";
@@ -355,7 +356,9 @@ const MapView = ({
       ? [{ path: node.relPath, error: String(auditDetails[index].error) }]
       : [],
   );
+  const activeEditor = useIsActiveEditor();
   useEffect(() => {
+    if (!activeEditor) return;
     const clear = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
@@ -366,7 +369,7 @@ const MapView = ({
     };
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
-  }, [select]);
+  }, [activeEditor, select]);
   const editor = useRef<FreeLayoutPluginContext | null>(null);
   const built = useMemo(() => toResearchGraph(map), [map]);
   const shape = JSON.stringify([

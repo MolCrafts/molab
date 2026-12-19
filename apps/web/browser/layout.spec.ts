@@ -12,7 +12,7 @@ async function expectContinuousRail(slider: Locator) {
 }
 
 for (const path of ["/runs", `${experiment}/runs`]) {
-  test(`C5.5 C7.1 C8.2 run rows keep names, badges and selection inside their cells at ${path}`, async ({
+  test(`C5.5 C7.1 C8.2 run rows keep names, statuses and selection inside their cells at ${path}`, async ({
     page,
   }) => {
     await page.goto(path);
@@ -36,8 +36,8 @@ for (const path of ["/runs", `${experiment}/runs`]) {
     expect(indicator.left).toBeGreaterThanOrEqual(box.left);
     expect(indicator.top).toBeGreaterThanOrEqual(box.top);
     expect(indicator.bottom).toBeLessThanOrEqual(box.bottom);
-    const badge = await bounds(row.locator(".fui-Badge"));
-    expect(badge.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
+    const status = await bounds(cells.nth(1).getByRole("img"));
+    expect(status.right).toBeLessThanOrEqual((await bounds(cells.nth(2))).left);
     await expect(row).toHaveCSS("outline-style", "none");
     await expect(row).toHaveCSS("border-bottom-width", "1px");
     await row.focus();
@@ -253,7 +253,9 @@ test("C5.1 C8.2 a long trajectory scrubs one frame at a time along a continuous 
   await page.getByRole("treeitem", { name: filename, exact: true }).dblclick();
   await page.getByRole("button", { name: "Preview to the side" }).click();
   const slider = page.getByRole("slider", { name: "Frame", exact: true });
-  await expect(page.getByText(`1 / ${frames}`, { exact: true })).toBeVisible();
+  // The first structure preview starts molvis (WASM and WebGL): about 5 s on a busy machine
+  // even for a two-frame file, so this wait has more than the default expect budget.
+  await expect(page.getByText(`1 / ${frames}`, { exact: true })).toBeVisible({ timeout: 20_000 });
   await expectContinuousRail(slider);
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("1");
@@ -287,15 +289,15 @@ for (const width of [1440, 2560]) {
           const table = page.getByRole("table", { name: "Runs" });
           const cells = table.locator("tbody tr").first().getByRole("cell");
           const heads = table.getByRole("columnheader");
-          await expect(cells.nth(1).locator(".fui-Badge")).toBeVisible();
+          await expect(cells.nth(1).getByRole("img")).toBeVisible();
           for (let i = 1; i < (await heads.count()); i++) {
             const head = heads.nth(i);
             const cell = cells.nth(i);
             const name = (await head.innerText()).trim();
             const [label] = await textBoxes(head, name);
             const edge = await cell.evaluate((td) => {
-              const badge = td.querySelector(".fui-Badge");
-              if (badge) return { numeric: false, x: badge.getBoundingClientRect().left };
+              const status = td.querySelector('[role="img"]');
+              if (status) return { numeric: false, x: status.getBoundingClientRect().left };
               const numeric = getComputedStyle(td).textAlign === "right";
               const nodes = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
               for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
@@ -329,8 +331,8 @@ for (const width of [1440, 2560]) {
               name,
             ).toBeLessThanOrEqual(1);
             if (name === "status") {
-              const badge = await bounds(cell.locator(".fui-Badge"));
-              expect(badge.right).toBeLessThan((await bounds(cells.nth(i + 1))).left);
+              const status = await bounds(cell.getByRole("img"));
+              expect(status.right).toBeLessThan((await bounds(cells.nth(i + 1))).left);
             }
           }
         }
@@ -385,7 +387,7 @@ for (const width of [1440, 2560]) {
           const values = Array.from(element.querySelectorAll("td"), (td) =>
             td.getBoundingClientRect(),
           );
-          const status = element.querySelector(".fui-Badge");
+          const status = element.querySelector('td [role="img"]');
           if (!status || !values[1]) throw new Error("Missing attempt status or identifier");
           return {
             gap: values[1].left - status.getBoundingClientRect().right,

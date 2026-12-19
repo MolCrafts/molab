@@ -1,7 +1,7 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import type { ComponentType, JSX, ReactNode } from "react";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
-import { EditorActions } from "@/app/shell/editorActions";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EntityTabBar, EntityTabContent, type EntityTabItem, EntityTabs } from "./EntityTabs";
 
@@ -246,7 +246,7 @@ export const EntityPage = ({
   // One heading for the page. Actions stay on the editor tab row.
   return (
     <section aria-label={titleTooltip ?? title} className={layoutStyles.entityPageColumn}>
-      <EditorActions>{actions}</EditorActions>
+      <WorkspaceDocumentActions>{actions}</WorkspaceDocumentActions>
       {tabs?.length ? (
         afterTitle
       ) : (

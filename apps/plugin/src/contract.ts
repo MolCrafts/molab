@@ -242,8 +242,19 @@ export interface AttemptRead<T> {
  * per attempt by the host; a view never composes a workspace path.
  */
 export interface RunViewHost {
-  /** A hook: the text of an attempt-relative file. */
-  useAttemptText: (path: string | null) => AttemptRead<string>;
+  /** The attempt the run views show. */
+  attempt: RunAttempt;
+  /** The files at the attempt's root, which the host reads. */
+  rootFiles: ReadonlySet<string>;
+  /**
+   * A hook, the same function for every attempt: the text of an
+   * attempt-relative file of `attempt` (null path: nothing to read).
+   */
+  useAttemptText: (
+    attempt: RunAttempt,
+    rootFiles: ReadonlySet<string>,
+    path: string | null,
+  ) => AttemptRead<string>;
   /** Open an attempt-relative file in the editor. */
   openFile: (path: string) => void;
 }

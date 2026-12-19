@@ -300,11 +300,11 @@ export const ExperimentRunsTable = ({
 
   const [compact, setCompact] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
-  const sweptColumns = parameterKeys.filter((key) => !hiddenColumns.includes("p:" + key));
-  const resultColumns = resultKeys.filter((key) => !hiddenColumns.includes("r:" + key));
+  const sweptColumns = parameterKeys.filter((key) => !hiddenColumns.includes(`p:${key}`));
+  const resultColumns = resultKeys.filter((key) => !hiddenColumns.includes(`r:${key}`));
   const columns = [
-    ...parameterKeys.map((key) => ["p:" + key, key]),
-    ...resultKeys.map((key) => ["r:" + key, key]),
+    ...parameterKeys.map((key) => [`p:${key}`, key]),
+    ...resultKeys.map((key) => [`r:${key}`, key]),
   ];
   // Until a header is clicked, rows sort by the first swept value (the sweep's own order).
   const [sortChoice, setSort] = useState<SortKey | null>(null);

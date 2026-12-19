@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { shortcut } from "../src/app/shell/keys";
 import { accessibilityViolations } from "./axe";
 
 import { bounds } from "./bounds";
@@ -29,11 +30,11 @@ for (const { theme, viewport } of acceptance) {
       await skip.focus();
       await skip.press("Enter");
       await expect(row).toBeFocused();
-      const badge = row.locator(".fui-Badge");
+      const status = row.getByRole("img");
       expect(
-        await badge.evaluate(
+        await status.evaluate(
           (el) =>
-            parseFloat(getComputedStyle(el).fontSize) /
+            el.getBoundingClientRect().height /
             parseFloat(getComputedStyle(el).getPropertyValue("--fontSizeBase200")),
         ),
       ).toBeGreaterThanOrEqual(1);
@@ -72,7 +73,11 @@ for (const { theme, viewport } of acceptance) {
       await expect(detail).toBeVisible();
       await page.evaluate(() => sessionStorage.setItem("recovery", "ready"));
       await page.getByRole("button", { name: "Refresh projects" }).click();
-      await expect(page.getByRole("row", { name: /AlphaFold Baseline/ })).toBeVisible();
+      await expect(
+        page
+          .getByRole("list", { name: "Experiments" })
+          .getByRole("button", { name: "AlphaFold Baseline", exact: true }),
+      ).toBeVisible();
       await expect(message).toHaveCount(0);
     });
 
@@ -202,8 +207,9 @@ for (const { theme, viewport } of acceptance) {
       await page.keyboard.press("Control+Shift+P");
       const option = page.getByRole("option", { name: /Close editor/ });
       const hint = option.locator("kbd");
-      await expect(hint).toHaveAccessibleName("Alt+W");
-      await expect(hint.locator("span")).toHaveText(["Alt", "W"]);
+      const binding = shortcut("alt+w", await page.evaluate(() => navigator.platform));
+      await expect(hint).toHaveAccessibleName(binding);
+      await expect(hint.locator("span")).toHaveText(binding.split("+"));
       const offset = await hint.evaluate((el) => {
         const parent = el.closest('[role="option"]');
         if (!parent) throw new Error("Shortcut is outside its command option");

@@ -12,7 +12,7 @@ import type { EntityCard } from "@/api/generated/models/EntityCard";
 import { deleteFile, getAsset, getExperiment, getFile, getProject, getRun, writeFile } from "../db";
 import { lineageLinks, lineageNotes } from "../db/knowledge-lineage";
 import { showcaseHistoryHandlers } from "./knowledge-history";
-import { showcaseKnowledgeEdges } from "./knowledge-links";
+import { showcaseKnowledgeEdges, showcaseNarrative } from "./knowledge-links";
 import { createKnowledgeRelationHandlers } from "./knowledge-relations";
 import { workspaceRoute } from "./workspaceRoute";
 
@@ -435,6 +435,7 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",
@@ -510,6 +511,7 @@ export const featureShowcaseHandlers = [
       relPath: note.relPath,
       cls: note.cls ?? "Note",
       body: note.body,
+      ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
       format: note.relPath.endsWith(".html") ? "html" : "md",

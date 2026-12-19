@@ -463,6 +463,20 @@ class Concept:
         model = type(self).FIELDS
         return None if model is None else self._fields_of(model)
 
+    def _own_fields[M: BaseModel](self, base: type[M]) -> M:
+        """This document's :attr:`FIELDS`, which extends *base*, the model of the class that declares it.
+
+        Raises ``TypeError`` when a subclass's :attr:`FIELDS` does not extend
+        *base*: its documents would not carry the fields the class promises.
+        """
+        model = type(self).FIELDS
+        if model is None or not issubclass(model, base):
+            raise TypeError(
+                f"{type(self).__name__}.FIELDS must extend {base.__name__}, got "
+                f"{getattr(model, '__name__', model)!r}"
+            )
+        return self._fields_of(model)
+
     def _fields_of[M: BaseModel](self, model: type[M]) -> M:
         """*model* built from this document's frontmatter keys that it declares."""
         meta = self.frontmatter()
@@ -1136,13 +1150,13 @@ def append_source_links(
     }
     lines: list[str] = []
     for source in sources:
-        target = source.link_target(base_dir)  # ty: ignore[unresolved-attribute]
-        role = source.link_role  # ty: ignore[unresolved-attribute]
+        target = source.link_target(base_dir)  # ty: ignore[missing-attribute]
+        role = source.link_role  # ty: ignore[missing-attribute]
         key = (role, posixpath.normpath(target))
         if key in have:
             continue
         have.add(key)
-        lines.append(source.link_line(base_dir))  # ty: ignore[unresolved-attribute]
+        lines.append(source.link_line(base_dir))  # ty: ignore[missing-attribute]
     if not lines:
         return body, 0
     from .frontmatter import append_markdown

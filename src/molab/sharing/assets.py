@@ -9,6 +9,7 @@ import stat
 import threading
 import urllib.parse
 from collections.abc import Generator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID
@@ -29,7 +30,7 @@ from .models import (
 )
 from .permissions import FilesystemPermissionBackend
 from .publisher import Publisher
-from .settings import read_private_config
+from .settings import AssetStorageSettings, read_private_config
 from .store import SharingError
 
 logger = get_logger(__name__)
@@ -60,49 +61,61 @@ def _open_beneath(root: Path, parts: tuple[str, ...], *, directory: bool = False
         os.close(current)
 
 
+@dataclass(frozen=True)
+class _PublicationRoot:
+    """Configured publication storage, checked once: this UID's directory and its cleanup intents."""
+
+    storage: AssetStorageSettings
+    #: Names the storage configuration a transfer was published under.
+    storage_id: str
+    #: Durable cleanup intents of publications that may not have finished.
+    pending_root: Path
+    #: This UID's publication directory, mode 0711.
+    owner_root: Path
+
+
+def _open_publication_root(publisher: Publisher, storage: AssetStorageSettings) -> _PublicationRoot:
+    """Check the storage the administrator provisioned and this UID's directory in it."""
+    if not hasattr(os, "O_PATH"):
+        raise ValueError("asset sharing requires Linux O_PATH directory descriptors")
+    storage_id = hashlib.sha256(str(storage.root).encode()).hexdigest()
+    source_id = str(UUID(publisher.settings.source_token.get_secret_value().partition(".")[0]))
+    pending_root = publisher.approvals / "asset-cleanup" / source_id
+    # Mount provisioning belongs to the administrator. Never create or
+    # relax permissions on arbitrary ancestors to make sharing work.
+    with _open_beneath(storage.root, (), directory=True) as fd:
+        info = os.fstat(fd)
+        if info.st_uid != 0 and info.st_uid != os.getuid():
+            raise ValueError("publication root must be owned by root or this UID")
+        if info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+            raise ValueError("writable publication root requires the sticky bit")
+    for parent in storage.root.parents:
+        ancestor = parent.stat()
+        if ancestor.st_uid not in {0, os.getuid()} or (
+            ancestor.st_mode & 0o022 and not ancestor.st_mode & stat.S_ISVTX
+        ):
+            raise ValueError("publication root ancestors must prevent replacement by another UID")
+    owner_root = storage.root / str(publisher.settings.uid)
+    try:
+        owner_root.mkdir(mode=0o711)
+        # Set the mode only on the directory we just created, so a
+        # private umask does not prevent recipient traversal.
+        owner_root.chmod(0o711)
+    except FileExistsError:
+        pass
+    with _open_beneath(owner_root, (), directory=True) as fd:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o711:
+            raise ValueError("owner publication directory must belong to this UID with mode 0711")
+    return _PublicationRoot(storage, storage_id, pending_root, owner_root)
+
+
 class AssetPublisher:
     def __init__(self, publisher: Publisher) -> None:
         self.publisher = publisher
-        self.storage = publisher.settings.asset_storage
         self._lock = threading.Lock()
-        if self.storage is not None:
-            if not hasattr(os, "O_PATH"):
-                raise ValueError("asset sharing requires Linux O_PATH directory descriptors")
-            self.storage_id = hashlib.sha256(str(self.storage.root).encode()).hexdigest()
-            source_id = str(
-                UUID(publisher.settings.source_token.get_secret_value().partition(".")[0])
-            )
-            self.pending_root = publisher.approvals / "asset-cleanup" / source_id
-            # Mount provisioning belongs to the administrator. Never create or
-            # relax permissions on arbitrary ancestors to make sharing work.
-            with _open_beneath(self.storage.root, (), directory=True) as fd:
-                info = os.fstat(fd)
-                if info.st_uid != 0 and info.st_uid != os.getuid():
-                    raise ValueError("publication root must be owned by root or this UID")
-                if info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
-                    raise ValueError("writable publication root requires the sticky bit")
-            for parent in self.storage.root.parents:
-                ancestor = parent.stat()
-                if ancestor.st_uid not in {0, os.getuid()} or (
-                    ancestor.st_mode & 0o022 and not ancestor.st_mode & stat.S_ISVTX
-                ):
-                    raise ValueError(
-                        "publication root ancestors must prevent replacement by another UID"
-                    )
-            self.owner_root = self.storage.root / str(publisher.settings.uid)
-            try:
-                self.owner_root.mkdir(mode=0o711)
-                # Set the mode only on the directory we just created, so a
-                # private umask does not prevent recipient traversal.
-                self.owner_root.chmod(0o711)
-            except FileExistsError:
-                pass
-            with _open_beneath(self.owner_root, (), directory=True) as fd:
-                info = os.fstat(fd)
-                if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o711:
-                    raise ValueError(
-                        "owner publication directory must belong to this UID with mode 0711"
-                    )
+        storage = publisher.settings.asset_storage
+        self._root = None if storage is None else _open_publication_root(publisher, storage)
 
     def inventory(self, project_id: str) -> list[AssetInventoryItem]:
         self.publisher.workspace.get_project(project_id)
@@ -120,7 +133,8 @@ class AssetPublisher:
         ]
 
     def publish(self, body: AssetShareRequest) -> AssetShare:
-        if self.storage is None:
+        root = self._root
+        if root is None:
             raise SharingError(422, "Asset sharing has not been configured for this cluster")
         workspace = self.publisher.workspace
         if not isinstance(workspace.fs, LocalFS):
@@ -138,7 +152,7 @@ class AssetPublisher:
                 raise SharingError(
                     409, "Asset bytes changed; review the new digest before publishing"
                 )
-            if asset.content.size > self.storage.max_file_bytes:
+            if asset.content.size > root.storage.max_file_bytes:
                 raise SharingError(413, "Asset exceeds the cluster's publication size limit")
             repository = workspace.assets_at(asset.scope)
             if isinstance(asset.origin, ExternalOrigin):
@@ -163,7 +177,7 @@ class AssetPublisher:
                 title=asset.title,
                 digest=body.digest,
                 size=asset.content.size,
-                storage_id=self.storage_id,
+                storage_id=root.storage_id,
             )
             transfer = AssetTransfer.model_validate(
                 self.publisher.request(
@@ -171,14 +185,14 @@ class AssetPublisher:
                 )
             )
             self._check_transfer(transfer, owner=True)
-            directory = self.owner_root / transfer.id
-            pending_path = self.pending_root / f"{transfer.id}.json"
+            directory = root.owner_root / transfer.id
+            pending_path = root.pending_root / f"{transfer.id}.json"
             try:
                 # A durable cleanup intent closes the crash/uncertain-commit
                 # window. An interrupted publication is revoked on restart.
                 atomic_write_json(pending_path, transfer.model_dump(mode="json"))
                 directory.mkdir(mode=0o700)
-                backend = FilesystemPermissionBackend(self.storage, directory)
+                backend = FilesystemPermissionBackend(root.storage, directory)
                 backend.prepare(directory)
                 payload = directory / "payload"
                 # Copy through no-follow descriptors; never hardlink a mutable
@@ -211,7 +225,7 @@ class AssetPublisher:
                 backend.grant(directory, payload, transfer.recipient_uid)
                 # Persist directory entries before exposing an active catalog
                 # record. O_PATH descriptors themselves cannot be fsynced.
-                for path in (directory, self.owner_root):
+                for path in (directory, root.owner_root):
                     with _open_beneath(path, (), directory=True) as path_fd:
                         sync_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=path_fd)
                         try:
@@ -236,7 +250,8 @@ class AssetPublisher:
                     logger.warning("Asset cleanup is pending; the owner service will retry")
                 raise
 
-    def _check_transfer(self, transfer: AssetTransfer, *, owner: bool) -> None:
+    def _check_transfer(self, transfer: AssetTransfer, *, owner: bool) -> _PublicationRoot:
+        """The publication root *transfer* was published under, after checking it belongs here."""
         settings = self.publisher.settings
         # A path locator is an opaque UUID, never a gateway-supplied path.
         try:
@@ -245,7 +260,8 @@ class AssetPublisher:
             valid_id = False
         if not valid_id or transfer.cluster_id != settings.cluster_id:
             raise SharingError(502, "Gateway returned an invalid asset locator")
-        if self.storage is None or transfer.storage_id != self.storage_id:
+        root = self._root
+        if root is None or transfer.storage_id != root.storage_id:
             raise SharingError(
                 409, "Asset belongs to a different publication storage configuration"
             )
@@ -254,10 +270,11 @@ class AssetPublisher:
             raise SharingError(403, "Asset identity does not match this user service")
         if not owner and transfer.recipient_id != settings.principal_id:
             raise SharingError(403, "Asset recipient does not match this user service")
+        return root
 
     def _remove(self, transfer: AssetTransfer) -> None:
-        self._check_transfer(transfer, owner=True)
-        with _open_beneath(self.owner_root, (), directory=True) as path_fd:
+        root = self._check_transfer(transfer, owner=True)
+        with _open_beneath(root.owner_root, (), directory=True) as path_fd:
             parent_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=path_fd)
             try:
                 try:
@@ -280,10 +297,11 @@ class AssetPublisher:
                 os.close(parent_fd)
 
     def reconcile(self) -> None:
-        if self.storage is None:
+        root = self._root
+        if root is None:
             return
         with self._lock:
-            for path in sorted(self.pending_root.glob("*.json")):
+            for path in sorted(root.pending_root.glob("*.json")):
                 try:
                     transfer = AssetTransfer.model_validate_json(read_private_config(path))
                     self._remove(transfer)
@@ -316,7 +334,7 @@ class AssetPublisher:
                         logger.warning("A shared file still awaits filesystem revocation")
 
     def open_download(self, asset_share_id: str) -> tuple[AssetTransfer, BinaryIO]:
-        if self.storage is None:
+        if self._root is None:
             raise SharingError(422, "Asset storage is unavailable on this user service")
         try:
             if str(UUID(asset_share_id)) != asset_share_id:
@@ -326,10 +344,10 @@ class AssetPublisher:
         transfer = AssetTransfer.model_validate(
             self.publisher.request("GET", f"/internal/sharing/assets/{asset_share_id}/access")
         )
-        self._check_transfer(transfer, owner=False)
+        root = self._check_transfer(transfer, owner=False)
         try:
             with _open_beneath(
-                self.storage.root, (str(transfer.owner_uid), transfer.id, "payload")
+                root.storage.root, (str(transfer.owner_uid), transfer.id, "payload")
             ) as fd:
                 info = os.fstat(fd)
                 if (

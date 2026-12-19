@@ -8,7 +8,7 @@ import {
   PlayCircleRegular,
 } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { usePermissions } from "@/app/auth";
 import { EMPTY_COPY } from "@/app/components/entity";
 import type { NavigationExplorerProps } from "@/app/navigation/sections";
@@ -41,11 +41,6 @@ const copyText = async (text: string): Promise<void> => {
   } catch (error) {
     console.warn("Failed to copy asset ID:", error);
   }
-};
-
-const CompactCount = ({ children }: { children: ReactNode }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return <span className={layoutStyles.identifier}>{children}</span>;
 };
 
 const filterAssets = (items: AssetSummary[], searchQuery: string): AssetSummary[] => {
@@ -143,7 +138,7 @@ export const buildAssetExplorerNodes = ({
                 label: runName(runId),
                 icon: PlayCircleRegular,
                 iconColor: tokens.colorNeutralForeground2,
-                right: <CompactCount>{runAssets.length}</CompactCount>,
+                meta: runAssets.length,
                 onSelect: () => onSelect({ objectType: "run", objectId: runId }),
                 children: [...runAssets]
                   .sort((left, right) => left.name.localeCompare(right.name))
@@ -156,7 +151,7 @@ export const buildAssetExplorerNodes = ({
             label: experimentName(experimentId),
             icon: BeakerRegular,
             iconColor: tokens.colorNeutralForeground2,
-            right: <CompactCount>{experimentAssets.length}</CompactCount>,
+            meta: experimentAssets.length,
             onSelect: () => onSelect({ objectType: "experiment", objectId: experimentId }),
             children: [...experimentDirect.map(assetLeaf), ...runNodes],
           };
@@ -167,7 +162,7 @@ export const buildAssetExplorerNodes = ({
         label: projectName(projectId),
         icon: CubeMultipleRegular,
         iconColor: tokens.colorNeutralForeground2,
-        right: <CompactCount>{projectAssets.length}</CompactCount>,
+        meta: projectAssets.length,
         onSelect: () => onSelect({ objectType: "project", objectId: projectId }),
         children: [...projectDirect.map(assetLeaf), ...experimentNodes],
       };
@@ -180,7 +175,7 @@ export const buildAssetExplorerNodes = ({
       label: "Workspace",
       icon: FolderLinkRegular,
       iconColor: tokens.colorNeutralForeground2,
-      right: <CompactCount>{workspaceAssets.length}</CompactCount>,
+      meta: workspaceAssets.length,
       children: workspaceAssets.map(assetLeaf),
     });
   }

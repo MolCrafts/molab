@@ -107,9 +107,3 @@ export const itemFromWorkspaceRunRow = (
   category: null,
   addedAt: nowIso(),
 });
-
-/** @deprecated Use itemFromRunSummary — kept for callers that still say "entry". */
-export const entryFromRunSummary = itemFromRunSummary;
-
-/** @deprecated Use itemFromWorkspaceRunRow. */
-export const entryFromWorkspaceRunRow = itemFromWorkspaceRunRow;

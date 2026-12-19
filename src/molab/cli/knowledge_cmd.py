@@ -1130,11 +1130,11 @@ def knowledge_rename(
     workspace = _require_workspace(path)
     doc = _document(workspace, ref)
     try:
-        doc.rename(name, within=workspace.root)  # ty: ignore[unresolved-attribute]
+        doc.rename(name, within=workspace.root)  # ty: ignore[missing-attribute]
     except FileExistsError as exc:
         err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[unresolved-attribute]
+    rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[missing-attribute]
 
 
 @knowledge_app.command("move")
@@ -1149,11 +1149,11 @@ def knowledge_move(
     workspace = _require_workspace(path)
     doc = _document(workspace, ref)
     try:
-        doc.move_to(_host(workspace, on), within=workspace.root)  # ty: ignore[unresolved-attribute]
+        doc.move_to(_host(workspace, on), within=workspace.root)  # ty: ignore[missing-attribute]
     except (FileExistsError, TypeError, ValueError) as exc:
         err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[unresolved-attribute]
+    rprint(f"[green]OK[/green] {_rel_to_workspace(workspace, doc.path)}")  # ty: ignore[missing-attribute]
 
 
 @knowledge_app.command("delete")
@@ -1166,7 +1166,7 @@ def knowledge_delete(
     """Delete one document. The same verb as ``Concept.delete``."""
     workspace = _require_workspace(path)
     doc = _document(workspace, ref)
-    doc.delete()  # ty: ignore[unresolved-attribute]
+    doc.delete()  # ty: ignore[missing-attribute]
     rprint(f"[green]OK[/green] deleted {ref}")
 
 
@@ -1209,7 +1209,7 @@ def knowledge_fields(
     payload = {
         "relPath": ref,
         "cls": type(doc).__name__,
-        "fields": own_fields(doc.frontmatter()),  # ty: ignore[unresolved-attribute]
+        "fields": own_fields(doc.frontmatter()),  # ty: ignore[missing-attribute]
         "digest": digest,
     }
     print(json.dumps(payload, ensure_ascii=False, default=str))

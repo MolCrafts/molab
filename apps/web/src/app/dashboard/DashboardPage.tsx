@@ -7,6 +7,7 @@ import { makeStyles, tokens } from "@fluentui/react-components";
  * page itself holds instruments only. Workspace problems are one band above it.
  */
 
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { type JSX, useCallback, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { activeNeedsAuth } from "@/api/errors";
@@ -26,7 +27,6 @@ import { usePreview } from "@/app/preview/PreviewContext";
 import { runsHref } from "@/app/renderers/scopeStory";
 import { runPresentationStatus } from "@/app/runs/projections";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
-import { EditorActions } from "@/app/shell/editorActions";
 import { isActiveStatus } from "@/app/status/vocabulary";
 import { WorkbenchOperationState } from "@/components/workbench";
 
@@ -118,7 +118,7 @@ export const DashboardPage = ({ snapshot, onRefresh }: NavigationLandingProps): 
     <div className={layoutStyles.column}>
       <DashboardAttention items={model.operational} overflow={model.operationalOverflow} />
       <section aria-label="Dashboard" className={layoutStyles.content}>
-        <EditorActions>
+        <WorkspaceDocumentActions>
           <DashboardEditorActions
             active={active}
             syncing={loading}
@@ -130,7 +130,7 @@ export const DashboardPage = ({ snapshot, onRefresh }: NavigationLandingProps): 
               onRefresh();
             }}
           />
-        </EditorActions>
+        </WorkspaceDocumentActions>
         {overview}
       </section>
       <CreateProjectDialog

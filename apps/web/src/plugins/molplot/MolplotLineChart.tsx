@@ -101,9 +101,7 @@ export const cursorFromPoints = (points: ReadonlyArray<SeriesPoint>): SeriesCurs
 };
 
 export type SeriesUpdatePlan =
-  | { op: "noop" }
-  | { op: "append"; points: SeriesPoint[] }
-  | { op: "replace" };
+  { op: "noop" } | { op: "append"; points: SeriesPoint[] } | { op: "replace" };
 
 /**
  * Decide whether incoming points are a tail append (streaming poll) or a

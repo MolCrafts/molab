@@ -107,8 +107,7 @@ const useStyles = makeStyles({
 });
 function isRemoteIndexing(body: CacheStatus | null): boolean {
   if (!body?.cached) return false;
-  // "counting" kept for back-compat with older servers; current code skips it.
-  return body.phase === "counting" || body.phase === "fetching" || body.indexing === true;
+  return body.phase === "fetching" || body.indexing === true;
 }
 
 function connectionHeadline(args: {
@@ -228,7 +227,6 @@ export const WorkbenchStatusStrip = ({
   const remoteBusy = isRemoteIndexing(cacheStatus);
   const remotePercent: number | undefined = (() => {
     if (!remoteBusy || !cacheStatus) return undefined;
-    if (cacheStatus.phase === "counting") return undefined; // indeterminate
     if (cacheStatus.percent != null && Number.isFinite(cacheStatus.percent)) {
       return cacheStatus.percent;
     }
@@ -249,16 +247,14 @@ export const WorkbenchStatusStrip = ({
     ? activity.text
     : showRemote
       ? cacheStatus?.message ||
-        (cacheStatus?.phase === "counting"
-          ? "Counting remote files…"
-          : cacheStatus && cacheStatus.total > 0
-            ? `Syncing remote tree (${cacheStatus.done}/${cacheStatus.total})…`
-            : "Syncing remote tree…")
+        (cacheStatus && cacheStatus.total > 0
+          ? `Syncing remote tree (${cacheStatus.done}/${cacheStatus.total})…`
+          : "Syncing remote tree…")
       : showSyncing
         ? "Loading workspace…"
         : "";
 
-  // Determinate only when we know a real percent; counting / generic load →
+  // Determinate only when we know a real percent; a generic load is
   // indeterminate. Treat progress 0 as "started, unknown fraction" so the bar
   // never freezes as a zero-width determinate fill.
   const rawProgress: number | undefined = hasBusActivity ? activity.progress : remotePercent;
@@ -266,11 +262,7 @@ export const WorkbenchStatusStrip = ({
     rawProgress !== undefined && rawProgress > 0 ? rawProgress : undefined;
 
   const showProgressTrack = loading || lineProgress !== undefined;
-  const indeterminate =
-    loading &&
-    (lineProgress === undefined ||
-      cacheStatus?.phase === "counting" ||
-      (showSyncing && !remoteBusy));
+  const indeterminate = loading && (lineProgress === undefined || (showSyncing && !remoteBusy));
 
   const isAlert = hasBusActivity && activity.type === "warning";
   const busy = Boolean(isRefreshing || remoteBusy);
@@ -382,7 +374,7 @@ export const WorkbenchStatusStrip = ({
             }
           />
         )}
-        {remoteBusy && cacheStatus && cacheStatus.total > 0 && cacheStatus.phase !== "counting" ? (
+        {remoteBusy && cacheStatus && cacheStatus.total > 0 ? (
           <span>
             {cacheStatus.done}/{cacheStatus.total}
           </span>

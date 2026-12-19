@@ -370,7 +370,6 @@ export const ExperimentOverview = ({
           <Link
             as="button"
             appearance="subtle"
-            aria-label={`Open run ${item.label}`}
             onClick={() => onOpenRun(item.id)}
             className={layoutStyles.scheduleRow}
           >

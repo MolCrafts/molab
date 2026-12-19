@@ -24,6 +24,7 @@ import {
   GroupRegular,
   LinkRegular,
 } from "@fluentui/react-icons";
+import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import { useQueries } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { usePermissions } from "@/app/auth";
@@ -31,7 +32,6 @@ import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
 import type { NavigationLandingProps } from "@/app/navigation/sections";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { runLabel, withRunTitles } from "@/app/runs/runTitle";
-import { EditorActions } from "@/app/shell/editorActions";
 import type { AssetSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
@@ -423,7 +423,7 @@ export const AssetsLanding = ({ snapshot, onRefresh }: NavigationLandingProps): 
 
   return (
     <section aria-label="Assets" className={layoutStyles.assets}>
-      <EditorActions>
+      <WorkspaceDocumentActions>
         <div className={layoutStyles.assetsLandingRow}>
           <GroupMenu value={grouping} onChange={setGrouping} />
           <Button
@@ -436,7 +436,7 @@ export const AssetsLanding = ({ snapshot, onRefresh }: NavigationLandingProps): 
             Import asset
           </Button>
         </div>
-      </EditorActions>
+      </WorkspaceDocumentActions>
       <div className={layoutStyles.scrollArea}>
         {assets.length === 0 ? (
           <WorkbenchOperationState

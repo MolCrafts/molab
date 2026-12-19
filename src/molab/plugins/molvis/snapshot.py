@@ -8,14 +8,14 @@ from typing import Any
 
 
 def render_png(frames: Sequence[Any]) -> bytes:
-    """Render *frames* via ``molvis.Molvis``. Frames are molpy Frames.
+    """Render *frames* via ``molvis.Stage``. Frames are molpy Frames.
 
     Raises:
         ImportError: molvis is not installed.
     """
     os.environ.setdefault("MOLVIS_HEADLESS", "1")
-    from molvis import Molvis
+    from molvis import Stage
 
-    viewer = Molvis()
+    viewer = Stage()
     viewer.set_trajectory(frames)
     return viewer.snapshot()

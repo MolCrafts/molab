@@ -129,8 +129,10 @@ for (const [width, height, theme] of [
       const row = table.getByRole("row").nth(1);
       const font = (element: Element) => getComputedStyle(element).fontFamily;
       const readingFace = await table.evaluate(font);
-      const idFace = await row.getByRole("cell", { name: /^run-\d+$/ }).evaluate(font);
-      expect(idFace).not.toBe(readingFace);
+      await expect(row.getByRole("cell", { name: /^run-\d+$/ })).toHaveCSS(
+        "font-variant-numeric",
+        "tabular-nums",
+      );
       expect(
         await row.getByRole("cell", { name: /^batch_size.*learning_rate/ }).evaluate(font),
       ).toBe(readingFace);
@@ -139,7 +141,7 @@ for (const [width, height, theme] of [
           .getByRole("columnheader", { name: "batch_size" })
           .getByText("batch_size")
           .evaluate(font),
-      ).toBe(idFace);
+      ).not.toBe(readingFace);
       const initial = (await bounds(row)).height;
       await page.getByRole("button", { name: "Compact rows" }).click();
       expect((await bounds(row)).height).toBeLessThan(initial);
@@ -150,18 +152,29 @@ for (const [width, height, theme] of [
   });
 }
 
-test("Frame 03, narrow · C5.3 C5.8 · icon views carry their name on hover and focus", async ({
+test("Frame 03, narrow · C5.3 C5.8 · views that do not fit stay named under More views", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 500, height: 900 });
+  await page.setViewportSize({ width: 400, height: 900 });
   await page.goto("/projects/protein-folding/experiments/exp-001/runs");
   const views = page.getByRole("tablist", { name: "Views" });
   await expect(views.getByRole("tab", { name: /^Runs/ })).toBeVisible();
-  for (const tab of await views.getByRole("tab").all()) {
-    await expect(tab).toHaveAccessibleName(/.+/);
-    await expect(tab).toHaveText("");
-    await tab.hover();
-    await expect(page.getByRole("tooltip")).toBeVisible();
+  const more = views.getByRole("button", { name: "More views", exact: true });
+  await more.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("More views");
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await more.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("More views");
+  const shown = await views.getByRole("tab").count();
+  const every = await views.getByRole("tab", { includeHidden: true }).count();
+  await more.click();
+  const items = page.getByRole("menu").getByRole("menuitem");
+  await expect(items).toHaveCount(every - shown);
+  for (const name of await items.allInnerTexts()) {
+    const tab = views.getByRole("tab", { name: new RegExp(`^${name}`), includeHidden: true });
+    await expect(tab).toHaveCount(1);
+    await expect(tab).toBeHidden();
   }
 });
 

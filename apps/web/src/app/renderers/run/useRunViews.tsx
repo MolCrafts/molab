@@ -143,29 +143,29 @@ const read = <T,>(query: {
   refetch: () => void query.refetch(),
 });
 
-/** The services a run view reaches; hooks inside are stable functions. */
+/** The text of an attempt-relative file: one hook for every attempt. */
+const useAttemptText: RunViewHost["useAttemptText"] = (attempt, rootFiles, path) =>
+  read(
+    useQuery({
+      ...runFileTextQueryOptions(
+        attempt.projectId,
+        attempt.experimentId,
+        attempt.runId,
+        attempt.executionId,
+        path ?? "",
+        Boolean(path && rootFiles.has(path)),
+      ),
+      enabled: Boolean(path),
+    }),
+  );
+
+/** The services a run view reaches. */
 export const useRunViewHost = (
   attempt: RunAttempt | null,
   openFile: RunViewHost["openFile"],
   rootFiles: ReadonlySet<string>,
 ): RunViewHost | null =>
-  useMemo(() => {
-    if (!attempt) return null;
-    const { projectId, experimentId, runId, executionId } = attempt;
-    const useAttemptText = (path: string | null): AttemptRead<string> => {
-      return read(
-        useQuery({
-          ...runFileTextQueryOptions(
-            projectId,
-            experimentId,
-            runId,
-            executionId,
-            path ?? "",
-            Boolean(path && rootFiles.has(path)),
-          ),
-          enabled: Boolean(path),
-        }),
-      );
-    };
-    return { useAttemptText, openFile };
-  }, [attempt, openFile, rootFiles]);
+  useMemo(
+    () => (attempt ? { attempt, rootFiles, useAttemptText, openFile } : null),
+    [attempt, openFile, rootFiles],
+  );

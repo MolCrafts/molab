@@ -126,7 +126,7 @@ def summarize_entity(target: Concept | Folder | Asset) -> EntitySummary:
         title = extract_title(target.read_index()) or target.name
         # A Folder's id lives in its record and is deliberately not the
         # directory name (a run dir is ``seed=1``, not the run id).
-        return EntitySummary(id=target.metadata.id, kind=kind, title=title)
+        return EntitySummary(id=target.id, kind=kind, title=title)
     raise TypeError(
         f"summary target must be a Concept, Folder or Asset, got {type(target).__name__}"
     )
