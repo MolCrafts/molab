@@ -1,5 +1,6 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { ui } from "@/lib/ui-tokens";
 /**
  * What is inside an asset (L08): the image, the first rows of a table, the
  * structure through its file-preview plugin (MolVis), text — or, when nothing
@@ -92,10 +93,10 @@ const useLayoutStyles = makeStyles({
   },
   th: {
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     textAlign: "left",
     fontWeight: tokens.fontWeightMedium,
     whiteSpace: "nowrap",
@@ -107,7 +108,7 @@ const useLayoutStyles = makeStyles({
   },
   td: {
     paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     fontFamily: tokens.fontFamilyMonospace,
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
@@ -115,10 +116,10 @@ const useLayoutStyles = makeStyles({
   tableContentCaption: {
     flex: "none",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -146,9 +147,9 @@ const useLayoutStyles = makeStyles({
 });
 
 /** Text read for a table or a text file; a structure is read whole (up to its cap). */
-const TEXT_CAP = 256_000;
-const TABLE_ROWS = { thumb: 6, full: 200 } as const;
-const TEXT_LINES = { thumb: 14, full: 2_000 } as const;
+const TEXT_CAP = ui.preview.textBytes;
+const TABLE_ROWS = ui.preview.table;
+const TEXT_LINES = ui.preview.text;
 
 type Mode = "thumb" | "full";
 

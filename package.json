@@ -30,10 +30,12 @@
     "format": "npm run format -w molab-web --",
     "generate:api": "npm run generate:api -w molab-web --",
     "generate:sharing": "uv run python scripts/dump_sharing_openapi.py && npm run generate:sharing -w molab-web",
-    "check:ui": "npm run check:ui -w molab-web -w @molcrafts/molab-plugin -w molab-workflow-preview && npm --prefix apps/dsh run check:ui",
+    "check:tokens": "node --test scripts/check-ui-tokens.test.mjs && node scripts/check-ui-tokens.mjs",
+    "check:ui": "npm run check:tokens && npm run check:ui -w molab-web -w @molcrafts/molab-plugin -w molab-workflow-preview && npm --prefix apps/dsh run check:ui",
     "test:browser": "npm run test:browser -w molab-web --"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.9",
     "@rsbuild/core": "^2.3.10"
   },
   "packageManager": "npm@12.2.3",

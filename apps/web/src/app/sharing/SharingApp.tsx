@@ -14,32 +14,34 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublishedRun, SharedProject } from "@/api/sharing-generated";
+import { MetricGrid } from "@/app/components/entity/templates/MetricsTemplate";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { ProductMark } from "@/app/shell/ProductMark";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
+import { CHART_SERIES_PALETTE, METRIC_ASPECT_RATIO } from "@/lib/chart-tokens";
 import { formatDateTime } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { AssetSharingPanel } from "./AssetSharingPanel";
 import { PublicationPage } from "./PublicationPage";
 import { sharingList } from "./sharingStyles";
 
 const useLayoutStyles = makeStyles({
   bar: {
-    height: "40px",
+    height: ui.row.large,
     display: "flex",
     alignItems: "center",
     paddingInline: tokens.spacingHorizontalM,
   },
-  seriesChart: { height: "220px" },
+  seriesChart: { aspectRatio: String(METRIC_ASPECT_RATIO) },
   p: {
     padding: tokens.spacingHorizontalXXL,
   },
   main: {
     "& a": { color: tokens.colorBrandForegroundLink, textDecorationLine: "none" },
     "& a:hover": { textDecorationLine: "underline" },
-    minHeight: "calc(100dvh - 40px)",
+    minHeight: `calc(${ui.viewport.height} - ${ui.row.large})`,
     backgroundColor: tokens.colorNeutralBackground1,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
@@ -52,7 +54,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalL,
     borderBottomColor: tokens.colorNeutralStroke2,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     paddingInline: tokens.spacingHorizontalL,
     paddingBlock: tokens.spacingVerticalM,
   },
@@ -63,8 +65,8 @@ const useLayoutStyles = makeStyles({
     fontWeight: tokens.fontWeightMedium,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   sharedSessionLink: {
     color: tokens.colorNeutralForeground2,
@@ -89,21 +91,21 @@ const useLayoutStyles = makeStyles({
   code: {
     position: "absolute",
     right: "0",
-    zIndex: "10",
+    zIndex: ui.layer.sticky,
     marginTop: tokens.spacingVerticalS,
     whiteSpace: "nowrap",
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     backgroundColor: tokens.colorNeutralBackground1,
     padding: tokens.spacingHorizontalM,
   },
   content: {
     marginInline: "auto",
-    maxWidth: "72rem",
+    maxWidth: ui.measure.canvas,
     paddingInline: tokens.spacingHorizontalL,
     paddingBlock: tokens.spacingVerticalXXL,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       paddingInline: tokens.spacingHorizontalXXL,
     },
   },
@@ -119,7 +121,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalM,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     padding: tokens.spacingHorizontalM,
   },
   sharedProjectsContent: {
@@ -130,7 +132,7 @@ const useLayoutStyles = makeStyles({
   sharedProjectsText: {
     borderBlockColor: tokens.colorNeutralStroke2,
     borderBlockStyle: "solid",
-    borderBlockWidth: "1px",
+    borderBlockWidth: ui.marker.hairline,
     paddingBlock: tokens.spacingVerticalXXXL,
     color: tokens.colorNeutralForeground2,
   },
@@ -142,13 +144,13 @@ const useLayoutStyles = makeStyles({
     paddingBlock: tokens.spacingVerticalL,
     "&:focus-visible": {
       outlineStyle: "solid",
-      outlineWidth: "1px",
+      outlineWidth: ui.marker.hairline,
       outlineColor: tokens.colorBrandBackground,
     },
   },
   sharedProjectsIcon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     color: tokens.colorNeutralForeground2,
   },
   label: {
@@ -235,7 +237,7 @@ const useLayoutStyles = makeStyles({
     marginTop: tokens.spacingVerticalXXXL,
     borderTopColor: tokens.colorNeutralStroke2,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     paddingTop: tokens.spacingVerticalL,
   },
   form: {
@@ -245,7 +247,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalM,
   },
   sharingMembersContent: {
-    minWidth: "224px",
+    minWidth: ui.measure.narrow,
     flex: "1",
   },
   sharingMembersUl: { ...sharingList, marginBlock: tokens.spacingVerticalL },
@@ -712,36 +714,39 @@ function PublishedRunRow({ run }: { run: PublishedRun }): JSX.Element {
               </div>
             ))}
           </dl>
-          {Object.entries(run.metrics ?? {}).map(([key, points]) => (
-            <figure key={key} className={layoutStyles.figure}>
-              <figcaption className={layoutStyles.figcaption}>
-                {key} · {points.length} points · latest {points.at(-1)?.value ?? "—"}
-              </figcaption>
-              {points.length > 0 && (
-                <Suspense fallback={<p role="status">Loading chart…</p>}>
-                  <LineChart
-                    key={`${key}:${points.length}:${points.at(-1)?.value}`}
-                    config={{
-                      series: [
-                        {
-                          id: key,
-                          label: key,
-                          color: CHART_SERIES_PALETTE[0],
-                          initialPoints: points.map((point, index) => ({
-                            x: point.step ?? index,
-                            y: point.value,
-                          })),
-                        },
-                      ],
-                      xAxis: { label: "Step", type: "linear" },
-                      yAxis: { label: key, type: "linear" },
-                    }}
-                    className={layoutStyles.seriesChart}
-                  />
-                </Suspense>
-              )}
-            </figure>
-          ))}
+          <MetricGrid>
+            {Object.entries(run.metrics ?? {}).map(([key, points]) => (
+              <figure key={key} className={layoutStyles.figure}>
+                <figcaption className={layoutStyles.figcaption}>
+                  {key} · {points.length} {points.length === 1 ? "point" : "points"} · latest{" "}
+                  {points.at(-1)?.value ?? "—"}
+                </figcaption>
+                {points.length > 0 && (
+                  <Suspense fallback={<p role="status">Loading chart…</p>}>
+                    <LineChart
+                      key={`${key}:${points.length}:${points.at(-1)?.value}`}
+                      config={{
+                        series: [
+                          {
+                            id: key,
+                            label: key,
+                            color: CHART_SERIES_PALETTE[0],
+                            initialPoints: points.map((point, index) => ({
+                              x: point.step ?? index,
+                              y: point.value,
+                            })),
+                          },
+                        ],
+                        xAxis: { label: "Step", type: "linear" },
+                        yAxis: { label: key, type: "linear" },
+                      }}
+                      className={layoutStyles.seriesChart}
+                    />
+                  </Suspense>
+                )}
+              </figure>
+            ))}
+          </MetricGrid>
         </>
       )}
     </details>

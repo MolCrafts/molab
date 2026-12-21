@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * The data behind `<molab-metric-chart>`: one row per run on the swept axis,
  * in the row shape `sweepSpec` (the experiment Overview's key-result chart)
@@ -161,9 +162,9 @@ export const metricSpec = (palette: OverviewPalette, axis: MetricAxis): VegaLite
     mark: {
       type: "point",
       shape: "cross",
-      angle: 45,
+      angle: plot.crossAngle,
       filled: true,
-      size: 72,
+      size: plot.mark.cross,
       color: light.colorStatusDangerForeground1,
     },
     encoding: { x: encoding.x, y: encoding.y, tooltip },

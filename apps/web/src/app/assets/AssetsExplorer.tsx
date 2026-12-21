@@ -17,8 +17,8 @@ import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { assetDetailQueryOptions } from "@/app/state/entityQueries";
 import type { AssetSummary } from "@/app/types";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
-
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { ASSET_KIND_META, kindOfAsset } from "./assetKinds";
 import { ImportAssetDialog } from "./ImportAssetDialog";
 
@@ -30,8 +30,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
 });
 

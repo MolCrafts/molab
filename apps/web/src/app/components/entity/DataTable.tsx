@@ -14,24 +14,24 @@ import {
   TableRow,
   tokens,
 } from "@fluentui/react-components";
-
 import { Fragment, type JSX, type ReactNode } from "react";
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
 import { ContextMenuItems } from "@/components/menu/MenuItems";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   tableRow: {
     transitionTimingFunction: tokens.curveEasyEase,
     transitionDuration: tokens.durationNormal,
     "&:hover": {
-      backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground1Hover) 50%, transparent)",
+      backgroundColor: tokens.colorNeutralBackground1Hover,
     },
     "&:focus-visible": {
-      backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground1Hover) 50%, transparent)",
+      backgroundColor: tokens.colorNeutralBackground1Hover,
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   dataTableTableRow: {
@@ -47,15 +47,13 @@ const useLayoutStyles = makeStyles({
   description: resultTableLayout.description,
   compact: resultTableLayout.compact,
   tableCell: {
-    height: "1.75rem",
     paddingInline: tokens.spacingHorizontalS,
-    paddingBlock: "0",
   },
   dataTableTableCell: {
     ...resultTableLayout.numeric,
   },
   menuPopover: {
-    width: "208px",
+    width: ui.column.wide,
   },
   scrollArea: {
     flex: "1",
@@ -67,7 +65,7 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     "& td": {
-      maxWidth: "288px",
+      maxWidth: ui.measure.field,
       overflow: "hidden",
     },
   },
@@ -75,16 +73,16 @@ const useLayoutStyles = makeStyles({
     position: "sticky",
     top: "0",
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
+    borderBottomWidth: ui.marker.hairline,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     color: tokens.colorNeutralForeground2,
   },
   dataTableTableHeader: {
-    zIndex: "10",
+    zIndex: ui.layer.sticky,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightMedium,
+    fontWeight: tokens.fontWeightSemibold,
   },
   dataTableTableRow3: {
     "&:hover": {
@@ -92,17 +90,16 @@ const useLayoutStyles = makeStyles({
     },
   },
   tableHeaderCell: {
-    height: "1.75rem",
     paddingInline: tokens.spacingHorizontalS,
-    fontWeight: tokens.fontWeightMedium,
+    fontWeight: tokens.fontWeightSemibold,
   },
   tableBody: {
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
-      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
   },
   dataTableTableCell2: {
@@ -268,7 +265,7 @@ export const DataTable = <T,>({
 
   return (
     <div className={layoutStyles.scrollArea}>
-      <Table className={layoutStyles.table}>
+      <Table size="small" className={layoutStyles.table}>
         <TableHeader
           className={mergeClasses(layoutStyles.tableHeader, layoutStyles.dataTableTableHeader)}
         >

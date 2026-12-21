@@ -17,6 +17,7 @@ import {
 import { ArrowResetRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useMemo, useState } from "react";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 import type { FacetCount, FacetSnapshot } from "./aggregates";
 import {
@@ -30,24 +31,24 @@ import type { RunsFinishedWindow, WorkspaceRunsFilters } from "./types";
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     width: "100%",
     justifyContent: "flex-start",
     alignItems: "center",
-    gap: "4px",
-    paddingInline: "4px",
+    gap: tokens.spacingHorizontalXS,
+    paddingInline: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontWeight: tokens.fontWeightSemibold,
     color: tokens.colorNeutralForeground1,
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   chevron: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   ul: {
     listStyleType: "none",
@@ -57,7 +58,7 @@ const useLayoutStyles = makeStyles({
   },
   li: {
     display: "flex",
-    minHeight: "2rem",
+    minHeight: ui.row.regular,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
@@ -78,8 +79,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   facetSectionCaption: {
-    height: "24px",
-    paddingLeft: "48px",
+    height: ui.row.compact,
+    paddingLeft: ui.row.spacious,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -96,7 +97,7 @@ const useLayoutStyles = makeStyles({
   radios: { display: "grid", paddingBottom: tokens.spacingVerticalS },
   radioRow: {
     display: "flex",
-    minHeight: "2rem",
+    minHeight: ui.row.regular,
     alignItems: "center",
     paddingRight: tokens.spacingHorizontalS,
     paddingLeft: tokens.spacingHorizontalXS,
@@ -121,7 +122,7 @@ const FINISHED: readonly { id: RunsFinishedWindow | "any"; label: string }[] = [
 ];
 
 /** Values shown per facet before “n more”. */
-const COLLAPSE_THRESHOLD = 8;
+const COLLAPSE_THRESHOLD = ui.list.collapsed;
 
 /** A section of the filter view. The header is a list row in label type. */
 const Section = ({ title, children }: { title: string; children: ReactNode }): JSX.Element => {

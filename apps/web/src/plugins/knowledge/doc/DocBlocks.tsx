@@ -1,5 +1,6 @@
 import { Button, makeStyles, Tab, TabList, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The non-prose blocks of a knowledge page (L10): MkDocs admonitions (a left
@@ -29,8 +30,8 @@ import { componentSpec } from "./registry";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorBrandForeground1,
   },
@@ -39,12 +40,12 @@ const useLayoutStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
   },
   chevron: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   aside: {
-    borderLeft: `3px solid ${tokens.colorBrandStroke1}`,
+    borderLeft: `${ui.marker.accent} solid ${tokens.colorBrandStroke1}`,
     '&[data-type="failure"], &[data-type="error"], &[data-type="danger"]': {
       borderLeftColor: tokens.colorStatusDangerForeground1,
     },
@@ -59,7 +60,7 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    height: "32px",
+    height: ui.row.regular,
     width: "100%",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -70,7 +71,7 @@ const useLayoutStyles = makeStyles({
   },
   admonitionViewRow: {
     display: "flex",
-    height: "32px",
+    height: ui.row.regular,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingInline: tokens.spacingHorizontalM,
@@ -79,7 +80,7 @@ const useLayoutStyles = makeStyles({
   },
   content: {
     paddingInline: tokens.spacingHorizontalL,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     "& p": {
       marginBlock: tokens.spacingVerticalS,
     },

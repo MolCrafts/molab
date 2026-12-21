@@ -14,8 +14,8 @@ import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import { knowledgePath } from "@/app/entities/paths";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { RendererSnapshot } from "@/app/types";
-
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
+import { ui } from "@/lib/ui-tokens";
 import { type KnowledgeClass, knowledgeClassOf } from "../knowledgeClass";
 import { isAboveServed } from "../knowledgeDocTree";
 import { useKnowledgeVersionsQuery } from "../queries";
@@ -39,7 +39,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalM,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalL,
@@ -56,8 +56,8 @@ const useLayoutStyles = makeStyles({
     textAlign: "left",
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flex: "none",
     color: tokens.colorBrandForegroundLink,
   },
@@ -65,7 +65,7 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     minWidth: "0",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   caption: {
     fontSize: tokens.fontSizeBase200,
@@ -88,11 +88,11 @@ const useLayoutStyles = makeStyles({
     flex: "1",
   },
   docDatesRow: {
-    marginTop: "48px",
+    marginTop: ui.row.spacious,
     display: "flex",
     gap: tokens.spacingHorizontalXXL,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorBrandBackground2),
     paddingTop: tokens.spacingVerticalM,
     fontSize: tokens.fontSizeBase200,
@@ -121,12 +121,12 @@ const useLayoutStyles = makeStyles({
   },
   article: {
     width: "100%",
-    maxWidth: "45rem",
+    maxWidth: ui.measure.article,
     minWidth: "0",
     color: tokens.colorNeutralForeground1,
   },
   content: {
-    "@container (width >= 64rem)": {
+    [ui.media.largePane]: {
       display: "none",
     },
   },
@@ -134,7 +134,7 @@ const useLayoutStyles = makeStyles({
     position: "sticky",
     top: "0",
     display: "none",
-    "@container (width >= 64rem)": {
+    [ui.media.largePane]: {
       display: "block",
     },
   },

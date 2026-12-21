@@ -1,4 +1,6 @@
 import { makeStyles, mergeClasses, Tooltip, tokens } from "@fluentui/react-components";
+import { plot } from "@/lib/chart-tokens";
+import { ui } from "@/lib/ui-tokens";
 /**
  * The legend, drawn in HTML rather than inside the canvas.
  *
@@ -34,31 +36,31 @@ import { BAND_OPACITY, CHART_SERIES_PALETTE } from "@/lib/chart-tokens";
 const useLayoutStyles = makeStyles({
   right: {
     minHeight: 0,
-    width: "192px",
+    width: ui.column.description,
     flexShrink: 0,
-    borderLeft: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderLeft: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
     padding: tokens.spacingHorizontalM,
   },
   overlay: {
     position: "absolute",
-    top: "4px",
-    right: "8px",
+    top: tokens.spacingVerticalXS,
+    right: tokens.spacingHorizontalS,
     zIndex: 1,
-    maxHeight: "calc(100% - 16px)",
-    maxWidth: "45%",
+    maxHeight: `calc(100% - ${tokens.spacingVerticalL})`,
+    maxWidth: ui.ratio.legend,
     margin: 0,
-    paddingBlock: "2px",
+    paddingBlock: tokens.spacingVerticalXXS,
     paddingInline: tokens.spacingHorizontalXS,
     listStyle: "none",
     pointerEvents: "none",
     // A quiet wash keeps the labels legible over a curve without a box around them.
-    backgroundColor: `color-mix(in srgb, ${tokens.colorNeutralBackground1} 80%, transparent)`,
+    backgroundColor: `color-mix(in srgb, ${tokens.colorNeutralBackground1} ${ui.ratio.strong}, transparent)`,
   },
   series: {
     display: "flex",
     maxHeight: "100%",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     overflowY: "auto",
   },
   li: {
@@ -84,7 +86,7 @@ const useLayoutStyles = makeStyles({
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    color: "color-mix(in oklab, var(--colorNeutralForeground2) 70%, transparent)",
+    color: tokens.colorNeutralForeground3,
     fontVariantNumeric: "tabular-nums",
   },
 });
@@ -163,18 +165,31 @@ export interface ChartLegendProps {
   className?: string;
 }
 
-const DASHES: readonly string[] = ["", "4 2", "1.5 2", "5 2 1 2"];
+const DASHES = plot.seriesDashes.map((dash, index) => (index ? dash.join(" ") : ""));
 
 /** The swatch: the mark itself, 16 × 10, in the series colour. */
 const Swatch = ({ entry, className }: { entry: LegendEntry; className: string }) => (
-  <svg aria-hidden width="16" height="10" viewBox="0 0 16 10" className={className}>
+  <svg
+    aria-hidden
+    width={plot.swatch.width}
+    height={plot.swatch.height}
+    viewBox="0 0 16 10"
+    className={className}
+  >
     {entry.mark === "band" ? (
-      <rect x="0" y="2" width="16" height="6" fill={entry.color} opacity={BAND_OPACITY} />
+      <rect
+        x="0"
+        y="2"
+        width={plot.swatch.width}
+        height={plot.swatch.band}
+        fill={entry.color}
+        opacity={BAND_OPACITY}
+      />
     ) : null}
     {entry.mark === "errdot" ? (
       <>
-        <line x1="8" y1="0.5" x2="8" y2="9.5" stroke={entry.color} strokeWidth="1" />
-        <circle cx="8" cy="5" r="2.25" fill={entry.color} />
+        <line x1="8" y1="0.5" x2="8" y2="9.5" stroke={entry.color} strokeWidth={plot.line.thin} />
+        <circle cx="8" cy="5" r={plot.swatch.radius} fill={entry.color} />
       </>
     ) : (
       <line
@@ -183,7 +198,7 @@ const Swatch = ({ entry, className }: { entry: LegendEntry; className: string })
         x2="16"
         y2="5"
         stroke={entry.color}
-        strokeWidth="2"
+        strokeWidth={plot.line.strong}
         strokeDasharray={DASHES[entry.dash % DASHES.length] || undefined}
       />
     )}

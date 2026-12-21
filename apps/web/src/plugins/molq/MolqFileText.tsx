@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * A scheduler file (submit script, stdout, stderr) as the Logs view draws a
@@ -16,7 +17,7 @@ const useLayoutStyles = makeStyles({
     overflow: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingBlock: tokens.spacingVerticalS,
     fontFamily: tokens.fontFamilyMonospace,
@@ -25,7 +26,7 @@ const useLayoutStyles = makeStyles({
   },
   text: {
     paddingInline: tokens.spacingHorizontalL,
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
     color: tokens.colorNeutralForeground2,
   },
   ol: {
@@ -33,7 +34,7 @@ const useLayoutStyles = makeStyles({
   },
   li: {
     display: "flex",
-    height: "20px",
+    height: ui.glyph.large,
     alignItems: "center",
     whiteSpace: "pre",
   },
@@ -54,7 +55,7 @@ const useLayoutStyles = makeStyles({
 });
 
 /** The most lines drawn at once; a scheduler file's end is what matters. */
-export const MAX_LINES = 5_000;
+export const MAX_LINES = ui.preview.logLines;
 
 /** The file's lines, without the empty one after a final newline. */
 export const textLines = (text: string): string[] => {
@@ -71,7 +72,7 @@ export const MolqFileText = ({ text }: { text: string }): JSX.Element => {
     const from = Math.max(0, all.length - MAX_LINES);
     return { lines: all.slice(from), kinds: allKinds.slice(from), offset: from };
   }, [text]);
-  const gutter = `calc(${String(offset + lines.length).length + 1}ch + 2rem)`;
+  const gutter = `calc(${String(offset + lines.length).length + 1}ch + ${ui.row.regular})`;
   return (
     <div className={layoutStyles.identifier}>
       {offset > 0 ? (

@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * A run's attempts: the picker at the right of the run's tab bar ("e02 ·
  * latest") and the hairline list, newest first, one attempt per row — glyph,
@@ -47,11 +48,11 @@ const useStyles = makeStyles({
   },
   pickerButton: {
     fontFamily: tokens.fontFamilyBase,
-    minWidth: "108px",
+    minWidth: ui.column.label,
     justifyContent: "space-between",
   },
-  menu: { minWidth: "280px" },
-  menuId: { fontFamily: tokens.fontFamilyMonospace, minWidth: "32px" },
+  menu: { minWidth: ui.measure.field },
+  menuId: { fontFamily: tokens.fontFamilyMonospace, minWidth: ui.row.regular },
   menuLabel: { flex: 1, minWidth: 0 },
   menuTag: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
   list: {
@@ -62,13 +63,13 @@ const useStyles = makeStyles({
   },
   row: {
     display: "grid",
-    gridTemplateColumns: "16px minmax(0, 1fr) auto auto",
+    gridTemplateColumns: `${ui.glyph.regular} minmax(0, 1fr) auto auto`,
     columnGap: tokens.spacingHorizontalM,
     alignItems: "start",
     paddingBlock: tokens.spacingVerticalS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
-  glyph: { paddingTop: "2px" },
+  glyph: { paddingTop: tokens.spacingVerticalXXS },
   head: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalS, minWidth: 0 },
   id: {
     fontFamily: tokens.fontFamilyMonospace,
@@ -76,7 +77,7 @@ const useStyles = makeStyles({
   },
   sentence: {
     margin: 0,
-    maxWidth: "720px",
+    maxWidth: ui.measure.article,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,

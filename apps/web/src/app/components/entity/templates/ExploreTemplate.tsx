@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // The one Explore view a project's Experiments, an experiment's Runs and a
 // run's Metrics share: a left panel — search, filters, a grouped and tickable
@@ -50,14 +51,14 @@ const useLayoutStyles = makeStyles({
     boxSizing: "border-box",
     padding: tokens.spacingHorizontalL,
     backgroundColor: tokens.colorNeutralBackground1,
-    "@media (width >= 64rem)": {
-      gridTemplateColumns: "20rem minmax(0, 1fr)",
+    [ui.media.large]: {
+      gridTemplateColumns: `${ui.measure.tile} minmax(0, 1fr)`,
       overflow: "hidden",
     },
   },
   panel: {
     minHeight: "0",
-    "@media (width >= 64rem)": {
+    [ui.media.large]: {
       height: "100%",
     },
   },
@@ -74,8 +75,8 @@ const useLayoutStyles = makeStyles({
     paddingBlock: tokens.spacingVerticalS,
   },
   icon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     color: tokens.colorNeutralForeground3,
   },
   fieldset: {
@@ -112,14 +113,14 @@ const useLayoutStyles = makeStyles({
   },
   swatch: {
     display: "inline-block",
-    width: "6px",
-    height: "6px",
+    width: ui.marker.small,
+    height: ui.marker.small,
     flexShrink: "0",
     borderRadius: tokens.borderRadiusCircular,
   },
   listHead: {
     display: "flex",
-    minHeight: "2rem",
+    minHeight: ui.row.regular,
     flexShrink: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -157,7 +158,7 @@ const useLayoutStyles = makeStyles({
   },
   groupRow: {
     display: "flex",
-    minHeight: "1.75rem",
+    minHeight: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalXS,
     paddingInline: tokens.spacingHorizontalXS,
@@ -184,7 +185,7 @@ const useLayoutStyles = makeStyles({
   },
   item: {
     display: "flex",
-    minHeight: "1.5rem",
+    minHeight: ui.row.compact,
     alignItems: "center",
     gap: tokens.spacingHorizontalXS,
     paddingLeft: tokens.spacingHorizontalXXL,
@@ -227,13 +228,13 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     flexDirection: "column",
     gap: tokens.spacingVerticalS,
-    "@media (width >= 64rem)": {
+    [ui.media.large]: {
       overflow: "auto",
     },
   },
   stageHead: {
     display: "flex",
-    minHeight: "2rem",
+    minHeight: ui.row.regular,
     minWidth: "0",
     flexWrap: "wrap",
     alignItems: "center",
@@ -262,7 +263,7 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     minWidth: "0",
     gap: tokens.spacingHorizontalS,
-    "@media (width >= 96rem)": {
+    [ui.media.extraWide]: {
       gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     },
   },

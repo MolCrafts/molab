@@ -2,6 +2,7 @@ import { VegaLiteView } from "@molcrafts/ui-vega-lite";
 import { type JSX, useMemo } from "react";
 import { useStatusColors } from "@/app/status/useStatusColors";
 import { CHART_GROUPS, type ChartGroupId, type StatusCounts } from "@/app/status/vocabulary";
+import { plot } from "@/lib/chart-tokens";
 import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 import { type BarDatum, barSpec, statusBarSpec } from "./instruments";
 
@@ -41,7 +42,13 @@ export const StatusBarChart = ({
       spec={statusBarSpec}
       data={data}
       label={label}
-      height={height ?? Math.max(88, data.statuses.length * 28 + 36)}
+      height={
+        height ??
+        Math.max(
+          plot.instrument.minimum,
+          data.statuses.length * plot.row.regular + plot.instrument.header,
+        )
+      }
     />
   );
 };
@@ -57,7 +64,7 @@ export const BarInstrument = ({
   label,
   bars,
   className,
-  height = 128,
+  height = plot.frame.short,
 }: {
   label: string;
   bars: readonly BarDatum[];

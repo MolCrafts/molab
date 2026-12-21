@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Experiment · Overview (Figma 213:6999): four readouts (Runs, Now, Wall time,
  * Last activity), the Outcome bar by status, Needs attention, then Run groups
@@ -23,6 +24,7 @@ import {
 } from "@fluentui/react-components";
 import { ChevronRightRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useState } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { attentionCause, rerunOutcome } from "@/app/renderers/experiment/attentionCause";
 import { CommandBlock } from "@/app/renderers/experiment/CommandBlock";
 import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
@@ -45,23 +47,15 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDuration, formatRelative } from "@/lib/format";
 
 const useStyles = makeStyles({
-  readouts: { display: "flex", flexWrap: "wrap", rowGap: tokens.spacingVerticalM },
-  readout: {
+  readouts: workbenchLayout.readouts,
+  readout: workbenchLayout.readout,
+  readoutValue: workbenchLayout.readoutValue,
+  bar: {
     display: "flex",
-    flexDirection: "column",
-    minWidth: "120px",
-    paddingInlineEnd: tokens.spacingHorizontalXXL,
-    marginInlineEnd: tokens.spacingHorizontalXL,
-    ...shorthands.borderRight("1px", "solid", tokens.colorNeutralStroke2),
-    ":last-child": { ...shorthands.borderRight("0", "none", "transparent") },
+    gap: tokens.spacingHorizontalXXS,
+    width: "100%",
+    marginBlockStart: tokens.spacingVerticalS,
   },
-  readoutValue: {
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
-    fontWeight: tokens.fontWeightSemibold,
-    fontVariantNumeric: "tabular-nums",
-  },
-  bar: { display: "flex", gap: "2px", width: "100%", marginBlockStart: tokens.spacingVerticalS },
   // A Fluent Button centres its content and caps its width at 280 px: undo
   // both, or the swatch collapses to 0 px and the count floats mid-segment.
   segment: {
@@ -70,7 +64,7 @@ const useStyles = makeStyles({
     alignItems: "stretch",
     justifyContent: "flex-start",
     gap: tokens.spacingVerticalS,
-    minWidth: "24px",
+    minWidth: ui.row.compact,
     maxWidth: "none",
     paddingBlock: "0",
     paddingInline: "0",
@@ -82,7 +76,7 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase300,
     ":focus-visible": {
       outlineStyle: "solid",
-      outlineWidth: "2px",
+      outlineWidth: ui.marker.rule,
       outlineColor: tokens.colorStrokeFocus2,
     },
   },
@@ -90,25 +84,30 @@ const useStyles = makeStyles({
     display: "block",
     width: "100%",
     boxSizing: "border-box",
-    height: "8px",
+    height: ui.marker.regular,
     borderRadius: tokens.borderRadiusSmall,
   },
   // Stopped is neutral (decision 1): a hollow bar, not a dark one.
   stoppedSwatch: {
     backgroundColor: tokens.colorNeutralBackground6,
-    ...shorthands.border("1px", "solid", tokens.colorNeutralStroke1),
+    ...shorthands.border(ui.marker.hairline, "solid", tokens.colorNeutralStroke1),
   },
   attentionRow: {
     display: "grid",
-    gridTemplateColumns: "24px minmax(0, 1fr) auto",
+    gridTemplateColumns: `${ui.row.compact} minmax(0, 1fr) auto`,
     columnGap: tokens.spacingHorizontalS,
     alignItems: "start",
     paddingBlock: tokens.spacingVerticalS,
-    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
   },
-  groupRow: { alignItems: "center", minHeight: "40px" },
+  groupRow: { alignItems: "center", minHeight: ui.row.large },
   groupTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
-  attentionBody: { display: "flex", flexDirection: "column", gap: "2px", minWidth: "0" },
+  attentionBody: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingHorizontalXXS,
+    minWidth: "0",
+  },
   title: {
     display: "flex",
     alignItems: "center",
@@ -128,11 +127,14 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  chevron: { width: "12px", height: "12px" },
-  checkbox: { marginBlockStart: "-6px", marginInlineStart: "-8px" },
+  chevron: { width: ui.glyph.tiny, height: ui.glyph.tiny },
+  checkbox: {
+    marginBlockStart: `calc(-1 * ${tokens.spacingVerticalSNudge})`,
+    marginInlineStart: `calc(-1 * ${tokens.spacingHorizontalS})`,
+  },
   columns: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+    gridTemplateColumns: `repeat(auto-fit, minmax(${ui.measure.sidebar}, 1fr))`,
     gap: tokens.spacingHorizontalXXL,
   },
   groupLine: {
@@ -142,16 +144,16 @@ const useStyles = makeStyles({
   },
   recentLine: {
     display: "grid",
-    gridTemplateColumns: "16px minmax(0, 1fr) auto auto",
+    gridTemplateColumns: `${ui.glyph.regular} minmax(0, 1fr) auto auto`,
     columnGap: tokens.spacingHorizontalS,
   },
   right: { textAlign: "end", whiteSpace: "nowrap" },
-  statusCol: { minWidth: "160px" },
+  statusCol: { minWidth: ui.column.name },
   empty: {
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
-    maxWidth: "80ch",
+    maxWidth: ui.prose.wide,
   },
   emptyTitle: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   emptyActions: { display: "flex", gap: tokens.spacingHorizontalS },

@@ -1,4 +1,5 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The workspace Dashboard (Figma L01): the Overview view, at `/`. New project
@@ -101,7 +102,11 @@ export const DashboardPage = ({ snapshot, onRefresh }: NavigationLandingProps): 
 
   const partial = blocked || showTruncationStrip(truncated, error);
   const overview = skeleton ? (
-    <WorkbenchOperationState kind="loading" title="Loading workspace status" skeletonRows={5} />
+    <WorkbenchOperationState
+      kind="loading"
+      title="Loading workspace status"
+      skeletonRows={ui.skeleton.regular}
+    />
   ) : blocked && rows.length === 0 ? null : (
     <WorkspaceOverview
       rows={rows}

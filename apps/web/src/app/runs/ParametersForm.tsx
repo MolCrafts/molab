@@ -9,9 +9,9 @@
  * dialog open) when the initial value changes.
  */
 import { Button, Input, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
-
 import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   content: {
@@ -39,12 +39,12 @@ const useLayoutStyles = makeStyles({
     },
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   parametersFormIcon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
 });
 

@@ -30,11 +30,12 @@ import {
 } from "@/app/runs/SchemaForm";
 import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   grid: {
     display: "grid",
@@ -47,7 +48,7 @@ const useLayoutStyles = makeStyles({
   },
   createRunDialogGrid: {
     display: "grid",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   createRunDialogCaption: {
     fontSize: tokens.fontSizeBase200,

@@ -46,17 +46,18 @@ import {
   scopeVerdict,
 } from "@/app/renderers/scopeStory";
 import type { WorkspaceRunRow } from "@/app/runs/types";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   overviewFilter: {
     display: "flex",
-    height: "28px",
+    height: ui.row.small,
     minWidth: "0",
     flexShrink: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorBrandBackground2,
     paddingInline: tokens.spacingHorizontalXXL,
@@ -65,8 +66,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   label: {
@@ -89,18 +90,18 @@ const useLayoutStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
   },
   needsAttention: {
-    marginInline: "-16px",
+    marginInline: `calc(-1 * ${tokens.spacingHorizontalL})`,
     borderBlockStyle: "solid",
-    borderBlockWidth: "1px",
+    borderBlockWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       display: "none",
     },
   },
   h3: {
     paddingInline: tokens.spacingHorizontalL,
     paddingTop: tokens.spacingVerticalS,
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontWeight: tokens.fontWeightMedium,
@@ -109,9 +110,9 @@ const useLayoutStyles = makeStyles({
   grid: {
     display: "grid",
     minWidth: "0",
-    columnGap: "48px",
+    columnGap: ui.row.spacious,
     rowGap: tokens.spacingVerticalXXXL,
-    "@media (width >= 64rem)": {
+    [ui.media.large]: {
       gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)",
     },
   },

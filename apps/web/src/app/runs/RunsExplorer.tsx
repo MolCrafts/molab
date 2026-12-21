@@ -1,10 +1,10 @@
-import { Button, makeStyles, Tooltip } from "@fluentui/react-components";
-
+import { Button, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import { ArrowSyncRegular } from "@fluentui/react-icons";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { NavigationExplorerProps } from "@/app/navigation/sections";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
+import { ui } from "@/lib/ui-tokens";
 
 import { computeFacetCounts } from "./aggregates";
 import { parseFilterParams, writeFilterParams } from "./filterParams";
@@ -14,12 +14,12 @@ import { useWorkspaceRuns } from "./useWorkspaceRuns";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   leftExplorer: {
-    paddingInline: "4px",
-    paddingBlock: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
+    paddingBlock: tokens.spacingVerticalXS,
   },
 });
 

@@ -1,3 +1,10 @@
+import {
+  MetricGrid,
+  MetricPanel,
+  MetricsTemplate,
+} from "@/app/components/entity/templates/MetricsTemplate";
+import { ui } from "@/lib/ui-tokens";
+import { SeriesPlot } from "@/plugins/molplot/SeriesPlot";
 /**
  * Experiment · Metrics: one chart per metric, one line per run, coloured by a
  * parameter (system by default), the legend inside the plot at the top right.
@@ -31,7 +38,6 @@ import {
 import { ChevronDownRegular, DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useId, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
-import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
 import {
   colorGroups,
@@ -39,7 +45,7 @@ import {
   comparePrefix,
   defaultColorBy,
   defaultKind,
-  type MetricPanel,
+  type MetricPanel as MetricPanelModel,
   metricPanels,
   panelAxes,
   parameterDiff,
@@ -53,7 +59,6 @@ import type { RunSummary } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { useUiTheme } from "@/lib/ui-theme";
-import { ChartLegend } from "@/plugins/molplot/ChartLegend";
 import { panelTitleOf } from "@/plugins/molplot/MolplotPanels";
 import {
   axisLabelExpr,
@@ -62,9 +67,7 @@ import {
   type MolplotStyle,
   panelChartRows,
 } from "@/plugins/molplot/panel-data";
-import { seriesSpec } from "@/plugins/molplot/panel-spec";
 
-const CHART_HEIGHT = 220;
 /** Measurements as measured: no smoothing, no raw trace behind. */
 const STYLE: MolplotStyle = { ...DEFAULT_STYLE, smoothing: 0, raw: false };
 
@@ -74,16 +77,15 @@ const useStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
-    minHeight: "32px",
   },
-  colorBy: { minWidth: "88px" },
+  colorBy: { minWidth: 0 },
   chip: {
     display: "inline-flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalXS,
-    height: "24px",
+
     paddingInlineStart: tokens.spacingHorizontalS,
-    ...shorthands.border("1px", "solid", tokens.colorNeutralStroke1),
+    ...shorthands.border(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke1),
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackground1,
     fontSize: tokens.fontSizeBase200,
@@ -91,12 +93,12 @@ const useStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   chipNoDismiss: { paddingInlineEnd: tokens.spacingHorizontalS },
-  chipButton: { minWidth: "24px", height: "24px" },
+
   kindTrigger: {
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     minWidth: "0",
-    height: "22px",
+
     paddingInline: "0",
   },
   title: {
@@ -106,38 +108,20 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
   },
   chips: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
-  panelTitle: {
-    margin: "0",
-    marginBlockEnd: tokens.spacingVerticalS,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
-  plot: { position: "relative" },
-  // Across the top of the plot, as Foundations · Charts draws an overlay legend.
-  legend: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: tokens.spacingHorizontalL,
-    maxWidth: "70%",
-  },
-  charts: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXL },
 });
 
 const MetricChart = ({
   model,
   xDomain,
 }: {
-  model: MetricPanel;
+  model: MetricPanelModel;
   xDomain: readonly [number, number] | undefined;
 }): JSX.Element => {
-  const styles = useStyles();
   const { panel, legend } = model;
   const rows = useMemo(() => panelChartRows(panel, STYLE), [panel]);
   const data = useMemo(() => ({ rows }), [rows]);
   const log = logAxis(STYLE, panel);
   const options = {
-    height: CHART_HEIGHT,
     time: false,
     log,
     yLabels: axisLabelExpr(STYLE),
@@ -146,19 +130,9 @@ const MetricChart = ({
   };
   const title = panelTitleOf(panel);
   return (
-    <section aria-label={title}>
-      <h3 className={styles.panelTitle}>{title}</h3>
-      <div className={styles.plot}>
-        <OverviewChart
-          label={`${title} by step`}
-          spec={(palette) => seriesSpec(palette, options)}
-          specKey={JSON.stringify(options)}
-          data={data}
-          height={CHART_HEIGHT}
-        />
-        <ChartLegend series={legend} minEntries={1} className={styles.legend} />
-      </div>
-    </section>
+    <MetricPanel title={title}>
+      <SeriesPlot label={`${title} by step`} data={data} options={options} legend={legend} />
+    </MetricPanel>
   );
 };
 
@@ -241,7 +215,7 @@ export const ExperimentMetrics = ({
   const diff = comparing ? parameterDiffSentence(parameterDiff(shown, colorBy)) : "";
 
   const toolbar = (
-    <div className={styles.toolbar}>
+    <>
       <Label htmlFor={colorById} size="small" className={layout.muted}>
         Color by
       </Label>
@@ -295,7 +269,6 @@ export const ExperimentMetrics = ({
               <Button
                 appearance="transparent"
                 size="small"
-                className={styles.chipButton}
                 icon={<DismissRegular />}
                 onClick={() => setKindChoice(null)}
               />
@@ -315,7 +288,7 @@ export const ExperimentMetrics = ({
         checked={sharedX}
         onChange={(_, data) => setSharedX(data.checked)}
       />
-    </div>
+    </>
   );
 
   const header = comparing ? (
@@ -339,7 +312,6 @@ export const ExperimentMetrics = ({
                   <Button
                     appearance="transparent"
                     size="small"
-                    className={styles.chipButton}
                     icon={<DismissRegular />}
                     onClick={() => onCompareChange(compared.filter((id) => id !== fact.id))}
                   />
@@ -368,7 +340,7 @@ export const ExperimentMetrics = ({
         kind="loading"
         density="compact"
         title="Reading metrics…"
-        skeletonRows={3}
+        skeletonRows={ui.skeleton.compact}
       />
     ) : panels.length === 0 ? (
       <EmptyState
@@ -380,35 +352,31 @@ export const ExperimentMetrics = ({
         density="compact"
       />
     ) : (
-      <div className={styles.charts}>
+      <MetricGrid>
         {panels.map((model) => (
           <MetricChart key={model.panel.id} model={model} xDomain={xDomain} />
         ))}
-      </div>
+      </MetricGrid>
     );
 
   return (
-    <div className={layout.page}>
-      <div className={layout.stack}>
-        {header}
-        {toolbar}
-        {/* Above the charts: what is not drawn must be said before what is. */}
-        {shown.length > drawn.length ? (
-          <span className={layout.caption}>
-            {drawn.length} of {shown.length} runs drawn
-            {colorBy === "run" ? "" : `, some of every ${colorBy}`}; filter by a parameter to see
-            the rest.
-          </span>
-        ) : null}
-        {series.failed + series.unreadable > 0 ? (
-          <span className={layout.caption}>
-            {series.failed + series.unreadable}{" "}
-            {series.failed + series.unreadable === 1 ? "run's" : "runs'"} metrics could not be read
-            in full; the run's Metrics tab says why.
-          </span>
-        ) : null}
-        {body}
-      </div>
-    </div>
+    <MetricsTemplate toolbar={toolbar} header={header}>
+      {/* Above the charts: what is not drawn must be said before what is. */}
+      {shown.length > drawn.length ? (
+        <span className={layout.caption}>
+          {drawn.length} of {shown.length} runs drawn
+          {colorBy === "run" ? "" : `, some of every ${colorBy}`}; filter by a parameter to see the
+          rest.
+        </span>
+      ) : null}
+      {series.failed + series.unreadable > 0 ? (
+        <span className={layout.caption}>
+          {series.failed + series.unreadable}{" "}
+          {series.failed + series.unreadable === 1 ? "run's" : "runs'"} metrics could not be read in
+          full; the run's Metrics tab says why.
+        </span>
+      ) : null}
+      {body}
+    </MetricsTemplate>
   );
 };

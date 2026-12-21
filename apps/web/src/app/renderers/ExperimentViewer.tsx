@@ -51,6 +51,7 @@ import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
+import { ui } from "@/lib/ui-tokens";
 import { ExperimentNotebook, useHostDocs } from "@/plugins/knowledge/ExperimentNotebook";
 import { isPluginEnabled, usePluginPreferencesGeneration } from "@/plugins/preferences";
 
@@ -272,7 +273,7 @@ export const ExperimentViewer = ({
       kind="loading"
       density="compact"
       title="Loading runs…"
-      skeletonRows={3}
+      skeletonRows={ui.skeleton.compact}
     />
   );
 
@@ -359,7 +360,7 @@ export const ExperimentViewer = ({
               kind="loading"
               density="compact"
               title="Loading workflow…"
-              skeletonRows={3}
+              skeletonRows={ui.skeleton.compact}
             />
           }
         >

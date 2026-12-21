@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Run Overview (owner decision 2: operational, no charts, no hero number).
  * A readout strip — status, duration, started, ended, attempts, last heard,
@@ -8,17 +9,11 @@
  * then the attempts, newest first, and for a failure the log's last lines.
  */
 
-import {
-  Button,
-  Link,
-  makeStyles,
-  mergeClasses,
-  shorthands,
-  tokens,
-} from "@fluentui/react-components";
+import { Button, Link, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { resolvedByLine, useResolveRuns } from "@/app/runs/useResolveRuns";
 import { runFileTextQueryOptions } from "@/app/state/entityQueries";
 import { attemptStatus, type StatusKey, statusMeaning } from "@/app/status/vocabulary";
@@ -43,47 +38,13 @@ import {
 import { useAttemptMetrics } from "./useAttemptMetrics";
 
 const useStyles = makeStyles({
-  root: {
-    display: "grid",
-    alignContent: "start",
-    gap: tokens.spacingVerticalL,
-    maxWidth: "1120px",
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalXL,
-    boxSizing: "border-box",
-    minWidth: 0,
-  },
-  strip: { display: "flex", flexWrap: "wrap", rowGap: tokens.spacingVerticalM, margin: 0 },
-  cell: {
-    display: "grid",
-    alignContent: "start",
-    gap: "2px",
-    minWidth: "64px",
-    paddingInline: tokens.spacingHorizontalL,
-    ...shorthands.borderLeft(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    ":first-child": { paddingLeft: 0, borderLeftStyle: "none" },
-  },
-  label: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
-  value: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-    minHeight: "22px",
-    margin: 0,
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
-    fontWeight: tokens.fontWeightSemibold,
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-  },
-  sub: {
-    minHeight: "16px",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground3,
-    whiteSpace: "nowrap",
-  },
-  verdict: { margin: 0, maxWidth: "880px" },
+  root: workbenchLayout.entityTab,
+  strip: workbenchLayout.readouts,
+  cell: workbenchLayout.readout,
+  label: workbenchLayout.metadata,
+  value: workbenchLayout.readoutValue,
+  sub: workbenchLayout.metadata,
+  verdict: { margin: 0, maxWidth: ui.measure.document },
   banner: {
     display: "grid",
     gap: tokens.spacingVerticalXS,
@@ -138,12 +99,7 @@ const useStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
     margin: 0,
   },
-  sectionTitle: {
-    margin: 0,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
+  sectionTitle: workbenchLayout.sectionTitle,
   sectionNote: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
   tail: {
     margin: 0,
@@ -180,7 +136,7 @@ const useNow = (live: boolean): number => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!live) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    const timer = window.setInterval(() => setNow(Date.now()), ui.timing.liveRefresh);
     return () => window.clearInterval(timer);
   }, [live]);
   return now;

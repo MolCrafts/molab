@@ -26,6 +26,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { usePrompt } from "@/components/PromptDialog";
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
@@ -39,12 +40,12 @@ import { listSyncRules, type SyncRule, syncRuleKeys } from "./syncRules";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   filesExplorerIcon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
 });
 

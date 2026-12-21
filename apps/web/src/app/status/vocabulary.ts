@@ -23,8 +23,8 @@ import {
   Warning16Filled,
   Warning16Regular,
 } from "@fluentui/react-icons";
-import { STATUS_INK } from "@/lib/status-ink";
-import { RunningRing16 } from "./glyphs";
+import { STATUS_INK, statusTokens } from "../../lib/status-ink.ts";
+import { RunningRing16 } from "./glyphs.ts";
 
 /** The run states, in the one order of facets, legends, the status bar and lists. */
 export const RUN_STATUSES = [
@@ -62,13 +62,28 @@ export interface StatusSpec {
   badgeColor: NonNullable<BadgeProps["color"]>;
 }
 
+const badgeColors: Partial<Record<StatusKey, StatusSpec["badgeColor"]>> = {
+  running: "brand",
+  succeeded: "success",
+  failed: "danger",
+  interrupted: "warning",
+};
+
 const spec = (
   key: StatusKey,
   word: string,
   meaning: string,
   glyph: FluentIcon,
   group: ChartGroupId | null,
-): StatusSpec => ({ key, word, meaning, glyph, tone: key, group, badgeColor: "informative" });
+): StatusSpec => ({
+  key,
+  word,
+  meaning,
+  glyph,
+  tone: key,
+  group,
+  badgeColor: badgeColors[key] ?? "informative",
+});
 
 export const STATUS: Record<StatusKey, StatusSpec> = {
   running: spec("running", "Running", "Working now.", RunningRing16, "running"),
@@ -120,37 +135,10 @@ export const STATUS: Record<StatusKey, StatusSpec> = {
 
 export { STATUS_INK };
 
-/** The closest Fluent token, used where molab's variables are not installed (other hosts). */
-const TOKEN_FALLBACK: Record<StatusKey, string> = {
-  running: "var(--colorBrandForeground1)",
-  queued: "var(--colorNeutralForeground3)",
-  interrupted: "var(--colorStatusWarningForeground1)",
-  failed: "var(--colorStatusDangerForeground1)",
-  stopped: "var(--colorNeutralForeground2)",
-  cancelled: "var(--colorNeutralForeground4)",
-  succeeded: "var(--colorStatusSuccessForeground1)",
-  none: "var(--colorNeutralForeground4)",
-  problem: "var(--colorNeutralForeground3)",
-};
-
-const cssVarName = (key: StatusKey): string =>
-  `--molabStatus${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-
-/** The CSS colour of a status glyph: follows the theme through `statusCssVariables`. */
-export const statusColor = (key: StatusKey): string =>
-  `var(${cssVarName(key)}, ${TOKEN_FALLBACK[key]})`;
+export const statusColor = (key: StatusKey): string => statusTokens[key];
 
 /** Compatibility name: a tone is a status key. */
 export const toneColor = (tone: StatusTone): string => statusColor(tone);
-
-/** `--molabStatus*` declarations for one theme, installed on the document body. */
-export const statusCssVariables = (mode: "light" | "dark"): Record<string, string> =>
-  Object.fromEntries(
-    (Object.keys(STATUS_INK[mode]) as StatusKey[]).map((key) => [
-      cssVarName(key),
-      STATUS_INK[mode][key],
-    ]),
-  );
 
 // ── Wire words → the vocabulary ──────────────────────────────────────────────
 
@@ -229,6 +217,20 @@ export const statusSpec = (raw: string | null | undefined): StatusSpec =>
   STATUS[normalizeStatus(raw)];
 
 export const statusWord = (raw: string | null | undefined): string => statusSpec(raw).word;
+
+/** A single submission can be pending even when an aggregate would say “No runs”. */
+export function submissionLabel(raw: string | null | undefined): string {
+  switch (wire(raw)) {
+    case "":
+      return "Unknown";
+    case "pending":
+      return "Pending";
+    case "finalizing":
+      return "Finalizing";
+    default:
+      return statusWord(raw);
+  }
+}
 
 export const statusMeaning = (raw: string | null | undefined): string => statusSpec(raw).meaning;
 

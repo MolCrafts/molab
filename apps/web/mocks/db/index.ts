@@ -14,6 +14,7 @@ import type {
   ApiRunResponse,
 } from "../../src/app/types";
 import { seedDistilMaceLes } from "./distilMaceLes";
+import { previewFiles } from "./previewFiles";
 
 /**
  * File tree node structure for mock filesystem
@@ -998,6 +999,13 @@ outputs:
   };
 
   fileTree.forEach(addToFileMap);
+  for (const file of previewFiles) writeFile(file.path, file.content);
+  writeFile(
+    "knowledges/integrator-benchmark.bbl",
+    String.raw`\begin{thebibliography}{1}
+\bibitem{benchmark} Integrator benchmark. Synthetic data, NVE Drift.
+\end{thebibliography}`,
+  );
   writeFile(
     "/data/ligands.csv",
     "ligand,metal,adsorption_energy_ev\nL1,Cu,-1.42\nL2,Ni,-1.18\nL3,Fe,-0.97\n",
@@ -1060,6 +1068,7 @@ outputs:
       ];
       db.runLogs.set(run.id, lines);
       writeFile(`${root}/run.log`, lines.join("\n"));
+      if (failed) writeFile(`${root}/stdout.log`, lines.slice(1, 5).join("\n"));
       if (failed)
         writeFile(
           `${root}/traceback.txt`,
@@ -1601,4 +1610,61 @@ export function addRunLog(runId: string, line: string): void {
   const logs = db.runLogs.get(runId) || [];
   logs.push(line);
   db.runLogs.set(runId, logs);
+}
+
+/** Opt-in scenarios are seeded in the same store as ordinary CRUD and inventory reads. */
+export function seedReviewProject(large: boolean) {
+  const id = "review";
+  const path = "projects/review";
+  setProject({
+    id,
+    path,
+    name: large
+      ? "长名称与多语言 · Simulation reproducibility and sensitivity analysis"
+      : "New workspace project",
+    owner: "molab",
+    tags: [],
+    config: {},
+    description: "",
+    created: isoAt(-1440),
+    experimentCount: large ? 1 : 0,
+    ref: "molab:project/review",
+  });
+  createDirectory(path);
+  if (!large) return;
+  const workflow = workflowIr("review", "simulation.lammps");
+  const count = 256;
+  const experimentId = "review-grid";
+  const experimentDir = `${path}/experiments/grid`;
+  setExperiment({
+    id: experimentId,
+    projectId: id,
+    name: "Parameter sweep · 参数扫描",
+    path: experimentDir,
+    description: "A 16 × 16 grid of unsubmitted runs",
+    workflow,
+    workflowKind: "document",
+    created: isoAt(-720),
+    runCount: count,
+    runs: [],
+    ref: "molab:experiment/review-grid",
+  });
+  for (let i = 0; i < count; i++) {
+    const run = mockRun(
+      `grid-${i}`,
+      id,
+      experimentId,
+      "pending",
+      -600 + i,
+      {
+        replica: i % 16,
+        temperature: 250 + Math.floor(i / 16) * 10,
+        system: "Long label · 玻璃态材料 · amorphous reference sample",
+        use_cache: i % 2 === 0,
+      },
+      workflow,
+    );
+    setRun(run);
+    createDirectory(run.path);
+  }
 }

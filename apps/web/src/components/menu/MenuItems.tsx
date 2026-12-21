@@ -14,6 +14,7 @@ import {
 } from "@fluentui/react-components";
 import { Fragment, type JSX } from "react";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   menuItem: {
@@ -37,12 +38,12 @@ const useLayoutStyles = makeStyles({
   },
   overlay: {
     position: "absolute",
-    width: "1px",
-    height: "1px",
+    width: ui.marker.hairline,
+    height: ui.marker.hairline,
     padding: "0",
-    margin: "-1px",
+    margin: ui.offset.visuallyHidden,
     overflow: "hidden",
-    clipPath: "inset(50%)",
+    clipPath: `inset(${ui.ratio.half})`,
     whiteSpace: "nowrap",
     ...shorthands.borderWidth("0"),
   },

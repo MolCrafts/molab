@@ -1,5 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-figure src=… caption=…>` (L10): an image with a caption bar. `src` is
@@ -30,7 +31,7 @@ const useLayoutStyles = makeStyles({
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalSNudge,
@@ -39,8 +40,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   label: {

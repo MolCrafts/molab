@@ -122,3 +122,20 @@ test.describe("Shell", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Workspace");
   });
 });
+
+test("Long run names stay inside the first column at 150% text on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 850 });
+  await page.addInitScript(() => localStorage.setItem("molab.ui.text-scale", "largest"));
+  await page.goto("/projects/protein-folding");
+  const table = page.getByRole("table", { name: "In flight" });
+  const cell = table.getByRole("cell").first();
+  await expect(cell).toContainText("batch_size");
+  expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const bar = page.locator('[data-shell-region="statusbar"]');
+  const status = await bounds(bar.getByRole("status"));
+  const running = await bounds(bar.getByRole("button", { name: /running: show in Runs/ }));
+  expect(status.right).toBeLessThanOrEqual(running.left);
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

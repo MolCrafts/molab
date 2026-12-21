@@ -10,20 +10,21 @@ import {
   useRef,
 } from "react";
 import { useUiTheme } from "@/lib/ui-theme";
+import { ui } from "@/lib/ui-tokens";
 
 import { bandBox, boxToRanges, type PlotPoint } from "./boxZoom";
 
 const useLayoutStyles = makeStyles({
   frame: { position: "relative", touchAction: "none" },
-  canvas: { position: "absolute", inset: 0 },
+  canvas: { position: "absolute", inset: 0, width: "100%", height: "100%" },
   overlay: {
     display: "none",
     pointerEvents: "none",
     position: "absolute",
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorBrandBackground),
-    backgroundColor: "color-mix(in oklab, var(--colorBrandBackground) 15%, transparent)",
+    backgroundColor: tokens.colorBrandBackground2,
   },
 });
 

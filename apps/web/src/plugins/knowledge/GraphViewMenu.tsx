@@ -10,9 +10,10 @@ import {
   Select,
   Tooltip,
 } from "@fluentui/react-components";
-
 import { ArrowLeftRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { useState } from "react";
+import { plot } from "@/lib/chart-tokens";
+import { ui } from "@/lib/ui-tokens";
 import {
   arrowKey,
   DEFAULT_GRAPH_VIEW,
@@ -36,13 +37,13 @@ function ArrowSwatch({ role }: { role: string }) {
   return (
     <svg
       className={mapStyles.arrowSwatch}
-      width="28"
-      height="14"
+      width={plot.swatch.arrowWidth}
+      height={plot.swatch.arrowHeight}
       viewBox="0 0 28 14"
       aria-hidden="true"
       fill="none"
       stroke={style?.color}
-      strokeWidth="2"
+      strokeWidth={plot.line.strong}
     >
       <path d="M1 7h24" strokeDasharray={style?.dash} />
       <path d="m20 2 5 5-5 5" />
@@ -122,7 +123,7 @@ export function GraphViewMenu({
           aria-label={changed ? "Map filters · modified" : "Map filters"}
         >
           Filters {changed && <i className={mapStyles.viewModified} aria-hidden="true" />}
-          <ChevronDownRegular fontSize={12} aria-hidden="true" />
+          <ChevronDownRegular fontSize={ui.icon.tiny} aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverSurface
@@ -172,7 +173,7 @@ export function GraphViewMenu({
                 >
                   <strong>{title}</strong>
                   <span>{summary}</span>
-                  <ChevronRightRegular fontSize={14} aria-hidden="true" />
+                  <ChevronRightRegular fontSize={ui.icon.small} aria-hidden="true" />
                 </Button>
               ))}
             </nav>
@@ -192,7 +193,7 @@ export function GraphViewMenu({
             <div className={mapStyles.viewPageHead}>
               <Tooltip content="Back to filters" relationship="label">
                 <Button type="button" aria-label="Back to filters" onClick={() => setPage("root")}>
-                  <ArrowLeftRegular fontSize={16} aria-hidden="true" />
+                  <ArrowLeftRegular fontSize={ui.icon.regular} aria-hidden="true" />
                 </Button>
               </Tooltip>
               <strong>{label}</strong>
@@ -217,7 +218,11 @@ export function GraphViewMenu({
                             label={{
                               children: (
                                 <>
-                                  <Icon fontSize={16} color={mapClassColor(cls)} aria-hidden />
+                                  <Icon
+                                    fontSize={ui.icon.regular}
+                                    color={mapClassColor(cls)}
+                                    aria-hidden
+                                  />
                                   <span>{cls}</span>
                                   <small>
                                     {map.nodes.filter((node) => node.cls === cls).length}

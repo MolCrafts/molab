@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 import "@/styles/flowgram.css";
 
 import {
@@ -51,41 +52,41 @@ const useLayoutStyles = makeStyles({
   },
   button: {
     position: "absolute",
-    right: "-8px",
-    bottom: "-8px",
+    right: `calc(-1 * ${tokens.spacingHorizontalS})`,
+    bottom: `calc(-1 * ${tokens.spacingVerticalS})`,
     ...shorthands.borderStyle("solid"),
   },
   icon: {
-    height: "12px",
-    width: "12px",
+    height: ui.glyph.tiny,
+    width: ui.glyph.tiny,
   },
   overlay: {
     position: "absolute",
-    right: "12px",
-    bottom: "12px",
-    zIndex: "10",
+    right: tokens.spacingHorizontalM,
+    bottom: tokens.spacingVerticalM,
+    zIndex: ui.layer.sticky,
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
-    padding: "4px",
+    padding: tokens.spacingHorizontalXS,
   },
   flowgramCanvasControlsIcon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   detail: {
-    marginInline: "4px",
-    height: "16px",
-    width: "1px",
+    marginInline: tokens.spacingHorizontalXS,
+    height: ui.glyph.regular,
+    width: ui.marker.hairline,
     backgroundColor: tokens.colorNeutralStroke2,
   },
   caption: {
-    minWidth: "3.5ch",
+    minWidth: ui.prose.number,
     textAlign: "center",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -107,13 +108,13 @@ const useLayoutStyles = makeStyles({
   layingOutWorkflow: {
     position: "absolute",
     inset: "0",
-    zIndex: "20",
+    zIndex: ui.layer.overlay,
     backgroundColor: tokens.colorNeutralBackground1,
   },
   dialogSurface: {
     display: "flex",
-    height: "80vh",
-    maxWidth: "64rem",
+    height: ui.viewport.tall,
+    maxWidth: ui.measure.document,
     flexDirection: "column",
   },
   dialogTitle: {
@@ -125,8 +126,8 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase400,
   },
   flowgramCanvasIcon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     color: tokens.colorNeutralForeground2,
   },
   text: {
@@ -372,7 +373,7 @@ const withOwnData = (edited: FlowgramDocument, source: FlowgramDocument): Flowgr
 };
 
 /** Below this zoom a node's readout (status, progress, elapsed) cannot be read. */
-const READABLE_ZOOM = 0.75;
+const READABLE_ZOOM = ui.graph.readableZoom;
 
 /** Keeps `focus` in view at a readable zoom once the layout has settled (inside the provider). */
 const FocusBridge = ({ focus, ready }: { focus: string; ready: boolean }): null => {
@@ -494,7 +495,7 @@ export const FlowgramCanvas = ({
     };
 
     return {
-      background: { dotColor, dotOpacity: 0.8 },
+      background: { dotColor, dotOpacity: ui.graph.gridOpacity },
       readonly: !editable,
       initialData: document,
       nodeRegistries: [],

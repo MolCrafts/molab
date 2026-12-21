@@ -18,7 +18,21 @@
       "name": "@molcrafts/ui-vega",
       "file": "molcrafts-ui-vega-0.2.0-alpha.0.tgz",
       "version": "0.2.0-alpha.0",
-      "sha256": "6bd4a11aba9607df43c3badaac4d8f6c07e0a7c4ea8806cdb05c69559a3a4bb2"
+      "sha256": "0d43d74d44371b049b3dfb6ebdbb1e2f9e3ce8c95604a7631a975a77754d0638",
+      "patch": "vega-responsive.patch",
+      "patchBase": "dd2e22a4cbd10c6e0a19eb1adf2c720d296a0fd1",
+      "patchedFiles": [
+        "dist/index.js",
+        "dist/index.d.ts",
+        "README.md",
+        "dist/scienceplots.js",
+        "dist/scienceplots.d.ts",
+        "dist/preset-tokens.js",
+        "dist/preset-tokens.d.ts",
+        "dist/view-tokens.js",
+        "dist/view-tokens.d.ts",
+        "dist/theme.js"
+      ]
     },
     {
       "name": "@molcrafts/ui-vega-lite",

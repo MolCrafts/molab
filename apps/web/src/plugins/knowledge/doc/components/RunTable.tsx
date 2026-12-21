@@ -12,6 +12,7 @@ import {
 } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-run-table experiment=… columns=… where=… limit=…>` (L10): a live
@@ -43,17 +44,17 @@ import {
 
 const useLayoutStyles = makeStyles({
   tr: {
-    height: "1.625rem",
+    height: ui.row.small,
     cursor: "pointer",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     "&:hover": {
       backgroundColor: tokens.colorNeutralBackground2,
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   td: {
@@ -87,8 +88,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   label: {
@@ -101,7 +102,7 @@ const useLayoutStyles = makeStyles({
     borderCollapse: "collapse",
   },
   runTableTr: {
-    height: "1.75rem",
+    height: ui.row.small,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -120,9 +121,9 @@ const useLayoutStyles = makeStyles({
   },
   numericHeading: resultTableLayout.numericHeading,
   runTableTr2: {
-    height: "1.625rem",
+    height: ui.row.small,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   runTableTd: {

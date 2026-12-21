@@ -1,5 +1,7 @@
-import { Field, makeStyles, Select, tokens } from "@fluentui/react-components";
+import { Field, Select } from "@fluentui/react-components";
+import { MetricGrid } from "@/app/components/entity/templates/MetricsTemplate";
 import { CompactRun, RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * MolPlot's run view (L14 v6): files | one figure | style.
@@ -23,18 +25,6 @@ import { MolplotStylePanel } from "./MolplotStyle";
 import { DEFAULT_STYLE, type MolplotStyle } from "./panel-data";
 import { type MolplotFigure, useMolplotFigure, type ViewFile } from "./use-molplot-figure";
 
-const useLayoutStyles = makeStyles({
-  panels: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 16rem),1fr))",
-    gap: tokens.spacingHorizontalM,
-  },
-  column: {
-    display: "flex",
-    flexDirection: "column",
-  },
-});
-
 const fileItem = (file: ViewFile, unchecked: ReadonlySet<string>) => ({
   id: file.path,
   label: file.label,
@@ -42,29 +32,22 @@ const fileItem = (file: ViewFile, unchecked: ReadonlySet<string>) => ({
   color: file.color,
   checked: !unchecked.has(file.path),
   icon: file.figure ? (
-    <DataLineRegular fontSize={14} aria-hidden />
+    <DataLineRegular fontSize={ui.icon.small} aria-hidden />
   ) : (
-    <DocumentTextRegular fontSize={14} aria-hidden />
+    <DocumentTextRegular fontSize={ui.icon.small} aria-hidden />
   ),
 });
 
 const Figure = ({ figure }: { figure: MolplotFigure }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const wide = figure.panels.length + figure.figures.length === 1;
   const panels = [
     ...figure.panels.map((panel) => (
-      <SeriesPanel key={panel.id} panel={panel} style={figure.drawn} wide={wide} />
+      <SeriesPanel key={panel.id} panel={panel} style={figure.drawn} />
     )),
     ...figure.figures.map((file) => (
-      <FigurePanel key={file.path} path={file.path} color={file.color} wide={wide} />
+      <FigurePanel key={file.path} path={file.path} color={file.color} />
     )),
   ];
-  return wide ? (
-    <div className={layoutStyles.column}>{panels}</div>
-  ) : (
-    <div className={layoutStyles.panels}>{panels}</div>
-  );
+  return <MetricGrid>{panels}</MetricGrid>;
 };
 
 const useToggleSet = (): [ReadonlySet<string>, (id: string) => void] => {

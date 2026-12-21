@@ -1,6 +1,6 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
-
 import type { ReactNode } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 import { DashboardCard } from "./Dashboard";
 
@@ -17,7 +17,7 @@ const useLayoutStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
   },
   content: {
-    "@media (width >= 80rem)": {
+    [ui.media.wide]: {
       gridTemplateColumns: "var(--molab-overview-grid-columns)",
     },
   },
@@ -33,12 +33,12 @@ const useLayoutStyles = makeStyles({
       marginBlockEnd: tokens.spacingVerticalL,
     },
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    borderTopWidth: ui.marker.hairline,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingTop: tokens.spacingVerticalL,
-    "@media (width >= 80rem)": {
+    [ui.media.wide]: {
       borderLeftStyle: "solid",
-      borderLeftWidth: "1px",
+      borderLeftWidth: ui.marker.hairline,
       borderTopStyle: "solid",
       borderTopWidth: "0",
       paddingLeft: tokens.spacingHorizontalL,
@@ -47,16 +47,16 @@ const useLayoutStyles = makeStyles({
   },
   text: {
     marginBottom: tokens.spacingVerticalM,
-    maxWidth: "42rem",
+    maxWidth: ui.measure.wide,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground2,
   },
   overviewHighlightContent: {
     borderLeftStyle: "solid",
-    borderLeftWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
-    paddingBlock: "4px",
+    borderLeftWidth: ui.marker.hairline,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingBlock: tokens.spacingVerticalXS,
     paddingLeft: tokens.spacingHorizontalM,
   },
   caption: {
@@ -65,29 +65,29 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   overviewHighlightText: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     minWidth: "0",
     overflowWrap: "break-word",
     fontSize: tokens.fontSizeBase600,
     lineHeight: tokens.lineHeightBase600,
     fontWeight: tokens.fontWeightSemibold,
-    letterSpacing: "-0.02em",
+    letterSpacing: ui.prose.tight,
     color: tokens.colorNeutralForeground1,
   },
   overviewHighlightCaption: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
-    lineHeight: "20px",
+    lineHeight: ui.glyph.large,
     color: tokens.colorNeutralForeground2,
   },
   overviewHighlightGridGrid: {
     display: "grid",
     columnGap: tokens.spacingHorizontalL,
     rowGap: tokens.spacingVerticalM,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     },
-    "@media (width >= 80rem)": {
+    [ui.media.wide]: {
       gridTemplateColumns: "repeat(1, minmax(0, 1fr))",
     },
   },

@@ -37,6 +37,7 @@ import { executionJournalQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
+import { ui } from "@/lib/ui-tokens";
 
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 
@@ -59,7 +60,7 @@ const useLayoutStyles = makeStyles({
     padding: tokens.spacingHorizontalXXS,
   },
   text: {
-    height: "24px",
+    height: ui.row.compact,
     borderRadius: tokens.borderRadiusMedium,
     paddingInline: tokens.spacingHorizontalM,
     fontSize: tokens.fontSizeBase300,
@@ -72,12 +73,12 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   newAttemptDialogButton: {
     "&:disabled": {
-      opacity: 0.6,
+      opacity: ui.opacity.muted,
     },
     "&:disabled:hover": {
       color: tokens.colorNeutralForeground2,

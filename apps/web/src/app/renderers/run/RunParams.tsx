@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Run Parameters: a note naming the nearest sibling ("Same parameters as
  * 6843334 except the job id"), the run's parameters — a "varies" tag on each
@@ -10,22 +11,14 @@ import { Badge, Link, makeStyles, shorthands, tokens } from "@fluentui/react-com
 import { InfoRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useMemo } from "react";
 import { CopyButton } from "@/app/components/entity";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import type { AssetSummary, ExperimentSummary, RunSummary } from "@/app/types";
 import { buildRunLabel, formatDateTime } from "@/lib/format";
 import { parameterTable } from "./runParamsModel";
 import { useRunSiblings } from "./useRunSiblings";
 
 const useStyles = makeStyles({
-  root: {
-    display: "grid",
-    alignContent: "start",
-    gap: tokens.spacingVerticalXXL,
-    maxWidth: "1120px",
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalXL,
-    boxSizing: "border-box",
-    minWidth: 0,
-  },
+  root: workbenchLayout.entityTab,
   note: {
     display: "flex",
     alignItems: "center",
@@ -55,10 +48,10 @@ const useStyles = makeStyles({
   },
   row: {
     display: "grid",
-    gridTemplateColumns: "192px minmax(0, 1fr) 24px",
+    gridTemplateColumns: `${ui.column.description} minmax(0, 1fr) ${ui.row.compact}`,
     alignItems: "center",
     columnGap: tokens.spacingHorizontalS,
-    minHeight: "30px",
+    minHeight: ui.row.regular,
     paddingBlock: tokens.spacingVerticalXXS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },

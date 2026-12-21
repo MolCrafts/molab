@@ -68,7 +68,7 @@
  */
 .molab-definition .workflow-port-render .bg {
   background-color: var(--colorNeutralBackground1);
-  box-shadow: inset 0 0 0 1px var(--colorNeutralForeground2);
+  box-shadow: inset 0 0 0 var(--strokeWidthThin) var(--colorNeutralForeground2);
 }
 .molab-definition .workflow-port-render .bg-circle {
   background-color: transparent;

@@ -11,13 +11,14 @@ import type { JSX } from "react";
 import { NodeInspector, NodeInspectorRow, NodeInspectorSection } from "@/components/workbench";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 import type { TaskNodeJson } from "@/components/workflow/task-graph-ir";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   content: {
-    maxHeight: "240px",
+    maxHeight: ui.measure.small,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },

@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 // Breadcrumb row (L00): 22px under the editor tabs — project › experiment ›
 // run › attempt. Ancestors are links and the current page is plain text.
 // Driven by ``buildTrail`` from the active editor; it lives once in the shell.
@@ -13,7 +14,7 @@ const useLayoutStyles = makeStyles({
   breadcrumb: {
     boxSizing: "content-box",
     display: "flex",
-    height: "1.375rem",
+    height: ui.row.dense,
     minWidth: "0",
     flex: "none",
     alignItems: "center",
@@ -21,7 +22,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalXXL,
-    paddingTop: "4px",
+    paddingTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -32,10 +33,10 @@ const useLayoutStyles = makeStyles({
     whiteSpace: "nowrap",
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
-    opacity: 0.6,
+    opacity: ui.opacity.muted,
   },
   link: {
     color: tokens.colorBrandForegroundLink,
@@ -43,9 +44,9 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     minWidth: "0",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     "&:hover": {
       textDecorationLine: "underline",
       backgroundColor: tokens.colorNeutralBackground1Hover,
@@ -53,15 +54,15 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   row: {
     display: "flex",
     minWidth: "0",
     alignItems: "center",
-    gap: "4px",
-    paddingInline: "4px",
+    gap: tokens.spacingHorizontalXS,
+    paddingInline: tokens.spacingHorizontalXS,
   },
   text: {
     color: tokens.colorNeutralForeground1,

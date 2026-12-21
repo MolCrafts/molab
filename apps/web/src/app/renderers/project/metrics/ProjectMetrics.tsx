@@ -28,11 +28,18 @@ import { AddRegular, DocumentRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { MetricsPanel, MetricsView } from "@/api/projects";
+import {
+  MetricGrid,
+  MetricPanel,
+  MetricsTemplate,
+} from "@/app/components/entity/templates/MetricsTemplate";
 import { runPath } from "@/app/entities/paths";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
+import { METRIC_ASPECT_RATIO } from "@/lib/chart-tokens";
 import { isLogByDefault, runJobId } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { useChartColors } from "@/lib/use-chart-colors";
 import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 import { CommandLine } from "./CommandLine";
@@ -59,25 +66,7 @@ import {
 import { ReadersPanel } from "./ReadersPanel";
 import { useMetricsViews, useReaders, useRunsSeries } from "./useProjectMetrics";
 
-const OVERLAY_HEIGHT = 150;
-const PANEL_HEIGHT = 140;
-
 const useLayoutStyles = makeStyles({
-  root: {
-    display: "grid",
-    alignContent: "start",
-    gap: tokens.spacingVerticalL,
-    paddingBlock: `${tokens.spacingVerticalXL} ${tokens.spacingVerticalXXL}`,
-    paddingInline: tokens.spacingHorizontalXXL,
-    minWidth: 0,
-  },
-  toolbar: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalM,
-    rowGap: tokens.spacingVerticalS,
-  },
   control: {
     display: "inline-flex",
     alignItems: "center",
@@ -86,57 +75,30 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  dropdown: { minWidth: "7rem" },
+  dropdown: { minWidth: ui.column.label },
   spacer: { flexGrow: 1 },
-  heading: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    columnGap: tokens.spacingHorizontalS,
-    margin: 0,
-  },
-  title: {
-    margin: 0,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
-  },
   caption: {
+    fontWeight: tokens.fontWeightRegular,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  grid: {
+  row: {
     display: "grid",
-    columnGap: tokens.spacingHorizontalXXL,
-    alignItems: "start",
-  },
-  head: {
-    display: "contents",
-  },
-  headCell: {
-    paddingBlock: tokens.spacingVerticalS,
-    borderBlockEndWidth: tokens.strokeWidthThin,
-    borderBlockEndStyle: "solid",
-    borderBlockEndColor: tokens.colorNeutralStroke2,
-  },
-  row: { display: "contents" },
-  cell: {
-    minWidth: 0,
-    paddingBlock: tokens.spacingVerticalM,
-    borderBlockEndWidth: tokens.strokeWidthThin,
-    borderBlockEndStyle: "solid",
-    borderBlockEndColor: tokens.colorNeutralStroke2,
-    alignSelf: "stretch",
+    gridTemplateColumns: "minmax(0,1fr)",
+    gap: tokens.spacingVerticalM,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: tokens.strokeWidthThin,
+    borderBlockStartColor: tokens.colorNeutralStroke2,
+    paddingBlock: tokens.spacingVerticalL,
   },
   system: {
-    display: "grid",
-    alignContent: "start",
-    gap: tokens.spacingVerticalXXS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalM,
     color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
   },
   name: {
     display: "inline-flex",
@@ -148,8 +110,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   dot: {
-    width: "8px",
-    height: "8px",
+    width: tokens.spacingHorizontalS,
+    height: tokens.spacingVerticalS,
     borderRadius: tokens.borderRadiusCircular,
     flexShrink: 0,
   },
@@ -167,7 +129,7 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    minHeight: `${PANEL_HEIGHT}px`,
+    aspectRatio: String(METRIC_ASPECT_RATIO),
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
@@ -180,12 +142,12 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground2,
   },
-  addForm: { display: "grid", gap: tokens.spacingVerticalM, width: "18rem" },
+  addForm: { display: "grid", gap: tokens.spacingVerticalM, width: ui.measure.field },
   empty: {
     display: "grid",
     gap: tokens.spacingVerticalS,
     paddingBlock: tokens.spacingVerticalXXL,
-    maxWidth: "36rem",
+    maxWidth: ui.measure.text,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground2,
@@ -308,10 +270,9 @@ export const ProjectMetrics = ({
     : [];
 
   const readerCount = readers.data?.length;
-  const columns = `minmax(9rem, 13rem) repeat(${Math.max(panels.length, 1)}, minmax(0, 1fr))`;
 
   const toolbar = (
-    <div className={styles.toolbar} role="toolbar" aria-label="Metrics view">
+    <>
       <span className={styles.control}>
         View
         <Dropdown
@@ -367,12 +328,16 @@ export const ProjectMetrics = ({
         disabledReason={writeDeniedReason ?? null}
         onAdd={(panel) => writeView({ ...view, panels: [...panels, panel] })}
       />
-    </div>
+    </>
   );
 
   const body =
     loading || viewsQuery.isPending ? (
-      <WorkbenchOperationState kind="loading" title="Loading metrics…" skeletonRows={4} />
+      <WorkbenchOperationState
+        kind="loading"
+        title="Loading metrics…"
+        skeletonRows={ui.skeleton.short}
+      />
     ) : metricRows.length === 0 || (panels.length === 0 && !overlay) ? (
       <div className={styles.empty}>
         <strong>{panels.length === 0 ? "No panels yet" : `No run has a ${view.rowsBy}`}</strong>
@@ -385,134 +350,122 @@ export const ProjectMetrics = ({
     ) : (
       <>
         {overlay && overlayLines.length > 0 ? (
-          <section aria-label={panelTitle(overlay)}>
-            <h2 className={styles.heading}>
-              <span className={styles.title}>{panelTitle(overlay)}</span>
-              <span className={styles.caption}>
-                {overlayLines.some((line) => line.line.spread && line.line.dot)
-                  ? `mean ± sd at each evaluation, one line per ${view.rowsBy}`
-                  : `one line per ${view.rowsBy}`}
-              </span>
-            </h2>
-            <MetricChart
-              label={panelTitle(overlay)}
-              lines={overlayLines}
-              height={OVERLAY_HEIGHT}
-              log={isLogByDefault(overlay.metric)}
-              xTitle={overlay.xTitle}
-              xPerStep={overlay.xPerStep}
-              unit={overlay.unit}
-            />
-          </section>
+          <MetricGrid>
+            <MetricPanel
+              title={panelTitle(overlay)}
+              caption={
+                <span className={styles.caption}>
+                  {overlayLines.some((line) => line.line.spread && line.line.dot)
+                    ? `mean ± sd at each evaluation, one line per ${view.rowsBy}`
+                    : `one line per ${view.rowsBy}`}
+                </span>
+              }
+            >
+              <MetricChart
+                label={panelTitle(overlay)}
+                lines={overlayLines}
+                log={isLogByDefault(overlay.metric)}
+                xTitle={overlay.xTitle}
+                xPerStep={overlay.xPerStep}
+                unit={overlay.unit}
+              />
+            </MetricPanel>
+          </MetricGrid>
         ) : null}
-        <section
-          className={styles.grid}
-          style={{ gridTemplateColumns: columns }}
-          aria-label={`Rows by ${view.rowsBy}`}
-        >
-          <div className={styles.head} role="presentation">
-            <div className={styles.headCell}>
-              <span className={styles.title}>{capitalise(view.rowsBy)}</span>
-            </div>
-            {panels.map((panel) => (
-              <div key={`${panel.metric}:${panel.source}`} className={styles.headCell}>
-                <h3 className={styles.heading}>
-                  <span className={styles.title}>{panelTitle(panel)}</span>
-                  {panel.source ? (
-                    <span className={styles.caption}>{kindCaption(panel.source)}</span>
-                  ) : null}
-                </h3>
-              </div>
-            ))}
-          </div>
+        <section aria-label={`Rows by ${view.rowsBy}`}>
           {metricRows.map((row) =>
             row.planned ? (
               <div key={row.value} className={styles.row}>
-                <div className={styles.cell}>
-                  <div className={styles.system}>
-                    <span className={styles.name}>{row.value}</span>
-                    <span>planned</span>
-                  </div>
+                <div className={styles.system}>
+                  <span>{view.rowsBy}</span>
+                  <span className={styles.name}>{row.value}</span>
+                  <span>planned</span>
                 </div>
-                <div className={styles.cell} style={{ gridColumn: `2 / span ${panels.length}` }}>
-                  <div className={styles.planned}>
-                    Not adopted into molab yet
-                    <Button size="small" onClick={() => setAdopting(row.value)}>
-                      Adopt run…
-                    </Button>
-                  </div>
+                <div className={styles.planned}>
+                  Not adopted into molab yet
+                  <Button size="small" onClick={() => setAdopting(row.value)}>
+                    Adopt run…
+                  </Button>
                 </div>
               </div>
             ) : (
               <div key={row.value} className={styles.row}>
-                <div className={styles.cell}>
-                  <div className={styles.system}>
-                    <span className={styles.name}>
-                      <span
-                        aria-hidden
-                        className={styles.dot}
-                        style={{ backgroundColor: rowColor(row) }}
-                      />
-                      {row.value}
-                    </span>
-                    {rowRuns(view, inScope, row.value).map((item) => {
-                      const qualifier = runQualifier(item, row.value);
-                      const job = runJobId(item.run.parameters);
-                      return (
-                        <span key={item.run.id} className={styles.run}>
-                          <StatusIcon status={item.status} />
-                          <Link
-                            className={styles.job}
-                            href={runPath(item.run.projectId, item.run.experimentId, item.run.id)}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              void navigate(
-                                runPath(item.run.projectId, item.run.experimentId, item.run.id),
-                              );
-                            }}
-                          >
-                            {job || item.kind || item.run.name}
-                          </Link>
-                          {qualifier ? <span>· {qualifier}</span> : null}
-                        </span>
-                      );
-                    })}
-                  </div>
+                <div className={styles.system}>
+                  <span>{view.rowsBy}</span>
+                  <span className={styles.name}>
+                    <span
+                      aria-hidden
+                      className={styles.dot}
+                      style={{ backgroundColor: rowColor(row) }}
+                    />
+                    {row.value}
+                  </span>
+                  {rowRuns(view, inScope, row.value).map((item) => {
+                    const qualifier = runQualifier(item, row.value);
+                    const job = runJobId(item.run.parameters);
+                    return (
+                      <span key={item.run.id} className={styles.run}>
+                        <StatusIcon status={item.status} />
+                        <Link
+                          className={styles.job}
+                          href={runPath(item.run.projectId, item.run.experimentId, item.run.id)}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            void navigate(
+                              runPath(item.run.projectId, item.run.experimentId, item.run.id),
+                            );
+                          }}
+                        >
+                          {job || item.kind || item.run.name}
+                        </Link>
+                        {qualifier ? <span>· {qualifier}</span> : null}
+                      </span>
+                    );
+                  })}
                 </div>
-                {panels.map((panel, index) => {
-                  const item = runFor(view, inScope, row.value, panel);
-                  const lines = cellLines(panel, row);
-                  const label = `${panelTitle(panel)} · ${row.value}`;
-                  return (
-                    <div key={`${panel.metric}:${panel.source}`} className={styles.cell}>
-                      {!item ? (
-                        <div className={styles.note}>
-                          {panel.source ? `No ${panel.source} run` : "No run"}
-                        </div>
-                      ) : failed.has(item.run.id) ? (
-                        <div className={styles.note}>
-                          <ProblemIcon detail="The run's files could not be read." />
-                          Could not read this run's files.
-                        </div>
-                      ) : pending.has(item.run.id) ? (
-                        <div className={styles.note}>Reading…</div>
-                      ) : lines.length === 0 ? (
-                        <div className={styles.note}>No {panel.metric} series in this run.</div>
-                      ) : (
-                        <MetricChart
-                          label={label}
-                          lines={lines}
-                          height={PANEL_HEIGHT}
-                          log={isLogByDefault(panel.metric)}
-                          xTitle={panel.xTitle}
-                          xPerStep={panel.xPerStep}
-                          unit={panel.unit}
-                          xDomain={domains[index]}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                <MetricGrid>
+                  {panels.map((panel, index) => {
+                    const item = runFor(view, inScope, row.value, panel);
+                    const lines = cellLines(panel, row);
+                    const label = `${panelTitle(panel)} · ${row.value}`;
+                    return (
+                      <MetricPanel
+                        key={`${panel.metric}:${panel.source}`}
+                        title={panelTitle(panel)}
+                        caption={
+                          panel.source ? (
+                            <span className={styles.caption}>{kindCaption(panel.source)}</span>
+                          ) : null
+                        }
+                      >
+                        {!item ? (
+                          <div className={styles.note}>
+                            {panel.source ? `No ${panel.source} run` : "No run"}
+                          </div>
+                        ) : failed.has(item.run.id) ? (
+                          <div className={styles.note}>
+                            <ProblemIcon detail="The run's files could not be read." />
+                            Could not read this run's files.
+                          </div>
+                        ) : pending.has(item.run.id) ? (
+                          <div className={styles.note}>Reading…</div>
+                        ) : lines.length === 0 ? (
+                          <div className={styles.note}>No {panel.metric} series in this run.</div>
+                        ) : (
+                          <MetricChart
+                            label={label}
+                            lines={lines}
+                            log={isLogByDefault(panel.metric)}
+                            xTitle={panel.xTitle}
+                            xPerStep={panel.xPerStep}
+                            unit={panel.unit}
+                            xDomain={domains[index]}
+                          />
+                        )}
+                      </MetricPanel>
+                    );
+                  })}
+                </MetricGrid>
               </div>
             ),
           )}
@@ -522,8 +475,7 @@ export const ProjectMetrics = ({
 
   const adoptExperiment = view.experiments?.[0] ?? "EXPERIMENT";
   return (
-    <div className={styles.root}>
-      {toolbar}
+    <MetricsTemplate toolbar={toolbar}>
       {body}
       <ReadersPanel
         projectId={projectId}
@@ -552,11 +504,9 @@ export const ProjectMetrics = ({
           </DialogBody>
         </DialogSurface>
       </Dialog>
-    </div>
+    </MetricsTemplate>
   );
 };
-
-const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Add panel: a metric the rows' runs logged, from runs of one kind. */
 const AddPanel = ({

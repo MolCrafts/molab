@@ -3,7 +3,6 @@
  */
 
 import { HttpResponse, http } from "msw";
-
 import { assetHandlers } from "./assets";
 import { authHandlers } from "./auth";
 import { catalogHandlers } from "./catalog";
@@ -15,6 +14,7 @@ import { projectMetricsHandlers } from "./project_metrics";
 import { projectHandlers } from "./projects";
 import { registryHandlers } from "./registry";
 import { runHandlers } from "./runs";
+import { sharingHandlers } from "./sharing";
 import { targetsHandlers } from "./targets";
 import { workspaceHandlers } from "./workspace";
 import { workspaceTargetsHandlers } from "./workspace_targets";
@@ -33,6 +33,7 @@ const unsupportedMockApiHandler = http.all(/\/api\/.*/, ({ request }) =>
  */
 export const handlers = [
   ...authHandlers,
+  ...sharingHandlers,
   ...assetHandlers,
   ...catalogHandlers,
   ...executionHandlers,

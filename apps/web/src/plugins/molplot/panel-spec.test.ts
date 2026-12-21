@@ -15,7 +15,6 @@ const palette = {
 } as unknown as OverviewPalette;
 
 const options = {
-  height: 140,
   time: false,
   log: false,
   yLabels: "format(datum.value, '~g')",
@@ -106,13 +105,10 @@ describe("figures", () => {
   );
 
   it("drops the authored title and size, paints in the file colour, and compiles", async () => {
-    const spec = figureSpec(palette, authored, "var(--file)", 140) as unknown as Record<
-      string,
-      unknown
-    >;
+    const spec = figureSpec(palette, authored, "var(--file)") as unknown as Record<string, unknown>;
     expect(spec.title).toBeUndefined();
     expect(spec.width).toBeUndefined();
-    expect(spec.height).toBe(140);
+    expect(spec.height).toBeUndefined();
     expect((spec.config as { line: { color: string } }).line.color).toBe("var(--file)");
     await expect(compileChart(spec as never)).resolves.toBeDefined();
   });
@@ -129,17 +125,17 @@ describe("figures", () => {
 });
 
 it("keeps the authored panel geometry, title, caption, scales and theme through compilation", async () => {
-  const composed = figureSpec(palette, locality, "red", 140);
+  const composed = figureSpec(palette, locality, "red");
   expect(composed).toEqual(locality);
   await expect(compileChart(composed)).resolves.toBeDefined();
   const left = locality.vconcat[0].hconcat?.[0];
-  const layered = figureSpec(palette, { ...left, config: locality.config }, "red", 140);
+  const layered = figureSpec(palette, { ...left, config: locality.config }, "red");
   expect(layered).toMatchObject({ layer: left?.layer, config: { axis: locality.config.axis } });
   await expect(compileChart(layered)).resolves.toBeDefined();
 });
 
 it("stacks side-by-side panels at full column width in a compact run page", async () => {
-  const spec = figureSpec(palette, locality, "red", 140, true);
+  const spec = figureSpec(palette, locality, "red", true);
   const stacked = spec as unknown as {
     vconcat: { vconcat?: { width: number }[]; hconcat?: unknown }[];
   };

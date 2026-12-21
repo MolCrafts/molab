@@ -6,7 +6,6 @@
  * the graph is shown. They sit before the experiment's own actions.
  */
 import { Button, makeStyles, ToggleButton, Tooltip, tokens } from "@fluentui/react-components";
-
 import {
   AddRegular,
   ArrowRedoRegular,
@@ -21,14 +20,15 @@ import {
 } from "@fluentui/react-icons";
 import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import type { JSX } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 import type { CanvasTools } from "./flowgram-canvas";
 
 const useLayoutStyles = makeStyles({
   detail: {
-    marginInline: "4px",
-    height: "16px",
-    width: "1px",
+    marginInline: tokens.spacingHorizontalXS,
+    height: ui.glyph.regular,
+    width: ui.marker.hairline,
     backgroundColor: tokens.colorNeutralStroke2,
   },
   workflow: {
@@ -39,25 +39,25 @@ const useLayoutStyles = makeStyles({
   },
   readOnlyDefinedInCode: {
     display: "flex",
-    width: "1.375rem",
-    height: "1.375rem",
+    width: ui.row.dense,
+    height: ui.row.dense,
     alignItems: "center",
     justifyContent: "center",
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   button: {
     color: tokens.colorBrandForeground1,
   },
   choiceicon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   identifier: {
-    minWidth: "4ch",
+    minWidth: ui.prose.number,
     textAlign: "center",
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,

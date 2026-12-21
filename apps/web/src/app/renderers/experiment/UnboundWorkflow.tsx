@@ -7,6 +7,7 @@ import { CopyRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import { CommandBlock, copyText } from "@/app/renderers/experiment/CommandBlock";
 import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
+import { ui } from "@/lib/ui-tokens";
 
 const WORKFLOW_GUIDE = "https://docs.molcrafts.org/molab/getting-started/first-workflow/";
 
@@ -15,7 +16,7 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
-    maxWidth: "80ch",
+    maxWidth: ui.prose.wide,
   },
   text: { margin: "0", fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300 },
   actions: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },

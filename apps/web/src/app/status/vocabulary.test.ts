@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
+import { dark, light } from "@/lib/brand";
 import {
   ATTENTION_GROUPS,
   attemptStatus,
@@ -18,7 +19,6 @@ import {
   STATUS_INK,
   STATUS_ORDER,
   statusColor,
-  statusCssVariables,
   statusRank,
   treeRollup,
 } from "./vocabulary";
@@ -58,15 +58,25 @@ describe("the status vocabulary (Foundations · Status)", () => {
     expect(STATUS_INK.light.problem).not.toBe(STATUS_INK.light.interrupted);
   });
 
-  it("colours glyphs by theme from Foundations and Foundations · Dark", () => {
-    expect(STATUS_INK.light.stopped).toBe("#424242");
-    expect(STATUS_INK.dark.stopped).toBe("#D6D6D6");
-    expect(STATUS_INK.light.failed).toBe("#C50F1F");
-    expect(STATUS_INK.dark.failed).toBe("#DC626D");
-    expect(statusColor("stopped")).toBe(
-      "var(--molabStatusStopped, var(--colorNeutralForeground2))",
-    );
-    expect(statusCssVariables("dark")["--molabStatusRunning"]).toBe("#3DB0B5");
+  it("uses the active Fluent theme for every status glyph", () => {
+    for (const [mode, theme] of [
+      ["light", light],
+      ["dark", dark],
+    ] as const) {
+      expect(STATUS_INK[mode]).toEqual({
+        running: theme.colorBrandForeground1,
+        queued: theme.colorNeutralForeground3,
+        interrupted: theme.colorStatusWarningForeground1,
+        failed: theme.colorStatusDangerForeground1,
+        stopped: theme.colorNeutralForeground2,
+        cancelled: theme.colorNeutralForeground3,
+        succeeded: theme.colorStatusSuccessForeground1,
+        none: theme.colorNeutralForeground4,
+        problem: theme.colorNeutralForeground3,
+      });
+    }
+    expect(statusColor("stopped")).toBe("var(--colorNeutralForeground2)");
+    expect(statusColor("running")).toBe("var(--colorBrandForeground1)");
   });
 
   it("normalises wire spellings and never invents a state", () => {

@@ -16,6 +16,7 @@ import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
 import { buildRunLabel } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   overviewSurface: {
@@ -37,13 +38,13 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     height: "100%",
     minHeight: "0",
-    gridTemplateColumns: "minmax(220px,28%) 1fr",
+    gridTemplateColumns: `minmax(${ui.measure.narrow},${ui.ratio.quarter}) 1fr`,
   },
   ul: {
     minHeight: "0",
     overflow: "auto",
     borderRightStyle: "solid",
-    borderRightWidth: "1px",
+    borderRightWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     padding: tokens.spacingHorizontalS,
   },
@@ -128,7 +129,7 @@ const useLayoutStyles = makeStyles({
     paddingInline: tokens.spacingHorizontalXXL,
     textAlign: "center",
   },
-  landingIcon: { width: "20px", height: "20px" },
+  landingIcon: { width: ui.glyph.large, height: ui.glyph.large },
   landingTitle: { fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
   experimentStructuresCaption2: {
     padding: tokens.spacingHorizontalL,

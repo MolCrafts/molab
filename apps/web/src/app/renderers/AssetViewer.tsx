@@ -49,26 +49,27 @@ import type { AssetSummary, ScopedRendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatRelative } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
   assetViewerIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   assetViewerIcon2: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "192px",
+    width: ui.column.description,
   },
   row: {
     position: "relative",
@@ -82,7 +83,7 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     flex: "1",
     flexDirection: "column",
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       overflow: "auto",
     },
   },
@@ -94,7 +95,7 @@ const useLayoutStyles = makeStyles({
     paddingInline: tokens.spacingHorizontalXXL,
     paddingTop: tokens.spacingVerticalL,
     paddingBottom: tokens.spacingVerticalM,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       paddingInline: tokens.spacingHorizontalL,
     },
   },
@@ -111,12 +112,12 @@ const useLayoutStyles = makeStyles({
     flex: "none",
     paddingInline: tokens.spacingHorizontalXXL,
     paddingBottom: tokens.spacingVerticalL,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       paddingInline: tokens.spacingHorizontalL,
     },
   },
   loadingLineage: {
-    height: "40px",
+    height: ui.row.large,
     width: "100%",
     borderRadius: tokens.borderRadiusMedium,
   },
@@ -127,8 +128,8 @@ const useLayoutStyles = makeStyles({
     flexDirection: "column",
     paddingInline: tokens.spacingHorizontalXXL,
     paddingBottom: tokens.spacingVerticalXXL,
-    "@media (width < 48rem)": {
-      minHeight: "384px",
+    [ui.media.narrow]: {
+      minHeight: ui.measure.form,
       paddingInline: tokens.spacingHorizontalL,
     },
   },
@@ -138,7 +139,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },

@@ -1,4 +1,5 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Execution instruments shared by the workspace Dashboard and a project's
@@ -58,7 +59,7 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "baseline",
     columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
     paddingBottom: tokens.spacingVerticalM,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -72,11 +73,11 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    height: "144px",
+    height: ui.column.detail,
     alignItems: "center",
     justifyContent: "center",
     borderBlockStyle: "solid",
-    borderBlockWidth: "1px",
+    borderBlockWidth: ui.marker.hairline,
     ...shorthands.borderStyle("dashed"),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
@@ -347,7 +348,10 @@ export const DurationsBy = ({
 // ── Breakdowns ───────────────────────────────────────────────────────────────
 
 /** Execution status mix per project or experiment, busiest first. */
-export const backendGroups = (rows: readonly WorkspaceRunRow[], limit = 6): BreakdownGroup[] => {
+export const backendGroups = (
+  rows: readonly WorkspaceRunRow[],
+  limit: number = ui.list.compact,
+): BreakdownGroup[] => {
   const byBackend = new Map<string, WorkspaceRunRow[]>();
   for (const run of rows) {
     const named = runExecutorFacet(run, "backend");

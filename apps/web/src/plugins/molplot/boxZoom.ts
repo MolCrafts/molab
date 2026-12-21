@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * Turning a dragged rectangle into axis ranges.
  *
@@ -35,7 +36,7 @@ export interface BoxRanges {
 }
 
 /** Below this, a drag is a click that wobbled — not a request to zoom. */
-export const MIN_DRAG_PX = 8;
+export const MIN_DRAG_PX = plot.dragThreshold;
 
 export const clampToFrame = (point: PlotPoint, frame: PlotFrame): PlotPoint => ({
   x: Math.min(Math.max(point.x, 0), frame.width),

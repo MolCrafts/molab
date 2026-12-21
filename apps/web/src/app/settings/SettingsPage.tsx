@@ -1,5 +1,6 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { ui } from "@/lib/ui-tokens";
 /**
  * Settings (L11): the editor shows one category — `/settings/<id>` — as a
  * stack of settings, or, while the side bar's search has text (`?q=`), every
@@ -17,7 +18,7 @@ const useStyles = makeStyles({
   page: { height: "100%", overflow: "auto", backgroundColor: tokens.colorNeutralBackground1 },
   content: {
     display: "grid",
-    maxWidth: "48rem",
+    maxWidth: ui.measure.article,
     gap: tokens.spacingVerticalL,
     padding: tokens.spacingHorizontalXL,
   },

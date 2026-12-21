@@ -1,5 +1,6 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 /** Level 2 / Level 3 pieces every Preview body is built from (L12). */
 
 import type { JSX, ReactNode } from "react";
@@ -47,7 +48,7 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     flexWrap: "wrap",
     columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
     paddingLeft: tokens.spacingHorizontalXXL,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -56,11 +57,11 @@ const useLayoutStyles = makeStyles({
   li: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   previewRowLi: {
     display: "flex",
-    height: "24px",
+    height: ui.row.compact,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,

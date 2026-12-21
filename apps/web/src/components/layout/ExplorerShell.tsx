@@ -1,6 +1,6 @@
 import {
+  Body1Strong,
   Button,
-  Caption1Strong,
   Menu,
   MenuDivider,
   MenuItem,
@@ -14,14 +14,15 @@ import {
 } from "@fluentui/react-components";
 import { type ComponentType, Fragment, type ReactNode, type SVGProps } from "react";
 import type { TreeNodeAction } from "@/app/panels/TreeView";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
-  current: { boxShadow: `inset 3px 0 ${tokens.colorBrandStroke1}` },
+  current: { boxShadow: `inset ${ui.marker.accent} 0 ${tokens.colorBrandStroke1}` },
   destination: { display: "grid", justifyItems: "center" },
   // A section kept on the rail but not open yet (Dashboard during the redesign): 38 % ink.
-  unavailable: { opacity: 0.38 },
+  unavailable: { opacity: ui.opacity.disabled },
   rail: {
-    width: "44px",
+    width: ui.row.touch,
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
@@ -105,7 +106,7 @@ export function LeftIconRail({
           aria-pressed={id === activeId && !disabledReason}
           aria-label={label}
           disabledFocusable={Boolean(disabledReason)}
-          icon={<Icon width={20} height={20} />}
+          icon={<Icon width={ui.icon.large} height={ui.icon.large} />}
           onClick={() => onSelect(id)}
           onPointerEnter={disabledReason ? undefined : onIntent}
           onFocus={disabledReason ? undefined : onIntent}
@@ -158,7 +159,7 @@ export function LeftExplorer({
   const column = (
     <div className={mergeClasses(styles.column, className)} data-testid="explorer">
       <header className={styles.header}>
-        <Caption1Strong as="h2">{title}</Caption1Strong>
+        <Body1Strong as="h2">{title}</Body1Strong>
         {actions && <div className={styles.actions}>{actions}</div>}
         {toolbar}
       </header>

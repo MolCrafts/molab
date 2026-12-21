@@ -10,9 +10,9 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-
 import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 import { type AxisDraft, axisDraft } from "./grid";
 
@@ -25,12 +25,12 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     gap: tokens.spacingHorizontalS,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     padding: tokens.spacingHorizontalM,
   },
   legend: {
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -38,14 +38,14 @@ const useLayoutStyles = makeStyles({
   sweepAxesEditorGrid: {
     display: "grid",
     gap: tokens.spacingHorizontalS,
-    "@media (width >= 40rem)": {
-      gridTemplateColumns: "minmax(0,8rem) minmax(0,1fr) auto",
+    [ui.media.regular]: {
+      gridTemplateColumns: `minmax(0,${ui.column.readout}) minmax(0,1fr) auto`,
       alignItems: "flex-end",
     },
   },
   sweepAxesEditorGrid2: {
     display: "grid",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
 });
 

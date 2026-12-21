@@ -1,9 +1,10 @@
 import { Dropdown, Field, makeStyles, Option } from "@fluentui/react-components";
 import { setTextScale, TEXT_SCALES, useTextScale } from "@/lib/ui-scale";
 import { setUiTheme, themeChoices, useThemeChoice } from "@/lib/ui-theme";
+import { ui } from "@/lib/ui-tokens";
 import type { SettingEntry } from "./settingsModel";
 
-const useStyles = makeStyles({ control: { width: "280px", minWidth: "0" } });
+const useStyles = makeStyles({ control: { width: ui.measure.field, minWidth: "0" } });
 
 function ColorTheme({ category }: { category?: string }) {
   const theme = useThemeChoice();

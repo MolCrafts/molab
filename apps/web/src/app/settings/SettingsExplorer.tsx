@@ -1,5 +1,6 @@
 import { Input, makeStyles, Nav, NavItem, tokens } from "@fluentui/react-components";
 import { SearchRegular } from "@fluentui/react-icons";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   search: {
@@ -10,9 +11,9 @@ const useStyles = makeStyles({
   },
   nav: { backgroundColor: "transparent", paddingInline: 0, rowGap: 0 },
   item: {
-    minHeight: "32px",
+    minHeight: ui.row.regular,
     paddingBlock: 0,
-    paddingInlineStart: "36px",
+    paddingInlineStart: ui.row.medium,
     paddingInlineEnd: tokens.spacingHorizontalM,
     borderRadius: 0,
     backgroundColor: "transparent",

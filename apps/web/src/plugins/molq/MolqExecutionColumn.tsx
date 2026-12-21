@@ -5,7 +5,7 @@ import type { ExecutionColumnRenderProps } from "@/plugins/types";
 
 const useLayoutStyles = makeStyles({
   text: {
-    color: "color-mix(in oklab, var(--colorNeutralForeground2) 60%, transparent)",
+    color: tokens.colorNeutralForeground3,
   },
   identifier: {
     fontFamily: tokens.fontFamilyMonospace,
@@ -13,7 +13,7 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
   },
   clusterText: {
-    marginLeft: "4px",
+    marginLeft: tokens.spacingHorizontalXS,
     color: tokens.colorNeutralForeground2,
   },
 });

@@ -7,6 +7,7 @@
  * hands these positions to its graph canvas.
  */
 /** Layout needs only identity, class and links. */
+import { ui } from "@/lib/ui-tokens";
 export interface MapNode {
   id: string;
   cls: string;
@@ -27,14 +28,10 @@ export interface PlacedNode {
   height: number;
 }
 
-export const MAP_SHAPE_SIZE: Record<MapShape, { width: number; height: number }> = {
-  question: { width: 240, height: 124 },
-  card: { width: 224, height: 104 },
-  pill: { width: 264, height: 46 },
-};
+export const MAP_SHAPE_SIZE: Record<MapShape, { width: number; height: number }> = ui.graph.shape;
 const CARDS: ReadonlySet<string> = new Set(["Hypothesis", "Report"]);
-const COLUMN_GAP = 84;
-const ROW_GAP = 22;
+const COLUMN_GAP = ui.graph.columnGap;
+const ROW_GAP = ui.graph.rowGap;
 
 /** Each class of document has its own shape, so the map reads without labels. */
 export function shapeOf(node: MapNode): MapShape {
@@ -73,7 +70,7 @@ const centre = (node: PlacedNode): number => node.y + node.height / 2;
 
 /** The order classes take inside one depth: the reasoning first, then what is told. */
 const CLASS_ORDER = ["Plan", "Hypothesis", "Observation", "Finding", "Report", "Literature"];
-const MAX_ROWS = 6;
+const MAX_ROWS = ui.graph.maxRows;
 const rank = (node: MapNode): number => {
   const at = CLASS_ORDER.indexOf(node.cls);
   return at === -1 ? CLASS_ORDER.length : at;

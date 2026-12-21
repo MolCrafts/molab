@@ -47,6 +47,7 @@ import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { formatRelative } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { useKnowledgeDocs } from "@/plugins/knowledge/useKnowledgeDocs";
 
 const useLayoutStyles = makeStyles({
@@ -62,12 +63,12 @@ const useLayoutStyles = makeStyles({
   identifier: { fontFamily: tokens.fontFamilyMonospace },
   overlay: {
     position: "absolute",
-    width: "1px",
-    height: "1px",
+    width: ui.marker.hairline,
+    height: ui.marker.hairline,
     padding: "0",
-    margin: "-1px",
+    margin: ui.offset.visuallyHidden,
     overflow: "hidden",
-    clipPath: "inset(50%)",
+    clipPath: `inset(${ui.ratio.half})`,
     whiteSpace: "nowrap",
     ...shorthands.borderWidth("0"),
   },
@@ -97,7 +98,11 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorBrandForeground1,
     "&:hover": { textDecorationLine: "underline" },
   },
-  icon: { width: "1rem", height: "1rem", color: tokens.colorNeutralForeground2 },
+  icon: {
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
+    color: tokens.colorNeutralForeground2,
+  },
   column: {
     display: "flex",
     height: "100%",
@@ -110,7 +115,7 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     justifyItems: "start",
     rowGap: tokens.spacingVerticalM,
-    maxWidth: "36rem",
+    maxWidth: ui.measure.text,
     paddingBlock: tokens.spacingVerticalXL,
     paddingInline: tokens.spacingHorizontalXXL,
   },
@@ -341,13 +346,21 @@ export const ProjectViewer = ({
     experiments.length === 0 &&
     (completeness.experimentCount ?? 0) > 0;
   const loadingExperiments = (
-    <WorkbenchOperationState kind="loading" title="Loading experiments…" skeletonRows={3} />
+    <WorkbenchOperationState
+      kind="loading"
+      title="Loading experiments…"
+      skeletonRows={ui.skeleton.compact}
+    />
   );
   const newExperiment = (): void => setNewExperimentOpen(true);
 
   const assetsView =
     assetsQuery.isPending || (needsAuth && assetsQuery.data === undefined) ? (
-      <WorkbenchOperationState kind="loading" title="Loading project assets…" skeletonRows={5} />
+      <WorkbenchOperationState
+        kind="loading"
+        title="Loading project assets…"
+        skeletonRows={ui.skeleton.regular}
+      />
     ) : assetsError ? (
       <ErrorBar sentence="Could not load project assets." detail={assetsError} />
     ) : assets.length === 0 ? (

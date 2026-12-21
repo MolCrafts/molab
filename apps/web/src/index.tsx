@@ -11,7 +11,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { useDocumentTheme } from "@/lib/document-theme";
 import { embedded, mountPath } from "@/lib/mount";
 import { createAppQueryClient } from "@/lib/query-client";
-import { applyUiTheme, useUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
+import { applyUiTheme, useWorkbenchTheme } from "@/lib/ui-theme";
 import { bootPlugins } from "@/plugins/runtime";
 import App from "./App";
 import "./styles/document.css";
@@ -64,7 +64,7 @@ async function enableMocking() {
 
 function WorkbenchRoot() {
   const theme = useWorkbenchTheme();
-  useDocumentTheme(theme, useUiTheme());
+  useDocumentTheme(theme);
   return (
     <FluentProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
@@ -77,6 +77,11 @@ function WorkbenchRoot() {
 }
 
 enableMocking().then(async () => {
+  if (__USE_MOCK__ && window.location.pathname === "/mock") {
+    const { default: Showcase } = await import("../mocks/Showcase");
+    ReactDOM.createRoot(rootElement).render(<Showcase />);
+    return;
+  }
   // Service worker (in dev:mock mode) is now in control of the page —
   // safe to fire plugin discovery without racing MSW activation.
   // Shared views consume published data only, without plugin discovery or

@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * The one spelling of "when": relative ("4m ago"), with the absolute instant
  * in a tooltip. It re-reads the clock while it is on screen, so a live page's
@@ -8,7 +9,7 @@ import { Tooltip } from "@fluentui/react-components";
 import { type JSX, useEffect, useState } from "react";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
-const TICK_MS = 30_000;
+const TICK_MS = ui.timing.clock;
 
 const useClock = (): number => {
   const [now, setNow] = useState(() => Date.now());

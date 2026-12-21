@@ -1,3 +1,5 @@
+import { plot } from "@/lib/chart-tokens";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Specs for the overview's full-width charts: activity (with a time brush), the
 // status mix per group, durations per group, and the run timeline. Same
@@ -25,15 +27,15 @@ const groupAxis = (p: OverviewPalette, limit: number) => ({
   domain: false,
   ticks: false,
   labelFont: p.font,
-  labelFontSize: 12,
+  labelFontSize: plot.font.label,
   labelColor: p.ink,
   labelLimit: limit,
-  labelPadding: 12,
+  labelPadding: plot.inset.large,
 });
 
 // ── Activity ─────────────────────────────────────────────────────────────────
 
-export const ACTIVITY_HEIGHT = 200;
+export const ACTIVITY_HEIGHT = plot.frame.activity;
 
 /**
  * Starts rise above the axis, finishes hang below it stacked by outcome.
@@ -46,7 +48,7 @@ export const activitySpec = (
   asSpec({
     height: ACTIVITY_HEIGHT,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 4, top: 4, bottom: 0 },
+    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: 0 },
     data: { name: "activity" },
     layer: [
       {
@@ -59,15 +61,15 @@ export const activitySpec = (
               encodings: ["x"],
               mark: {
                 fill: p.accent,
-                fillOpacity: 0.1,
+                fillOpacity: plot.brushOpacity,
                 stroke: p.accent,
-                strokeOpacity: 0.6,
-                strokeWidth: 1,
+                strokeOpacity: plot.opacity.secondary,
+                strokeWidth: plot.line.thin,
               },
             },
           },
         ],
-        mark: { type: "rect", cornerRadius: 1 },
+        mark: { type: "rect", cornerRadius: plot.fineRadius },
         encoding: {
           x: {
             field: "start",
@@ -75,11 +77,11 @@ export const activitySpec = (
             scale: { domain: [window.from, window.to] },
             axis: {
               format: clockFormat(window.to - window.from),
-              tickCount: 6,
+              tickCount: plot.axis.dense,
               grid: false,
               domain: false,
               ticks: false,
-              labelPadding: 8,
+              labelPadding: plot.inset.medium,
               labelFlush: true,
             },
           },
@@ -91,18 +93,18 @@ export const activitySpec = (
               // Which side is which: starts rise, finishes hang (L01 decision 4).
               title: "finished ↓   started ↑",
               titleFont: p.font,
-              titleFontSize: 12,
+              titleFontSize: plot.font.label,
               titleFontWeight: "normal",
               titleColor: p.muted,
-              titlePadding: 8,
+              titlePadding: plot.inset.medium,
               labelExpr: "abs(datum.value)",
-              tickCount: 4,
+              tickCount: plot.axis.short,
               tickMinStep: 1,
               grid: true,
-              gridOpacity: 0.6,
+              gridOpacity: plot.opacity.secondary,
               domain: false,
               ticks: false,
-              labelPadding: 8,
+              labelPadding: plot.inset.medium,
             },
           },
           y2: { field: "y1" },
@@ -113,14 +115,22 @@ export const activitySpec = (
             scale: null,
             legend: null,
           },
-          fillOpacity: { condition: { test: "datum.kind === 'started'", value: 0.45 }, value: 1 },
+          fillOpacity: {
+            condition: { test: "datum.kind === 'started'", value: plot.emphasis.partial },
+            value: 1,
+          },
           opacity: emphasis,
           tooltip,
         },
       },
       {
         data: { values: [{}] },
-        mark: { type: "rule", color: p.ink, strokeWidth: 1, opacity: 0.7 },
+        mark: {
+          type: "rule",
+          color: p.ink,
+          strokeWidth: plot.line.thin,
+          opacity: plot.opacity.mark,
+        },
         encoding: { y: { datum: 0 } },
       },
     ],
@@ -129,7 +139,7 @@ export const activitySpec = (
 
 // ── Status mix per group ─────────────────────────────────────────────────────
 
-export const MIX_ROW = 30;
+export const MIX_ROW = plot.row.medium;
 
 /**
  * One normalised bar per group, segments in status order, the group's total and
@@ -140,17 +150,22 @@ export const mixSpec = (p: OverviewPalette, rows: number): VegaLiteSpec => {
     field: "group",
     type: "nominal",
     sort: { field: "gorder", op: "min" },
-    axis: groupAxis(p, 150),
+    axis: groupAxis(p, plot.axis.groupLimit),
   } as const;
   return asSpec({
     height: Math.max(1, rows) * MIX_ROW,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 4, right: 112, top: 0, bottom: 0 },
+    padding: { left: plot.inset.xs, right: plot.gutter.extraWide, top: 0, bottom: 0 },
     data: { name: "mix" },
     layer: [
       {
         params: [hoverParam],
-        mark: { type: "bar", height: 8, cornerRadius: 1, strokeWidth: 1 },
+        mark: {
+          type: "bar",
+          height: plot.bar.thin,
+          cornerRadius: plot.fineRadius,
+          strokeWidth: plot.line.thin,
+        },
         encoding: {
           y,
           x: { field: "count", type: "quantitative", stack: "normalize", axis: null },
@@ -169,7 +184,13 @@ export const mixSpec = (p: OverviewPalette, rows: number): VegaLiteSpec => {
       },
       {
         transform: [{ filter: "datum.sorder === 0" }],
-        mark: { type: "text", align: "left", baseline: "middle", dx: 12, fontSize: 12 },
+        mark: {
+          type: "text",
+          align: "left",
+          baseline: "middle",
+          dx: plot.inset.large,
+          fontSize: plot.font.label,
+        },
         encoding: {
           y,
           x: { datum: 1 },
@@ -183,7 +204,7 @@ export const mixSpec = (p: OverviewPalette, rows: number): VegaLiteSpec => {
   });
 };
 
-export const STATUS_BAR_HEIGHT = 14;
+export const STATUS_BAR_HEIGHT = plot.bar.regular;
 
 /**
  * One group's status composition as a single stacked bar, for a Preview-width
@@ -196,7 +217,7 @@ export const statusBarSpec = (p: OverviewPalette): VegaLiteSpec =>
     autosize: { type: "fit", contains: "padding" },
     padding: 0,
     data: { name: "mix" },
-    mark: { type: "bar", height: STATUS_BAR_HEIGHT, strokeWidth: 1 },
+    mark: { type: "bar", height: STATUS_BAR_HEIGHT, strokeWidth: plot.line.thin },
     encoding: {
       x: { field: "count", type: "quantitative", stack: "normalize", axis: null },
       order: { field: "sorder" },
@@ -219,7 +240,7 @@ export const statusBarSpec = (p: OverviewPalette): VegaLiteSpec =>
 
 // ── Durations per group ──────────────────────────────────────────────────────
 
-export const DURATION_ROW = 44;
+export const DURATION_ROW = plot.row.large;
 
 /**
  * Every finished run is a dot on a shared duration axis; the band is the middle
@@ -238,17 +259,17 @@ export const durationSpec = (
       values: axis.ticks,
       labelExpr: durationExpr("datum.value"),
       grid: true,
-      gridOpacity: 0.6,
+      gridOpacity: plot.opacity.secondary,
       domain: false,
       ticks: false,
-      labelPadding: 8,
+      labelPadding: plot.inset.medium,
     },
   } as const;
   const y = {
     type: "quantitative",
     scale: { domain: [groups.length - 0.5, -0.5], nice: false, zero: false },
     axis: {
-      ...groupAxis(p, 150),
+      ...groupAxis(p, plot.axis.groupLimit),
       values: groups.map((_, index) => index),
       labelExpr: `${JSON.stringify(groups)}[datum.value]`,
       grid: false,
@@ -263,7 +284,7 @@ export const durationSpec = (
   return asSpec({
     height: Math.max(1, groups.length) * DURATION_ROW,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 4, right: 8, top: 0, bottom: 0 },
+    padding: { left: plot.inset.xs, right: plot.inset.medium, top: 0, bottom: 0 },
     data: { name: "durations" },
     layer: [
       {
@@ -271,7 +292,13 @@ export const durationSpec = (
           { op: "q1", as: "q1" },
           { op: "q3", as: "q3" },
         ]),
-        mark: { type: "bar", height: 14, cornerRadius: 2, color: p.rule, opacity: 0.7 },
+        mark: {
+          type: "bar",
+          height: plot.bar.regular,
+          cornerRadius: plot.mark.radius,
+          color: p.rule,
+          opacity: plot.opacity.mark,
+        },
         encoding: { y: { ...y, field: "gorder" }, x: { ...x, field: "q1" }, x2: { field: "q3" } },
       },
       {
@@ -282,12 +309,18 @@ export const durationSpec = (
             as: "tip",
           },
         ],
-        mark: { type: "tick", thickness: 2, size: 22, color: p.ink },
+        mark: { type: "tick", thickness: plot.line.strong, size: plot.mark.point, color: p.ink },
         encoding: { y: { ...y, field: "gorder" }, x: { ...x, field: "median" }, tooltip },
       },
       {
         params: [hoverParam],
-        mark: { type: "point", filled: true, size: 52, strokeWidth: 1.5, stroke: p.ground },
+        mark: {
+          type: "point",
+          filled: true,
+          size: plot.mark.active,
+          strokeWidth: plot.line.regular,
+          stroke: p.ground,
+        },
         encoding: {
           y: { ...y, field: "row" },
           x: { ...x, field: "seconds" },
@@ -303,9 +336,9 @@ export const durationSpec = (
 
 // ── Counts per category ──────────────────────────────────────────────────────
 
-export const BAR_ROW = 28;
+export const BAR_ROW = plot.row.regular;
 /** Column pitch of a vertical bar chart: one category, its bar and its gutter. */
-export const BAR_STEP = 56;
+export const BAR_STEP = plot.row.step;
 
 /**
  * One bar per category, in the accent (a magnitude, not a status). Vertical
@@ -324,13 +357,13 @@ export const barsSpec = (
     type: "nominal",
     sort: { field: "order", op: "min" },
     axis: horizontal
-      ? groupAxis(p, 180)
+      ? groupAxis(p, plot.axis.limit)
       : {
           title: null,
           domain: false,
           ticks: false,
           labelAngle: 0,
-          labelPadding: 8,
+          labelPadding: plot.inset.medium,
           labelFont: MONO_FONT,
         },
   } as const;
@@ -341,20 +374,25 @@ export const barsSpec = (
       ? null
       : {
           labelExpr: valueExpr,
-          tickCount: 3,
+          tickCount: plot.axis.few,
           grid: true,
-          gridOpacity: 0.6,
+          gridOpacity: plot.opacity.secondary,
           domain: false,
           ticks: false,
-          labelPadding: 8,
+          labelPadding: plot.inset.medium,
         },
   } as const;
   return asSpec({
-    height: horizontal ? Math.max(1, rows) * BAR_ROW : 180,
+    height: horizontal ? Math.max(1, rows) * BAR_ROW : plot.frame.vertical,
     // A vertical series is laid out by step, not stretched: two versions stay two columns.
     ...(horizontal ? {} : { width: { step: BAR_STEP } }),
     autosize: horizontal ? { type: "fit", contains: "padding" } : { type: "pad" },
-    padding: { left: 4, right: horizontal ? 72 : 8, top: 4, bottom: 0 },
+    padding: {
+      left: plot.inset.xs,
+      right: horizontal ? plot.gutter.medium : plot.inset.medium,
+      top: plot.inset.xs,
+      bottom: 0,
+    },
     data: { name: "bars" },
     layer: [
       {
@@ -362,8 +400,8 @@ export const barsSpec = (
         mark: {
           type: "bar",
           color: p.accent,
-          cornerRadius: 2,
-          ...(horizontal ? { height: 10 } : { width: { band: 0.6 } }),
+          cornerRadius: plot.mark.radius,
+          ...(horizontal ? { height: plot.bar.small } : { width: { band: 0.6 } }),
         },
         encoding: {
           ...(horizontal ? { y: category, x: magnitude } : { x: category, y: magnitude }),
@@ -374,7 +412,13 @@ export const barsSpec = (
       ...(horizontal
         ? [
             {
-              mark: { type: "text", align: "left", baseline: "middle", dx: 8, fontSize: 12 },
+              mark: {
+                type: "text",
+                align: "left",
+                baseline: "middle",
+                dx: plot.inset.medium,
+                fontSize: plot.font.label,
+              },
               encoding: {
                 y: category,
                 x: magnitude,
@@ -392,9 +436,9 @@ export const barsSpec = (
 
 // ── Tasks on a clock ─────────────────────────────────────────────────────────
 
-export const CLOCK_ROW = 24;
+export const CLOCK_ROW = plot.row.compact;
 /** What the time axis takes below the rows (label + padding). */
-export const CLOCK_AXIS = 18;
+export const CLOCK_AXIS = plot.row.axis;
 
 /**
  * One attempt's tasks on its clock (L04): neutral bars, the status only as a
@@ -419,28 +463,28 @@ export const taskClockSpec = (
     axis: {
       orient: "bottom",
       format: clockFormat(window.to - window.from),
-      tickCount: 5,
+      tickCount: plot.axis.regular,
       labelOverlap: "greedy",
-      labelSeparation: 12,
+      labelSeparation: plot.inset.large,
       labelFlush: true,
       grid: true,
-      gridOpacity: 0.5,
+      gridOpacity: plot.opacity.grid,
       domain: false,
       ticks: false,
-      labelPadding: 8,
+      labelPadding: plot.inset.medium,
     },
   } as const;
   return asSpec({
     height: Math.max(1, rows) * CLOCK_ROW,
     autosize: { type: "fit", contains: "padding" },
     // Fit takes the axis out of the height it is given (rows + CLOCK_AXIS), leaving 24px a row.
-    padding: { left: 0, right: 48, top: 0, bottom: 0 },
+    padding: { left: 0, right: plot.gutter.small, top: 0, bottom: 0 },
     data: { name: "tasks" },
     layer: [
       {
         params: [hoverParam],
         transform: [{ filter: "datum.bar" }],
-        mark: { type: "bar", height: 8, cornerRadius: 1 },
+        mark: { type: "bar", height: plot.bar.thin, cornerRadius: plot.fineRadius },
         encoding: {
           y,
           x: { ...x, field: "start" },
@@ -449,14 +493,22 @@ export const taskClockSpec = (
             condition: { test: "datum.live", value: p.status.running },
             value: p.muted,
           },
-          fillOpacity: { condition: { test: "datum.live", value: 0.9 }, value: 0.45 },
+          fillOpacity: {
+            condition: { test: "datum.live", value: plot.emphasis.live },
+            value: plot.emphasis.partial,
+          },
           opacity: emphasis,
           tooltip,
         },
       },
       {
         transform: [{ filter: "datum.bar && datum.mark" }],
-        mark: { type: "tick", orient: "vertical", thickness: 2, size: 14 },
+        mark: {
+          type: "tick",
+          orient: "vertical",
+          thickness: plot.line.strong,
+          size: plot.mark.small,
+        },
         encoding: {
           y,
           x: { ...x, field: "end" },
@@ -466,7 +518,13 @@ export const taskClockSpec = (
       },
       {
         transform: [{ filter: "!datum.bar" }],
-        mark: { type: "text", align: "left", baseline: "middle", dx: 6, fontSize: 12 },
+        mark: {
+          type: "text",
+          align: "left",
+          baseline: "middle",
+          dx: plot.inset.small,
+          fontSize: plot.font.label,
+        },
         encoding: {
           y,
           x: { ...x, field: "anchor" },
@@ -481,7 +539,7 @@ export const taskClockSpec = (
 
 // ── One run among its siblings, on the swept axis ────────────────────────────
 
-export const SWEEP_HEIGHT = 168;
+export const SWEEP_HEIGHT = plot.frame.sweep;
 
 /**
  * The experiment's key result along its swept parameter (L04): one line per
@@ -509,8 +567,8 @@ export const sweepSpec = (
       domain: false,
       ticks: false,
       grid: true,
-      gridOpacity: 0.5,
-      labelPadding: 8,
+      gridOpacity: plot.opacity.grid,
+      labelPadding: plot.inset.medium,
     },
   } as const;
   const y = {
@@ -522,35 +580,40 @@ export const sweepSpec = (
         axis.log || axis.small
           ? "datum.value == 0 ? '0' : format(datum.value, '.1~e')"
           : "format(datum.value, '~g')",
-      tickCount: 3,
+      tickCount: plot.axis.few,
       grid: true,
-      gridOpacity: 0.5,
+      gridOpacity: plot.opacity.grid,
       domain: false,
       ticks: false,
-      labelPadding: 6,
+      labelPadding: plot.inset.small,
     },
   } as const;
   return asSpec({
     height: SWEEP_HEIGHT,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 96, top: 12, bottom: 0 },
+    padding: { left: 0, right: plot.gutter.wide, top: plot.inset.large, bottom: 0 },
     data: { name: "points" },
     layer: [
       {
         transform: [{ filter: "datum.y != null && !datum.own" }],
-        mark: { type: "line", strokeWidth: 1, color: p.muted, opacity: 0.55 },
+        mark: {
+          type: "line",
+          strokeWidth: plot.line.thin,
+          color: p.muted,
+          opacity: plot.opacity.guide,
+        },
         encoding: { x, y, detail: { field: "series" } },
       },
       {
         transform: [{ filter: "datum.y != null && datum.own" }],
-        mark: { type: "line", strokeWidth: 2, color: p.accent },
+        mark: { type: "line", strokeWidth: plot.line.strong, color: p.accent },
         // One line per series: on an experiment's chart every series is "own".
         encoding: { x, y, detail: { field: "series" } },
       },
       {
         params: [hoverParam],
         transform: [{ filter: "datum.y != null && !datum.self" }],
-        mark: { type: "point", filled: true, size: 28 },
+        mark: { type: "point", filled: true, size: plot.mark.sample },
         encoding: {
           x,
           y,
@@ -561,7 +624,13 @@ export const sweepSpec = (
       },
       {
         transform: [{ filter: "datum.self" }],
-        mark: { type: "point", filled: true, size: 110, strokeWidth: 2.5, stroke: p.ink },
+        mark: {
+          type: "point",
+          filled: true,
+          size: plot.mark.selected,
+          strokeWidth: plot.line.bold,
+          stroke: p.ink,
+        },
         encoding: {
           x,
           y,
@@ -575,8 +644,8 @@ export const sweepSpec = (
           type: "text",
           align: "left",
           baseline: "middle",
-          dx: 8,
-          fontSize: 12,
+          dx: plot.inset.medium,
+          fontSize: plot.font.label,
           font: MONO_FONT,
         },
         encoding: {
@@ -593,7 +662,7 @@ export const sweepSpec = (
 
 // ── One result across compared runs ─────────────────────────────────────────
 
-export const COMPARE_ROW = 28;
+export const COMPARE_ROW = plot.row.regular;
 
 /**
  * One result per compared run (L05-5): a bar per run on one axis — log when it
@@ -610,7 +679,11 @@ export const compareBarsSpec = (
     field: "label",
     type: "nominal",
     sort: { field: "order", op: "min" },
-    axis: { ...groupAxis(p, 240), labelFont: MONO_FONT, labelFontSize: 12 },
+    axis: {
+      ...groupAxis(p, plot.axis.longLimit),
+      labelFont: MONO_FONT,
+      labelFontSize: plot.font.label,
+    },
   } as const;
   const x = {
     type: "quantitative",
@@ -620,24 +693,29 @@ export const compareBarsSpec = (
         axis.log || Math.abs(axis.domain[1]) < 1e-2
           ? "datum.value == 0 ? '0' : format(datum.value, '.1~e')"
           : "format(datum.value, '~g')",
-      tickCount: 4,
+      tickCount: plot.axis.short,
       grid: true,
-      gridOpacity: 0.5,
+      gridOpacity: plot.opacity.grid,
       domain: false,
       ticks: false,
-      labelPadding: 6,
+      labelPadding: plot.inset.small,
     },
   } as const;
   return asSpec({
     height: Math.max(1, rows) * COMPARE_ROW,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 80, top: 4, bottom: 0 },
+    padding: { left: 0, right: plot.gutter.large, top: plot.inset.xs, bottom: 0 },
     data: { name: "bars" },
     layer: [
       {
         params: [hoverParam],
         transform: [{ filter: "datum.value != null" }],
-        mark: { type: "bar", height: 10, cornerRadius: 1, color: p.accent },
+        mark: {
+          type: "bar",
+          height: plot.bar.small,
+          cornerRadius: plot.fineRadius,
+          color: p.accent,
+        },
         encoding: {
           y,
           x: { ...x, field: "value" },
@@ -652,8 +730,8 @@ export const compareBarsSpec = (
           type: "text",
           align: "left",
           baseline: "middle",
-          dx: 6,
-          fontSize: 12,
+          dx: plot.inset.small,
+          fontSize: plot.font.label,
           font: MONO_FONT,
           color: p.ink,
         },
@@ -661,7 +739,13 @@ export const compareBarsSpec = (
       },
       {
         transform: [{ filter: "datum.value == null" }],
-        mark: { type: "text", align: "left", baseline: "middle", dx: 4, fontSize: 12 },
+        mark: {
+          type: "text",
+          align: "left",
+          baseline: "middle",
+          dx: plot.inset.xs,
+          fontSize: plot.font.label,
+        },
         encoding: {
           y,
           x: { ...x, datum: axis.domain[0] },
@@ -674,7 +758,12 @@ export const compareBarsSpec = (
         : [
             {
               data: { values: [{}] },
-              mark: { type: "rule", strokeDash: [3, 3], color: p.ink, opacity: 0.6 },
+              mark: {
+                type: "rule",
+                strokeDash: plot.dash.guide,
+                color: p.ink,
+                opacity: plot.opacity.secondary,
+              },
               encoding: { x: { ...x, datum: axis.baseline } },
             },
           ]),

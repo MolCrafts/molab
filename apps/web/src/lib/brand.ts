@@ -20,38 +20,8 @@ const teal: BrandVariants = {
 };
 
 export const light = createLightTheme(teal);
-/**
- * Dark surfaces, two levels: chrome (title bar, explorer, tab strip, status strip) on
- * Background2/3 one step below the content and raised surfaces on Background1. Fluent's
- * default ramp gives the chrome three greys (#1f1f1f, #141414) around a pale #292929
- * content; here the chrome is one #181818 and the content #1f1f1f, separators are quiet
- * and body text is off-white.
- */
-const darkNeutrals = {
-  colorNeutralBackground1: "#1f1f1f",
-  colorNeutralBackground1Hover: "#2a2a2a",
-  colorNeutralBackground1Pressed: "#252525",
-  colorNeutralBackground1Selected: "#2d2d2d",
-  colorNeutralBackground2: "#181818",
-  colorNeutralBackground2Hover: "#242424",
-  colorNeutralBackground2Pressed: "#1f1f1f",
-  colorNeutralBackground2Selected: "#2a2a2a",
-  colorNeutralBackground3: "#181818",
-  colorNeutralBackground3Hover: "#242424",
-  colorNeutralBackground3Pressed: "#1f1f1f",
-  colorNeutralBackground3Selected: "#2a2a2a",
-  colorNeutralForeground1: "#ececec",
-  colorNeutralForeground1Hover: "#ffffff",
-  colorNeutralForeground1Pressed: "#ffffff",
-  colorNeutralForeground1Selected: "#ffffff",
-  colorNeutralForeground2: "#cccccc",
-  colorNeutralStroke2: "#333333",
-  colorNeutralStroke3: "#2b2b2b",
-};
-
 export const dark = {
   ...createDarkTheme(teal),
-  ...darkNeutrals,
   colorBrandForeground1: teal[120],
   colorBrandForeground2: teal[130],
   colorBrandForeground2Hover: teal[140],

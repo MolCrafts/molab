@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 /** Viewport width (px) at and above which the desktop 3-pane shell is used. */
-export const MOBILE_BREAKPOINT = 768;
+export const MOBILE_BREAKPOINT = ui.viewportPx.medium;
 
 /**
  * Track whether the viewport is narrower than `breakpoint` (default 768px).

@@ -43,6 +43,7 @@ import {
   formatRelative,
   parseInstant,
 } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { runExecutorFacet, runLatestFinishedAt, runPresentationStatus } from "./projections";
 import { runLabel } from "./runTitle";
 import type { WorkspaceRunRow } from "./types";
@@ -58,41 +59,44 @@ const useLayoutStyles = makeStyles({
   thead: {
     position: "sticky",
     top: "0",
-    zIndex: "10",
+    zIndex: ui.layer.sticky,
     backgroundColor: tokens.colorNeutralBackground1,
   },
   th: {
     ...resultTableLayout.compact,
-    height: "2.25rem",
+    height: ui.row.medium,
     paddingInline: tokens.spacingHorizontalS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontWeight: tokens.fontWeightSemibold,
     color: tokens.colorNeutralForeground1,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
-  check: { width: "1%", paddingInline: tokens.spacingHorizontalXS },
+  check: { width: ui.ratio.fit, paddingInline: tokens.spacingHorizontalXS },
   description: resultTableLayout.description,
   numericHeading: resultTableLayout.numericHeading,
   tr: {
-    height: "2.25rem",
+    height: ui.row.medium,
     cursor: "default",
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     "&:hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
-    "&:focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "-2px" },
+    "&:focus-visible": {
+      outline: `${ui.marker.rule} solid ${tokens.colorStrokeFocus2}`,
+      outlineOffset: `calc(-1 * ${ui.marker.rule})`,
+    },
     "&:hover .runs-row-menu, &:focus-within .runs-row-menu": { opacity: 1 },
   },
   selected: {
     backgroundColor: tokens.colorNeutralBackground1Selected,
     "&:hover": { backgroundColor: tokens.colorNeutralBackground1Selected },
   },
-  previewed: { boxShadow: `inset 2px 0 0 ${tokens.colorBrandStroke1}` },
+  previewed: { boxShadow: `inset ${ui.marker.rule} 0 0 ${tokens.colorBrandStroke1}` },
   td: { paddingInline: tokens.spacingHorizontalS, whiteSpace: "nowrap" },
-  wide: { minWidth: "8rem" },
+  wide: { minWidth: ui.column.readout },
   numeric: { ...resultTableLayout.numeric, paddingInline: tokens.spacingHorizontalS },
   run: {
     ...resultTableLayout.description,
@@ -118,13 +122,13 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  menuCell: { width: "1%", paddingInline: tokens.spacingHorizontalXS },
+  menuCell: { width: ui.ratio.fit, paddingInline: tokens.spacingHorizontalXS },
   menuButton: {
     opacity: 0,
     "&:focus-visible": { opacity: 1 },
     '&[aria-expanded="true"]': { opacity: 1 },
   },
-  skeletonBar: { height: "12px" },
+  skeletonBar: { height: ui.glyph.tiny },
 });
 
 /** A run's key across served workspaces. */
@@ -259,7 +263,7 @@ const HEADERS: readonly { column: Column; label: string; numeric?: boolean }[] =
   { column: "id", label: "Run id" },
 ];
 
-const SKELETON_ROWS = 5;
+const SKELETON_ROWS = ui.skeleton.regular;
 
 export const WorkspaceRunsTable = ({
   runs,
@@ -467,7 +471,7 @@ export const WorkspaceRunsTable = ({
               <TableRow key={index} className={styles.tr} aria-hidden>
                 <TableCell className={styles.check}>
                   <Skeleton>
-                    <SkeletonItem shape="square" size={16} />
+                    <SkeletonItem shape="square" size={ui.icon.regular} />
                   </Skeleton>
                 </TableCell>
                 {headers.map((header) => (
@@ -476,7 +480,10 @@ export const WorkspaceRunsTable = ({
                       <SkeletonItem
                         className={styles.skeletonBar}
                         style={{
-                          width: header.column === "run" ? `${40 + ((index * 13) % 30)}%` : "4rem",
+                          width:
+                            header.column === "run"
+                              ? `${40 + ((index * 13) % 30)}%`
+                              : ui.column.short,
                         }}
                       />
                     </Skeleton>

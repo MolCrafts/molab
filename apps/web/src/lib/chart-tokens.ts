@@ -11,6 +11,8 @@
  * #1f1f1f, only raises their contrast).
  */
 
+export const METRIC_ASPECT_RATIO = 4 / 3;
+
 export type ChartMode = "light" | "dark";
 
 /** The one colour of a single-series chart. */
@@ -123,3 +125,101 @@ export const dataColorFor = (color: string, mode: ChartMode): string =>
 
 /** Opacity of a ±sd band behind its line. */
 export const BAND_OPACITY = 0.2;
+
+// Vega, SVG and canvas APIs consume numbers in CSS pixels.
+export const plot = {
+  font: { label: 12 },
+  dash: { short: [2, 2], guide: [3, 3] },
+  seriesDashes: [
+    [1, 0],
+    [4, 3],
+    [1, 3],
+    [6, 2, 1, 2],
+  ],
+  relation: {
+    near: 6,
+    far: 12,
+    solid: "none",
+    long: "7 3",
+    mixed: "7 3 2 3",
+    short: "3 3",
+    dots: "2 5",
+  },
+  layout: {
+    laneGap: 0.018,
+    denseGap: 0.014,
+    laneStep: 0.1,
+    labelGap: 0.2,
+    bucketGap: 0.14,
+    margin: 0.1,
+  },
+  brushOpacity: 0.1,
+  fineRadius: 1,
+  crossAngle: 45,
+  gutter: { tiny: 36, small: 48, medium: 72, large: 80, wide: 96, extraWide: 112 },
+  instrument: { minimum: 88, header: 36 },
+  swatch: { width: 16, height: 10, band: 6, arrowWidth: 28, arrowHeight: 14, radius: 2.25 },
+  ticks: { angle: 0.008, offset: 3, major: 9, minor: 6, minimumAngle: 0.01 },
+  emphasis: {
+    faded: 0.3,
+    receded: 0.32,
+    dim: 0.4,
+    live: 0.9,
+    partial: 0.45,
+    range: 0.22,
+    raw: 0.25,
+  },
+  axis: {
+    groupLimit: 150,
+    longLimit: 240,
+    compactLimit: 140,
+    limit: 180,
+    few: 3,
+    short: 4,
+    regular: 5,
+    dense: 6,
+  },
+  inset: { xs: 4, small: 6, medium: 8, large: 12 },
+  line: { thin: 1, fine: 1.25, regular: 1.5, strong: 2, bold: 2.5, heavy: 3 },
+  opacity: { grid: 0.5, guide: 0.55, secondary: 0.6, mark: 0.7 },
+  mark: {
+    radius: 2,
+    small: 14,
+    tick: 20,
+    point: 22,
+    dot: 24,
+    sample: 28,
+    active: 52,
+    focus: 60,
+    cross: 72,
+    selected: 110,
+  },
+  bar: {
+    thin: 8,
+    small: 10,
+    medium: 12,
+    regular: 14,
+    inner: 0.28,
+    compact: 0.2,
+    loose: 0.35,
+    outer: 0.12,
+    single: 1.15,
+  },
+  frame: {
+    compact: 320,
+    regular: 360,
+    short: 128,
+    medium: 160,
+    vertical: 180,
+    activity: 200,
+    sweep: 168,
+    sparkline: 56,
+    axis: 24,
+    axisWithTitle: 28,
+  },
+  row: { compact: 24, regular: 28, medium: 30, large: 44, step: 56, axis: 18 },
+  meter: { height: 34, step: 15, range: 30 },
+  dial: { width: 80, height: 80, cx: 40, cy: 40, outer: 34, inner: 27 },
+  arcGap: 0.035,
+  dragThreshold: 8,
+} as const;

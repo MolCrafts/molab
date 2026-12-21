@@ -1,21 +1,15 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Layout shared by the experiment tabs: the page inset, section headings
- * (14 / semibold, a muted 12 caption beside), hairline lists, muted text and
+ * with a muted caption, hairline lists, muted text and
  * job ids in muted monospace. Fluent tokens only; no cards, no grey panels.
  */
+
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 
 export const useExperimentLayout = makeStyles({
-  page: {
-    boxSizing: "border-box",
-    height: "100%",
-    minHeight: "0",
-    overflow: "auto",
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalL,
-    backgroundColor: tokens.colorNeutralBackground1,
-    color: tokens.colorNeutralForeground1,
-  },
+  page: workbenchLayout.entityTab,
   stack: {
     display: "flex",
     flexDirection: "column",
@@ -27,17 +21,14 @@ export const useExperimentLayout = makeStyles({
     display: "flex",
     alignItems: "baseline",
     gap: tokens.spacingHorizontalS,
-    margin: "0",
-    minHeight: "32px",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
+    minHeight: ui.row.regular,
+    ...workbenchLayout.sectionTitle,
   },
   headingRow: {
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
-    minHeight: "32px",
+    minHeight: ui.row.regular,
   },
   caption: {
     fontSize: tokens.fontSizeBase200,
@@ -60,15 +51,15 @@ export const useExperimentLayout = makeStyles({
     listStyle: "none",
     margin: "0",
     padding: "0",
-    ...shorthands.borderTop("1px", "solid", tokens.colorNeutralStroke2),
+    ...shorthands.borderTop(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
   },
   row: {
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    minHeight: "34px",
+    minHeight: ui.row.regular,
     paddingBlock: tokens.spacingVerticalXS,
-    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     minWidth: "0",

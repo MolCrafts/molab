@@ -1,4 +1,5 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /**
  * Sign in (L15): the molab mark, "Sign in to <host>", two fields, one
  * full-width button that says what it does, the server's message under the
@@ -23,18 +24,18 @@ import { ProductMark } from "@/app/shell/ProductMark";
 
 const useStyles = makeStyles({
   bar: {
-    height: "40px",
+    height: ui.row.large,
     display: "flex",
     alignItems: "center",
     paddingInline: tokens.spacingHorizontalM,
   },
   page: {
     display: "grid",
-    minHeight: "calc(100dvh - 40px)",
+    minHeight: `calc(${ui.viewport.height} - ${ui.row.large})`,
     placeItems: "center",
     padding: tokens.spacingHorizontalL,
   },
-  form: { display: "grid", width: "min(100%, 24rem)", gap: tokens.spacingVerticalL },
+  form: { display: "grid", width: `min(100%, ${ui.measure.form})`, gap: tokens.spacingVerticalL },
   fields: { display: "grid", gap: tokens.spacingVerticalM },
 });
 

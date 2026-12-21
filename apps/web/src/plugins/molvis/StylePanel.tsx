@@ -14,6 +14,7 @@ import {
   Switch,
   tokens,
 } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 import {
   type ColourBy,
@@ -36,7 +37,7 @@ const useLayoutStyles = makeStyles({
     flex: "1",
   },
   identifier: {
-    width: "32px",
+    width: ui.row.regular,
     flex: "none",
     textAlign: "right",
     fontFamily: tokens.fontFamilyMonospace,

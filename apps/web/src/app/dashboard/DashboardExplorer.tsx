@@ -19,6 +19,7 @@ import type { WorkspaceRunRow } from "@/app/runs/types";
 import { useWorkspaceRuns } from "@/app/runs/useWorkspaceRuns";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   list: { margin: 0, padding: 0, listStyleType: "none" },
@@ -27,8 +28,8 @@ const useLayoutStyles = makeStyles({
     width: "100%",
     paddingBlock: tokens.spacingVerticalXS,
     alignItems: "center",
-    gap: "4px",
-    paddingInline: "4px",
+    gap: tokens.spacingHorizontalXS,
+    paddingInline: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontWeight: tokens.fontWeightMedium,
@@ -38,33 +39,34 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   chevron: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   detail: {
     flex: "1",
     textAlign: "left",
   },
   sectionDetail: {
-    minWidth: "16px",
+    minWidth: ui.glyph.regular,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     textAlign: "center",
     fontVariantNumeric: "tabular-nums",
   },
   caption: {
     paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
   runListRow: {
+    maxWidth: "none",
     display: "flex",
     width: "100%",
     paddingBlock: tokens.spacingVerticalXS,
@@ -81,7 +83,7 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   button: {
@@ -89,15 +91,12 @@ const useLayoutStyles = makeStyles({
   },
   names: {
     flex: 1,
-    display: "flex",
+    display: "grid",
     minWidth: 0,
-    gap: tokens.spacingHorizontalXS,
-    alignItems: "baseline",
     whiteSpace: "nowrap",
-    overflow: "hidden",
+    fontWeight: tokens.fontWeightRegular,
   },
   identifier: {
-    flex: "1 1 50%",
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -105,7 +104,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   context: {
-    flex: "1 1 50%",
+    lineHeight: tokens.lineHeightBase200,
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -113,12 +112,12 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
   },
   leftExplorer: {
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
   },
 });
 
 /** Rows a list shows before “n more” opens the rest in Runs. */
-export const LIST_LIMIT = 12;
+export const LIST_LIMIT = ui.list.regular;
 
 const targetOf = (run: WorkspaceRunRow): PreviewTarget => ({
   kind: "run",

@@ -10,8 +10,8 @@ import {
   Switch,
   tokens,
 } from "@fluentui/react-components";
-
 import type { JSX } from "react";
+import { ui } from "@/lib/ui-tokens";
 import type { MolplotStyle, XAxis, YAxis } from "./panel-data";
 import type { ScalarNotation } from "./scalar-format";
 
@@ -21,7 +21,7 @@ const useLayoutStyles = makeStyles({
     flex: "1",
   },
   spikeThresholdInSigma: {
-    width: "48px",
+    width: ui.row.spacious,
     fontFamily: tokens.fontFamilyMonospace,
   },
 });

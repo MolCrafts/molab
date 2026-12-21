@@ -1,4 +1,5 @@
 import { Button, makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The workflow as a list (Figma L06-8, decision 8): on a phone the canvas is
@@ -18,24 +19,24 @@ const useLayoutStyles = makeStyles({
   },
   li: {
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   row: {
     display: "flex",
-    minHeight: "48px",
+    minHeight: ui.row.spacious,
     width: "100%",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     textAlign: "left",
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flexShrink: "0",
     color: tokens.colorNeutralForeground2,
   },

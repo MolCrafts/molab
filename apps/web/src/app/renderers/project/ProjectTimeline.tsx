@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Project · Overview · Timeline (frame 211:6742): local time, one lane per run,
  * grouped by experiment. Each attempt is a bar in its run's status colour
@@ -6,15 +7,17 @@
  * closes the window; the legend lists only the statuses drawn. Experiments
  * without runs share one row at the bottom.
  */
+
 import { Link, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import type { ProjectTimeline as Timeline } from "@/app/renderers/project/overviewModel";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { type StatusKey, statusColor, statusWord } from "@/app/status/vocabulary";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDate, formatDateTime } from "@/lib/format";
 
-const LANE_PX = 14;
+const laneHeight = `calc(${tokens.lineHeightBase200} + ${tokens.spacingVerticalS})`;
 
 const useStyles = makeStyles({
   root: { display: "grid", minWidth: 0 },
@@ -27,12 +30,7 @@ const useStyles = makeStyles({
     paddingBlockEnd: tokens.spacingVerticalS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
-  title: {
-    margin: 0,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
+  title: workbenchLayout.sectionTitle,
   muted: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -54,7 +52,7 @@ const useStyles = makeStyles({
   body: {
     position: "relative",
     display: "grid",
-    gridTemplateColumns: "minmax(12rem, 20rem) minmax(0, 1fr)",
+    gridTemplateColumns: `minmax(${ui.column.description}, ${ui.measure.tile}) minmax(0, 1fr)`,
   },
   group: {
     gridColumn: "1 / -1",
@@ -68,7 +66,7 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    minHeight: "20px",
+    minHeight: ui.glyph.large,
   },
   groupName: {
     color: tokens.colorNeutralForeground1,
@@ -85,14 +83,14 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     fontVariantNumeric: "tabular-nums",
-    "& svg": { width: "12px", height: "12px" },
+    "& svg": { width: ui.glyph.tiny, height: ui.glyph.tiny },
   },
   laneLabel: {
     display: "flex",
     alignItems: "baseline",
     gap: tokens.spacingHorizontalXS,
     minWidth: 0,
-    height: `${LANE_PX}px`,
+    height: laneHeight,
     padding: 0,
     paddingInlineStart: tokens.spacingHorizontalM,
     cursor: "pointer",
@@ -100,11 +98,14 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
     fontFamily: tokens.fontFamilyBase,
     fontSize: tokens.fontSizeBase200,
-    lineHeight: `${LANE_PX}px`,
+    lineHeight: laneHeight,
     whiteSpace: "nowrap",
     overflow: "hidden",
     "&:hover": { textDecorationLine: "underline" },
-    "&:focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "-2px" },
+    "&:focus-visible": {
+      outline: `${ui.marker.rule} solid ${tokens.colorStrokeFocus2}`,
+      outlineOffset: `calc(-1 * ${ui.marker.rule})`,
+    },
   },
   laneText: { overflow: "hidden", textOverflow: "ellipsis" },
   job: {
@@ -112,26 +113,29 @@ const useStyles = makeStyles({
     fontFamily: tokens.fontFamilyMonospace,
     color: tokens.colorNeutralForeground3,
   },
-  track: { position: "relative", height: `${LANE_PX}px` },
+  track: { position: "relative", height: laneHeight },
   bar: {
     position: "absolute",
-    top: "4px",
-    height: "6px",
-    minWidth: "3px",
+    top: ui.ratio.half,
+    transform: `translateY(${ui.offset.center})`,
+    height: ui.marker.small,
+    minWidth: ui.marker.accent,
     boxSizing: "border-box",
   },
   joint: {
     position: "absolute",
-    top: "7px",
+    top: ui.ratio.half,
+    transform: `translateY(${ui.offset.center})`,
     height: tokens.strokeWidthThin,
     backgroundColor: tokens.colorNeutralStroke1,
   },
   end: {
     position: "absolute",
-    top: "1px",
+    top: ui.ratio.half,
+    transform: `translateY(${ui.offset.center})`,
     display: "inline-flex",
-    marginInlineStart: "3px",
-    "& svg": { width: "12px", height: "12px" },
+    marginInlineStart: tokens.spacingHorizontalXS,
+    "& svg": { width: ui.glyph.tiny, height: ui.glyph.tiny },
   },
   grid: {
     position: "absolute",
@@ -158,15 +162,15 @@ const useStyles = makeStyles({
     alignItems: "center",
     columnGap: tokens.spacingHorizontalXXL,
     rowGap: tokens.spacingVerticalXS,
-    minHeight: "28px",
+    minHeight: ui.row.small,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
   emptyItem: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalS },
-  axis: { position: "relative", gridColumn: "2", height: "24px" },
+  axis: { position: "relative", gridColumn: "2", height: ui.row.compact },
   tick: {
     position: "absolute",
-    top: "6px",
-    transform: "translateX(-50%)",
+    top: tokens.spacingVerticalSNudge,
+    transform: `translateX(${ui.offset.center})`,
     whiteSpace: "nowrap",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,

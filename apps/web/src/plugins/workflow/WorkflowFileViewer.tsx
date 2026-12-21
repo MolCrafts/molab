@@ -11,6 +11,7 @@ import type { RendererProps, SemanticStatus } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { FlowgramCanvas } from "@/components/workflow/flowgram-canvas";
 import { buildFlowgramDocument, normalizeTaskGraph } from "@/components/workflow/flowgram-document";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   column: {
@@ -22,13 +23,13 @@ const useLayoutStyles = makeStyles({
   },
   header: {
     display: "flex",
-    height: "40px",
+    height: ui.row.large,
     flex: "none",
     flexDirection: "column",
     justifyContent: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
   },
@@ -142,7 +143,7 @@ export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element =>
           <WorkbenchOperationState
             kind="loading"
             title="Loading workflow preview…"
-            skeletonRows={4}
+            skeletonRows={ui.skeleton.short}
           />
         ) : error ? (
           <ErrorBar sentence="Could not load workflow preview." detail={error.message} />

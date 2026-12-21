@@ -22,7 +22,6 @@ import { experimentPath } from "@/app/entities/paths";
 import { usePreview } from "@/app/preview/PreviewContext";
 import { useUnsavedEdits } from "@/app/shell/useUnsavedEdits";
 import type { ScopedRendererProps } from "@/app/types";
-
 import {
   buildFlowgramDocument,
   type FlowgramDocument,
@@ -32,6 +31,7 @@ import {
 } from "@/components/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { ui } from "@/lib/ui-tokens";
 import { type CanvasTools, FlowgramCanvas } from "@/plugins/workflow/flowgram-canvas";
 import { WorkflowActions, type WorkflowMode } from "./WorkflowActions";
 import { CodeSource, DocumentSource } from "./WorkflowSource";
@@ -65,7 +65,7 @@ const useLayoutStyles = makeStyles({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     paddingInline: tokens.spacingHorizontalXXL,
     textAlign: "center",
   },
@@ -75,7 +75,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   caption: {
-    maxWidth: "24rem",
+    maxWidth: ui.measure.form,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,

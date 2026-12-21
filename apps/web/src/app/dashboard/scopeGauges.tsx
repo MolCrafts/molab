@@ -21,6 +21,7 @@ import type { WorkspaceRunRow } from "@/app/runs/types";
 import { countStatuses, FINISHED_GROUPS, isActiveStatus } from "@/app/status/vocabulary";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDuration } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   button: {
@@ -30,7 +31,7 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   section: {
@@ -49,7 +50,7 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     fontSize: tokens.fontSizeBase500,
     lineHeight: tokens.lineHeightBase500,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",

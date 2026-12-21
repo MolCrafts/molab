@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // The one Overview a project, an experiment and a run share. A level supplies
 // content only: its lead (the verdict line), headline tiles, its own gauges
@@ -29,7 +30,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
     "& section > div": { paddingTop: 0, marginBlockEnd: 0 },
     "& section > header": {
-      borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+      borderBottom: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
       marginBottom: tokens.spacingVerticalXS,
       paddingBlock: tokens.spacingVerticalXS,
     },
@@ -44,7 +45,7 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     minWidth: "0",
     gap: tokens.spacingHorizontalS,
-    gridTemplateColumns: "repeat(auto-fit, minmax(9rem, 1fr))",
+    gridTemplateColumns: `repeat(auto-fit, minmax(${ui.column.detail}, 1fr))`,
     margin: "0",
     padding: "0",
     listStyleType: "none",
@@ -101,7 +102,7 @@ const useLayoutStyles = makeStyles({
   // slug) is cut where the timeline cuts its labels and told in full on hover.
   tileCaption: {
     minWidth: "0",
-    maxWidth: "15rem",
+    maxWidth: ui.measure.small,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -114,7 +115,7 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     columnGap: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXXXL,
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${ui.measure.tile}), 1fr))`,
   },
   details: {
     display: "grid",
@@ -122,7 +123,7 @@ const useLayoutStyles = makeStyles({
     columnGap: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXXXL,
     alignItems: "start",
-    "@media (width >= 64rem)": {
+    [ui.media.large]: {
       gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)",
     },
   },
@@ -195,7 +196,7 @@ const useLayoutStyles = makeStyles({
   },
   definitionRow: {
     display: "flex",
-    minHeight: "2rem",
+    minHeight: ui.row.regular,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,

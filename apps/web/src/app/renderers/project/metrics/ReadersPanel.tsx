@@ -31,6 +31,7 @@ import { type MetricReaderRow, type MetricReaderTestResponse, projectsApi } from
 import { WorkbenchOperationState } from "@/components/workbench";
 import { ProblemIcon } from "@/components/workbench/StatusBadge";
 import { formatInteger, formatRelative } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { CommandLine } from "./CommandLine";
 import {
   addCommand,
@@ -47,7 +48,7 @@ import {
 import { projectMetricsKeys, useReaders, useReaderTests } from "./useProjectMetrics";
 
 const useLayoutStyles = makeStyles({
-  surface: { width: "30rem", maxWidth: "100vw" },
+  surface: { width: ui.measure.dialog, maxWidth: ui.viewport.width },
   intro: {
     margin: 0,
     paddingBlockEnd: tokens.spacingVerticalL,
@@ -323,7 +324,11 @@ export const ReadersPanel = ({
         </p>
         {error ? <ErrorBar sentence="The readers could not be changed." detail={error} /> : null}
         {readers.isPending ? (
-          <WorkbenchOperationState kind="loading" title="Loading readers…" skeletonRows={4} />
+          <WorkbenchOperationState
+            kind="loading"
+            title="Loading readers…"
+            skeletonRows={ui.skeleton.short}
+          />
         ) : readers.isError ? (
           <ErrorBar sentence="Could not list the readers." detail={String(readers.error)} />
         ) : (

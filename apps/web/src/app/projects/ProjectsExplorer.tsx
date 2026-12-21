@@ -56,6 +56,7 @@ import { toast } from "@/components/ui/toast";
 import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
 import { countLabel } from "@/lib/count-label";
 import { buildTreeRowLabel, runJobId, sharedSystemPrefix } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { getWorkspaceFs } from "@/lib/workspace-fs";
 import {
   formatQualifiedPath,
@@ -69,18 +70,18 @@ const useLayoutStyles = makeStyles({
   code: {
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: "4px",
-    paddingBlock: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
+    paddingBlock: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   projectsExplorerIcon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
 });
 

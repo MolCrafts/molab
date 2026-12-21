@@ -1,6 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
-
 import type { FilePreviewContentProps } from "@/lib/file-preview-plugins";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   content: {
@@ -17,20 +17,20 @@ const useLayoutStyles = makeStyles({
   workflowPreviewCaption: {
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 20%, transparent)",
+    backgroundColor: tokens.colorNeutralBackground2,
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
   },
   pre: {
-    maxHeight: "26.25rem",
+    maxHeight: ui.measure.panel,
     overflow: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     padding: tokens.spacingHorizontalM,

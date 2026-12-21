@@ -166,6 +166,11 @@ describe("offline showcase contracts", () => {
         "Literature",
         "Hypothesis",
         "Goal",
+        "Decision",
+        "Roadmap",
+        "Milestone",
+        "Todo",
+        "Manuscript",
       ]),
     );
     const search = await json<{ hits: unknown[] }>("/knowledge/search?q=energy");

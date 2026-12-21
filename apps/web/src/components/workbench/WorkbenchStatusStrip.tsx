@@ -22,6 +22,7 @@ import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
 import { useStatusMessage } from "@/hooks/useStatusMessage";
 import { formatClock, formatRelative } from "@/lib/format";
 import { reportStatus } from "@/lib/status-report";
+import { ui } from "@/lib/ui-tokens";
 
 import { parseHostQualifiedLabel } from "@/lib/workspace-path";
 
@@ -76,14 +77,16 @@ const useStyles = makeStyles({
     alignItems: "center",
     // One line at every width and text size: the activity text gives way first.
     flexWrap: "nowrap",
-    overflow: "hidden",
+    overflowX: "auto",
     // Never squeezed by a tall page: the page scrolls, the bar keeps its line.
     flexShrink: 0,
     paddingInline: tokens.spacingHorizontalS,
     gap: tokens.spacingHorizontalS,
     backgroundColor: tokens.colorNeutralBackground2,
-    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderTop: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
   },
+  connection: { flexShrink: 0, whiteSpace: "nowrap" },
+  countLabel: { [ui.media.narrow]: { display: "none" } },
   count: {
     minWidth: "auto",
     flexShrink: 0,
@@ -93,16 +96,17 @@ const useStyles = makeStyles({
   activity: {
     display: "flex",
     alignItems: "center",
-    flex: "1 1 0",
+    flex: "1 1 auto",
+    whiteSpace: "nowrap",
     minWidth: 0,
     gap: tokens.spacingHorizontalS,
   },
   text: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  progress: { minWidth: "5rem", flexGrow: 1, maxWidth: "12rem" },
+  progress: { minWidth: ui.column.count, flexGrow: 1, maxWidth: ui.column.description },
   surface: {
     display: "grid",
     gap: tokens.spacingVerticalS,
-    maxWidth: "24rem",
+    maxWidth: ui.measure.form,
     overflowWrap: "anywhere",
   },
 });
@@ -311,6 +315,7 @@ export const WorkbenchStatusStrip = ({
                 <WorkspaceIcon />
               )
             }
+            className={styles.connection}
             aria-label={`${connectionLabel} — ${connection.label}. Connection status`}
           >
             {connectionLabel}
@@ -370,7 +375,7 @@ export const WorkbenchStatusStrip = ({
           </>
         ) : (
           lastSyncedAt && (
-            <span title={lastSyncedAt.toLocaleTimeString()}>
+            <span className={styles.text} title={lastSyncedAt.toLocaleTimeString()}>
               Synced {formatRelative(lastSyncedAt)}
             </span>
           )
@@ -409,7 +414,10 @@ export const WorkbenchStatusStrip = ({
               aria-label={`${text}: show in Runs`}
               onClick={() => onOpenStatus?.(status)}
             >
-              {text}
+              <span>
+                {count}
+                <span className={styles.countLabel}> {statusWord(status).toLowerCase()}</span>
+              </span>
             </Button>
           );
         })}

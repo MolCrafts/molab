@@ -20,10 +20,11 @@ import type { JSX } from "react";
 import { usePermissions } from "@/app/auth";
 import type { ExperimentSummary } from "@/app/types";
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
-  icon: { width: "1rem", height: "1rem" },
-  menuPopover: { width: "208px" },
+  icon: { width: ui.glyph.regular, height: ui.glyph.regular },
+  menuPopover: { width: ui.column.wide },
   danger: {
     color: tokens.colorStatusDangerForeground1,
     "&:focus": { color: tokens.colorStatusDangerForeground1 },

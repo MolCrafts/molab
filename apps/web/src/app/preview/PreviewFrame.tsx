@@ -28,11 +28,12 @@ import {
 import type { ComponentType, JSX, ReactNode } from "react";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
@@ -44,7 +45,7 @@ const useLayoutStyles = makeStyles({
   },
   header: {
     display: "flex",
-    height: "40px",
+    height: ui.row.large,
     flex: "none",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -75,11 +76,11 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   menuPopover: {
-    width: "240px",
+    width: ui.measure.small,
   },
   previewFrameIcon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   previewFrameRow: {
     display: "flex",
@@ -87,7 +88,7 @@ const useLayoutStyles = makeStyles({
     flex: "none",
     gap: tokens.spacingHorizontalS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
     paddingBottom: tokens.spacingVerticalS,
@@ -96,7 +97,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   detail: {
-    width: "16px",
+    width: ui.glyph.regular,
     flex: "none",
   },
   label: {
@@ -108,17 +109,17 @@ const useLayoutStyles = makeStyles({
   content: {
     flex: "none",
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   overlay: {
     position: "absolute",
-    width: "1px",
-    height: "1px",
+    width: ui.marker.hairline,
+    height: ui.marker.hairline,
     padding: "0",
-    margin: "-1px",
+    margin: ui.offset.visuallyHidden,
     overflow: "hidden",
-    clipPath: "inset(50%)",
+    clipPath: `inset(${ui.ratio.half})`,
     whiteSpace: "nowrap",
     ...shorthands.borderWidth("0"),
   },
@@ -140,12 +141,12 @@ const useLayoutStyles = makeStyles({
   },
   footer: {
     display: "flex",
-    height: "28px",
+    height: ui.row.small,
     flex: "none",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
     fontSize: tokens.fontSizeBase200,
@@ -154,7 +155,7 @@ const useLayoutStyles = makeStyles({
   },
   previewKVRow: {
     display: "flex",
-    height: "1.375rem",
+    height: ui.row.dense,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -162,7 +163,7 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   text: {
-    width: "5.75rem",
+    width: ui.column.value,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },

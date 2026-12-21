@@ -37,6 +37,7 @@ import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatRelative } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { assetCitationsQueryOptions } from "@/plugins/knowledge/queries";
 import { CountBadge } from "./AssetLineage";
 import { latestExecution } from "./AssetSections";
@@ -53,24 +54,24 @@ import { ImportAssetDialog } from "./ImportAssetDialog";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "176px",
+    width: ui.column.identity,
   },
   detail: {
     flex: "1",
   },
   groupMenuIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   grid: {
     display: "grid",
-    height: "1.75rem",
+    height: ui.row.small,
     width: "100%",
-    gridTemplateColumns: "minmax(0,16rem) 5rem minmax(0,10rem) minmax(0,10rem) 1fr",
+    gridTemplateColumns: `minmax(0,${ui.measure.medium}) ${ui.column.count} minmax(0,${ui.column.name}) minmax(0,${ui.column.name}) 1fr`,
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingRight: tokens.spacingHorizontalM,
@@ -82,21 +83,21 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
-    "@media (width < 48rem)": {
-      gridTemplateColumns: "minmax(0,1fr) 5rem",
+    [ui.media.narrow]: {
+      gridTemplateColumns: `minmax(0,1fr) ${ui.column.count}`,
     },
   },
   button: {
-    paddingLeft: "48px",
-    "@media (width < 48rem)": {
+    paddingLeft: ui.row.spacious,
+    [ui.media.narrow]: {
       paddingLeft: tokens.spacingHorizontalXXL,
     },
   },
   assetRowButton: {
     paddingLeft: tokens.spacingHorizontalXXL,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       paddingLeft: tokens.spacingHorizontalS,
     },
   },
@@ -125,34 +126,34 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     minWidth: "0",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       display: "none",
     },
   },
   assetRowIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   assetRowDetail: {
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       display: "none",
     },
   },
   blockHeadRow: {
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingLeft: tokens.spacingHorizontalXXL,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       paddingLeft: tokens.spacingHorizontalS,
     },
   },
@@ -169,19 +170,19 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   blockHeadIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
   h2: {
     marginTop: tokens.spacingVerticalM,
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -191,8 +192,8 @@ const useLayoutStyles = makeStyles({
     },
   },
   groupHeadIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   groupHeadDetail: {
@@ -213,7 +214,7 @@ const useLayoutStyles = makeStyles({
   assetsLandingRow: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   scrollArea: {
     minHeight: "0",
@@ -221,7 +222,7 @@ const useLayoutStyles = makeStyles({
     overflow: "auto",
     paddingInline: tokens.spacingHorizontalXXL,
     paddingBlock: tokens.spacingVerticalM,
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       paddingInline: tokens.spacingHorizontalM,
     },
   },

@@ -53,6 +53,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
 import { MolabRefIndexContext } from "@/lib/molab-ref-context";
+import { ui } from "@/lib/ui-tokens";
 import { listStatusBarItems, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { setHostActions } from "@/plugins/host_actions";
 import { usePluginPreferencesGeneration } from "@/plugins/preferences";
@@ -87,26 +88,26 @@ interface AppShellProps {
   onActiveRefresh: () => void;
 }
 
-const SIDE_BAR_SIZE = { min: "200px", max: "384px" };
-const PANEL_SIZE = { default: "220px", min: "120px", max: "60%" };
+const SIDE_BAR_SIZE = { min: ui.pane.rail, max: ui.pane.maximum };
+const PANEL_SIZE = { default: ui.pane.short, min: ui.pane.minimum, max: ui.ratio.majority };
 /** Below this width (and above phones) the side bar opens as a drawer. */
-const DOCKED_SIDE_BAR_MIN = 1024;
+const DOCKED_SIDE_BAR_MIN = ui.viewportPx.large;
 
 const useStyles = makeStyles({
   skip: {
     position: "absolute",
     top: tokens.spacingVerticalXS,
     left: tokens.spacingHorizontalS,
-    zIndex: 2,
+    zIndex: ui.layer.raised,
     padding: tokens.spacingHorizontalS,
     backgroundColor: tokens.colorNeutralBackground1,
-    transform: "translateY(-200%)",
+    transform: `translateY(${ui.offset.hidden})`,
     "&:focus": { transform: "none" },
   },
   shell: {
     display: "flex",
     flexDirection: "column",
-    height: "100dvh",
+    height: ui.viewport.height,
     backgroundColor: tokens.colorNeutralBackground1,
   },
   editor: { display: "flex", flexDirection: "column", height: "100%", minWidth: 0, minHeight: 0 },
@@ -426,7 +427,7 @@ export const AppShell = ({
       onLayoutChanged={panelLayout.onLayoutChanged}
       className={styles.sidebar}
     >
-      <Panel id="editor-main" minSize="120px">
+      <Panel id="editor-main" minSize={ui.pane.minimum}>
         {editorMain}
       </Panel>
       <Separator aria-label="Resize bottom panel" className={styles.separator} />
@@ -528,7 +529,11 @@ export const AppShell = ({
           <>
             <Panel
               id="sidebar"
-              defaultSize={window.matchMedia("(min-width: 120rem)").matches ? "300px" : "264px"}
+              defaultSize={
+                window.matchMedia(ui.media.ultraWide).matches
+                  ? ui.pane.comfortable
+                  : ui.pane.initial
+              }
               minSize={SIDE_BAR_SIZE.min}
               maxSize={SIDE_BAR_SIZE.max}
             >

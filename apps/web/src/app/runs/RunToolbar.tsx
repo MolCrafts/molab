@@ -45,22 +45,22 @@ import {
 } from "@/app/runs/runLifecycle";
 import type { RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   runToolbarIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   grid: {
     display: "grid",
@@ -77,7 +77,7 @@ const useLayoutStyles = makeStyles({
   },
   runToolbarGrid2: {
     display: "grid",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   identifier: {
     wordBreak: "break-all",
@@ -102,16 +102,16 @@ const useLayoutStyles = makeStyles({
   button: {
     color: tokens.colorStatusDangerForeground1,
     "&:hover": {
-      backgroundColor: "color-mix(in oklab, var(--colorStatusDangerForeground1) 10%, transparent)",
+      backgroundColor: tokens.colorStatusDangerBackground1,
       color: tokens.colorStatusDangerForeground1,
     },
   },
   runToolbarIcon2: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "176px",
+    width: ui.column.identity,
   },
 });
 

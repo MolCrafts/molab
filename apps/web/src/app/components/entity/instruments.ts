@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * Chart specifications for overview instruments rendered by Molplot.
  *
@@ -16,7 +17,7 @@ export const INSTRUMENT_MONO = webLightTheme.fontFamilyMonospace;
 const hoverEncoding = (ink: string) => ({
   opacity: {
     condition: { param: "hover", value: 1 },
-    value: 0.4,
+    value: plot.emphasis.dim,
   },
   stroke: {
     condition: { param: "hover", empty: false, value: ink },
@@ -65,19 +66,24 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
   const rule = theme.border;
   const label = theme.mutedForeground;
   return {
-    width: 360,
-    height: 128,
+    width: plot.frame.regular,
+    height: plot.frame.short,
     background: "transparent",
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 4, right: 36, top: 8, bottom: 4 },
+    padding: {
+      left: plot.inset.xs,
+      right: plot.gutter.tiny,
+      top: plot.inset.medium,
+      bottom: plot.inset.xs,
+    },
     data: { name: "bars" },
     params: [{ name: "hover", select: { type: "point", on: "pointerover", clear: "pointerout" } }],
     mark: {
       type: "bar",
       color: theme.primary,
       cursor: "pointer",
-      cornerRadiusTopLeft: 2,
-      cornerRadiusTopRight: 2,
+      cornerRadiusTopLeft: plot.mark.radius,
+      cornerRadiusTopRight: plot.mark.radius,
     },
     encoding: {
       ...hoverEncoding(theme.foreground),
@@ -86,8 +92,8 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
         type: "ordinal",
         sort: { field: "order", order: "ascending" },
         scale: single
-          ? { paddingInner: 0.2, paddingOuter: 1.15 }
-          : { paddingInner: 0.28, paddingOuter: 0.12 },
+          ? { paddingInner: plot.bar.compact, paddingOuter: plot.bar.single }
+          : { paddingInner: plot.bar.inner, paddingOuter: plot.bar.outer },
         axis: {
           title: null,
           grid: false,
@@ -97,9 +103,9 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
           labelAngle: 0,
           labelOverlap: false,
           labelFlush: true,
-          labelPadding: 8,
-          labelLimit: 180,
-          labelFontSize: 12,
+          labelPadding: plot.inset.medium,
+          labelLimit: plot.axis.limit,
+          labelFontSize: plot.font.label,
           tickSize: 0,
         },
       },
@@ -111,13 +117,13 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
           title: null,
           domain: false,
           ticks: false,
-          tickCount: 3,
+          tickCount: plot.axis.few,
           tickMinStep: 1,
           format: "d",
           gridColor: rule,
           labelColor: label,
-          labelFontSize: 12,
-          labelPadding: 8,
+          labelFontSize: plot.font.label,
+          labelPadding: plot.inset.medium,
         },
       },
     },
@@ -129,7 +135,7 @@ export const barSpec = (theme: ChartTheme, single: boolean): VegaLiteSpec => {
         tickColor: rule,
         gridColor: rule,
         labelColor: label,
-        labelFontSize: 12,
+        labelFontSize: plot.font.label,
       },
     },
   };
@@ -146,30 +152,35 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
   const rule = theme.border;
   const ink = theme.mutedForeground;
   return {
-    width: 320,
-    height: 160,
+    width: plot.frame.compact,
+    height: plot.frame.medium,
     background: "transparent",
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 4, right: 8, top: 4, bottom: 4 },
+    padding: {
+      left: plot.inset.xs,
+      right: plot.inset.medium,
+      top: plot.inset.xs,
+      bottom: plot.inset.xs,
+    },
     data: { name: "statuses" },
     params: [{ name: "hover", select: { type: "point", on: "pointerover", clear: "pointerout" } }],
-    mark: { type: "bar", cursor: "pointer", cornerRadiusEnd: 2 },
+    mark: { type: "bar", cursor: "pointer", cornerRadiusEnd: plot.mark.radius },
     encoding: {
       ...hoverEncoding(theme.foreground),
       y: {
         field: "label",
         type: "ordinal",
         sort: { field: "order", order: "ascending" },
-        scale: { paddingInner: 0.35 },
+        scale: { paddingInner: plot.bar.loose },
         axis: {
           title: null,
           domain: false,
           ticks: false,
           grid: false,
           labelColor: ink,
-          labelFontSize: 12,
-          labelLimit: 140,
-          labelPadding: 8,
+          labelFontSize: plot.font.label,
+          labelLimit: plot.axis.compactLimit,
+          labelPadding: plot.inset.medium,
         },
       },
       x: {
@@ -180,14 +191,14 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
           title: null,
           domain: false,
           ticks: false,
-          tickCount: 3,
+          tickCount: plot.axis.few,
           tickMinStep: 1,
           format: "d",
           grid: true,
           gridColor: rule,
           labelColor: ink,
-          labelFontSize: 12,
-          labelPadding: 6,
+          labelFontSize: plot.font.label,
+          labelPadding: plot.inset.small,
         },
       },
       color: { field: "color", type: "nominal", scale: null, legend: null },
@@ -200,7 +211,7 @@ export const statusBarSpec = (theme: ChartTheme): VegaLiteSpec => {
         tickColor: rule,
         gridColor: rule,
         labelColor: ink,
-        labelFontSize: 12,
+        labelFontSize: plot.font.label,
       },
     },
   };

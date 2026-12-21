@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Experiment · Runs (Figma 211:5917): a filter (`kind:train-monitor
  * system:peo_dp25_n4`), status checkboxes with counts, Kind and System menus,
@@ -57,7 +58,7 @@ import { formatDuration, formatMetricTitle, formatRelative, formatValue } from "
 const useStyles = makeStyles({
   controls: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
   filterLine: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
-  filter: { width: "min(520px, 100%)" },
+  filter: { width: `min(${ui.measure.content}, 100%)` },
   facets: {
     display: "flex",
     flexWrap: "wrap",
@@ -68,12 +69,12 @@ const useStyles = makeStyles({
   facetLabel: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
   facet: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
   divider: {
-    width: "1px",
-    height: "20px",
+    width: ui.marker.hairline,
+    height: ui.glyph.large,
     backgroundColor: tokens.colorNeutralStroke2,
     marginInline: tokens.spacingHorizontalS,
   },
-  menu: { minWidth: "88px" },
+  menu: { minWidth: ui.column.value },
   selection: {
     paddingBlock: tokens.spacingVerticalS,
     paddingInline: tokens.spacingHorizontalM,
@@ -82,23 +83,23 @@ const useStyles = makeStyles({
   },
   table: { tableLayout: "auto", width: "100%" },
   head: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
-  check: { width: "32px", paddingInline: "0" },
-  glyph: { width: "24px", paddingInline: "0" },
+  check: { width: ui.row.regular, paddingInline: "0" },
+  glyph: { width: ui.row.compact, paddingInline: "0" },
   number: { textAlign: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   numberHead: { "& > button, & > div": { justifyContent: "flex-end" } },
-  actions: { width: "40px", paddingInline: "0" },
+  actions: { width: ui.row.large, paddingInline: "0" },
   row: {
     cursor: "default",
     ":focus": {
       outlineStyle: "solid",
-      outlineWidth: "2px",
-      outlineOffset: "-2px",
+      outlineWidth: ui.marker.rule,
+      outlineOffset: `calc(-1 * ${ui.marker.rule})`,
       outlineColor: tokens.colorStrokeFocus2,
     },
   },
   picked: { backgroundColor: tokens.colorNeutralBackground1Selected },
   groupRow: {
-    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
     fontWeight: tokens.fontWeightSemibold,
   },
 });

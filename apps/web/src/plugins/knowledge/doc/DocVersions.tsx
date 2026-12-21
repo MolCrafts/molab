@@ -1,4 +1,5 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /**
  * A knowledge page's git versions (L10): the switcher in the header's class
  * line, the banner over an old version, and that version's diff against the
@@ -47,11 +48,11 @@ const useLayoutStyles = makeStyles({
   context: {},
   row: {
     display: "inline-flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -62,15 +63,15 @@ const useLayoutStyles = makeStyles({
     },
     "&:disabled": {
       pointerEvents: "none",
-      opacity: 0.6,
+      opacity: ui.opacity.muted,
     },
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   menuPopover: {
-    width: "320px",
+    width: ui.measure.tile,
   },
   menuItem: {
     justifyContent: "space-between",
@@ -103,11 +104,11 @@ const useLayoutStyles = makeStyles({
     marginBottom: tokens.spacingVerticalXXL,
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorBrandForeground1) 30%, transparent)"),
+    ...shorthands.borderWidth(ui.marker.hairline),
+    ...shorthands.borderColor(tokens.colorBrandStroke2),
     backgroundColor: tokens.colorBrandBackground2,
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,
@@ -120,11 +121,11 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
   },
   versionBannerIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flexShrink: "0",
   },
   versionBannerDetail: {
@@ -148,7 +149,7 @@ const useLayoutStyles = makeStyles({
     overflowX: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingBlock: tokens.spacingVerticalS,

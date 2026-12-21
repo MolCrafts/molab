@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The frame every overview gauge sits in. Not a card: a hairline rule above, a
@@ -13,7 +14,7 @@ const useLayoutStyles = makeStyles({
   section: {
     minWidth: "0",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   header: {

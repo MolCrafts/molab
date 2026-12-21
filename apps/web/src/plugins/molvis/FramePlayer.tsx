@@ -11,33 +11,32 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-
 import { NextRegular, PauseRegular, PlayRegular } from "@fluentui/react-icons";
-
 import type { Molvis } from "@molcrafts/molvis-stage";
 import { useEffect, useState } from "react";
+import { ui } from "@/lib/ui-tokens";
 import { frameIntervalMs, nextFrame } from "./sceneStyle";
 
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
-    height: "36px",
+    height: ui.row.medium,
     flex: "none",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   framePlayerRow: {
     display: "inline-flex",
-    width: "24px",
-    height: "24px",
+    width: ui.row.compact,
+    height: ui.row.compact,
     flex: "none",
     alignItems: "center",
     justifyContent: "center",

@@ -1,5 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-params run=…>` (L10): a parameter set, as code. With `run` it is that
@@ -19,21 +20,21 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
       ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
   },
   row: {
     display: "flex",
-    height: "1.625rem",
+    height: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalL,
     paddingInline: tokens.spacingHorizontalM,
     fontFamily: tokens.fontFamilyMonospace,
   },
   dt: {
-    width: "176px",
+    width: ui.column.identity,
     flex: "none",
     overflow: "hidden",
     textOverflow: "ellipsis",

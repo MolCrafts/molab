@@ -6,9 +6,7 @@ import {
   tokens,
   typographyStyles,
 } from "@fluentui/react-components";
-
 import { type JSX, type ReactNode, useId } from "react";
-
 import {
   CHART_GROUPS,
   type ChartGroupId,
@@ -16,14 +14,16 @@ import {
   type StatusCounts,
   toneColor,
 } from "@/app/status/vocabulary";
+
 import { formatDuration } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { StatusDistribution } from "./Dashboard";
 import { BarInstrument } from "./InstrumentChart";
 
 const useLayoutStyles = makeStyles({
   live: {
-    animationName: { from: { opacity: 1 }, to: { opacity: 0.5 } },
-    animationDuration: "1s",
+    animationName: { from: { opacity: 1 }, to: { opacity: ui.opacity.pulse } },
+    animationDuration: ui.motion.pulse,
     animationIterationCount: "infinite",
     animationDirection: "alternate",
     "@media (prefers-reduced-motion: reduce)": { animationName: "none" },
@@ -66,12 +66,12 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
-      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   scheduleGrid: {
@@ -93,26 +93,26 @@ const useLayoutStyles = makeStyles({
   },
   scheduleDetail: {
     position: "relative",
-    height: "12px",
+    height: ui.glyph.tiny,
   },
   scheduleOverlay2: {
     position: "absolute",
     insetBlock: "0",
-    width: "1px",
-    backgroundColor: "color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)",
+    width: ui.marker.hairline,
+    backgroundColor: tokens.colorNeutralStroke2,
   },
   scheduleOverlay3: {
     position: "absolute",
     insetBlock: "0",
     right: "0",
-    width: "1px",
-    backgroundColor: "color-mix(in oklab, var(--colorNeutralForeground1) 40%, transparent)",
+    width: ui.marker.hairline,
+    backgroundColor: tokens.colorNeutralForeground3,
   },
   scheduleOverlay4: {
     position: "absolute",
     top: "calc(1 / 2 * 100%)",
-    height: "8px",
-    transform: "translateY(-50%)",
+    height: ui.marker.regular,
+    transform: `translateY(${ui.offset.center})`,
     borderRadius: tokens.borderRadiusMedium,
   },
   scheduleOverlay5: {
@@ -139,7 +139,7 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalL,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
   },
   statusLegendLi: {
     display: "flex",
@@ -150,13 +150,13 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   statusLegendDetail: {
-    width: "6px",
-    height: "6px",
+    width: ui.marker.small,
+    height: ui.marker.small,
     borderRadius: tokens.borderRadiusCircular,
   },
   statusLegendDetail2: {
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralForeground1),
     backgroundColor: "transparent",
   },
@@ -172,7 +172,7 @@ const useLayoutStyles = makeStyles({
   },
   statusBreakdownUl: {
     display: "grid",
-    gridTemplateColumns: "fit-content(9rem) minmax(5rem,1fr) auto auto",
+    gridTemplateColumns: `fit-content(${ui.column.detail}) minmax(${ui.column.count},1fr) auto auto`,
     columnGap: tokens.spacingHorizontalM,
     rowGap: tokens.spacingVerticalS,
   },
@@ -227,7 +227,7 @@ const useLayoutStyles = makeStyles({
     textAlign: "left",
   },
   statusBreakdownDetail: {
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
   },
 });
 
@@ -353,7 +353,7 @@ export interface ScheduleItem {
   render?: (children: ReactNode) => ReactNode;
 }
 
-const SCHEDULE_COLUMNS = "minmax(0,15rem) minmax(0,1fr) 3.5rem";
+const SCHEDULE_COLUMNS = `minmax(0,${ui.measure.small}) minmax(0,1fr) ${ui.column.symbol}`;
 
 const pad2 = (value: number): string => value.toString().padStart(2, "0");
 

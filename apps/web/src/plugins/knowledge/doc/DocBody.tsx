@@ -7,6 +7,7 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * A knowledge page's body (L10): its blocks in order, each editable in place.
@@ -30,7 +31,7 @@ const useLayoutStyles = makeStyles({
     resize: "none",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorBrandBackground),
     backgroundColor: tokens.colorNeutralBackground1,
     padding: tokens.spacingHorizontalM,
@@ -42,7 +43,7 @@ const useLayoutStyles = makeStyles({
     width: "100%",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("dashed"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
     paddingBlock: tokens.spacingVerticalXXL,
@@ -63,11 +64,11 @@ const useLayoutStyles = makeStyles({
   },
   overlay: {
     position: "absolute",
-    top: "4px",
-    left: "-32px",
+    top: tokens.spacingVerticalXS,
+    left: `calc(-1 * ${tokens.spacingHorizontalXXXL})`,
     display: "flex",
-    width: "24px",
-    height: "24px",
+    width: ui.row.compact,
+    height: ui.row.compact,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.borderRadiusMedium,
@@ -84,8 +85,8 @@ const useLayoutStyles = makeStyles({
     },
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
 });
 

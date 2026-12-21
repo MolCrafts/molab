@@ -1,4 +1,5 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /**
  * WYSIWYG editing of one prose block in place (L10): Milkdown Crepe on the
  * block's markdown. Every change flows to the page draft (● and ⌘S save the
@@ -26,7 +27,7 @@ export const INSERT_TOKEN = "MOLABINSERTPOINT";
 const svg = (icon: FluentIcon): string =>
   renderToStaticMarkup(
     createElement(icon, {
-      fontSize: 20,
+      fontSize: ui.icon.large,
       "aria-hidden": true,
       className: "doc-slash-icon",
     }),

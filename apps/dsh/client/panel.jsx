@@ -1,3 +1,5 @@
+import { ui } from "../../web/src/lib/ui-tokens";
+import { plot } from "../../web/src/lib/chart-tokens";
 import { ProductMark } from '../../web/src/app/shell/ProductMark'
 import { ErrorBar } from '@molcrafts/ui/react-error'
 import { dark, light } from "../../web/src/lib/brand";
@@ -47,8 +49,7 @@ import { runStatus } from './run-status.js'
 export const inject = ['sidebarRightTabs', 'slots', 'theme']
 const id = '@molcrafts/molab-dsh'
 const title = () => 'MolAb'
-const REFRESH = 5000
-const SHOWN_SUCCEEDED = 3
+const REFRESH = ui.timing.liveRefresh
 
 async function request(session, { view, method = 'GET', body, signal } = {}) {
   const url =
@@ -144,18 +145,18 @@ const useStyles = makeStyles({
   name: { minWidth: 0, overflowWrap: 'anywhere', flexGrow: 1 },
   muted: { color: tokens.colorNeutralForeground2, fontSize: tokens.fontSizeBase200 },
   dial: {
-    width: '36px',
-    height: '36px',
+    width: ui.row.medium,
+    height: ui.row.medium,
     fill: 'none',
     stroke: tokens.colorNeutralStroke2,
-    strokeWidth: 3,
+    strokeWidth: plot.line.heavy,
   },
   fill: { stroke: tokens.colorStatusSuccessForeground1 },
   metrics: { width: '100%', border: 0 },
   mix: {
     display: 'flex',
-    height: '6px',
-    minWidth: '48px',
+    height: ui.marker.small,
+    minWidth: ui.row.spacious,
     overflow: 'hidden',
     borderRadius: tokens.borderRadiusCircular,
   },
@@ -349,7 +350,7 @@ function Metrics({ href, attempt }) {
   url.pathname += '/executions/' + encodeURIComponent(attempt) + '/monitor'
   const origin = url.origin
   useEffect(() => {
-    const timeout = setTimeout(() => setUnavailable(true), 12000)
+    const timeout = setTimeout(() => setUnavailable(true), ui.timing.embedTimeout)
     function resize(event) {
       const data = event.data
       if (
@@ -463,7 +464,7 @@ function Experiment({ name, items, selected, onSelect, open, onToggle }) {
   const [unfolded, unfold] = useState(false)
   const succeeded = items.filter(item => DONE.has(item.status) && !item.error)
   const rest = items.filter(item => !succeeded.includes(item))
-  const visible = unfolded ? items : [...rest, ...succeeded.slice(0, SHOWN_SUCCEEDED)]
+  const visible = unfolded ? items : [...rest, ...succeeded.slice(0, ui.list.brief)]
   const hidden = items.length - visible.length
   const tally = items.reduce(
     (map, item) => map.set(item.status, (map.get(item.status) ?? 0) + 1),

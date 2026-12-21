@@ -1,5 +1,6 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `molab:` reference as a chip (L10 `<molab-run-ref>`): a run shows its status
@@ -20,13 +21,13 @@ import { useOptionalDoc } from "./context";
 const useLayoutStyles = makeStyles({
   row: {
     display: "inline-flex",
-    height: "24px",
+    height: ui.row.compact,
     maxWidth: "100%",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground2,
     paddingInline: tokens.spacingHorizontalS,
@@ -47,8 +48,8 @@ const useLayoutStyles = makeStyles({
     },
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },

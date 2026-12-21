@@ -315,7 +315,7 @@ export const xExtent = (rows: readonly PanelRow[]): [number, number] | null => {
   }
   // Steps and times count from zero: the axis starts there, so a run that
   // began late reads as late.
-  return [lo >= 0 ? 0 : lo, hi];
+  return [Math.min(lo, 0), hi];
 };
 
 /** A run kind as a caption: "teacher-md" reads "teacher MD". */

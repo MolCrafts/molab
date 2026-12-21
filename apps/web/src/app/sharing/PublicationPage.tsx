@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublicationSelection } from "@/api/sharing-generated";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   text: {
@@ -37,11 +38,11 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       borderBottomColor: tokens.colorNeutralStroke2,
       borderBottomStyle: "solid",
-      borderBottomWidth: "1px",
+      borderBottomWidth: ui.marker.hairline,
     },
     borderBlockColor: tokens.colorNeutralStroke2,
     borderBlockStyle: "solid",
-    borderBlockWidth: "1px",
+    borderBlockWidth: ui.marker.hairline,
   },
   legend: {
     paddingBottom: tokens.spacingVerticalS,
@@ -82,7 +83,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalL,
   },
   caption: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -94,7 +95,7 @@ const useLayoutStyles = makeStyles({
     marginTop: tokens.spacingVerticalXXL,
     borderTopColor: tokens.colorNeutralStroke2,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     paddingTop: tokens.spacingVerticalL,
   },
   h2: {
@@ -112,12 +113,12 @@ const useLayoutStyles = makeStyles({
   },
   pre: {
     marginTop: tokens.spacingVerticalM,
-    maxHeight: "384px",
+    maxHeight: ui.measure.form,
     overflow: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     backgroundColor: tokens.colorNeutralBackground3,
     padding: tokens.spacingHorizontalM,
     fontSize: tokens.fontSizeBase200,
