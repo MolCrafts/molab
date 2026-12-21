@@ -156,7 +156,9 @@ test("C5.4 C8.2 the explorer opens, enters and leaves a branch with arrow keys",
   await project.focus();
   await project.press("ArrowRight");
   await expect(project).toHaveAttribute("aria-expanded", "true");
-  const experiment = project.getByRole("treeitem").first();
+  // The first treeitem can still be the transient Loading… row. Enter the
+  // branch once its first experiment is available to receive focus.
+  const experiment = project.getByRole("treeitem", { name: "AlphaFold Baseline", exact: true });
   await expect(experiment).toBeVisible();
   await project.press("ArrowRight");
   await expect(experiment).toBeFocused();
