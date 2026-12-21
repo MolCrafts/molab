@@ -1,6 +1,5 @@
-# Managed by prek or pre-commit. Check staged files locally and run the
-# full, pinned Python and web checks once in the required GitHub workflow.
-default_install_hook_types: [pre-commit]
+# Install both stages with pre-commit install or prek install.
+default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 exclude: '^apps/web/src/api/(generated|sharing-generated)/'
 
@@ -24,3 +23,28 @@ repos:
       - id: ruff-format
       - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
+
+  - repo: local
+    hooks:
+      - id: ui-tokens
+        name: UI design tokens
+        language: system
+        entry: npm run check:tokens
+        files: &web '^(apps/|vendor/molcrafts-ui/|scripts/check-ui|package(-lock)?\.json$|\.pre-commit-config\.yaml$)'
+        pass_filenames: false
+
+      - id: web-checks
+        name: Web lint, Fluent conformance, typecheck and unit tests
+        language: system
+        entry: bash -c 'npm run lint && npm run typecheck && npm run test:web'
+        files: *web
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: web-browser
+        name: Browser tests with the production build
+        language: system
+        entry: npm run test:browser -- --workers=3
+        files: *web
+        pass_filenames: false
+        stages: [pre-push]

@@ -236,7 +236,16 @@ test("L00 L06 ⌘S saves only the editor in front, and an edit keeps its preview
   await expect(edited).toBeVisible();
   // In front, ⌘S saves them.
   await edited.click();
+  await expect(edited).toHaveAttribute("aria-selected", "true");
   await source.focus();
+  // Exercise an embedded editor that consumes the shortcut before it bubbles.
+  await source.evaluate((element) => {
+    element.addEventListener("keydown", (event) => event.stopPropagation());
+  });
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.url().endsWith("/workflow"),
+  );
   await page.keyboard.press("ControlOrMeta+s");
+  expect((await saved).ok()).toBe(true);
   await expect(editors.getByRole("tab", { name: "AlphaFold Baseline", exact: true })).toBeVisible();
 });
