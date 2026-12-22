@@ -14,7 +14,7 @@ from molab.workspace.asset_repository import scan_asset_repositories
 from molab.workspace.domain import Asset, AssetScope, ExecutionOrigin, ExternalOrigin
 from molab.workspace.errors import AmbiguousRefError, RefNotFoundError
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..schemas import (
     CatalogByPathResponse,
     CatalogProducerInfo,

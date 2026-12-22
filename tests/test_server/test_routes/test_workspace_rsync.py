@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from molab.server.app import create_app
-from molab.server.dependencies import get_workspace
+from molab.server.deps import get_workspace
 from molab.workspace import Workspace
 from molab.workspace.fs_remote import rsync_options
 

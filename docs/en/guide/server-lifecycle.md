@@ -117,8 +117,8 @@ The server assigns each entry a stable key such as `local-molab` or
 `local-polymer_electrolyte`. The aggregate surface under
 `/api/workspaces/{key}/...` lets the UI list projects from several served
 workspaces without ID collisions. The existing flat routes, such as
-`/api/projects` and `/api/workspace/runs`, continue to address the active
-workspace so single-workspace clients keep working unchanged.
+`/api/projects` and `/api/workspace/runs`, address the active
+workspace.
 
 Compute-target aliases (`-t`) stay an execution concern and are configured
 independently. `-ws` still accepts a local path, an SCP spec

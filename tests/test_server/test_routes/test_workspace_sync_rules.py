@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from molq import Molq
 
 from molab.server.app import create_app
-from molab.server.dependencies import get_workspace
+from molab.server.deps import get_workspace
 from molab.workspace import Workspace
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_remote import RemoteFS

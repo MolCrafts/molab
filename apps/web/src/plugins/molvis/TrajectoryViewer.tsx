@@ -8,7 +8,7 @@ import { makeStyles, tokens } from "@fluentui/react-components";
 import type { Molvis } from "@molcrafts/molvis-stage";
 import { useEffect, useRef, useState } from "react";
 import { FramePlayer } from "./FramePlayer";
-import { collectZarrStore, scopedZarrSource, workspaceZarrSource } from "./host-zarr";
+import { scopedMrecSource, workspaceMrecSource } from "./host-mrec";
 import { loadMolvisCore, type MolvisCore } from "./loadMolvisCore";
 import {
   applyAxes,
@@ -85,12 +85,8 @@ const loadSource = async (core: MolvisCore, app: Molvis, source: SceneSource): P
     await core.loadFileContent(target, source.content, source.name);
     return;
   }
-  const store = scopedZarrSource(workspaceZarrSource(source.attemptDir), source.storeRoot);
-  if (core.loadDirectory) {
-    await core.loadDirectory(target, store, source.name);
-    return;
-  }
-  await core.loadFileContent(target, await collectZarrStore(store), source.name);
+  const store = scopedMrecSource(workspaceMrecSource(source.attemptDir), source.storeRoot);
+  await core.loadMrecSource(target, store, source.name);
 };
 
 export const TrajectoryViewer = ({

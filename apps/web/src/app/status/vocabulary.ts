@@ -137,9 +137,6 @@ export { STATUS_INK };
 
 export const statusColor = (key: StatusKey): string => statusTokens[key];
 
-/** Compatibility name: a tone is a status key. */
-export const toneColor = (tone: StatusTone): string => statusColor(tone);
-
 // ── Wire words → the vocabulary ──────────────────────────────────────────────
 
 const ALIASES: Record<string, StatusKey> = {

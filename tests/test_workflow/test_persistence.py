@@ -9,7 +9,6 @@ task and every upstream of it are verified.
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 from pathlib import Path
@@ -528,58 +527,6 @@ class TestWorkflowWriterContract:
         assert read_outputs(run, eid) == {"train": {"loss": 0.5}}
         assert run.get_result("train", execution_id=eid) == {"loss": 0.5}
         assert _record(read_journal(run, eid), "train")["outputs"] == {"loss": 0.5}
-
-
-_LEGACY_JOURNAL_HELPERS = (
-    "read_node_outputs",
-    "last_resumable_execution_id",
-    "seed_from_execution",
-    "filter_resume_seeds",
-    "write_initial_workflow_json",
-    "_workflow_relpath",
-    "_workflow_json_path",
-)
-
-
-def _imported_modules(path: Path) -> list[tuple[int, str]]:
-    """Every ``(lineno, dotted name)`` *path* imports, from an AST scan."""
-    out: list[tuple[int, str]] = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            out.extend((node.lineno, alias.name) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            out.append((node.lineno, node.module))
-            out.extend((node.lineno, f"{node.module}.{alias.name}") for alias in node.names)
-    return out
-
-
-class TestLegacyJournalHelpersRemoved:
-    """The ``(run_dir, execution_id)`` journal helpers are gone, including the seed filter."""
-
-    def test_helpers_are_absent(self) -> None:
-        assert [name for name in _LEGACY_JOURNAL_HELPERS if hasattr(persistence, name)] == []
-
-    def test_no_importer_survives(self) -> None:
-        repo = Path(__file__).resolve().parents[2]
-        roots = (repo / "src" / "molab", repo / "tests")
-        scanned = [
-            path for root in roots for path in root.rglob("*.py") if "__pycache__" not in path.parts
-        ]
-        assert len(scanned) > 100
-        banned = {f"molab.workflow._engine.persistence.{name}" for name in _LEGACY_JOURNAL_HELPERS}
-        # Only a file that names a helper can import it: AST-parse just those.
-        candidates = [
-            path
-            for path in scanned
-            if any(name in path.read_text(encoding="utf-8") for name in _LEGACY_JOURNAL_HELPERS)
-        ]
-        offenders = [
-            f"{path.relative_to(repo)}:{lineno}: {module}"
-            for path in candidates
-            for lineno, module in _imported_modules(path)
-            if module in banned
-        ]
-        assert not offenders, "legacy journal helper still imported:\n  " + "\n  ".join(offenders)
 
 
 def _progress_workflow(*, limit=5, fail_at=None, fail_element=None):

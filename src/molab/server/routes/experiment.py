@@ -12,7 +12,7 @@ from molab.workspace.folder import _registered_targets
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.scope import as_folder, entities, resolve_in_scope
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..exceptions import ConflictError
 from ..schemas import (
     ComparisonRunRow,

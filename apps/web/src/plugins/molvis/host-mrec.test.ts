@@ -2,7 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { WorkspaceDirent, WorkspaceFs } from "@/lib/workspace-fs";
 
-import { collectZarrStore, scopedZarrSource, workspaceZarrSource } from "./host-zarr";
+import { scopedMrecSource, workspaceMrecSource } from "./host-mrec";
 
 const dirent = (
   path: string,
@@ -18,7 +18,7 @@ const dirent = (
   childrenLoaded: true,
 });
 
-describe("workspaceZarrSource", () => {
+describe("workspaceMrecSource", () => {
   it("lists and reads paths relative to the run directory", async () => {
     const files: Record<string, Uint8Array> = {
       "projects/p/experiments/e/runs/run-1/artifacts/pkg/zarr.json": new Uint8Array([1, 2]),
@@ -40,23 +40,11 @@ describe("workspaceZarrSource", () => {
         return new Blob([copy]);
       },
     };
-    const source = workspaceZarrSource("projects/p/experiments/e/runs/run-1", fs);
+    const source = workspaceMrecSource("projects/p/experiments/e/runs/run-1", fs);
     const listing = await source.list("artifacts/pkg");
     expect(listing.map((e) => e.name).sort()).toEqual(["frame", "zarr.json"]);
     const bytes = await source.read("artifacts/pkg/zarr.json");
     expect(Array.from(bytes)).toEqual([1, 2]);
-  });
-
-  it("collects a scoped store as path → base64", async () => {
-    const source: import("./host-zarr").ZarrDirectorySource = {
-      list: async (path) => {
-        if (path === "") return [{ name: "zarr.json", kind: "file" }];
-        return [];
-      },
-      read: async () => new Uint8Array([1, 2, 3]),
-    };
-    const files = await collectZarrStore(source);
-    expect(files["zarr.json"]).toBe(btoa(String.fromCharCode(1, 2, 3)));
   });
 });
 
@@ -86,7 +74,7 @@ describe("what the store is rooted at", () => {
       },
     };
     const attempt = "projects/p/experiments/e/runs/dp=5_seed=42/executions/e02";
-    const source = scopedZarrSource(workspaceZarrSource(attempt, fs), "out/grow/final.mrec");
+    const source = scopedMrecSource(workspaceMrecSource(attempt, fs), "out/grow/final.mrec");
 
     await source.list("");
     await source.read("zarr.json");

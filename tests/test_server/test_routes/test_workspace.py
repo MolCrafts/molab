@@ -205,7 +205,7 @@ class TestListFilesUnreadable:
         from fastapi.testclient import TestClient
 
         from molab.server.app import create_app
-        from molab.server.dependencies import get_workspace
+        from molab.server.deps import get_workspace
 
         if os.geteuid() == 0:
             pytest.skip("root reads every folder")

@@ -347,7 +347,7 @@ export class WorkspaceService {
      *
      * Switching the active workspace drains any registered workspace
      * subscribers (SSE streams, file watchers — registered via
-     * :func:`~molab.server.dependencies.register_workspace_subscriber`)
+     * :func:`~molab.server.deps.register_workspace_subscriber`)
      * *before* the cache is reset, so the new workspace starts from a
      * clean subscriber slate.
      * @param requestBody

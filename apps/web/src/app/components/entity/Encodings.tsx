@@ -12,7 +12,7 @@ import {
   type ChartGroupId,
   chartGroup,
   type StatusCounts,
-  toneColor,
+  statusColor,
 } from "@/app/status/vocabulary";
 
 import { formatDuration } from "@/lib/format";
@@ -417,7 +417,7 @@ export const Schedule = ({ items, empty, className }: ScheduleProps): ReactNode 
           const left = start === null ? 0 : ((start - min) / span) * 100;
           const width = start === null ? 0 : Math.max(0.8, ((end - start) / span) * 100);
           const fill = item.status
-            ? toneColor(chartGroup(item.status).tone)
+            ? statusColor(chartGroup(item.status).tone)
             : tokens.colorNeutralStroke1;
           const duration = start === null ? "" : formatDuration(Math.max(0, end - start) / 1000);
           const statusWord = CHART_GROUPS.find((group) => group.id === item.status)?.label ?? null;

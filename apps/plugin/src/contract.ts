@@ -67,7 +67,7 @@ export interface CommandRegisterOptions {
   isVisible?: () => boolean;
 }
 
-export type NavigationPlacement = "primary" | "secondary" | "management" | "legacy";
+export type NavigationPlacement = "primary" | "secondary" | "management";
 export type NavigationShellMode = "explorer" | "rail-only";
 
 export interface ViewContainerSpec {

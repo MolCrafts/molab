@@ -531,11 +531,7 @@ const buildWorkspaceGroupedNodes = (
 ): TreeNode[] => {
   const canRemoveRoot = snapshot.workspaces.length > 1 && Boolean(onRemoveWorkspace);
   return snapshot.workspaces.map((ws) => {
-    // Projects without a workspaceKey (legacy/single-ws payloads) belong to
-    // the active workspace — never drop them as "no projects".
-    const wsProjects = snapshot.projects.filter(
-      (project) => project.workspaceKey === ws.key || (project.workspaceKey == null && ws.active),
-    );
+    const wsProjects = snapshot.projects.filter((project) => project.workspaceKey === ws.key);
 
     const workspaceActions: TreeNodeAction[] = [
       ...(ws.active

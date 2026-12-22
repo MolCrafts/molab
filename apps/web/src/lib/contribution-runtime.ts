@@ -84,7 +84,7 @@ const stampPluginId = <T extends { pluginId?: string }>(item: T): T => {
   return { ...item, pluginId: activePluginId };
 };
 
-/** Contributions without a pluginId are always enabled (legacy / host). */
+/** Contributions without a pluginId are the host's own and always enabled. */
 const contributionEnabled = (pluginId: string | undefined): boolean => {
   if (!pluginId) {
     return true;

@@ -65,7 +65,7 @@ def measure(root: Path) -> None:
     from fastapi.testclient import TestClient
 
     from molab.server.app import create_app
-    from molab.server.dependencies import set_workspace_path_override
+    from molab.server.deps import set_workspace_path_override
     from molab.workspace import Workspace
 
     first_project = sorted(Workspace.load(root).list_projects(), key=lambda p: p.name)[0]

@@ -155,7 +155,6 @@ def assemble_workspace_context(
     workspace: Workspace,
     *,
     focus: ContextFocus | None = None,
-    now: datetime | None = None,  # noqa: ARG001
 ) -> WorkspaceContext:
     """Assemble the canonical :class:`WorkspaceContext` — a pure read.
 
@@ -165,8 +164,6 @@ def assemble_workspace_context(
     Args:
         workspace: The workspace to project.
         focus: Caller-supplied ephemeral focus (default: empty); echoed, never stored.
-        now: Accepted for call-site compatibility; heartbeat staleness uses
-            wall clock, not this stamp.
 
     Returns:
         The assembled :class:`WorkspaceContext`.

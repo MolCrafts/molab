@@ -1,4 +1,4 @@
-import { statusSpec, submissionLabel, toneColor } from '../../web/src/app/status/vocabulary.ts'
+import { statusSpec, submissionLabel, statusColor } from '../../web/src/app/status/vocabulary.ts'
 
 export function runStatus(status) {
   const state = statusSpec(status)
@@ -6,6 +6,6 @@ export function runStatus(status) {
     label: submissionLabel(status),
     color: state.badgeColor,
     icon: state.glyph,
-    ink: toneColor(state.tone),
+    ink: statusColor(state.tone),
   }
 }

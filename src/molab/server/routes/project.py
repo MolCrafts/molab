@@ -10,7 +10,7 @@ from pydantic import Field
 from molab.services.auth import AuthUser
 from molab.workspace.errors import AttemptNotHomeError
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..deps.auth import get_optional_user
 from ..deps.served import active_served_key, assert_workspace_writable
 from ..exceptions import AssetNotFoundError, ProjectNotFoundError

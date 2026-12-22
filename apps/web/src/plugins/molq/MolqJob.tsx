@@ -9,7 +9,7 @@ import { ui } from "@/lib/ui-tokens";
 
 import type { JSX } from "react";
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import { statusSpec, toneColor } from "@/app/status/vocabulary";
+import { statusColor, statusSpec } from "@/app/status/vocabulary";
 import { formatDuration } from "@/lib/format";
 import { jobSeconds, jobVerdict, type Lifetime, lifetime, submissionFacts } from "./job";
 
@@ -164,7 +164,7 @@ const LifetimeBar = ({ value, status }: { value: Lifetime; status: string }): JS
             className={layoutStyles.overlay}
             style={{
               backgroundColor:
-                segment.kind === "run" ? toneColor(tone) : tokens.colorNeutralStroke1,
+                segment.kind === "run" ? statusColor(tone) : tokens.colorNeutralStroke1,
               left: `${segment.from * 100}%`,
               width: `${(segment.to - segment.from) * 100}%`,
             }}
@@ -176,7 +176,7 @@ const LifetimeBar = ({ value, status }: { value: Lifetime; status: string }): JS
             title={`${point.key} ${point.iso}`}
             className={layoutStyles.lifetimeBarOverlay}
             style={{
-              color: point.key === "submitted" ? tokens.colorNeutralForeground3 : toneColor(tone),
+              color: point.key === "submitted" ? tokens.colorNeutralForeground3 : statusColor(tone),
               left: `${point.fraction * 100}%`,
             }}
           />

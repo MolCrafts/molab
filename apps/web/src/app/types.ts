@@ -46,39 +46,9 @@ import type { RunCreateRequest } from "../api/generated/models/RunCreateRequest"
 export type { ExperimentCreateRequest, ProjectCreateRequest, RunCreateRequest };
 
 import type { ExecutionOutputsResponse } from "../api/generated/models/ExecutionOutputsResponse";
-import type { ExperimentResponse } from "../api/generated/models/ExperimentResponse";
-import type { ProjectResponse } from "../api/generated/models/ProjectResponse";
-import type { RunResponse } from "../api/generated/models/RunResponse";
 import type { RunStatusSummaryResponse } from "../api/generated/models/RunStatusSummaryResponse";
-import type { RunSummary as ApiRunSummaryModel } from "../api/generated/models/RunSummary";
 import type { WorkflowSnapshotResponse } from "../api/generated/models/WorkflowSnapshotResponse";
 
-// Re-export as Api*Response for compatibility
-export type ApiProjectResponse = ProjectResponse;
-export type ApiExperimentResponse = ExperimentResponse;
-// ``name`` and ``path`` are as required as ``id``: only the server knows what a
-// run is called and where it lives, and there is no id-shaped substitute for
-// either — a fallback would put a UUID in front of the user.
-export type ApiRunResponse = Pick<
-  RunResponse,
-  "id" | "name" | "path" | "projectId" | "experimentId" | "created"
-> &
-  Partial<Omit<RunResponse, "error">> & {
-    /** Mock-only v1 fields; production mapping never treats them as truth. */
-    status?: string;
-    results?: Record<string, unknown>;
-    profile?: string | null;
-    configHash?: string | null;
-    executorInfo?: Record<string, unknown>;
-    executionHistory?: Array<{
-      executionId: string;
-      startedAt: string;
-      finishedAt?: string | null;
-      status: string;
-      schedulerJobId?: string | null;
-    }>;
-    error?: ({ message?: string } & Record<string, unknown>) | null;
-  };
 /** One registered file, as the project asset routes return it. */
 export interface ApiAssetResponse {
   id: string;
@@ -98,8 +68,6 @@ export interface ApiAssetResponse {
   producer?: Record<string, unknown> | null;
   contentHash?: string | null;
 }
-export type ApiWorkflowSnapshot = WorkflowSnapshotResponse;
-export type ApiRunSummary = ApiRunSummaryModel;
 
 /**
  * Known asset kinds emitted by the unified catalog. The list is open — the
@@ -406,7 +374,7 @@ export interface TaskSelection {
   objectType: "task";
   taskId: string; // workflow-graph node id
   runId: string; // owning run — used to resolve the task's produced assets
-  objectId: string; // === taskId, for RendererProps compatibility
+  objectId: string; // === taskId
 }
 
 export interface KnowledgeSelection {

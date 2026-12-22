@@ -503,8 +503,8 @@ def reconcile_submission(
     (:func:`~molab.plugins.submit_molq.staging.release_staged_run`); a failed
     one keeps it, since its bulk output stays only there.
 
-    With *cancelled_away*, a remote attempt an older molab sealed CANCELLED at
-    the cancel takes the same path once its job has ended: its files come
+    With *cancelled_away*, a remote attempt ``Run.cancel`` sealed before it came
+    home takes the same path once its job has ended: its files come
     home, its job files go, its record stays. No status reader can tell it
     from one already home, so only ``molab runs reconcile`` asks for it.
 
@@ -616,9 +616,7 @@ def reconcile_submission(
                     else f"scheduler reported {state}"
                 ),
             )
-            if "project_root" in ref:
-                # A job submitted before molq took a project root left no files here.
-                _release_job_files(job_fs, f"{attempt_dir}/{JOBS.name}", mol_run, execution_id)
+            _release_job_files(job_fs, f"{attempt_dir}/{JOBS.name}", mol_run, execution_id)
             if target is not None and repo.get(execution_id).status is ExecutionStatus.SUCCEEDED:
                 # Its files, values and assets are home: the namespace holds only copies.
                 staging.release_staged_run(job_fs, mol_run, target, execution_id)

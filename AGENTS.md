@@ -849,7 +849,7 @@ host; it reaches `workspace` only through function-body imports.
   / `--experiment` with `--all` / `--status`), which cancels each run's active
   attempt, QUEUED included; a remote attempt whose job the scheduler accepted
   the cancel for is sealed CANCELLED by that reconcile, once it is home
-  (`lifecycle_ops._seal_cancelled`); one an older molab sealed at the cancel is
+  (`lifecycle_ops._seal_cancelled`); one `Run.cancel` sealed before it came home is
   brought home by `molab runs reconcile`
   (`reconcile_submission(cancelled_away=True)`). The Python call is
   `run.cancel("eNN")`. A scheduler RESUME on a remote target recomputes,
