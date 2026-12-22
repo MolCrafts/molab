@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * What the Molq run view reads off one attempt (L14): its scheduler files, the
  * job's name, its submission facts and its lifetime. Pure, so the view only
@@ -104,7 +105,7 @@ export interface Lifetime {
 }
 
 /** Labels closer than this share one, so they never print over each other. */
-const LABEL_GAP = 0.2;
+const LABEL_GAP = plot.layout.labelGap;
 
 /** "14:10" on the first point's day, "18 Dec 09:41" on another. */
 const clock = (iso: string, first: string): string =>

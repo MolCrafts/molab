@@ -1,3 +1,5 @@
+import { plot } from "@/lib/chart-tokens";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Specs for the instrument strip faces: the success dial, the unit meter and
 // the duration range. Each reads one named dataset and shares the hover/pick
@@ -10,11 +12,11 @@ import { asSpec, baseConfig, emphasis, hoverParam, type OverviewPalette, tooltip
 
 // ── Dial ─────────────────────────────────────────────────────────────────────
 
-export const DIAL = { width: 80, height: 80, cx: 40, cy: 40, outer: 34, inner: 27 } as const;
+export const DIAL = plot.dial;
 
 const SWEEP = 2 * Math.PI;
 const START = 0;
-const GAP = 0.035;
+const GAP = plot.arcGap;
 
 export interface DialShare {
   key: string;
@@ -44,10 +46,10 @@ export const dialRows = (shares: readonly DialShare[]): Record<string, unknown>[
       return {
         key: `tick-${tick}`,
         layer: "tick",
-        theta: at - 0.008,
-        theta2: at + 0.008,
-        r0: DIAL.outer + 3,
-        r1: DIAL.outer + (tick === 0.5 ? 9 : 6),
+        theta: at - plot.ticks.angle,
+        theta2: at + plot.ticks.angle,
+        r0: DIAL.outer + plot.ticks.offset,
+        r1: DIAL.outer + (tick === 0.5 ? plot.ticks.major : plot.ticks.minor),
         color: null,
         tip: "",
       };
@@ -61,7 +63,7 @@ export const dialRows = (shares: readonly DialShare[]): Record<string, unknown>[
       key: share.key,
       layer: "segment",
       theta: cursor,
-      theta2: cursor + Math.max(span, 0.01),
+      theta2: cursor + Math.max(span, plot.ticks.minimumAngle),
       r0: DIAL.inner,
       r1: DIAL.outer,
       color: share.color,
@@ -111,8 +113,8 @@ export const dialSpec = (p: OverviewPalette): VegaLiteSpec =>
 // ── Unit meter ───────────────────────────────────────────────────────────────
 
 /** Width of one mark's column, mark plus gutter, in px. */
-export const UNIT_STEP = 15;
-export const UNIT_HEIGHT = 34;
+export const UNIT_STEP = plot.meter.step;
+export const UNIT_HEIGHT = plot.meter.height;
 
 export interface UnitRow {
   key: string;
@@ -129,7 +131,7 @@ const unitX = {
   field: "order",
   type: "ordinal",
   axis: null,
-  scale: { paddingInner: 0.28, paddingOuter: 0 },
+  scale: { paddingInner: plot.bar.inner, paddingOuter: 0 },
 } as const;
 const unitY = { type: "quantitative", scale: { domain: [0, 1] }, axis: null } as const;
 
@@ -142,12 +144,18 @@ export const unitSpec = (p: OverviewPalette, reference: number | null): VegaLite
     layer: [
       {
         transform: [{ filter: "datum.levelled" }],
-        mark: { type: "bar", cornerRadius: 1, cursor: "default", color: p.rule, opacity: 0.6 },
+        mark: {
+          type: "bar",
+          cornerRadius: plot.fineRadius,
+          cursor: "default",
+          color: p.rule,
+          opacity: plot.opacity.secondary,
+        },
         encoding: { x: unitX, y: { ...unitY, datum: 1 }, y2: { datum: 0 } },
       },
       {
         params: [hoverParam],
-        mark: { type: "bar", cornerRadius: 1, strokeWidth: 1.25 },
+        mark: { type: "bar", cornerRadius: plot.fineRadius, strokeWidth: plot.line.fine },
         encoding: {
           x: unitX,
           y: { ...unitY, field: "level" },
@@ -169,7 +177,12 @@ export const unitSpec = (p: OverviewPalette, reference: number | null): VegaLite
         : [
             {
               data: { values: [{}] },
-              mark: { type: "rule", strokeDash: [2, 2], strokeWidth: 1, color: p.ink },
+              mark: {
+                type: "rule",
+                strokeDash: plot.dash.short,
+                strokeWidth: plot.line.thin,
+                color: p.ink,
+              },
               encoding: { y: { ...unitY, datum: reference } },
             },
           ]),
@@ -185,7 +198,7 @@ export interface DurationAxis {
   log: boolean;
 }
 
-export const RANGE_HEIGHT = 30;
+export const RANGE_HEIGHT = plot.meter.range;
 
 export const rangeSpec = (p: OverviewPalette, axis: DurationAxis): VegaLiteSpec => {
   const x = {
@@ -197,41 +210,47 @@ export const rangeSpec = (p: OverviewPalette, axis: DurationAxis): VegaLiteSpec 
       grid: false,
       domain: false,
       ticks: false,
-      labelPadding: 4,
+      labelPadding: plot.inset.xs,
     },
   } as const;
   return asSpec({
     height: RANGE_HEIGHT,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 0, top: 4, bottom: 0 },
+    padding: { left: 0, right: 0, top: plot.inset.xs, bottom: 0 },
     data: { name: "range" },
     layer: [
       {
         data: { values: [{}] },
-        mark: { type: "rule", color: p.rule, strokeWidth: 1, cursor: "default" },
+        mark: { type: "rule", color: p.rule, strokeWidth: plot.line.thin, cursor: "default" },
         encoding: { x: { ...x, datum: axis.domain[0] }, x2: { datum: axis.domain[1] } },
       },
       {
         transform: [{ filter: "datum.part === 'whisker'" }],
-        mark: { type: "rule", color: p.muted, strokeWidth: 1.5 },
+        mark: { type: "rule", color: p.muted, strokeWidth: plot.line.regular },
         encoding: { x: { ...x, field: "from" }, x2: { field: "to" }, tooltip },
       },
       {
         transform: [{ filter: "datum.part === 'box'" }],
         mark: {
           type: "bar",
-          height: 12,
-          cornerRadius: 2,
+          height: plot.bar.medium,
+          cornerRadius: plot.mark.radius,
           color: p.accent,
-          fillOpacity: 0.22,
+          fillOpacity: plot.emphasis.range,
           stroke: p.accent,
-          strokeOpacity: 0.7,
+          strokeOpacity: plot.opacity.mark,
         },
         encoding: { x: { ...x, field: "from" }, x2: { field: "to" }, tooltip },
       },
       {
         transform: [{ filter: "datum.part === 'median'" }],
-        mark: { type: "tick", thickness: 2.5, size: 20, color: p.ink, orient: "vertical" },
+        mark: {
+          type: "tick",
+          thickness: plot.line.bold,
+          size: plot.mark.tick,
+          color: p.ink,
+          orient: "vertical",
+        },
         encoding: { x: { ...x, field: "from" }, tooltip },
       },
     ],

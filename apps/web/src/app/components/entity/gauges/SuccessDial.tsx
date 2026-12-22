@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // Success dial — a 240° arc whose segments are the finished outcomes, in
 // order: completed, failed, cancelled. The completed segment starts at the
@@ -38,7 +39,7 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase400,
     lineHeight: "1",
     fontWeight: tokens.fontWeightSemibold,
-    letterSpacing: "-0.02em",
+    letterSpacing: ui.prose.tight,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground1,
   },
@@ -103,7 +104,7 @@ export const SuccessDial = ({ counts, onPick, className }: SuccessDialProps): JS
       <div
         aria-hidden
         className={layoutStyles.column}
-        style={{ top: "50%", transform: "translateY(-50%)" }}
+        style={{ top: ui.ratio.half, transform: `translateY(${ui.offset.center})` }}
       >
         <span className={layoutStyles.text}>
           {share === null ? active : Math.round(share * 100)}

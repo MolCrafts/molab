@@ -1,4 +1,5 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /** Non-modal sync form anchored to a file-tree row. */
 
 import {
@@ -44,7 +45,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   input: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
   },
   detail: {
     display: "block",
@@ -57,13 +58,13 @@ const useLayoutStyles = makeStyles({
   },
   form: {
     position: "fixed",
-    zIndex: "40",
-    width: "320px",
-    maxHeight: "min(32rem, calc(100vh - 1rem))",
+    zIndex: ui.layer.popover,
+    width: ui.measure.tile,
+    maxHeight: `min(${ui.measure.content}, calc(${ui.viewport.height} - ${ui.glyph.regular}))`,
     overflow: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     padding: tokens.spacingHorizontalM,
@@ -119,7 +120,7 @@ const useLayoutStyles = makeStyles({
     padding: "0",
   },
   legend: {
-    marginBottom: "4px",
+    marginBottom: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -132,17 +133,17 @@ const useLayoutStyles = makeStyles({
   },
   syncRuleFormLabel: workbenchLayout.inlineDetails,
   syncRuleFormRow2: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
   },
   minutesBetweenSyncs: {
-    height: "1.75rem",
-    width: "64px",
+    height: ui.row.small,
+    width: ui.column.short,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalS,
@@ -155,7 +156,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   pre: {
-    maxHeight: "128px",
+    maxHeight: ui.column.readout,
     overflow: "auto",
     whiteSpace: "pre-wrap",
     fontFamily: tokens.fontFamilyMonospace,
@@ -288,13 +289,14 @@ export const SyncRuleForm = ({
       const width = panel.offsetWidth;
       const height = panel.offsetHeight;
       const bounds = row?.getBoundingClientRect();
-      let left = bounds ? bounds.right + 8 : Math.max(8, window.innerWidth - width - 8);
-      let top = bounds ? bounds.top : 8;
-      if (left + width > window.innerWidth - 8) {
-        left = Math.max(8, (bounds?.left ?? window.innerWidth) - width - 8);
+      const inset = ui.overlayInset;
+      let left = bounds ? bounds.right + inset : Math.max(inset, window.innerWidth - width - inset);
+      let top = bounds ? bounds.top : inset;
+      if (left + width > window.innerWidth - inset) {
+        left = Math.max(inset, (bounds?.left ?? window.innerWidth) - width - inset);
       }
-      if (top + height > window.innerHeight - 8) {
-        top = Math.max(8, window.innerHeight - height - 8);
+      if (top + height > window.innerHeight - inset) {
+        top = Math.max(inset, window.innerHeight - height - inset);
       }
       panel.style.top = `${top}px`;
       panel.style.left = `${left}px`;

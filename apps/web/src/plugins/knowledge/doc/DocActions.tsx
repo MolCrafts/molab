@@ -25,6 +25,7 @@ import type { RendererSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePrompt } from "@/components/PromptDialog";
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 import { HostPickerDialog } from "../HostPickerDialog";
 import { isProjectDocument } from "../knowledge-map";
@@ -42,14 +43,14 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorBrandForeground1,
   },
   menuPopover: {
-    width: "192px",
+    width: ui.column.description,
   },
   menuItem: {
     justifyContent: "space-between",
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   docActionsMenuItem: {
     color: tokens.colorStatusDangerForeground1,

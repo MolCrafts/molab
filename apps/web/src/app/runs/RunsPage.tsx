@@ -45,6 +45,7 @@ import type { WorkspaceSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/toast";
 import { buildRunLabel } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { applyFilters } from "./aggregates";
 import {
   type ArrayFilterKey,
@@ -80,7 +81,7 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    minHeight: "32px",
+    minHeight: ui.row.regular,
     flexShrink: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -88,7 +89,7 @@ const useLayoutStyles = makeStyles({
   },
   selectionRow: {
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingBlock: tokens.spacingVerticalXS,
   },
@@ -101,8 +102,8 @@ const useLayoutStyles = makeStyles({
     borderBottomColor: tokens.colorBrandStroke1,
   },
   filterIcon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flexShrink: "0",
     color: tokens.colorNeutralForeground3,
   },
@@ -113,7 +114,7 @@ const useLayoutStyles = makeStyles({
   },
   chip: {
     display: "inline-flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
     gap: tokens.spacingHorizontalXXS,
     borderRadius: tokens.borderRadiusMedium,
@@ -125,15 +126,15 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   chipRemove: {
-    minWidth: "24px",
-    width: "24px",
-    height: "24px",
+    minWidth: ui.row.compact,
+    width: ui.row.compact,
+    height: ui.row.compact,
     padding: "0",
     color: tokens.colorNeutralForeground3,
   },
-  chipIcon: { width: "12px", height: "12px" },
+  chipIcon: { width: ui.glyph.tiny, height: ui.glyph.tiny },
   filterInput: {
-    minWidth: "96px",
+    minWidth: ui.column.value,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     "&::placeholder": { color: tokens.colorNeutralForeground3 },

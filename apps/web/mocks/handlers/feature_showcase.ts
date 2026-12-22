@@ -11,6 +11,7 @@ import { HttpResponse, http } from "msw";
 import type { EntityCard } from "@/api/generated/models/EntityCard";
 import { deleteFile, getAsset, getExperiment, getFile, getProject, getRun, writeFile } from "../db";
 import { lineageLinks, lineageNotes } from "../db/knowledge-lineage";
+import { planning } from "../db/planning";
 import { showcaseHistoryHandlers } from "./knowledge-history";
 import { showcaseKnowledgeEdges, showcaseNarrative } from "./knowledge-links";
 import { createKnowledgeRelationHandlers } from "./knowledge-relations";
@@ -287,13 +288,25 @@ for (const note of notes.values()) {
   if (body) note.body = body;
 }
 
+for (const example of planning) {
+  const relPath = documentRelPath("", example.name);
+  notes.set(relPath, {
+    ...example,
+    relPath,
+    hostPath: "",
+    status: example.fields.status ?? "active",
+    tags: ["validation", example.cls.toLowerCase()],
+    body: `# ${example.name}\n\n${example.excerpt}\n`,
+  });
+}
+
 const manuscript = getFile("manuscript/main.tex");
 if (manuscript?.content)
-  notes.set("manuscript/main.tex", {
+  notes.set("knowledges/integrator-benchmark.tex", {
     name: "Integrator benchmark.tex",
-    relPath: "manuscript/main.tex",
+    relPath: "knowledges/integrator-benchmark.tex",
     hostPath: "",
-    cls: "Note",
+    cls: "Manuscript",
     excerpt: "TeX manuscript with a results table",
     status: "draft",
     tags: ["example", "manuscript"],
@@ -332,13 +345,19 @@ const showcaseTimes = (relPath: string): { updatedAt: string; createdAt: string 
   const updated = Date.now() - (hash % 13) * day - (hash % 7) * 3_600_000;
   return {
     updatedAt: new Date(updated).toISOString(),
-    createdAt: new Date(updated - ((hash >> 3) % 9) * day).toISOString(),
+    createdAt: new Date(updated - ((hash >>> 3) % 9) * day).toISOString(),
   };
 };
 
 /** The server's display title: the first H1, else the name (mock records carry no `title`). */
 const noteTitle = (note: ShowcaseNote): string =>
   /^#\s+(.+)$/m.exec(note.body ?? "")?.[1]?.trim() || note.name;
+
+const documentFormat = (path: string) =>
+  path.endsWith(".tex") ? "tex" : path.endsWith(".html") ? "html" : "md";
+
+export const showcaseDocuments = () =>
+  [...notes.values()].map(({ name, cls, relPath }) => ({ name, cls: cls ?? "Note", relPath }));
 
 const noteSummary = (note: ShowcaseNote) => ({
   cls: note.cls ?? "Note",
@@ -349,7 +368,7 @@ const noteSummary = (note: ShowcaseNote) => ({
   excerpt: note.excerpt,
   status: note.status,
   tags: note.tags,
-  format: note.relPath.endsWith(".html") ? "html" : "md",
+  format: documentFormat(note.relPath),
   ...showcaseTimes(note.relPath),
 });
 
@@ -465,7 +484,7 @@ export const featureShowcaseHandlers = [
       ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
-      format: note.relPath.endsWith(".html") ? "html" : "md",
+      format: documentFormat(note.relPath),
       ...showcaseTimes(note.relPath),
       cards: noteCards(path),
     });
@@ -541,7 +560,7 @@ export const featureShowcaseHandlers = [
       ...showcaseNarrative(note, notes),
       links: note.links,
       fields: note.fields ?? {},
-      format: note.relPath.endsWith(".html") ? "html" : "md",
+      format: documentFormat(note.relPath),
       updatedAt: new Date().toISOString(),
       createdAt: showcaseTimes(note.relPath).createdAt,
       cards: noteCards(path),
@@ -592,12 +611,15 @@ export const featureShowcaseHandlers = [
       hostPath?: string | null;
       cls?: string;
       fields?: Record<string, unknown>;
-      format?: "md" | "html";
+      format?: "md" | "html" | "tex";
     };
     const name = body.name ?? "note";
     const hostPath = body.hostPath ?? "";
     const mdPath = documentRelPath(hostPath, name);
-    const relPath = body.format === "html" ? mdPath.replace(/\.md$/, ".html") : mdPath;
+    const format = body.cls === "Manuscript" ? "tex" : (body.format ?? "md");
+    if (format === "tex" && body.cls !== "Manuscript")
+      return HttpResponse.json({ detail: "TeX requires a Manuscript." }, { status: 422 });
+    const relPath = mdPath.replace(/\.md$/, `.${format}`);
     const note: ShowcaseNote = {
       cls: body.cls ?? "Note",
       name,

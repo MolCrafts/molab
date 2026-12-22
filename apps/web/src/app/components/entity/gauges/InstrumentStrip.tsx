@@ -1,17 +1,21 @@
 import { Caption1, Link, makeStyles, tokens } from "@fluentui/react-components";
 import type { ReactNode } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   strip: {
     display: "grid",
     gridAutoFlow: "column",
     gridAutoColumns: "minmax(0, 1fr)",
-    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    "& > * + *": { borderLeft: `1px solid ${tokens.colorNeutralStroke2}` },
-    "@media (width < 44rem)": {
+    borderTop: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
+    borderBottom: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
+    "& > * + *": { borderLeft: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}` },
+    [ui.media.narrow]: {
       gridAutoFlow: "row",
-      "& > * + *": { borderLeft: "none", borderTop: `1px solid ${tokens.colorNeutralStroke2}` },
+      "& > * + *": {
+        borderLeft: "none",
+        borderTop: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
+      },
     },
   },
   cell: {

@@ -9,6 +9,7 @@ import { DashboardCanvas, EntityPage } from "@/app/components/entity";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
+import { ui } from "@/lib/ui-tokens";
 import { KNOWLEDGE_CLASS_ICON } from "@/plugins/knowledge/knowledgeClassIcon";
 import {
   useKnowledgeBibliographyQuery,
@@ -24,8 +25,8 @@ import { NoDocumentOpen } from "./NoDocumentOpen";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   column: {
     display: "flex",
@@ -75,15 +76,15 @@ const useLayoutStyles = makeStyles({
   knowledgeViewerA: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     color: tokens.colorBrandForeground1,
     "&:hover": {
       textDecorationLine: "underline",
     },
   },
   knowledgeViewerIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   caption: {
     fontSize: tokens.fontSizeBase200,
@@ -95,8 +96,8 @@ const useLayoutStyles = makeStyles({
 const formatReference = (ref: ReferenceSummary): string => {
   const authors =
     ref.authors && ref.authors.length > 0
-      ? ref.authors.length > 3
-        ? `${ref.authors.slice(0, 3).join(", ")} et al.`
+      ? ref.authors.length > ui.list.brief
+        ? `${ref.authors.slice(0, ui.list.brief).join(", ")} et al.`
         : ref.authors.join(", ")
       : "";
   const bits = [authors, ref.year ? `(${ref.year})` : "", ref.venue ?? ""].filter(Boolean);
@@ -237,7 +238,13 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
       return <ErrorBar sentence="Could not load the document." detail={noteError} />;
     }
     if (noteQuery.isPending || !note) {
-      return <WorkbenchOperationState kind="loading" title="Loading document…" skeletonRows={6} />;
+      return (
+        <WorkbenchOperationState
+          kind="loading"
+          title="Loading document…"
+          skeletonRows={ui.skeleton.long}
+        />
+      );
     }
     return (
       <DocPage
@@ -294,7 +301,13 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   }
 
   if (listQuery.isPending || (needsAuth && !data)) {
-    return <WorkbenchOperationState kind="loading" title="Loading knowledge…" skeletonRows={4} />;
+    return (
+      <WorkbenchOperationState
+        kind="loading"
+        title="Loading knowledge…"
+        skeletonRows={ui.skeleton.short}
+      />
+    );
   }
   if (knowledgeFailed) {
     return (

@@ -8,21 +8,13 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, useMemo } from "react";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { attemptStatus } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { type AttemptAction, AttemptRows, useAttemptFacts } from "./RunAttemptList";
 
 const useStyles = makeStyles({
-  root: {
-    display: "grid",
-    alignContent: "start",
-    gap: tokens.spacingVerticalM,
-    maxWidth: "1120px",
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalXL,
-    boxSizing: "border-box",
-    minWidth: 0,
-  },
+  root: workbenchLayout.entityTab,
   head: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   title: {
     margin: 0,

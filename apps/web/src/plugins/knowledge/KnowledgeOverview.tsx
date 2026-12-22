@@ -23,6 +23,7 @@ import { GaugeSection, Instrument, InstrumentStrip, OverviewCanvas } from "@/app
 import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
 import type { RendererSnapshot } from "@/app/types";
 import { formatRelative } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { hostLabel } from "./hostLabel";
@@ -41,9 +42,9 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   tr: {
-    height: "1.75rem",
+    height: ui.row.small,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -62,7 +63,7 @@ const useLayoutStyles = makeStyles({
     ...resultTableLayout.compact,
     textAlign: "left",
     fontWeight: tokens.fontWeightRegular,
-    "@media (width < 40rem)": {
+    [ui.media.compact]: {
       display: "none",
     },
   },
@@ -72,15 +73,15 @@ const useLayoutStyles = makeStyles({
     fontWeight: tokens.fontWeightRegular,
   },
   documentsTableTr: {
-    height: "1.75rem",
+    height: ui.row.small,
     cursor: "pointer",
     "&:hover": {
       backgroundColor: tokens.colorNeutralBackground1Hover,
     },
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   td: {
@@ -94,7 +95,7 @@ const useLayoutStyles = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     color: tokens.colorNeutralForeground2,
-    "@media (width < 40rem)": {
+    [ui.media.compact]: {
       display: "none",
     },
   },

@@ -12,9 +12,10 @@ import type {
   DashboardAttentionItem,
   DashboardAttentionOverflow,
 } from "@/app/dashboard/dashboardModel";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
-  warning: { maxWidth: "45rem", margin: tokens.spacingHorizontalL },
+  warning: { maxWidth: ui.measure.article, margin: tokens.spacingHorizontalL },
   more: { marginInline: tokens.spacingHorizontalL },
 });
 

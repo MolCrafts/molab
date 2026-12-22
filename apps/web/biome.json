@@ -20,6 +20,8 @@
       "browser/**/*.ts",
       "playwright.config.ts",
       "rstest.config.ts",
+      "mocks/browser.ts",
+      "mocks/Showcase.tsx",
       "mocks/db/**/*.ts",
       "mocks/handlers/**/*.ts",
       "!**/src/api/generated",

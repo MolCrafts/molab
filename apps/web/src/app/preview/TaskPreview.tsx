@@ -13,6 +13,7 @@ import { statusWord } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatDuration } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { normalizeTaskGraph } from "@/plugins/workflow/flowgram-document";
 import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 import { KindIcon, PreviewFrame, PreviewKV, PreviewLink, PreviewSubhead } from "./PreviewFrame";
@@ -123,7 +124,7 @@ export const TaskPreview = ({
   const end = node.finishedAt ? Date.parse(node.finishedAt) : null;
   const took =
     start !== null && end !== null ? formatDuration(Math.max(0, end - start) / 1000) : null;
-  const inputs = Object.entries(node.params ?? node.config ?? {}).slice(0, 6);
+  const inputs = Object.entries(node.params ?? node.config ?? {}).slice(0, ui.list.compact);
 
   return (
     <PreviewFrame

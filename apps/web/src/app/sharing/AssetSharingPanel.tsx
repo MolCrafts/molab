@@ -5,6 +5,7 @@ import { useState } from "react";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, SharedProject } from "@/api/sharing-generated";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { sharingList } from "./sharingStyles";
 
 const useLayoutStyles = makeStyles({
@@ -55,7 +56,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   assetSharingPanelCaption2: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
   },
@@ -63,7 +64,7 @@ const useLayoutStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,
     fontSize: tokens.fontSizeBase200,
@@ -73,7 +74,7 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outlineWidth: "1px",
+      outlineWidth: ui.marker.hairline,
       outlineColor: tokens.colorBrandBackground,
     },
   },
@@ -93,7 +94,7 @@ const useLayoutStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     padding: tokens.spacingHorizontalL,
   },
   fieldset: {

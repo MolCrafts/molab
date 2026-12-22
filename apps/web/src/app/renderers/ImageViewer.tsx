@@ -22,12 +22,12 @@ import { workspaceFileBlobQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   checkerboard: {
-    backgroundImage:
-      "repeating-conic-gradient(var(--colorNeutralBackground3) 0% 25%, transparent 0% 50%)",
-    backgroundSize: "16px 16px",
+    backgroundImage: `repeating-conic-gradient(var(--colorNeutralBackground3) 0% ${ui.ratio.quarter}, transparent 0% ${ui.ratio.half})`,
+    backgroundSize: `${ui.glyph.regular} ${ui.glyph.regular}`,
   },
   column: {
     display: "flex",
@@ -42,8 +42,8 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalXXS,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   imageViewerColumn: {
     display: "flex",
@@ -57,8 +57,8 @@ const useLayoutStyles = makeStyles({
   },
   content: {
     backgroundColor: tokens.colorNeutralBackground1,
-    backgroundSize: "16px 16px",
-    backgroundPosition: "0 0,0 8px,8px -8px,-8px 0",
+    backgroundSize: `${ui.glyph.regular} ${ui.glyph.regular}`,
+    backgroundPosition: `0 0,0 ${ui.marker.regular},${ui.marker.regular} ${`calc(-1 * ${ui.marker.regular})`},${`calc(-1 * ${ui.marker.regular})`} 0`,
   },
   img: {
     maxHeight: "100%",

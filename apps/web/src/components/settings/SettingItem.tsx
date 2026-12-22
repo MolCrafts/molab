@@ -1,12 +1,13 @@
 import { makeStyles, mergeClasses, Subtitle1, Text, tokens } from "@fluentui/react-components";
 import type { ReactNode } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   item: {
     display: "grid",
     gap: tokens.spacingVerticalS,
     paddingBlock: tokens.spacingVerticalL,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderBottom: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
     overflowWrap: "anywhere",
   },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: tokens.spacingHorizontalS },

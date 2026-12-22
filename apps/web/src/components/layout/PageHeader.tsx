@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 /**
  * Page header — one title and one action cluster for a work surface.
  *
@@ -14,28 +15,28 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    minHeight: "32px",
+    minHeight: ui.row.regular,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingInline: tokens.spacingHorizontalS,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
   },
   text: {
     display: "none",
-    width: "28px",
-    height: "28px",
+    width: ui.row.small,
+    height: ui.row.small,
     flex: "none",
     alignItems: "center",
     justifyContent: "center",
     color: tokens.colorNeutralForeground2,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       display: "flex",
     },
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   pageHeaderRow: {
     display: "flex",

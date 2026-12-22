@@ -13,6 +13,7 @@ import { ArrowClockwiseRegular, DismissRegular, PanelRightRegular } from "@fluen
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { createContext, isValidElement, type ReactNode, useContext, useState } from "react";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
+import { ui } from "@/lib/ui-tokens";
 
 /** The owning run editor sets the layout for all contributed output views. */
 export const CompactRun = createContext(false);
@@ -51,10 +52,10 @@ const useStyles = makeStyles({
   },
   body: { minHeight: 0, overflow: "auto", flex: 1, padding: tokens.spacingHorizontalM },
   files: {
-    width: "min(20%, 16rem)",
+    width: `min(${ui.ratio.fifth}, ${ui.measure.medium})`,
     overflow: "auto",
     padding: tokens.spacingHorizontalS,
-    '[data-compact="true"] > &': { width: "auto", maxHeight: "8rem" },
+    '[data-compact="true"] > &': { width: "auto", maxHeight: ui.column.readout },
   },
   list: {
     display: "flex",
@@ -68,14 +69,14 @@ const useStyles = makeStyles({
   stylePanel: {
     padding: tokens.spacingHorizontalM,
     overflow: "auto",
-    width: "min(26%,18rem)",
+    width: `min(${ui.ratio.quarter},${ui.measure.field})`,
     backgroundColor: tokens.colorNeutralBackground2,
     '[data-compact="true"] > &': {
       position: "absolute",
       insetInline: 0,
       bottom: 0,
-      zIndex: 2,
-      maxHeight: "70%",
+      zIndex: ui.layer.raised,
+      maxHeight: ui.ratio.detail,
       width: "auto",
       boxShadow: tokens.shadow16,
     },

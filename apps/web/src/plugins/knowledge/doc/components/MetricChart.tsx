@@ -1,5 +1,6 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /**
  * `<molab-metric-chart experiment=… y=… x=… by=… caption=…>` (L10): a metric
  * across a swept parameter, one line per value of `by`, drawn with the
@@ -9,8 +10,8 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 
 import { DataLineRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo } from "react";
-import { SWEEP_HEIGHT } from "@/app/components/entity/gauges/vega/chartSpecs";
-import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
+
+import { MetricPlot } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { RunSummary } from "@/app/types";
 import type { DocComponentProps, DocComponentSpec } from "../context";
@@ -21,7 +22,7 @@ import { metricChartData, metricSpec } from "./metricChartModel";
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalM,
@@ -43,6 +44,7 @@ const useLayoutStyles = makeStyles({
     fontVariantNumeric: "tabular-nums",
   },
   content: {
+    maxWidth: ui.measure.text,
     paddingInline: tokens.spacingHorizontalM,
   },
   metricChartCaption: {
@@ -125,12 +127,11 @@ export const MetricChart = ({ attrs }: DocComponentProps): JSX.Element => {
         aside={`${runCount} ${runCount === 1 ? "run" : "runs"} · live`}
       />
       <div className={layoutStyles.content}>
-        <OverviewChart
+        <MetricPlot
           label={`${y} of every run across ${x}${by ? `, one line per ${by}` : ""}`}
           spec={(palette) => metricSpec(palette, data.axis)}
           specKey={`metric:${data.axis.labels.join(",")}:${data.axis.log}:${data.axis.domain.join(",")}`}
           data={chartData}
-          height={SWEEP_HEIGHT + 24}
           onPick={openRun}
         />
       </div>

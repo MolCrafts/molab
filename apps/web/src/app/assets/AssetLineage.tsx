@@ -1,5 +1,7 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { plot } from "@/lib/chart-tokens";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * Two hops of lineage (L08 v3): inputs → the producing run → this asset →
@@ -20,19 +22,19 @@ import type { JSX, ReactNode } from "react";
 const useLayoutStyles = makeStyles({
   nodeFrame: {
     display: "flex",
-    minHeight: "32px",
+    minHeight: ui.row.regular,
     width: "100%",
     minWidth: 0,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
-    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    border: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalM,
     textAlign: "left",
   },
-  twoLines: { minHeight: "40px" },
-  emphasis: { outline: `1px solid ${tokens.colorBrandStroke1}` },
+  twoLines: { minHeight: ui.row.large },
+  emphasis: { outline: `${ui.marker.hairline} solid ${tokens.colorBrandStroke1}` },
   selected: { backgroundColor: tokens.colorBrandBackground2 },
   column: {
     display: "flex",
@@ -73,19 +75,19 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   row: {
     display: "flex",
-    height: "32px",
+    height: ui.row.regular,
     width: "100%",
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("dashed"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     fontSize: tokens.fontSizeBase200,
@@ -93,8 +95,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   emptyNodeLabel: {
@@ -104,7 +106,7 @@ const useLayoutStyles = makeStyles({
   },
   svg: {
     flex: "none",
-    color: "color-mix(in oklab, var(--colorNeutralForeground2) 40%, transparent)",
+    color: tokens.colorNeutralForeground3,
   },
   columnColumn: {
     display: "flex",
@@ -119,14 +121,14 @@ const useLayoutStyles = makeStyles({
   },
   rowRow: {
     display: "flex",
-    height: "40px",
+    height: ui.row.large,
     alignItems: "center",
   },
   countBadgeCaption: {
-    minWidth: "16px",
+    minWidth: ui.glyph.regular,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     textAlign: "center",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -144,18 +146,18 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   content: {
-    width: "64px",
+    width: ui.column.short,
     flex: "none",
   },
   assetLineageContent: {
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       display: "none",
     },
   },
   assetLineageRow: {
     display: "flex",
     alignItems: "center",
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
   },
   assetLineageRow2: {
     display: "flex",
@@ -164,21 +166,21 @@ const useLayoutStyles = makeStyles({
   ol: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
-    "@media (width >= 48rem)": {
+    gap: tokens.spacingHorizontalXS,
+    [ui.media.medium]: {
       display: "none",
     },
   },
   li: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   phoneStepDetail: {
     marginLeft: tokens.spacingHorizontalL,
-    height: "12px",
+    height: ui.glyph.tiny,
     borderLeftStyle: "solid",
-    borderLeftWidth: "1px",
+    borderLeftWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
 });
@@ -206,8 +208,8 @@ interface AssetLineageProps {
 }
 
 /** Row pitch and the narrowest column, in px — they place the connectors. */
-const ROW = 40;
-const MIN_HEIGHT = 48;
+const ROW = ui.lineage.row;
+const MIN_HEIGHT = ui.lineage.minimum;
 
 const LineageNode = ({
   node,
@@ -286,11 +288,16 @@ const Connectors = ({
 }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
-  const width = 64;
+  const width = ui.lineage.connector;
   const paths = from.flatMap((y0) =>
-    to.map((y1) => `M0,${y0} C${width / 2},${y0} ${width / 2},${y1} ${width - 5},${y1}`),
+    to.map(
+      (y1) => `M0,${y0} C${width / 2},${y0} ${width / 2},${y1} ${width - ui.lineage.tip},${y1}`,
+    ),
   );
-  const heads = to.map((y) => `M${width - 7},${y - 4} L${width - 1},${y} L${width - 7},${y + 4}`);
+  const heads = to.map(
+    (y) =>
+      `M${width - ui.lineage.head},${y - ui.lineage.half} L${width - 1},${y} L${width - ui.lineage.head},${y + ui.lineage.half}`,
+  );
   return (
     <svg
       aria-hidden
@@ -299,7 +306,7 @@ const Connectors = ({
       className={layoutStyles.svg}
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.5}
+      strokeWidth={plot.line.regular}
     >
       {[...paths, ...heads].map((d) => (
         <path key={d} d={d} />

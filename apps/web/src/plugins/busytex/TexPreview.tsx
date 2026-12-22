@@ -3,6 +3,7 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WorkbenchOperationState } from "@/components/workbench";
 import type { FilePreviewContentProps } from "@/lib/file-preview-plugins";
+import { ui } from "@/lib/ui-tokens";
 import { type CompileResult, compileTex } from "./engine";
 import { loadManuscriptFiles } from "./load-manuscript";
 import { logSummary } from "./log";
@@ -24,7 +25,7 @@ const useLayoutStyles = makeStyles({
     flex: "1",
     overflow: "auto",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalM,
@@ -43,7 +44,7 @@ const useLayoutStyles = makeStyles({
   details: {
     flex: "none",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   summary: {
@@ -55,7 +56,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   texPreviewPre: {
-    maxHeight: "192px",
+    maxHeight: ui.column.description,
     overflow: "auto",
     paddingInline: tokens.spacingHorizontalM,
     paddingBottom: tokens.spacingVerticalM,
@@ -66,7 +67,7 @@ const useLayoutStyles = makeStyles({
   },
 });
 
-const COMPILE_DEBOUNCE_MS = 500;
+const COMPILE_DEBOUNCE_MS = ui.timing.debounce;
 
 const pdfUrlFrom = (pdf: Uint8Array): string => {
   const copy = new Uint8Array(pdf);

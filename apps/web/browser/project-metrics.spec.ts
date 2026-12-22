@@ -83,3 +83,74 @@ test.describe("Project · Metrics", () => {
     ).toBeVisible();
   });
 });
+
+test("Metrics uses the same responsive 4:3 plots at every level", async ({ page }) => {
+  const experiment = METRICS.replace(
+    /metrics$/,
+    "experiments/01a27e63-3823-7cfc-8432-cd1975d6f65e",
+  );
+  const widths = new Map<number, number>();
+  for (const [url, count] of [
+    [METRICS, 7],
+    [`${experiment}/metrics`, 3],
+    [`${experiment}/runs/01a283a3-fe59-75f7-b469-71646efab807?tab=metrics`, 3],
+  ] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(url);
+    const plots = page
+      .getByRole("tabpanel", { name: "metrics" })
+      .locator("svg.marks:visible, canvas.marks:visible");
+    await expect(plots).toHaveCount(count, { timeout: 20000 });
+    for (const width of [1440, 1024, 420]) {
+      const previous = await plots.first().evaluate((node) => node.getBoundingClientRect().width);
+      await page.setViewportSize({ width, height: 900 });
+      await expect(async () => {
+        const sizes = await plots.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { x, width, height } = node.getBoundingClientRect();
+            return { x, width, height, available: node.parentElement?.clientWidth };
+          }),
+        );
+        expect(sizes).toHaveLength(count);
+        // Wait for the width change to reach Vega, including the first project row.
+        if (width !== 1440) expect(sizes[0].width).not.toBe(previous);
+        expect(new Set(sizes.map((plot) => Math.round(plot.x))).size).toBe(
+          width === 420 ? 1 : width === 1024 || count === 7 ? 2 : 3,
+        );
+        for (const plot of sizes) {
+          expect(plot.width).toBeGreaterThan(0);
+          expect(plot.x + plot.width).toBeLessThanOrEqual(width);
+          expect(Math.abs(plot.width - (plot.available ?? 0))).toBeLessThanOrEqual(1);
+          expect(Math.abs(plot.height - (plot.width * 3) / 4)).toBeLessThanOrEqual(1);
+          expect(plot.width).toEqual(widths.get(width) ?? sizes[0].width);
+        }
+      }).toPass({ timeout: 10000 });
+      widths.set(width, await plots.first().evaluate((node) => node.getBoundingClientRect().width));
+    }
+  }
+  expect(new Set(widths.values()).size).toBeGreaterThan(1);
+});
+
+test("published metrics fill the responsive frame after resizing", async ({ page }) => {
+  await page.goto("/shared/projects/nve-drift");
+  const runs = page.getByRole("region", { name: "Published runs" });
+  await runs.locator("summary").first().click();
+  const plot = runs.locator("figure canvas.marks").first();
+  await expect(plot).toBeVisible();
+  for (const width of [1440, 420]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() =>
+        plot.evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          const frame = node.closest("figure")?.clientWidth;
+          return (
+            rect.width > 0 &&
+            frame === rect.width &&
+            Math.abs(rect.height - (rect.width * 3) / 4) <= 1
+          );
+        }),
+      )
+      .toBe(true);
+  }
+});

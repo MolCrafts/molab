@@ -1,4 +1,5 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * "On this page" (L10): the page's h2 / h3, h3 indented; the section in view
@@ -22,8 +23,8 @@ const useLayoutStyles = makeStyles({
   a: {
     display: "block",
     borderLeftStyle: "solid",
-    borderLeftWidth: "2px",
-    paddingBlock: "4px",
+    borderLeftWidth: ui.marker.rule,
+    paddingBlock: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     textDecorationLine: "none",
@@ -48,8 +49,8 @@ const useLayoutStyles = makeStyles({
   },
   onThisPage: {
     position: "sticky",
-    top: "24px",
-    width: "13rem",
+    top: tokens.spacingVerticalXXL,
+    width: ui.column.wide,
     flex: "none",
     paddingTop: tokens.spacingVerticalS,
   },
@@ -65,13 +66,13 @@ const useLayoutStyles = makeStyles({
     marginBottom: tokens.spacingVerticalL,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },
   row: {
     display: "flex",
-    height: "32px",
+    height: ui.row.regular,
     width: "100%",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -80,8 +81,8 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   detail: {
@@ -90,7 +91,7 @@ const useLayoutStyles = makeStyles({
   },
   docTocDisclosureContent: {
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingBlock: tokens.spacingVerticalS,
     paddingRight: tokens.spacingHorizontalM,

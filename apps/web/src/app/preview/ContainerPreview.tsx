@@ -24,6 +24,7 @@ import {
 } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 import { KindIcon, PreviewFrame, PreviewLink, PreviewSubhead } from "./PreviewFrame";
 import { PreviewGone } from "./PreviewStates";
@@ -145,7 +146,9 @@ export const ContainerPreview = ({
         })();
   const worst =
     attention.length > 0 ? "failed" : active.length > 0 ? "running" : loaded ? "succeeded" : "none";
-  const latest = [...runs].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 3);
+  const latest = [...runs]
+    .sort((left, right) => right.at.localeCompare(left.at))
+    .slice(0, ui.list.brief);
   const context =
     target.kind === "experiment"
       ? ["experiment", project?.name, loaded ? plural(runs.length, "run") : null]

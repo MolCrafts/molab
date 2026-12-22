@@ -5,10 +5,10 @@ description: Runs the molab Python, web, partner and docs gates that CI and the 
 
 # molab-verify
 
-The commands are in AGENTS.md `## Build and gates`; CI is
-`.github/workflows/test.yml`, which calls `lint.yml` and `docs.yml`.
-`.pre-commit-config.yaml` mirrors every CI job as a hook and forbids
-`--no-verify`.
+See AGENTS.md and .github/workflows/test.yml. Install both hook stages
+with `pre-commit install --install-hooks` or `prek install`. Commit hooks
+check file hygiene, Python formatting and lint, and UI tokens. Push hooks run
+the web gates for frontend changes. Never use `--no-verify`.
 
 ## Steps
 
@@ -28,8 +28,11 @@ The commands are in AGENTS.md `## Build and gates`; CI is
    test:web`.
 6. **Build both manuals.** `uv run --only-group docs zensical build --strict
    -f zensical.toml` and the same with `-f zensical.zh.toml`.
-7. **Or run the hooks.** `prek run --all-files --hook-stage pre-push` runs
-   steps 2-5; the docs builds still run separately.
+7. **Verify browser behavior.** Install Chromium with
+   `npx playwright install --only-shell chromium` and run `npm run test:browser`.
+   `prek run --all-files --hook-stage pre-push` runs the web and browser checks.
+   Partner, Python and docs gates run separately. Verify GitHub Actions for
+   the exact pushed commit before reporting CI success.
 8. **Fix causes, not gates.** Never skip a hook, weaken a guard test or
    add an ignore to get green; a guard failure means an arrow of the Layer
    DAG (AGENTS.md `## Design preferences`) is wrong.

@@ -3,6 +3,7 @@ import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
 import type { ComponentType, JSX, ReactNode } from "react";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ui } from "@/lib/ui-tokens";
 import { EntityTabBar, EntityTabContent, type EntityTabItem, EntityTabs } from "./EntityTabs";
 
 const useLayoutStyles = makeStyles({
@@ -10,7 +11,7 @@ const useLayoutStyles = makeStyles({
     display: "grid",
     columnGap: tokens.spacingHorizontalXXL,
     rowGap: tokens.spacingVerticalM,
-    "@media (width >= 48rem)": {
+    [ui.media.medium]: {
       gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     },
   },
@@ -25,7 +26,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   dd: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -78,9 +79,9 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalL,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
     paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,

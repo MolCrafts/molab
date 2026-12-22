@@ -1,5 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * WorkflowGraph — the inline / plan-preview workflow canvas.
@@ -23,11 +24,11 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+    ...shorthands.borderWidth(ui.marker.hairline),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   caption: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorStatusWarningForeground1,
@@ -37,7 +38,7 @@ const useLayoutStyles = makeStyles({
 interface WorkflowGraphProps {
   emptyAction?: ReactNode;
   ir: TaskGraphJson;
-  /** Fixed pixel height, or a CSS height such as `100%` (default 280). */
+  /** Fixed pixel height, or a CSS height such as `100%`. */
   height?: number | string;
   className?: string;
   /** Called with the task id when a node is clicked. */
@@ -46,7 +47,7 @@ interface WorkflowGraphProps {
 
 export const WorkflowGraph = ({
   ir,
-  height = 280,
+  height = ui.graph.previewHeight,
   className,
   emptyAction,
   onNodeClick,

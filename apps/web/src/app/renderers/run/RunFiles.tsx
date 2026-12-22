@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Run Files: what the run wrote. The product first (what the page's attempt
  * registered), then that attempt's files, then "Show e01 files" for each
@@ -39,7 +40,7 @@ import { AttemptViewHost } from "./useRunViews";
 const useStyles = makeStyles({
   root: {
     display: "grid",
-    gridTemplateColumns: "minmax(240px, 340px) minmax(0, 1fr)",
+    gridTemplateColumns: `minmax(${ui.measure.small}, ${ui.measure.sidebar}) minmax(0, 1fr)`,
     height: "100%",
     minHeight: 0,
   },
@@ -64,7 +65,7 @@ const useStyles = makeStyles({
   file: {
     display: "flex",
     width: "100%",
-    minHeight: "28px",
+    minHeight: ui.row.small,
     justifyContent: "space-between",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -86,7 +87,7 @@ const useStyles = makeStyles({
     display: "grid",
     width: "100%",
     justifyItems: "start",
-    gap: "2px",
+    gap: tokens.spacingHorizontalXXS,
     paddingBlock: tokens.spacingVerticalXS,
     paddingInline: tokens.spacingHorizontalS,
     textAlign: "left",
@@ -138,7 +139,7 @@ const useStyles = makeStyles({
   image: {
     maxWidth: "100%",
     alignSelf: "flex-start",
-    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    border: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
   },
   note: { margin: 0, color: tokens.colorNeutralForeground2 },
   plugin: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -237,8 +238,9 @@ const TextFile = ({
   const [element, setElement] = useState<HTMLPreElement | null>(null);
   useEffect(() => {
     if (!element || !line || !read.data) return;
-    const height = Number.parseFloat(getComputedStyle(element).lineHeight) || 16;
-    element.scrollTop = Math.max(0, (line - 3) * height);
+    const height =
+      Number.parseFloat(getComputedStyle(element).lineHeight) || ui.text.fallbackLineHeight;
+    element.scrollTop = Math.max(0, (line - ui.text.contextLines) * height);
   }, [element, line, read.data]);
   if (read.isPending) return <p className={styles.note}>Reading {path}…</p>;
   if (read.error)

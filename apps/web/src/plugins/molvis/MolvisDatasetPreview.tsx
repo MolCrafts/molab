@@ -2,6 +2,7 @@ import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useEffect, useRef, useState } from "react";
 import { mountPath } from "@/lib/mount";
+import { ui } from "@/lib/ui-tokens";
 import type { FilePreviewContentProps } from "@/plugins/types";
 import { loadMolvisCore } from "./loadMolvisCore";
 import { SCENE_CONFIG } from "./sceneControls";
@@ -10,7 +11,7 @@ import { useSceneGround } from "./sceneGround";
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
-    height: "26.25rem",
+    height: ui.measure.panel,
     width: "100%",
     alignItems: "center",
     justifyContent: "center",
@@ -22,12 +23,12 @@ const useLayoutStyles = makeStyles({
   },
   scrollArea: {
     position: "relative",
-    height: "26.25rem",
+    height: ui.measure.panel,
     width: "100%",
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },

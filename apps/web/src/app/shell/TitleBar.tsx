@@ -17,18 +17,19 @@ import {
 } from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import { setUiTheme, themeChoices, useThemeChoice } from "@/lib/ui-theme";
+import { ui } from "@/lib/ui-tokens";
 import { SHORTCUTS } from "./keys";
 import { ProductMark } from "./ProductMark";
 
 const useStyles = makeStyles({
   header: {
     display: "grid",
-    gridTemplateColumns: "1fr minmax(0, 300px) 1fr",
-    "@media (max-width: 48rem)": { gridTemplateColumns: "auto minmax(0, 1fr) auto" },
-    height: "40px",
+    gridTemplateColumns: `1fr minmax(0, ${ui.measure.field}) 1fr`,
+    [ui.media.narrow]: { gridTemplateColumns: "auto minmax(0, 1fr) auto" },
+    height: ui.row.large,
     flexShrink: 0,
     boxSizing: "border-box",
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderBottom: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke2}`,
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalM,

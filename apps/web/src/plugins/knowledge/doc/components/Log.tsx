@@ -1,5 +1,6 @@
 import { Button, makeStyles, mergeClasses, Tooltip, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-log run=… attempt=e01 file=run.log lines=1182-1185>` (L10): an
@@ -47,7 +48,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorStatusDangerForeground1,
   },
   text: {
-    width: "48px",
+    width: ui.row.spacious,
     flex: "none",
     WebkitUserSelect: "none",
     userSelect: "none",
@@ -61,8 +62,8 @@ const useLayoutStyles = makeStyles({
     paddingRight: tokens.spacingHorizontalM,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   identifier: {
@@ -81,12 +82,12 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   footerIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   caption: {
     paddingInline: tokens.spacingHorizontalM,

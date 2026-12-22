@@ -1,5 +1,6 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 /**
  * A structure file's preview: the MolVis stage — the run view's scene (L14),
  * on the page ground, with the frame player when the file has frames.
@@ -20,7 +21,7 @@ const useLayoutStyles = makeStyles({
     position: "relative",
     display: "flex",
     height: "100%",
-    minHeight: "192px",
+    minHeight: ui.column.description,
     flexDirection: "column",
     backgroundColor: tokens.colorNeutralBackground1,
   },

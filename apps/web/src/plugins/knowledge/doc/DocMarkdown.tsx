@@ -1,4 +1,5 @@
 import { Checkbox, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * One markdown block of a knowledge page (L10), in the MkDocs reading style:
@@ -50,7 +51,7 @@ const useLayoutStyles = makeStyles({
   docMarkdownH2: {
     marginTop: tokens.spacingVerticalXXXL,
     marginBottom: tokens.spacingVerticalM,
-    scrollMarginTop: "24px",
+    scrollMarginTop: ui.row.compact,
     fontSize: tokens.fontSizeBase600,
     lineHeight: tokens.lineHeightBase600,
     fontWeight: tokens.fontWeightRegular,
@@ -61,14 +62,14 @@ const useLayoutStyles = makeStyles({
   h3: {
     marginTop: tokens.spacingVerticalXXL,
     marginBottom: tokens.spacingVerticalS,
-    scrollMarginTop: "24px",
+    scrollMarginTop: ui.row.compact,
     fontSize: tokens.fontSizeBase500,
     lineHeight: tokens.lineHeightBase500,
     fontWeight: tokens.fontWeightSemibold,
   },
   h4: {
     marginTop: tokens.spacingVerticalL,
-    marginBottom: "4px",
+    marginBottom: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase400,
     lineHeight: tokens.lineHeightBase400,
     fontWeight: tokens.fontWeightSemibold,
@@ -129,13 +130,13 @@ const useLayoutStyles = makeStyles({
     },
   },
   li: {
-    paddingLeft: "4px",
+    paddingLeft: tokens.spacingHorizontalXS,
   },
   blockquote: {
     marginBlock: tokens.spacingVerticalL,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
     paddingBlock: tokens.spacingVerticalS,
@@ -155,7 +156,7 @@ const useLayoutStyles = makeStyles({
   docMarkdownCode: {
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackground2,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
@@ -165,7 +166,7 @@ const useLayoutStyles = makeStyles({
     overflowX: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     padding: tokens.spacingHorizontalM,
@@ -178,7 +179,7 @@ const useLayoutStyles = makeStyles({
     overflowX: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },
@@ -189,9 +190,9 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   th: {
-    height: "1.75rem",
+    height: ui.row.small,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalS,
     textAlign: "left",
@@ -201,9 +202,9 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   td: {
-    height: "1.75rem",
+    height: ui.row.small,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalS,
     fontSize: tokens.fontSizeBase300,
@@ -211,7 +212,7 @@ const useLayoutStyles = makeStyles({
   },
   a: {
     color: tokens.colorBrandForegroundLink,
-    textUnderlineOffset: "2px",
+    textUnderlineOffset: ui.marker.rule,
     "&:hover": {
       textDecorationLine: "underline",
     },
@@ -221,7 +222,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },
@@ -231,10 +232,10 @@ const useLayoutStyles = makeStyles({
   },
   figcaption: {
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,

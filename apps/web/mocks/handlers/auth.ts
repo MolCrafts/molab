@@ -25,7 +25,10 @@ const read = (store: () => Storage, key: string): string | null => {
   }
 };
 
-const authOn = (): boolean => read(() => window.localStorage, AUTH_SWITCH) === "on";
+const authOn = (): boolean =>
+  (typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("mock") === "login") ||
+  read(() => window.localStorage, AUTH_SWITCH) === "on";
 const signedIn = (): boolean => read(() => window.sessionStorage, SESSION_KEY) === "admin";
 
 export const authHandlers = [

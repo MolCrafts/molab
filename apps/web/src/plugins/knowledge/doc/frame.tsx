@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The shared chrome of a `<molab-…>` component (L10): a white box with a
@@ -14,7 +15,7 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     fontSize: tokens.fontSizeBase300,
@@ -22,11 +23,11 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     fontSize: tokens.fontSizeBase200,
@@ -39,7 +40,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("dashed"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,

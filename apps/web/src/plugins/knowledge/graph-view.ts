@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 import { RELATION_COLORS } from "./graph-colors";
 import type { MapEdge, MapNode, ResearchMap } from "./research-map";
 
@@ -9,7 +10,7 @@ export const RELATION_GROUPS = [
         value: "derived_from",
         label: "Leads to",
         color: RELATION_COLORS.derived_from,
-        dash: "none",
+        dash: plot.relation.solid,
         offset: 0,
       },
     ],
@@ -21,28 +22,34 @@ export const RELATION_GROUPS = [
         value: "supports",
         label: "Supports",
         color: RELATION_COLORS.supports,
-        dash: "7 3",
-        offset: -6,
+        dash: plot.relation.long,
+        offset: -plot.relation.near,
       },
       {
         value: "contradicts",
         label: "Contradicts",
         color: RELATION_COLORS.contradicts,
-        dash: "7 3 2 3",
-        offset: 6,
+        dash: plot.relation.mixed,
+        offset: plot.relation.near,
       },
     ],
   },
   {
     label: "Citations",
     roles: [
-      { value: "cites", label: "Cites", color: RELATION_COLORS.cites, dash: "3 3", offset: -12 },
+      {
+        value: "cites",
+        label: "Cites",
+        color: RELATION_COLORS.cites,
+        dash: plot.relation.short,
+        offset: -plot.relation.far,
+      },
       {
         value: "references",
         label: "References",
         color: RELATION_COLORS.references,
-        dash: "2 5",
-        offset: 12,
+        dash: plot.relation.dots,
+        offset: plot.relation.far,
       },
     ],
   },

@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // One interaction grammar for every overview chart, so a reader learns it once:
 //  · hover — the mark (or the row it belongs to) stays full, the rest recede,
@@ -45,15 +46,18 @@ export const hoverParam = {
 } as const;
 
 /** The hovered mark stays full; with nothing hovered every mark rests at full ink. */
-export const emphasis = { condition: { param: "hover", value: 1 }, value: 0.32 } as const;
+export const emphasis = {
+  condition: { param: "hover", value: 1 },
+  value: plot.emphasis.receded,
+} as const;
 
 /** Emphasis plus a held choice: a row marked `faded` stays receded until the choice is cleared. */
 export const heldEmphasis = {
   condition: [
-    { test: "datum.faded", value: 0.3 },
+    { test: "datum.faded", value: plot.emphasis.faded },
     { param: "hover", value: 1 },
   ],
-  value: 0.32,
+  value: plot.emphasis.receded,
 } as const;
 
 export const tooltip = { field: "tip", type: "nominal", title: "tooltip" } as const;
@@ -63,8 +67,7 @@ export const baseConfig = (p: OverviewPalette) => ({
   background: "transparent",
   view: { stroke: "transparent" },
   axis: {
-    labelFont: MONO,
-    labelFontSize: 12,
+    labelFont: p.font,
     labelColor: p.muted,
     domainColor: p.rule,
     tickColor: p.rule,

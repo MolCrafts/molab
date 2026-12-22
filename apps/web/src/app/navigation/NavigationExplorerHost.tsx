@@ -4,6 +4,7 @@ import { SurfaceErrorBoundary } from "@/app/layout/SurfaceErrorBoundary";
 import type { TreeNodeAction } from "@/app/panels/TreeView";
 import { LeftExplorer } from "@/components/layout/ExplorerShell";
 import { WorkbenchOperationState } from "@/components/workbench";
+import { ui } from "@/lib/ui-tokens";
 import type { NavigationContribution, NavigationExplorerProps } from "./sections";
 
 export interface NavigationExplorerHostProps {
@@ -45,7 +46,7 @@ export const NavigationExplorerHost = ({
                 kind="loading"
                 density="compact"
                 title={`Loading ${contribution.explorerTitle.toLowerCase()}…`}
-                skeletonRows={3}
+                skeletonRows={ui.skeleton.compact}
               />
             </LeftExplorer>
           }

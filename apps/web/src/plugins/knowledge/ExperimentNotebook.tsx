@@ -11,6 +11,7 @@ import { knowledgeApi } from "@/api";
 import { EmptyState } from "@/app/components/entity";
 import type { RunSummary, Selection } from "@/app/types";
 import { usePrompt } from "@/components/PromptDialog";
+import { ui } from "@/lib/ui-tokens";
 
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
@@ -43,19 +44,19 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   icon: {
-    height: "24px",
-    width: "24px",
+    height: ui.row.compact,
+    width: ui.row.compact,
   },
   ul: {
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
       ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
     borderBlockStyle: "solid",
-    borderBlockWidth: "1px",
+    borderBlockWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   li: {
@@ -90,7 +91,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   experimentNotebookCaption3: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     display: "block",
     overflow: "hidden",
     textOverflow: "ellipsis",

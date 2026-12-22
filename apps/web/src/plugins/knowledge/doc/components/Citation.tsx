@@ -1,5 +1,6 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-citation>` (L10, Figma v4_01): a reference — its title, a muted
@@ -20,12 +21,12 @@ import { ComponentFrame } from "../frame";
 const useLayoutStyles = makeStyles({
   a: {
     display: "inline-flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalS,
@@ -64,11 +65,11 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     flexWrap: "wrap",
     gap: tokens.spacingHorizontalS,
-    paddingTop: "4px",
+    paddingTop: tokens.spacingVerticalXS,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   identifier: {

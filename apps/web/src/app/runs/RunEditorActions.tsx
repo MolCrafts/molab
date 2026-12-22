@@ -15,6 +15,7 @@ import {
   MenuTrigger,
   makeStyles,
   Tooltip,
+  tokens,
 } from "@fluentui/react-components";
 import { MoreHorizontalRegular } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
@@ -29,21 +30,21 @@ import { useIsActiveEditor } from "@/app/shell/activeEditor";
 import { shortcut } from "@/app/shell/keys";
 import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import type { RunSummary } from "@/app/types";
-
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "240px",
+    width: ui.measure.small,
   },
 });
 

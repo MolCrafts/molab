@@ -8,6 +8,7 @@ import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGra
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { RendererSnapshot } from "@/app/types";
 import { buildMolabRefIndex } from "@/lib/entity-linkify";
+import { ui } from "@/lib/ui-tokens";
 import { resolveDocRef } from "./doc/RefChip";
 import { KnowledgeEvidence } from "./KnowledgeEvidence";
 import { KnowledgeHistory } from "./KnowledgeHistory";
@@ -162,7 +163,7 @@ function Links({
       )}
       {node.refs.length > 0 && (
         <Section title={`Workspace and outside · ${node.refs.length}`}>
-          {(allSources ? node.refs : node.refs.slice(0, 8)).map((ref) => {
+          {(allSources ? node.refs : node.refs.slice(0, ui.list.collapsed)).map((ref) => {
             const card = cards.find((card) => card.ref === ref.target);
             const hit = ref.kind === "ref" ? resolveDocRef(ref.target, refIndex, snapshot) : null;
             return (
@@ -204,7 +205,7 @@ function Links({
               </div>
             );
           })}
-          {node.refs.length > 8 && (
+          {node.refs.length > ui.list.collapsed && (
             <Button
               type="button"
               appearance="transparent"

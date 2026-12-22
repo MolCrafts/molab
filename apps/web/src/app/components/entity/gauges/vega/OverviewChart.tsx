@@ -6,6 +6,7 @@
 
 import { VegaLiteView } from "@molcrafts/ui-vega-lite";
 import { type JSX, useCallback, useMemo, useRef } from "react";
+import { METRIC_ASPECT_RATIO } from "@/lib/chart-tokens";
 import type { VegaLiteSpec } from "@/plugins/molplot";
 import { CANVAS_ROWS } from "@/plugins/molplot/decimate";
 import type { ChartData, ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
@@ -20,7 +21,8 @@ interface OverviewChartProps {
   /** Structural inputs of `spec` (sizes, axis domain); data changes go through `data`. */
   specKey: string;
   data: ChartData;
-  height: number;
+  height?: number;
+  aspectRatio?: number;
   width?: number;
   onPick?: (key: string) => void;
   /** Field the brush is on; `onBrush` receives [from, to] ms, or null when cleared. */
@@ -36,6 +38,10 @@ const rowCount = (data: ChartData): number =>
     0,
   );
 
+export const MetricPlot = (props: Omit<OverviewChartProps, "height" | "width" | "aspectRatio">) => (
+  <OverviewChart {...props} aspectRatio={METRIC_ASPECT_RATIO} />
+);
+
 export const OverviewChart = ({ specKey, ...plot }: OverviewChartProps): JSX.Element => (
   <OverviewPlot key={specKey} {...plot} />
 );
@@ -45,6 +51,7 @@ const OverviewPlot = ({
   spec,
   data,
   height,
+  aspectRatio,
   width,
   onPick,
   brushField,
@@ -81,6 +88,7 @@ const OverviewPlot = ({
       spec={themed}
       data={data}
       label={label}
+      aspectRatio={aspectRatio}
       height={height}
       width={width}
       signalNames={onBrush ? ["brush"] : undefined}

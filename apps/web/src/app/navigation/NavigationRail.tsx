@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { useWorkspaceTabVisible } from "@/app/dashboard/useWorkspaceTab";
 import type { LeftPanelView, WorkspaceSnapshot } from "@/app/types";
 import { LeftIconRail } from "@/components/layout/ExplorerShell";
+import { ui } from "@/lib/ui-tokens";
 import { useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { prefetchNavigationView } from "./prefetch";
 import { managementNavigationContribution, railNavigationContributions } from "./sections";
@@ -46,7 +47,7 @@ const HelpMenu = (): JSX.Element => {
             <Button
               appearance="subtle"
               aria-label="Help"
-              icon={<QuestionCircleRegular width={20} height={20} />}
+              icon={<QuestionCircleRegular width={ui.icon.large} height={ui.icon.large} />}
             />
           </MenuTrigger>
         </Tooltip>

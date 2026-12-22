@@ -1,5 +1,6 @@
 import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * `<molab-links>` (L10, Figma v4_01): what the document links to ("Linked":
@@ -43,7 +44,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   h3: {
-    marginBottom: "4px",
+    marginBottom: tokens.spacingVerticalXS,
     display: "flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
@@ -53,7 +54,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   detail: {
-    height: "1px",
+    height: ui.marker.hairline,
     flex: "1",
     backgroundColor: tokens.colorNeutralStroke2,
   },
@@ -77,18 +78,18 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    height: "28px",
+    height: ui.row.small,
     width: "100%",
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     textAlign: "left",
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     "&:focus-visible": {
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   button: {
@@ -98,11 +99,11 @@ const useLayoutStyles = makeStyles({
   },
   linkedRowButton: {
     cursor: "default",
-    opacity: 0.6,
+    opacity: ui.opacity.muted,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },

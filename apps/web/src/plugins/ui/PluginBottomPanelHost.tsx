@@ -7,9 +7,9 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-
 import { DismissRegular } from "@fluentui/react-icons";
 import { type JSX, useEffect, useState } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 import {
   getBottomPanelOpenRequest,
@@ -25,13 +25,13 @@ const useLayoutStyles = makeStyles({
     minHeight: "0",
     flexDirection: "column",
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },
   row: {
     display: "flex",
-    height: "2.1875rem",
+    height: ui.row.medium,
     flex: "none",
     alignItems: "center",
     gap: tokens.spacingHorizontalL,
@@ -54,7 +54,7 @@ const useLayoutStyles = makeStyles({
   },
   button: {
     "&:focus-visible": {
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   text: {
@@ -63,8 +63,8 @@ const useLayoutStyles = makeStyles({
       content: '""',
       position: "absolute",
       insetInline: "0",
-      bottom: "4px",
-      height: "1px",
+      bottom: tokens.spacingVerticalXS,
+      height: ui.marker.hairline,
       backgroundColor: tokens.colorNeutralForeground1,
     },
   },

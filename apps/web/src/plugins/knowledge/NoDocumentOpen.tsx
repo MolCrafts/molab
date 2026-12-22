@@ -8,6 +8,7 @@ import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { type JSX, useState } from "react";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import type { RendererSnapshot } from "@/app/types";
+import { ui } from "@/lib/ui-tokens";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { useKnowledgeDocs } from "./useKnowledgeDocs";
@@ -17,9 +18,9 @@ const useStyles = makeStyles({
     display: "grid",
     alignContent: "start",
     gap: tokens.spacingVerticalM,
-    maxWidth: "36rem",
-    paddingBlockStart: "120px",
-    paddingInline: "88px",
+    maxWidth: ui.measure.text,
+    paddingBlockStart: ui.column.readout,
+    paddingInline: ui.column.value,
   },
   title: {
     margin: 0,

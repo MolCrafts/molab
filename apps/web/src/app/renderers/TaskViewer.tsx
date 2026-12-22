@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { PropertyList } from "@/app/components/entity";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { ScopedRendererProps, TaskSelection } from "@/app/types";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   content: {
@@ -27,9 +28,9 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
-      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
   },
   row: {
@@ -37,7 +38,7 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    paddingBlock: "4px",
+    paddingBlock: tokens.spacingVerticalXS,
   },
   identifier: {
     minWidth: "0",
@@ -51,8 +52,8 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   column: {
     display: "flex",
@@ -66,9 +67,9 @@ const useLayoutStyles = makeStyles({
     justifyContent: "space-between",
     gap: tokens.spacingHorizontalS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
-    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 20%, transparent)",
+    borderBottomWidth: ui.marker.hairline,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground2,
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalS,
   },
@@ -86,9 +87,9 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       borderBottomStyle: "solid",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
-      borderBottomWidth: "1px",
-      ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 50%, transparent)"),
+      borderTopWidth: ui.marker.hairline,
+      borderBottomWidth: ui.marker.hairline,
+      ...shorthands.borderColor(tokens.colorNeutralStroke2),
     },
     overflow: "auto",
   },
@@ -103,20 +104,20 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   taskViewerIdentifier2: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
   pre: {
-    maxHeight: "320px",
+    maxHeight: ui.measure.tile,
     overflow: "auto",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 60%, transparent)"),
-    backgroundColor: "color-mix(in oklab, var(--colorNeutralBackground3) 30%, transparent)",
+    ...shorthands.borderWidth(ui.marker.hairline),
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    backgroundColor: tokens.colorNeutralBackground2,
     padding: tokens.spacingHorizontalM,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
@@ -135,8 +136,8 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   taskViewerIcon: {
-    height: "12px",
-    width: "12px",
+    height: ui.glyph.tiny,
+    width: ui.glyph.tiny,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },

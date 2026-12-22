@@ -1,5 +1,6 @@
 import { Button, Input, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The head of a knowledge page (L10), as MkDocs Material draws it: tag pills
@@ -17,9 +18,9 @@ import { knowledgeKeys } from "../queries";
 const useLayoutStyles = makeStyles({
   row: {
     display: "inline-flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorBrandBackground2,
     paddingInline: tokens.spacingHorizontalM,
@@ -28,10 +29,10 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorBrandForegroundLink,
   },
   button: {
-    marginRight: "-4px",
+    marginRight: `calc(-1 * ${tokens.spacingHorizontalXS})`,
     display: "none",
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.borderRadiusCircular,
@@ -43,13 +44,13 @@ const useLayoutStyles = makeStyles({
     },
   },
   icon: {
-    width: "12px",
-    height: "12px",
+    width: ui.glyph.tiny,
+    height: ui.glyph.tiny,
   },
   addTag: {
     display: "inline-flex",
-    width: "24px",
-    height: "24px",
+    width: ui.row.compact,
+    height: ui.row.compact,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: tokens.borderRadiusCircular,
@@ -60,15 +61,15 @@ const useLayoutStyles = makeStyles({
     },
   },
   tagAdderIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   newTag: {
-    height: "24px",
-    width: "128px",
+    height: ui.row.compact,
+    width: ui.column.readout,
     borderRadius: tokens.borderRadiusCircular,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke1),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalM,
@@ -90,7 +91,7 @@ const useLayoutStyles = makeStyles({
   column: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   h1: {
     fontSize: tokens.fontSizeHero700,

@@ -1,11 +1,12 @@
 import {
-  Button,
   makeStyles,
   mergeClasses,
   shorthands,
+  ToggleButton,
   tokens,
   typographyStyles,
 } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The frame every Overview tab shares: a canvas with a generous margin, one
@@ -31,10 +32,10 @@ const useLayoutStyles = makeStyles({
   },
   content: {
     width: "100%",
-    maxWidth: "1120px",
+    maxWidth: ui.measure.canvas,
     display: "grid",
     gap: tokens.spacingVerticalXXL,
-    "@media (min-width: 120rem)": { maxWidth: "none" },
+    [ui.media.ultraWide]: { maxWidth: "none" },
   },
   section: {
     minWidth: "0",
@@ -45,7 +46,7 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "baseline",
     columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
     borderBottomStyle: "solid",
     borderBottomWidth: tokens.strokeWidthThin,
     borderBottomColor: tokens.colorNeutralStroke2,
@@ -79,9 +80,9 @@ const useLayoutStyles = makeStyles({
   },
   tally: {
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
-    ...shorthands.borderColor("color-mix(in oklab, var(--colorNeutralStroke2) 70%, transparent)"),
-    paddingTop: "4px",
+    borderTopWidth: ui.marker.hairline,
+    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    paddingTop: tokens.spacingVerticalXS,
     color: tokens.colorNeutralForeground2,
   },
   fieldset: {
@@ -89,32 +90,6 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     gap: tokens.spacingHorizontalXXS,
-  },
-  row: {
-    display: "inline-flex",
-    height: "1.375rem",
-    alignItems: "center",
-    borderRadius: tokens.borderRadiusMedium,
-    paddingInline: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  button: {
-    "&:hover": {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-      color: tokens.colorNeutralForeground1,
-    },
-  },
-  choiceToggleButton: {
-    "&:focus-visible": {
-      outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
-    },
-  },
-  text: {
-    backgroundColor: tokens.colorNeutralBackground1Hover,
-    color: tokens.colorNeutralForeground1,
   },
 });
 
@@ -220,25 +195,18 @@ export const ChoiceToggle = <Value extends string>({
 }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
   return (
-    // VS Code toggles: 22px, sans 12px words, the pressed one washed (L06 owner
-    // feedback: the mono micro-text segment read "好丑").
     <fieldset aria-label={label} className={layoutStyles.fieldset}>
       {choices.map((choice) => (
-        <Button
-          appearance="transparent"
+        <ToggleButton
+          size="small"
+          appearance="subtle"
           key={choice.value}
           type="button"
-          aria-pressed={choice.value === value}
+          checked={choice.value === value}
           onClick={() => onChange(choice.value)}
-          className={mergeClasses(
-            layoutStyles.row,
-            layoutStyles.button,
-            layoutStyles.choiceToggleButton,
-            choice.value === value && layoutStyles.text,
-          )}
         >
           {choice.label}
-        </Button>
+        </ToggleButton>
       ))}
     </fieldset>
   );

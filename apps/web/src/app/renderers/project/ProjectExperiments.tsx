@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Project · Experiments (frame 213:6558): a filter and New experiment above
  * one hairline table, Experiment · Status · Runs · Last activity, in two
@@ -5,22 +6,23 @@
  * glyph and count per present state; an experiment with no run says "No runs"
  * and when it was created.
  */
+
 import {
   Button,
   Input,
   makeStyles,
   mergeClasses,
-  shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
   tokens,
 } from "@fluentui/react-components";
-import {
-  AddRegular,
-  ArrowDownRegular,
-  ArrowUpRegular,
-  BeakerRegular,
-  SearchRegular,
-} from "@fluentui/react-icons";
+import { AddRegular, BeakerRegular, SearchRegular } from "@fluentui/react-icons";
 import { Fragment, type JSX, useMemo, useState } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { runPresentationStatus } from "@/app/runs/projections";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { countStatuses, RUN_STATUSES } from "@/app/status/vocabulary";
@@ -29,44 +31,19 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatRelative, parseInstant } from "@/lib/format";
 
 const useStyles = makeStyles({
-  page: {
-    display: "grid",
-    alignContent: "start",
-    rowGap: tokens.spacingVerticalL,
-    minWidth: 0,
-    maxWidth: "70rem",
-    paddingBlock: tokens.spacingVerticalXL,
-    paddingInline: tokens.spacingHorizontalXXL,
-  },
-  bar: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
-  filter: { width: "18.75rem", maxWidth: "100%" },
+  page: workbenchLayout.entityTab,
+  bar: { flexWrap: "wrap", display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
+  filter: { width: ui.measure.field, maxWidth: "100%" },
   newButton: { marginInlineStart: "auto" },
+  tableScroll: { overflowX: "auto" },
   table: { width: "100%", borderCollapse: "collapse", tableLayout: "auto" },
-  th: {
-    height: "28px",
-    paddingInline: tokens.spacingHorizontalS,
-    textAlign: "start",
-    fontWeight: tokens.fontWeightRegular,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground2,
-    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    ...shorthands.borderTop(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    whiteSpace: "nowrap",
-  },
-  sort: {
-    minWidth: 0,
-    padding: 0,
-    paddingInlineStart: "28px",
-    color: "inherit",
-    font: "inherit",
-  },
+  th: { whiteSpace: "nowrap", color: tokens.colorNeutralForeground2 },
   group: {
-    height: "34px",
+    backgroundColor: tokens.colorNeutralBackground2,
     paddingInline: tokens.spacingHorizontalS,
     textAlign: "start",
     fontSize: tokens.fontSizeBase200,
     fontWeight: tokens.fontWeightSemibold,
-    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
   groupCount: {
     marginInlineStart: tokens.spacingHorizontalS,
@@ -77,17 +54,11 @@ const useStyles = makeStyles({
     cursor: "pointer",
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
     "&:focus-visible": {
-      outline: `2px solid ${tokens.colorStrokeFocus2}`,
-      outlineOffset: "-2px",
+      outline: `${ui.marker.rule} solid ${tokens.colorStrokeFocus2}`,
+      outlineOffset: `calc(-1 * ${ui.marker.rule})`,
     },
   },
-  td: {
-    height: "48px",
-    paddingInline: tokens.spacingHorizontalS,
-    verticalAlign: "middle",
-    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    fontVariantNumeric: "tabular-nums",
-  },
+  td: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
   name: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
   icon: { flexShrink: 0, color: tokens.colorNeutralForeground2 },
   text: { display: "grid", minWidth: 0 },
@@ -113,6 +84,7 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     color: tokens.colorNeutralForeground2,
   },
+  numericHeader: { justifyContent: "flex-end" },
   right: { textAlign: "end" },
   quiet: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
   note: {
@@ -195,8 +167,6 @@ export const ProjectExperiments = ({
     ].filter((group) => group.items.length > 0);
   }, [experiments, rows, query, descending]);
 
-  const SortIcon = descending ? ArrowUpRegular : ArrowDownRegular;
-
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
@@ -220,105 +190,108 @@ export const ProjectExperiments = ({
           New experiment
         </Button>
       </div>
-      <table className={styles.table} aria-label="Experiments">
-        <thead>
-          <tr>
-            <th
-              className={styles.th}
-              aria-sort={descending ? "descending" : "ascending"}
-              scope="col"
-            >
-              <Button
-                appearance="transparent"
-                size="small"
-                className={styles.sort}
-                icon={<SortIcon aria-hidden />}
-                iconPosition="after"
+      <div className={styles.tableScroll}>
+        <Table className={styles.table} aria-label="Experiments">
+          <TableHeader>
+            <TableRow>
+              <TableHeaderCell
+                className={styles.th}
+                sortable
+                sortDirection={descending ? "descending" : "ascending"}
+                scope="col"
                 onClick={() => setDescending((value) => !value)}
               >
                 Experiment
-              </Button>
-            </th>
-            <th className={styles.th} scope="col">
-              Status
-            </th>
-            <th className={mergeClasses(styles.th, styles.right)} scope="col">
-              Runs
-            </th>
-            <th className={mergeClasses(styles.th, styles.right)} scope="col">
-              Last activity
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {table.map((group) => (
-            <Fragment key={group.key}>
-              <tr>
-                <th className={styles.group} colSpan={4} scope="rowgroup">
-                  {group.title}
-                  <span className={styles.groupCount}>{group.items.length}</span>
-                </th>
-              </tr>
-              {group.items.map(({ experiment, runCount, byStatus, lastActivity }) => (
-                <tr
-                  key={experiment.id}
-                  className={styles.row}
-                  tabIndex={0}
-                  aria-label={`Experiment ${experiment.name}`}
-                  onClick={() => onOpenExperiment(experiment.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onOpenExperiment(experiment.id);
-                    }
-                  }}
-                >
-                  <td className={styles.td}>
-                    <span className={styles.name}>
-                      <BeakerRegular aria-hidden className={styles.icon} />
-                      <span className={styles.text}>
-                        <span className={styles.title}>{experiment.name}</span>
-                        {experiment.summary && (
-                          <span className={styles.description} title={experiment.summary}>
-                            {experiment.summary}
-                          </span>
-                        )}
+              </TableHeaderCell>
+              <TableHeaderCell className={styles.th} scope="col">
+                Status
+              </TableHeaderCell>
+              <TableHeaderCell
+                className={styles.th}
+                button={{ className: styles.numericHeader }}
+                scope="col"
+              >
+                Runs
+              </TableHeaderCell>
+              <TableHeaderCell
+                className={styles.th}
+                button={{ className: styles.numericHeader }}
+                scope="col"
+              >
+                Last activity
+              </TableHeaderCell>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {table.map((group) => (
+              <Fragment key={group.key}>
+                <TableRow>
+                  <TableHeaderCell className={styles.group} colSpan={4} scope="rowgroup">
+                    {group.title}
+                    <span className={styles.groupCount}>{group.items.length}</span>
+                  </TableHeaderCell>
+                </TableRow>
+                {group.items.map(({ experiment, runCount, byStatus, lastActivity }) => (
+                  <TableRow
+                    key={experiment.id}
+                    className={styles.row}
+                    tabIndex={0}
+                    aria-label={`Experiment ${experiment.name}`}
+                    onClick={() => onOpenExperiment(experiment.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onOpenExperiment(experiment.id);
+                      }
+                    }}
+                  >
+                    <TableCell className={styles.td}>
+                      <span className={styles.name}>
+                        <BeakerRegular aria-hidden className={styles.icon} />
+                        <span className={styles.text}>
+                          <span className={styles.title}>{experiment.name}</span>
+                          {experiment.summary && (
+                            <span className={styles.description} title={experiment.summary}>
+                              {experiment.summary}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                    </span>
-                  </td>
-                  <td className={styles.td}>
-                    {runCount === 0 ? (
-                      <span className={styles.noRuns}>
-                        <StatusIcon status="none" />
-                        No runs
-                      </span>
-                    ) : (
-                      <span className={styles.counts}>
-                        {byStatus.map(({ status, count }) => (
-                          <span key={status} className={styles.count}>
-                            <StatusIcon status={status} />
-                            {count}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </td>
-                  <td className={mergeClasses(styles.td, styles.right)}>
-                    {runCount === 0 ? "" : loading ? "" : runCount}
-                  </td>
-                  <td className={mergeClasses(styles.td, styles.right, styles.quiet)}>
-                    {runCount > 0
-                      ? formatRelative(lastActivity, now)
-                      : experiment.updatedAt
-                        ? `created ${formatRelative(experiment.updatedAt, now)}`
-                        : ""}
-                  </td>
-                </tr>
-              ))}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+                    </TableCell>
+                    <TableCell className={styles.td}>
+                      {runCount === 0 ? (
+                        <span className={styles.noRuns}>
+                          <StatusIcon status="none" />
+                          No runs
+                        </span>
+                      ) : (
+                        <span className={styles.counts}>
+                          {byStatus.map(({ status, count }) => (
+                            <span key={status} className={styles.count}>
+                              <StatusIcon status={status} />
+                              {count}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className={mergeClasses(styles.td, styles.right)}>
+                      {runCount === 0 ? "" : loading ? "" : runCount}
+                    </TableCell>
+                    <TableCell className={mergeClasses(styles.td, styles.right, styles.quiet)}>
+                      {runCount > 0
+                        ? formatRelative(lastActivity, now)
+                        : experiment.updatedAt
+                          ? `created ${formatRelative(experiment.updatedAt, now)}`
+                          : ""}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
       <p className={styles.note}>Sorted by name within each group.</p>
     </div>
   );

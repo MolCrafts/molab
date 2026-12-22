@@ -17,13 +17,14 @@ import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDateTime } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
 import { groupFactsByDay } from "./historyFacts";
 
 const useLayoutStyles = makeStyles({
   gitRemote: {
-    width: "320px",
+    width: ui.measure.tile,
     fontFamily: tokens.fontFamilyMonospace,
-    "@media (width < 40rem)": {
+    [ui.media.compact]: {
       width: "100%",
     },
   },
@@ -38,14 +39,14 @@ const useLayoutStyles = makeStyles({
   },
   recordedFactsCaption2: {
     paddingTop: tokens.spacingVerticalS,
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
   li: {
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
@@ -53,8 +54,8 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   detail: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
   },
   label: {
@@ -70,12 +71,12 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
-    "@media (width < 40rem)": {
+    [ui.media.compact]: {
       display: "none",
     },
   },
   time: {
-    width: "48px",
+    width: ui.row.spacious,
     flex: "none",
     textAlign: "right",
     fontSize: tokens.fontSizeBase200,
@@ -90,7 +91,7 @@ const useLayoutStyles = makeStyles({
 
 const historyKey = ["workspace-history"] as const;
 /** Facts shown before "Show N more". */
-const FIRST_PAGE = 7;
+const FIRST_PAGE = ui.list.initial;
 
 const Record = ({ category }: { category?: string }): JSX.Element => {
   const queryClient = useQueryClient();

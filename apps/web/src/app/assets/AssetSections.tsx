@@ -25,6 +25,7 @@ import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { CountBadge } from "./AssetLineage";
 import { ASSET_KIND_META, kindOfAsset } from "./assetKinds";
 
@@ -32,9 +33,9 @@ const useLayoutStyles = makeStyles({
   column: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalM,
     paddingBlock: tokens.spacingVerticalM,
@@ -54,14 +55,14 @@ const useLayoutStyles = makeStyles({
   },
   row: {
     display: "flex",
-    minHeight: "1.75rem",
+    minHeight: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
   },
   text: {
-    width: "80px",
+    width: ui.column.count,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
@@ -75,7 +76,7 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     minWidth: "0",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   identifier: {
     overflow: "hidden",
@@ -89,30 +90,30 @@ const useLayoutStyles = makeStyles({
   paramsRow: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   caption: workbenchLayout.metadata,
   aside: {
     display: "flex",
     minHeight: "0",
-    width: "320px",
+    width: ui.measure.tile,
     flex: "none",
     flexDirection: "column",
     borderLeftStyle: "solid",
-    borderLeftWidth: "1px",
+    borderLeftWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
   },
   detailsPanelAside: {
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       position: "absolute",
       insetInline: "0",
       bottom: "0",
-      zIndex: "20",
-      maxHeight: "70%",
+      zIndex: ui.layer.overlay,
+      maxHeight: ui.ratio.detail,
       width: "100%",
       borderTopStyle: "solid",
-      borderTopWidth: "1px",
+      borderTopWidth: ui.marker.hairline,
       borderLeftStyle: "solid",
       borderLeftWidth: "0",
       boxShadow: tokens.shadow16,
@@ -120,14 +121,14 @@ const useLayoutStyles = makeStyles({
   },
   detailsPanelRow: {
     display: "flex",
-    height: "36px",
+    height: ui.row.medium,
     flex: "none",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderBottomStyle: "solid",
-    borderBottomWidth: "1px",
+    borderBottomWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingRight: "4px",
+    paddingRight: tokens.spacingHorizontalXS,
     paddingLeft: tokens.spacingHorizontalM,
   },
   label: {
@@ -142,12 +143,12 @@ const useLayoutStyles = makeStyles({
   },
   scrollArea: workbenchLayout.panelScroll,
   loadingCitations: {
-    height: "1.75rem",
+    height: ui.row.small,
     width: "100%",
   },
   assetDetailsRow: {
     display: "flex",
-    minHeight: "1.75rem",
+    minHeight: ui.row.small,
     width: "100%",
     minWidth: "0",
     alignItems: "center",
@@ -161,8 +162,8 @@ const useLayoutStyles = makeStyles({
     },
   },
   assetDetailsIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
@@ -184,7 +185,7 @@ const useLayoutStyles = makeStyles({
   runDetailsLabel: workbenchLayout.truncatedLabel,
   runDetailsRow2: {
     display: "flex",
-    minHeight: "1.75rem",
+    minHeight: ui.row.small,
     alignItems: "center",
     textAlign: "left",
     fontSize: tokens.fontSizeBase300,

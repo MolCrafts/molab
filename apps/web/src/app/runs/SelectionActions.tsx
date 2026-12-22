@@ -13,6 +13,7 @@ import {
   checkCompareSelection,
   useOpenCompareInMetrics,
 } from "@/app/renderers/experiment/compareInMetrics";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   bar: {
@@ -39,7 +40,7 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground1,
   },
-  reasonIcon: { flexShrink: "0", width: "16px", height: "16px" },
+  reasonIcon: { flexShrink: "0", width: ui.glyph.regular, height: ui.glyph.regular },
   note: {
     marginInlineStart: "auto",
     fontSize: tokens.fontSizeBase200,

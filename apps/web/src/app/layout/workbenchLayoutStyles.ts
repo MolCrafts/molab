@@ -1,19 +1,63 @@
-import { tokens } from "@fluentui/react-components";
+import { tokens, typographyStyles } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
-/** Layout shared by workbench tables and their detail panels. */
+const panelInset = {
+  paddingBlock: tokens.spacingVerticalXL,
+  paddingInline: tokens.spacingHorizontalXXL,
+} as const;
+
+/** Shared by every document-style entity tab. Full-bleed editors own their inner panes. */
 export const workbenchLayout = {
-  panelInset: {
-    paddingBlock: tokens.spacingVerticalXL,
-    paddingInline: tokens.spacingHorizontalXXL,
+  readouts: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalL,
+    margin: 0,
+    padding: tokens.spacingHorizontalL,
+    backgroundColor: tokens.colorNeutralBackground2,
+    borderRadius: tokens.borderRadiusLarge,
+  },
+  readout: {
+    display: "flex",
+    flexDirection: "column",
+    flex: `1 1 ${ui.column.readout}`,
+    minWidth: 0,
+    gap: tokens.spacingVerticalXS,
+    overflowWrap: "anywhere",
+  },
+  readoutValue: {
+    ...typographyStyles.subtitle1,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    margin: 0,
+    fontVariantNumeric: "tabular-nums",
+  },
+  sectionTitle: {
+    margin: 0,
+    ...typographyStyles.subtitle2,
+  },
+  panelInset,
+  entityTab: {
+    ...panelInset,
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    alignContent: "start",
+    gap: tokens.spacingVerticalXL,
+    boxSizing: "border-box",
+    minHeight: 0,
+    minWidth: 0,
+    overflow: "auto",
   },
   propertyGrid: {
     display: "grid",
-    maxWidth: "70ch",
-    gridTemplateColumns: "fit-content(40%) minmax(0, 1fr)",
+    maxWidth: ui.prose.detail,
+    gridTemplateColumns: `fit-content(${ui.ratio.label}) minmax(0, 1fr)`,
   },
   compactIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   panelScroll: {
     minHeight: "0",

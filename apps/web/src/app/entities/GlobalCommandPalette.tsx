@@ -22,6 +22,7 @@ import { ShortcutHint } from "@/app/shell/ShortcutHint";
 import type { WorkspaceSnapshot } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 import { listCommands, useWorkbenchGeneration } from "@/plugins/contributions/workbench";
 import { hostLabel } from "@/plugins/knowledge/hostLabel";
@@ -42,13 +43,21 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
     fontSize: tokens.fontSizeBase200,
   },
-  surface: { width: "min(600px, 92vw)", boxSizing: "border-box" },
-  opened: { width: "min(600px, 85vw)", justifySelf: "center", zIndex: 1 },
+  surface: { width: `min(${ui.measure.wide}, ${ui.viewport.dialog})`, boxSizing: "border-box" },
+  opened: {
+    width: `min(${ui.measure.wide}, ${ui.viewport.dialog})`,
+    justifySelf: "center",
+    zIndex: 1,
+  },
   search: { minWidth: 0, maxWidth: "100%", width: "100%" },
-  results: { overflowY: "auto", maxHeight: "min(48vh, 26rem)", marginTop: tokens.spacingVerticalS },
+  results: {
+    overflowY: "auto",
+    maxHeight: `min(${ui.viewport.half}, ${ui.measure.panel})`,
+    marginTop: tokens.spacingVerticalS,
+  },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
@@ -337,7 +346,6 @@ export const GlobalCommandPalette = ({
         ref={field}
         className={styles.search}
         appearance="underline"
-        size="small"
         aria-label={commandMode && open ? "Commands" : "Go to"}
         aria-keyshortcuts="Meta+K Control+K"
         // Closed, the field says what it does and its key (frames: "Go to…  Ctrl K").

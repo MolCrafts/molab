@@ -1,12 +1,12 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
-
 import type { JSX } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   unsaved: {
-    marginLeft: "4px",
-    width: "8px",
-    height: "8px",
+    marginLeft: tokens.spacingHorizontalXS,
+    width: ui.marker.regular,
+    height: ui.marker.regular,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorNeutralForeground1,
   },

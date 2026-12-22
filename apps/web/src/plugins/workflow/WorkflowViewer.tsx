@@ -21,6 +21,7 @@ import {
 import { countStatuses, type StatusCounts } from "@/app/status/vocabulary";
 import type { RendererProps } from "@/app/types";
 import type { TaskNodeJson } from "@/components/workflow/task-graph-ir";
+import { ui } from "@/lib/ui-tokens";
 import { WorkflowGraphViewer } from "@/plugins/workflow/WorkflowGraphViewer";
 
 const useLayoutStyles = makeStyles({
@@ -36,7 +37,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   workflowOverviewBodyText: {
-    maxWidth: "65ch",
+    maxWidth: ui.prose.body,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground2,

@@ -1,5 +1,6 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // Symbols instead of sentences. A tally is an icon and a number; the words a
 // sentence would have said live in its hover title and accessible name, so the
@@ -16,19 +17,19 @@ const useLayoutStyles = makeStyles({
   row: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     fontVariantNumeric: "tabular-nums",
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flexShrink: "0",
-    opacity: 0.6,
+    opacity: ui.opacity.muted,
   },
   statusTallyRow: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     fontVariantNumeric: "tabular-nums",
     color: tokens.colorNeutralForeground1,
   },
@@ -37,7 +38,7 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalM,
-    rowGap: "4px",
+    rowGap: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
   },

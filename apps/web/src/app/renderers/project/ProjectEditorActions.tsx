@@ -23,8 +23,8 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useState } from "react";
 import { usePermissions } from "@/app/auth";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
-
 import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   grid: {
@@ -34,14 +34,14 @@ const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "208px",
+    width: ui.column.wide,
   },
   menuItem: {
     color: tokens.colorStatusDangerForeground1,

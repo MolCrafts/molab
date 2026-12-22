@@ -6,6 +6,7 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dashboard primitives — section / chart vocabulary for entity Overviews.
@@ -31,15 +32,15 @@ import { StatusBarChart } from "./InstrumentChart";
 const useLayoutStyles = makeStyles({
   bodyPadding: { paddingBlock: tokens.spacingVerticalS, paddingInline: tokens.spacingHorizontalM },
   button: {
-    width: "24px",
+    width: ui.row.compact,
     color: tokens.colorNeutralForeground2,
   },
   copyButtonButton: {
     color: tokens.colorStatusSuccessForeground1,
   },
   icon: {
-    width: "12px",
-    height: "12px",
+    width: ui.glyph.tiny,
+    height: ui.glyph.tiny,
   },
   content: {
     minWidth: "0",
@@ -50,11 +51,11 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   dd: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     display: "flex",
     minWidth: "0",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground1,
@@ -107,10 +108,10 @@ const useLayoutStyles = makeStyles({
     alignItems: "flex-start",
     columnGap: tokens.spacingHorizontalL,
     rowGap: tokens.spacingVerticalL,
-    "@media (width >= 48rem)": {
+    [ui.media.medium]: {
       gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     },
-    "@media (width >= 80rem)": {
+    [ui.media.wide]: {
       gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     },
   },
@@ -131,7 +132,7 @@ const useLayoutStyles = makeStyles({
   },
   header: {
     display: "flex",
-    height: "1.75rem",
+    height: ui.row.small,
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     paddingInline: tokens.spacingHorizontalM,
@@ -144,8 +145,8 @@ const useLayoutStyles = makeStyles({
     },
   },
   dashboardCardIcon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     flexShrink: "0",
     color: tokens.colorNeutralForeground2,
   },
@@ -178,7 +179,7 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       display: "inline",
     },
   },
@@ -187,11 +188,11 @@ const useLayoutStyles = makeStyles({
     display: "flex",
     flexShrink: "0",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   statusDistributionRow: {
     display: "flex",
-    height: "6px",
+    height: ui.marker.small,
     width: "100%",
     overflow: "hidden",
     borderRadius: tokens.borderRadiusMedium,
@@ -199,12 +200,12 @@ const useLayoutStyles = makeStyles({
   },
   statusDistributionContent: {
     height: "100%",
-    minWidth: "0.125rem",
+    minWidth: ui.marker.rule,
   },
   statusDistributionContent2: {
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralForeground1),
     backgroundColor: tokens.colorNeutralBackground1,
   },
@@ -238,7 +239,7 @@ export const CopyButton = ({ value, label = "value", className }: CopyButtonProp
   const handleCopy = async (): Promise<void> => {
     await navigator.clipboard.writeText(value);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
+    window.setTimeout(() => setCopied(false), ui.timing.copied);
   };
 
   const Icon = copied ? CheckmarkRegular : CopyRegular;

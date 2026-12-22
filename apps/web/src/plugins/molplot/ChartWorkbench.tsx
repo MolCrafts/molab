@@ -24,9 +24,9 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-
 import { PanelLeftContractRegular, PanelLeftExpandRegular } from "@fluentui/react-icons";
 import { type JSX, type ReactNode, useState } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   row: {
@@ -38,13 +38,13 @@ const useLayoutStyles = makeStyles({
   },
   aside: {
     display: "flex",
-    width: "240px",
+    width: ui.measure.small,
     flexShrink: "0",
     flexDirection: "column",
     gap: tokens.spacingHorizontalL,
     overflowY: "auto",
     borderRightStyle: "solid",
-    borderRightWidth: "1px",
+    borderRightWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingInline: tokens.spacingHorizontalL,
@@ -67,16 +67,16 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
   },
   icon: {
-    width: "16px",
-    height: "16px",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   column: {
     marginTop: "auto",
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingTop: tokens.spacingVerticalM,
     fontSize: tokens.fontSizeBase200,
@@ -85,12 +85,12 @@ const useLayoutStyles = makeStyles({
   },
   chartWorkbenchColumn: {
     display: "flex",
-    width: "40px",
+    width: ui.row.large,
     flexShrink: "0",
     flexDirection: "column",
     alignItems: "center",
     borderRightStyle: "solid",
-    borderRightWidth: "1px",
+    borderRightWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingTop: tokens.spacingVerticalM,

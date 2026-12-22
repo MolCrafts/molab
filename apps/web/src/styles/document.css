@@ -7,7 +7,7 @@ body {
   background-color: var(--colorNeutralBackground1);
 }
 
-html, body, #root { min-height: 100%; }
-#root { min-height: 100dvh; }
+html, body { height: 100%; }
+#root { min-height: 100%; }
 html { box-sizing: border-box; }
 *, *::before, *::after { box-sizing: inherit; }

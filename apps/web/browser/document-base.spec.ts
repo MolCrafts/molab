@@ -1,3 +1,4 @@
+import { webDarkTheme, webLightTheme } from "@fluentui/react-components";
 import { expect, test } from "@playwright/test";
 
 for (const { colorScheme, width, height } of [
@@ -23,9 +24,15 @@ for (const { colorScheme, width, height } of [
       return { font: css.fontFamily, color: css.color, background: css.backgroundColor };
     });
     expect(theme.font).toContain("Segoe UI");
-    expect(theme.background).toBe(
-      colorScheme === "dark" ? "rgb(31, 31, 31)" : "rgb(255, 255, 255)",
-    );
+    const fluent = colorScheme === "dark" ? webDarkTheme : webLightTheme;
+    const rgb = (hex: string) =>
+      `rgb(${hex
+        .slice(1)
+        .match(/../g)
+        ?.map((pair) => Number.parseInt(pair, 16))
+        .join(", ")})`;
+    expect(theme.background).toBe(rgb(fluent.colorNeutralBackground1));
+    expect(theme.color).toBe(rgb(fluent.colorNeutralForeground1));
     const body = page.locator("body");
     await expect(body).toHaveCSS("font-family", theme.font);
     await expect(body).toHaveCSS("color", theme.color);

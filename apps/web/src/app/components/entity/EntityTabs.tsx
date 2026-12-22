@@ -27,6 +27,7 @@ import {
   useContext,
   useState,
 } from "react";
+import { ui } from "@/lib/ui-tokens";
 import { ViewLabel } from "./ViewLabel";
 
 const useLayoutStyles = makeStyles({
@@ -35,7 +36,7 @@ const useLayoutStyles = makeStyles({
     flex: "none",
     alignItems: "center",
     paddingLeft: tokens.spacingHorizontalS,
-    "@media (width < 40rem)": {
+    [ui.media.compact]: {
       display: "none",
     },
   },
@@ -49,7 +50,14 @@ const useStyles = makeStyles({
     flexDirection: "column",
     overflow: "hidden",
   },
-  bar: { display: "flex", alignItems: "center", flexShrink: 0, minWidth: 0 },
+  bar: {
+    paddingInline: tokens.spacingHorizontalM,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    display: "flex",
+    alignItems: "center",
+    flexShrink: 0,
+    minWidth: 0,
+  },
 
   list: { minWidth: 0, flex: "1", overflow: "hidden" },
   panel: {

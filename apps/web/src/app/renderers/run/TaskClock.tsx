@@ -1,5 +1,6 @@
 import { Button, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * An attempt's tasks on its clock (L04): status and name in a column, beside a
@@ -13,8 +14,11 @@ import type { ClockRow } from "@/app/renderers/run/runStory";
 import { chartGroupOf } from "@/app/status/vocabulary";
 
 const useLayoutStyles = makeStyles({
-  compact: { width: "min(48%, 12rem)" },
-  wide: { width: "min(48%, 12rem)", "@media (min-width:640px)": { width: "min(48%, 18rem)" } },
+  compact: { width: `min(${ui.ratio.split}, ${ui.column.description})` },
+  wide: {
+    width: `min(${ui.ratio.split}, ${ui.column.description})`,
+    [ui.media.regular]: { width: `min(${ui.ratio.split}, ${ui.measure.field})` },
+  },
   row: {
     display: "flex",
     minWidth: "0",
@@ -25,17 +29,17 @@ const useLayoutStyles = makeStyles({
     flexShrink: "0",
   },
   li: {
-    height: "24px",
+    height: ui.row.compact,
   },
   taskClockRow: {
     display: "flex",
-    height: "24px",
+    height: ui.row.compact,
     width: "100%",
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusMedium,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     justifyContent: "flex-start",
     textAlign: "left",
     fontSize: tokens.fontSizeBase300,
@@ -46,16 +50,16 @@ const useLayoutStyles = makeStyles({
     },
     "&:focus-visible": {
       outlineStyle: "solid",
-      outline: "2px solid var(--colorStrokeFocus2)",
+      outline: `${ui.marker.rule} solid var(--colorStrokeFocus2)`,
     },
   },
   taskClockLabel: {
     display: "flex",
-    height: "24px",
+    height: ui.row.compact,
     minWidth: "0",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground1,
@@ -72,7 +76,7 @@ const useLayoutStyles = makeStyles({
   },
   taskClockLi: {
     display: "flex",
-    height: "24px",
+    height: ui.row.compact,
     alignItems: "center",
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,

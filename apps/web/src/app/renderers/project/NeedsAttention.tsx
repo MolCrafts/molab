@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Needs attention (frame 211:6742; States "Needs attention · before and
  * after"): the open set — runs whose latest attempt failed or was interrupted
@@ -7,6 +8,7 @@
  * group "Mark N resolved". Resolving keeps the run's status glyph; "Show
  * resolved" lists them again with Undo.
  */
+
 import {
   Button,
   Checkbox,
@@ -18,6 +20,7 @@ import {
 } from "@fluentui/react-components";
 import { ChevronRight12Regular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useState } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import type { AttentionItem } from "@/app/renderers/project/overviewModel";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { resolvedByLine } from "@/app/runs/useResolveRuns";
@@ -27,18 +30,14 @@ import { formatRelative } from "@/lib/format";
 const useStyles = makeStyles({
   root: { display: "grid", minWidth: 0 },
   head: {
+    flexWrap: "wrap",
     display: "flex",
     alignItems: "baseline",
     gap: tokens.spacingHorizontalS,
     paddingBlockEnd: tokens.spacingVerticalS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
-  title: {
-    margin: 0,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
+  title: workbenchLayout.sectionTitle,
   muted: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -53,14 +52,17 @@ const useStyles = makeStyles({
   list: { margin: 0, padding: 0, listStyle: "none" },
   row: {
     display: "grid",
-    gridTemplateColumns: "24px 24px minmax(0, 1fr) auto",
+    gridTemplateColumns: `${ui.row.compact} ${ui.row.compact} minmax(0, 1fr) auto`,
     alignItems: "center",
     columnGap: tokens.spacingHorizontalS,
-    minHeight: "40px",
-    paddingBlock: tokens.spacingVerticalXS,
+    minHeight: ui.row.large,
+    paddingBlock: tokens.spacingVerticalS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
-  groupRow: { gridTemplateColumns: "24px minmax(0, 1fr) auto", minHeight: "36px" },
+  groupRow: {
+    gridTemplateColumns: `${ui.row.compact} minmax(0, 1fr) auto`,
+    minHeight: ui.row.medium,
+  },
   groupName: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -91,9 +93,7 @@ const useStyles = makeStyles({
   label: {
     overflow: "hidden",
     textOverflow: "ellipsis",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
+    fontWeight: tokens.fontWeightRegular,
   },
   job: {
     flexShrink: 0,

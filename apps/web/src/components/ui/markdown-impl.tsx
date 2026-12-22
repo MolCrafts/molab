@@ -1,25 +1,24 @@
 import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
-
 import { type JSX, type ReactNode, useContext } from "react";
-
 import { MarkdownContent as MarkdownBody } from "@/components/MarkdownContent";
 import { isMolabRef, resolveMolabRef } from "@/lib/molab-ref";
 import { MolabRefIndexContext } from "@/lib/molab-ref-context";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   text: {
     color: tokens.colorNeutralForeground2,
     textDecorationLine: "underline",
     textDecorationStyle: "dotted",
-    textUnderlineOffset: "2px",
+    textUnderlineOffset: ui.marker.rule,
   },
   a: {
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground3,
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
     textDecorationLine: "none",
   },
 });

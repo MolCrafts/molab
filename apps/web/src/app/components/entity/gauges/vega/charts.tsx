@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // Full-width overview charts. Each takes plain points (no run rows), turns them
 // into its named dataset, and reports picks and brushes as callbacks.
@@ -57,7 +58,7 @@ export const activityRows = (buckets: readonly TimeBucket[], colors: Colors) =>
     const span = `${clock(bucket.start)}–${clock(bucket.end)}`;
     const finished = OUTCOMES.reduce((sum, outcome) => sum + bucket.finishes[outcome.key], 0);
     // A hairline between columns, so neighbouring buckets never merge.
-    const end = bucket.end - (bucket.end - bucket.start) * 0.14;
+    const end = bucket.end - (bucket.end - bucket.start) * plot.layout.bucketGap;
     // Stacked here, not by Vega: starts rise from zero, outcomes hang below it in order.
     const rows: Record<string, unknown>[] = [];
     if (bucket.starts > 0) {
@@ -234,7 +235,7 @@ export const durationRows = (series: readonly DurationSeries[], colors: Colors) 
   const rows = series.flatMap((item, gorder) => {
     const lanes = stackLanes(
       item.points.map((point) => scale.at(point.seconds)),
-      0.014,
+      plot.layout.denseGap,
     );
     return item.points.map((point, index) => ({
       key: point.id,
@@ -242,7 +243,7 @@ export const durationRows = (series: readonly DurationSeries[], colors: Colors) 
       gorder,
       seconds: point.seconds,
       // Lanes alternate around the row's centre line, a tenth of a row apart (±4 lanes stay inside it).
-      row: gorder + (lanes[index] ?? 0) * 0.1,
+      row: gorder + (lanes[index] ?? 0) * plot.layout.laneStep,
       color: point.status ? colors[point.status] : "transparent",
       tip: `${point.label} · ${formatDuration(point.seconds)}`,
     }));
@@ -312,7 +313,7 @@ export const CountBars = ({
       spec={(palette) => barsSpec(palette, orientation, bars.length, valueExpr)}
       specKey={`bars:${orientation}:${bars.length}:${valueExpr}`}
       data={data}
-      height={horizontal ? Math.max(1, bars.length) * BAR_ROW : 180}
+      height={horizontal ? Math.max(1, bars.length) * BAR_ROW : plot.frame.vertical}
       onPick={onPick}
     />
   );
@@ -429,8 +430,8 @@ export const SweepChart = ({
     const domain: [number, number] = log
       ? [low / 1.6, high * 1.6]
       : [
-          low - (high - low || Math.abs(low) || 1) * 0.1,
-          high + (high - low || Math.abs(high) || 1) * 0.1,
+          low - (high - low || Math.abs(low) || 1) * plot.layout.margin,
+          high + (high - low || Math.abs(high) || 1) * plot.layout.margin,
         ];
     // Each line is named once, at its last point; lines that end on the same
     // point share one label ("ase · nve / ase · nvt") instead of overprinting.
@@ -477,7 +478,7 @@ export const SweepChart = ({
       spec={(palette) => sweepSpec(palette, axis)}
       specKey={`sweep:${axis.labels.join(",")}:${axis.log}:${axis.domain.join(",")}`}
       data={data}
-      height={SWEEP_HEIGHT + 24}
+      height={SWEEP_HEIGHT + plot.frame.axis}
       onPick={(key) => {
         if (!points.find((point) => point.key === key)?.self) onPick?.(key);
       }}
@@ -536,7 +537,7 @@ export const CompareBarsChart = ({
       spec={(palette) => compareBarsSpec(palette, bars.length, axis)}
       specKey={`compare:${bars.length}:${axis.domain.join(",")}:${axis.log}:${axis.baseline}`}
       data={data}
-      height={Math.max(1, bars.length) * COMPARE_ROW + 28}
+      height={Math.max(1, bars.length) * COMPARE_ROW + plot.frame.axisWithTitle}
       onPick={onPick}
     />
   );

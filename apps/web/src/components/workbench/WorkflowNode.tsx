@@ -11,6 +11,7 @@ import { BranchRegular } from "@fluentui/react-icons";
 import type { JSX, ReactNode } from "react";
 import { statusSpec } from "@/app/status/vocabulary";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   node: {
@@ -18,14 +19,18 @@ const useStyles = makeStyles({
     alignContent: "start",
     textAlign: "left",
     gap: tokens.spacingVerticalS,
-    minWidth: "14rem",
-    maxWidth: "32rem",
-    border: `1px solid ${tokens.colorNeutralStroke1}`,
+    minWidth: ui.measure.narrow,
+    maxWidth: ui.measure.content,
+    border: `${ui.marker.hairline} solid ${tokens.colorNeutralStroke1}`,
     borderRadius: tokens.borderRadiusMedium,
     padding: tokens.spacingHorizontalM,
     backgroundColor: tokens.colorNeutralBackground1,
   },
-  compact: { minWidth: "10rem", maxWidth: "16rem", padding: tokens.spacingHorizontalS },
+  compact: {
+    minWidth: ui.column.name,
+    maxWidth: ui.measure.medium,
+    padding: tokens.spacingHorizontalS,
+  },
   row: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexWrap: "wrap" },
   selected: {
     ...shorthands.borderColor(tokens.colorBrandStroke1),

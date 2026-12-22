@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Unit meter — one mark per item, so "3 running, 1 queued" is seen as four
@@ -25,12 +26,12 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   detail: {
-    height: "32px",
-    minWidth: "32px",
+    height: ui.row.regular,
+    minWidth: ui.row.regular,
     flex: "1",
     borderRadius: tokens.borderRadiusMedium,
     ...shorthands.borderStyle("dashed"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
   },
   caption: {
@@ -49,7 +50,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   identifier: {
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -57,7 +58,7 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   unitMeterCaption: {
-    marginTop: "4px",
+    marginTop: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,

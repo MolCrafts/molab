@@ -26,25 +26,26 @@ import { missingCellCount } from "@/app/renderers/experiment/experimentStory";
 import type { RunFacts } from "@/app/renderers/experiment/runFacts";
 import { StatusCounts } from "@/app/renderers/experiment/StatusCounts";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   row: {
     display: "grid",
-    gridTemplateColumns: "152px 68px minmax(0, 1fr) 176px 152px",
+    gridTemplateColumns: `${ui.column.name} ${ui.column.short} minmax(0, 1fr) ${ui.column.identity} ${ui.column.name}`,
     columnGap: tokens.spacingHorizontalM,
     alignItems: "center",
-    minHeight: "36px",
+    minHeight: ui.row.medium,
     paddingBlock: tokens.spacingVerticalXS,
-    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
     fontSize: tokens.fontSizeBase300,
   },
   oneRow: {
     display: "grid",
-    gridTemplateColumns: "220px minmax(0, 1fr) auto",
+    gridTemplateColumns: `${ui.measure.narrow} minmax(0, 1fr) auto`,
     columnGap: tokens.spacingHorizontalM,
     alignItems: "center",
-    minHeight: "32px",
-    ...shorthands.borderBottom("1px", "solid", tokens.colorNeutralStroke2),
+    minHeight: ui.row.regular,
+    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
   },
   key: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
   varies: {
@@ -54,16 +55,21 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorBrandBackground2,
     color: tokens.colorBrandForeground1,
     fontSize: tokens.fontSizeBase200,
-    lineHeight: "20px",
+    lineHeight: ui.glyph.large,
   },
-  tags: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS, paddingBlock: "2px" },
+  tags: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: tokens.spacingHorizontalS,
+    paddingBlock: tokens.spacingVerticalXXS,
+  },
   tag: {
     display: "inline-flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
-    height: "28px",
+    height: ui.row.small,
     paddingInline: tokens.spacingHorizontalS,
-    ...shorthands.border("1px", "solid", tokens.colorNeutralStroke1),
+    ...shorthands.border(ui.marker.hairline, "solid", tokens.colorNeutralStroke1),
     borderRadius: tokens.borderRadiusMedium,
     fontSize: tokens.fontSizeBase200,
   },

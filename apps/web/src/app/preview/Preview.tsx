@@ -1,4 +1,5 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The Preview overlay (L12): anchored to the editor's content area, 400 wide
@@ -25,13 +26,13 @@ const useLayoutStyles = makeStyles({
       marginBlockEnd: tokens.spacingVerticalM,
     },
     borderTopStyle: "solid",
-    borderTopWidth: "1px",
+    borderTopWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     paddingInline: tokens.spacingHorizontalL,
     paddingBlock: tokens.spacingVerticalM,
   },
   h3: {
-    paddingBottom: "4px",
+    paddingBottom: tokens.spacingVerticalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
@@ -48,23 +49,23 @@ const useLayoutStyles = makeStyles({
   },
   preview: {
     position: "absolute",
-    top: "8px",
-    right: "8px",
-    bottom: "8px",
-    zIndex: "20",
+    top: tokens.spacingVerticalS,
+    right: tokens.spacingHorizontalS,
+    bottom: tokens.spacingVerticalS,
+    zIndex: ui.layer.overlay,
     overflow: "hidden",
     borderRadius: tokens.borderRadiusLarge,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     boxShadow: tokens.shadow16,
   },
   previewOverlayPreview: {
-    width: "22.5rem",
+    width: ui.measure.sidebar,
   },
   previewOverlayPreview2: {
-    width: "25rem",
+    width: ui.measure.form,
   },
 });
 

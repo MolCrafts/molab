@@ -1,3 +1,4 @@
+import { plot } from "../../lib/chart-tokens.ts";
 /**
  * Status glyphs that Fluent System Icons does not ship. Everything else in
  * the vocabulary is a Fluent icon.
@@ -21,8 +22,8 @@ export const RunningRing16: FluentIcon = createFluentIcon(
         r: "5.75",
         fill: "none",
         stroke: "currentColor",
-        strokeWidth: "1.5",
-        opacity: "0.3",
+        strokeWidth: String(plot.line.regular),
+        opacity: String(plot.emphasis.faded),
       },
     ],
     [
@@ -31,7 +32,7 @@ export const RunningRing16: FluentIcon = createFluentIcon(
         d: "M8 2.25A5.75 5.75 0 0 1 13.75 8",
         fill: "none",
         stroke: "currentColor",
-        strokeWidth: "1.5",
+        strokeWidth: String(plot.line.regular),
         strokeLinecap: "round",
       },
     ],

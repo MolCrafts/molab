@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Bottom status bar activity region — mirrors MolVis useStatusMessage.
  *
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatProgressSuffix, type StatusReportType, subscribeStatus } from "@/lib/status-report";
 
 /** How long info/success activity stays before the left region goes blank. */
-const AUTO_CLEAR_MS = 5000;
+const AUTO_CLEAR_MS = ui.timing.notice;
 
 export interface StatusActivity {
   /** Empty when idle — no "Ready" placeholder. */

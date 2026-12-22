@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 import {
   Button,
   FluentProvider,
@@ -39,7 +40,7 @@ const useStyles = makeStyles({
   header: { display: "flex", alignItems: "center", justifyContent: "space-between" },
   preview: {
     boxSizing: "border-box",
-    height: "100vh",
+    height: ui.viewport.height,
     display: "flex",
     flexDirection: "column",
     backgroundColor: tokens.colorNeutralBackground1,

@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Resume (and Continue training) as one confirmation (Run · Resume dialog
  * states): what molab submits, from which checkpoint, to which target. Three
@@ -33,14 +34,14 @@ import { buildRunLabel, formatStep } from "@/lib/format";
 import { attemptHost, type MetricFacts, stepLimit } from "./runOps";
 
 const useStyles = makeStyles({
-  surface: { maxWidth: "440px" },
+  surface: { maxWidth: ui.measure.flyout },
   button: { whiteSpace: "nowrap" },
   title: { fontSize: tokens.fontSizeBase500, lineHeight: tokens.lineHeightBase500 },
   content: { display: "grid", gap: tokens.spacingVerticalL },
   lead: { margin: 0 },
   facts: {
     display: "grid",
-    gridTemplateColumns: "96px minmax(0, 1fr)",
+    gridTemplateColumns: `${ui.column.value} minmax(0, 1fr)`,
     margin: 0,
     ...shorthands.borderTop(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
@@ -63,9 +64,13 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
-  noteIcon: { flexShrink: 0, marginTop: "1px", color: tokens.colorNeutralForeground3 },
+  noteIcon: { flexShrink: 0, marginTop: ui.marker.hairline, color: tokens.colorNeutralForeground3 },
   submitting: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
-  failed: { display: "grid", gridTemplateColumns: "16px minmax(0, 1fr)", columnGap: "8px" },
+  failed: {
+    display: "grid",
+    gridTemplateColumns: `${ui.glyph.regular} minmax(0, 1fr)`,
+    columnGap: tokens.spacingHorizontalS,
+  },
   failedTitle: { fontWeight: tokens.fontWeightSemibold },
   failedText: {
     gridColumn: "2",

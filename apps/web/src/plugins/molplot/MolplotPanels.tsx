@@ -1,3 +1,5 @@
+import { ui } from "@/lib/ui-tokens";
+import { SeriesPlot } from "@/plugins/molplot/SeriesPlot";
 /** Run figure panels show named series, units, the latest value and an enlarged plot. */
 
 import {
@@ -17,11 +19,10 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, type ReactNode, useContext, useMemo, useState } from "react";
 import { OverviewChart } from "@/app/components/entity/gauges/vega/OverviewChart";
 import { CompactRun } from "@/components/run/RunOutputView";
-import { dataColorFor } from "@/lib/chart-tokens";
+import { dataColorFor, METRIC_ASPECT_RATIO } from "@/lib/chart-tokens";
 import { formatMetricTitle } from "@/lib/format";
 import { useUiTheme } from "@/lib/ui-theme";
 import { yRange } from "./axis-range";
-import { ChartLegend } from "./ChartLegend";
 import { molplotDisplayName } from "./display-name";
 import type { PanelModel } from "./figure-model";
 import {
@@ -34,29 +35,20 @@ import {
   panelValue,
   showsRaw,
 } from "./panel-data";
-import {
-  figureSpec,
-  figureTitle,
-  PANEL_HEIGHT,
-  PANEL_HEIGHT_WIDE,
-  parseFigure,
-  seriesSpec,
-} from "./panel-spec";
+import { figureSpec, figureTitle, parseFigure } from "./panel-spec";
 
 const useLayoutStyles = makeStyles({
-  /** The plot's own box: the legend overlays its top-right corner. */
-  plot: { position: "relative" },
   composition: {
     "& svg.marks": { width: "100%", height: "auto", display: "block" },
   },
   dialogSurface: {
     display: "flex",
-    width: "min(90vw, 64rem)",
+    width: `min(${ui.viewport.dialog}, calc(${ui.viewport.tall} * ${METRIC_ASPECT_RATIO}))`,
     maxWidth: "none",
     flexDirection: "column",
     gap: tokens.spacingHorizontalM,
     padding: tokens.spacingHorizontalL,
-    "@media (width >= 40rem)": {
+    [ui.media.regular]: {
       maxWidth: "none",
     },
   },
@@ -106,13 +98,10 @@ const Enlarged = ({
 export const SeriesChart = ({
   panel,
   style,
-  height,
 }: {
   panel: PanelModel;
   style: MolplotStyle;
-  height: number;
 }): JSX.Element => {
-  const styles = useLayoutStyles();
   const mode = useUiTheme();
   // Palette colours arrive in their light form; the theme picks each job's counterpart.
   const rows = useMemo(
@@ -136,7 +125,6 @@ export const SeriesChart = ({
   // The range follows lines and dots; bands and a warm-up spike clip at the edge.
   const range = useMemo(() => yRange(rows, log), [rows, log]);
   const options = {
-    height,
     time: style.x === "time",
     log,
     yLabels: axisLabelExpr(style),
@@ -144,22 +132,7 @@ export const SeriesChart = ({
     ...(range ? { yDomain: range.domain } : {}),
     ...(range?.ticks ? { yValues: range.ticks } : {}),
   };
-  return (
-    <div className={styles.plot}>
-      <OverviewChart
-        label={panelTitleOf(panel)}
-        spec={(palette) => seriesSpec(palette, options)}
-        specKey={JSON.stringify(options)}
-        data={data}
-        height={height}
-      />
-      {/* Inside the plot, top-right; one entry is kept when it names a mark (± sd). */}
-      <ChartLegend
-        series={legend}
-        minEntries={legend.some((entry) => entry.mark !== "line") ? 1 : 2}
-      />
-    </div>
-  );
+  return <SeriesPlot label={panelTitleOf(panel)} data={data} options={options} legend={legend} />;
 };
 
 /** A panel's title: quantity and unit, "eval F RMSE (meV/Å)". */
@@ -169,12 +142,9 @@ export const panelTitleOf = (panel: PanelModel): string =>
 export const SeriesPanel = ({
   panel,
   style,
-  wide,
 }: {
   panel: PanelModel;
   style: MolplotStyle;
-  /** Alone in the figure: full width and taller. */
-  wide: boolean;
 }): JSX.Element => {
   const [enlarged, setEnlarged] = useState(false);
   return (
@@ -184,9 +154,9 @@ export const SeriesPanel = ({
       value={panelValue(panel, style)}
       onEnlarge={() => setEnlarged(true)}
     >
-      <SeriesChart panel={panel} style={style} height={wide ? PANEL_HEIGHT_WIDE : PANEL_HEIGHT} />
+      <SeriesChart panel={panel} style={style} />
       <Enlarged title={panelTitleOf(panel)} open={enlarged} onOpenChange={setEnlarged}>
-        <SeriesChart panel={panel} style={style} height={PANEL_HEIGHT_WIDE + PANEL_HEIGHT} />
+        <SeriesChart panel={panel} style={style} />
       </Enlarged>
     </FigurePanelFrame>
   );
@@ -196,12 +166,10 @@ const FigureChart = ({
   label,
   authored,
   color,
-  height,
 }: {
   label: string;
   authored: Record<string, unknown>;
   color: string;
-  height: number;
 }): JSX.Element => {
   const styles = useLayoutStyles();
   const stacked = useContext(CompactRun);
@@ -210,10 +178,10 @@ const FigureChart = ({
     <OverviewChart
       className={composed ? styles.composition : undefined}
       label={label}
-      spec={(palette) => figureSpec(palette, authored, color, height, stacked)}
-      specKey={JSON.stringify([authored, color, height, stacked])}
+      spec={(palette) => figureSpec(palette, authored, color, stacked)}
+      specKey={JSON.stringify([authored, color, stacked])}
       data={NO_DATA}
-      height={height}
+      aspectRatio={composed ? undefined : METRIC_ASPECT_RATIO}
     />
   );
 };
@@ -230,27 +198,18 @@ const readFigure = (
 };
 
 /** A run's own Vega-Lite figure, as a panel in its file's colour. */
-export const FigurePanel = ({
-  path,
-  color,
-  wide,
-}: {
-  path: string;
-  color: string;
-  wide: boolean;
-}): JSX.Element => {
+export const FigurePanel = ({ path, color }: { path: string; color: string }): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
   const [enlarged, setEnlarged] = useState(false);
   const read = useAttemptText(path);
   const { authored, error } = useMemo(() => readFigure(read.data), [read.data]);
   const title = (authored && figureTitle(authored)) ?? molplotDisplayName(path);
-  const height = wide ? PANEL_HEIGHT_WIDE : PANEL_HEIGHT;
   const failure = read.error ?? error;
   return (
     <FigurePanelFrame title={title} note="figure" onEnlarge={() => setEnlarged(true)}>
       {authored ? (
-        <FigureChart label={title} authored={authored} color={color} height={height} />
+        <FigureChart label={title} authored={authored} color={color} />
       ) : failure ? (
         <ErrorBar sentence="Could not read the figure." detail={failure} />
       ) : (
@@ -258,12 +217,7 @@ export const FigurePanel = ({
       )}
       {authored ? (
         <Enlarged title={title} open={enlarged} onOpenChange={setEnlarged}>
-          <FigureChart
-            label={title}
-            authored={authored}
-            color={color}
-            height={PANEL_HEIGHT_WIDE + PANEL_HEIGHT}
-          />
+          <FigureChart label={title} authored={authored} color={color} />
         </Enlarged>
       ) : null}
     </FigurePanelFrame>

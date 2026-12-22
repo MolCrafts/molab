@@ -35,6 +35,7 @@ import { CompactRun } from "@/components/run/RunOutputView";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { listRunViewContributions } from "@/lib/contribution-runtime";
 import { embedded, workbenchUrl } from "@/lib/mount";
+import { ui } from "@/lib/ui-tokens";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
 
 const useStyles = makeStyles({
@@ -46,7 +47,7 @@ const useStyles = makeStyles({
     minHeight: 0,
     flex: "1",
   },
-  embedded: { height: "100dvh" },
+  embedded: { height: ui.viewport.height },
   header: {
     display: "grid",
     gap: tokens.spacingVerticalXS,
@@ -155,7 +156,9 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   useEffect(() => {
     const page = ref.current;
     if (!page) return;
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 640));
+    const observer = new ResizeObserver(([entry]) =>
+      setCompact(entry.contentRect.width < ui.viewportPx.compact),
+    );
     observer.observe(page);
     return () => observer.disconnect();
   }, []);

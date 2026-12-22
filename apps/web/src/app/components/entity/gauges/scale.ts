@@ -1,4 +1,5 @@
 import type { ChartGroupId, StatusCounts } from "@/app/status/vocabulary";
+import { plot } from "@/lib/chart-tokens";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Scale arithmetic for the overview gauges. Pure functions, no React: the part
@@ -75,7 +76,10 @@ export const spanScale = (values: readonly number[]): SpanScale => {
  * Lane for each dot so that dots closer than `gap` (in axis fraction) stack
  * instead of hiding each other. Lanes alternate around the track: 0, 1, -1, 2…
  */
-export const stackLanes = (positions: readonly number[], gap = 0.018): number[] => {
+export const stackLanes = (
+  positions: readonly number[],
+  gap: number = plot.layout.laneGap,
+): number[] => {
   const order = positions.map((position, index) => ({ position, index }));
   order.sort((left, right) => left.position - right.position);
   const lanes = new Array<number>(positions.length).fill(0);

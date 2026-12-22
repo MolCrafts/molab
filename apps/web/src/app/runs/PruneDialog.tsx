@@ -50,7 +50,7 @@ const useLayoutStyles = makeStyles({
   },
   pruneDialogUl: {
     display: "grid",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,

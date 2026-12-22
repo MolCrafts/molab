@@ -11,12 +11,13 @@ import {
 } from "@fluentui/react-components";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/app/components/entity/EmptyState";
+import { ui } from "@/lib/ui-tokens";
 
 const useStyles = makeStyles({
   default: { display: "grid", gap: tokens.spacingVerticalM, padding: tokens.spacingHorizontalL },
   compact: { display: "grid", gap: tokens.spacingVerticalS, padding: tokens.spacingHorizontalS },
   inline: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalS },
-  message: { maxWidth: "45rem" },
+  message: { maxWidth: ui.measure.article },
   skeleton: { display: "grid", gap: tokens.spacingVerticalS },
 });
 export type WorkbenchOperationKind =

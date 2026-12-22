@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Notifications (L13, Figma L13-8): the result of something you just did.
  * Two channels, one rule: an error, or a result that offers a follow-up
@@ -22,7 +23,7 @@ type Notice =
 export type Notification = Notice & { id: string };
 
 export const MAX_NOTIFICATIONS = 3;
-export const RESULT_LIFETIME_MS = 6_000;
+export const RESULT_LIFETIME_MS = ui.timing.result;
 
 export const routeOf = (kind: NotificationKind, hasAction: boolean): "notification" | "status" =>
   kind === "error" || hasAction ? "notification" : "status";

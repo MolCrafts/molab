@@ -3,34 +3,35 @@ import { Button, makeStyles, shorthands, Tooltip, tokens } from "@fluentui/react
 import { CheckmarkCircleRegular, DismissRegular, InfoRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import type { JSX } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 import { dismissNotification, type Notification, useNotifications } from "./notificationStore";
 
 const useLayoutStyles = makeStyles({
   leadIcon: {
     marginTop: tokens.spacingVerticalXXS,
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flex: "none",
     color: tokens.colorStatusSuccessForeground1,
   },
   leadIcon2: {
     marginTop: tokens.spacingVerticalXXS,
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
     flex: "none",
     color: tokens.colorNeutralForeground2,
   },
   notifications: {
     pointerEvents: "none",
     position: "fixed",
-    right: "12px",
-    bottom: "32px",
-    zIndex: "50",
+    right: tokens.spacingHorizontalM,
+    bottom: tokens.spacingVerticalXXXL,
+    zIndex: ui.layer.notification,
     display: "flex",
-    width: "25rem",
-    maxWidth: "calc(100% - 2rem)",
-    maxHeight: "calc(100dvh - 64px)",
+    width: ui.measure.form,
+    maxWidth: `calc(100% - ${ui.row.regular})`,
+    maxHeight: `calc(${ui.viewport.height} - ${ui.column.short})`,
     overflowY: "auto",
     "& > *": { pointerEvents: "auto", flexShrink: 0 },
     flexDirection: "column",
@@ -40,7 +41,7 @@ const useLayoutStyles = makeStyles({
     pointerEvents: "auto",
     borderRadius: tokens.borderRadiusLarge,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("1px"),
+    ...shorthands.borderWidth(ui.marker.hairline),
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
     paddingBlock: tokens.spacingVerticalS,

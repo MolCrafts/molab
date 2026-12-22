@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Asset, file and knowledge-document Previews (Figma L12-5 … L12-7): what it
  * is, where it came from, the first lines of it. A file or a document is a
@@ -41,7 +42,7 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalM,
   },
   text: {
-    width: "24px",
+    width: ui.row.compact,
     flex: "none",
     textAlign: "right",
     color: tokens.colorNeutralForeground2,
@@ -97,7 +98,7 @@ interface ContentPreviewProps {
   onClose: () => void;
 }
 
-const HEAD_LINES = 11;
+const HEAD_LINES = ui.preview.lines;
 const lastSegment = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
 
 const Head = ({ text, total }: { text: string; total?: number }): JSX.Element => {
@@ -232,7 +233,7 @@ const DocumentPreview = ({
         <>
           <PreviewSubhead>Cites</PreviewSubhead>
           <ul className={layoutStyles.ul}>
-            {note.data.links.slice(0, 5).map((link) => (
+            {note.data.links.slice(0, ui.list.short).map((link) => (
               <PreviewRow key={link}>
                 <span className={layoutStyles.identifier}>{link}</span>
               </PreviewRow>
@@ -244,7 +245,7 @@ const DocumentPreview = ({
         <>
           <PreviewSubhead>Cited by</PreviewSubhead>
           <ul className={layoutStyles.ul}>
-            {cited.slice(0, 5).map((doc) => (
+            {cited.slice(0, ui.list.short).map((doc) => (
               <PreviewRow key={doc.relPath}>
                 <PreviewLink
                   mono={false}

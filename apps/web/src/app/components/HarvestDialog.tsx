@@ -23,11 +23,12 @@ import { isValidElement, type JSX, useState } from "react";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
 import { toast } from "@/components/ui/toast";
 import { mountPath } from "@/lib/mount";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   grid: {
     display: "grid",

@@ -15,7 +15,7 @@ import {
   DialogSurface,
   DialogTitle,
 } from "@fluentui/react-components";
-import { type JSX, useEffect } from "react";
+import { type JSX, useEffect, useLayoutEffect } from "react";
 import { type Location, useBlocker } from "react-router-dom";
 import { useEditorDocument } from "./activeEditor";
 import { useMarkEditorDirty } from "./dirtyEditors";
@@ -51,16 +51,18 @@ export const useUnsavedEdits = ({
   const document = useEditorDocument();
   const active = document?.active ?? true;
 
-  useEffect(() => {
+  // Switch ownership before the new tab can receive input. Monaco can
+  // consume the bubbling keydown, so handle the workbench save in capture.
+  useLayoutEffect(() => {
+    if (!active || !dirty || saving) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        if (!dirty || saving || !active) return;
         event.preventDefault();
         onSave();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [active, dirty, saving, onSave]);
 
   useEffect(() => {

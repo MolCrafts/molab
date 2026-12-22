@@ -12,7 +12,6 @@ import {
   tokens,
   treeItemLevelToken,
 } from "@fluentui/react-components";
-
 import {
   type ComponentType,
   type JSX,
@@ -22,6 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 export interface TreeClickModifiers {
   shift: boolean;
@@ -37,12 +37,12 @@ import { ProblemIcon } from "@/components/workbench/StatusBadge";
 const useLayoutStyles = makeStyles({
   // Rows are 28 px (frames 211:6742 ff.), tighter than Fluent's 32 px default.
   branch: {
-    minHeight: "28px",
-    paddingLeft: `min(20%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS}))`,
+    minHeight: ui.row.small,
+    paddingLeft: `min(${ui.ratio.fifth}, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS}))`,
   },
   leaf: {
-    minHeight: "28px",
-    paddingLeft: `min(30%, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS} + ${tokens.spacingHorizontalXXL}))`,
+    minHeight: ui.row.small,
+    paddingLeft: `min(${ui.ratio.third}, calc((var(${treeItemLevelToken}) - 1) * ${tokens.spacingHorizontalS} + ${tokens.spacingHorizontalXXL}))`,
   },
   main: { display: "flex", alignItems: "center", minWidth: 0, flex: 1 },
   label: {
@@ -57,7 +57,7 @@ const useLayoutStyles = makeStyles({
   // stub ("68…") that still says an id is there, never to nothing.
   detail: {
     flex: "0 100 auto",
-    minWidth: "3ch",
+    minWidth: ui.prose.label,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * Vega-Lite specs for MolPlot's panels, in the app's type and palette (the
  * overview charts' `baseConfig`): a series panel (smoothed line over the raw
@@ -15,15 +16,10 @@ import { BAND_OPACITY } from "@/lib/chart-tokens";
 import { STEP_TICK_EXPR } from "@/lib/format";
 import { DASH_PATTERNS } from "./panel-data";
 
-/** Chart height of a panel in the grid, and of a panel alone or enlarged. */
-export const PANEL_HEIGHT = 140;
-export const PANEL_HEIGHT_WIDE = 320;
-
 /** The raw trace behind a smoothed line. */
-const RAW_OPACITY = 0.25;
+const RAW_OPACITY = plot.emphasis.raw;
 
 export interface SeriesSpecOptions {
-  height: number;
   time: boolean;
   log: boolean;
   /** Vega expression of a y tick label (`axisLabelExpr`). */
@@ -45,7 +41,6 @@ const config = (p: OverviewPalette) => ({
   axis: {
     ...baseConfig(p).axis,
     titleFont: p.font,
-    titleFontSize: 12,
     titleFontWeight: "normal",
     titleColor: p.muted,
   },
@@ -60,10 +55,10 @@ const xEncoding = (time: boolean, title: string, domain?: readonly [number, numb
     title,
     // Each tick formatted alone: an axis `format` shares one SI prefix ("0k").
     ...(time ? {} : { labelExpr: STEP_TICK_EXPR }),
-    tickCount: 3,
+    tickCount: plot.axis.few,
     grid: false,
     ticks: false,
-    labelPadding: 4,
+    labelPadding: plot.inset.xs,
     labelFlush: true,
   },
 });
@@ -77,13 +72,13 @@ const yEncoding = (field: "y" | "raw", options: SeriesSpecOptions) => ({
   },
   axis: {
     labelExpr: options.yLabels,
-    tickCount: 4,
+    tickCount: plot.axis.short,
     ...(options.yValues ? { values: [...options.yValues] } : {}),
     grid: true,
-    gridOpacity: 0.5,
+    gridOpacity: plot.opacity.grid,
     domain: false,
     ticks: false,
-    labelPadding: 4,
+    labelPadding: plot.inset.xs,
   },
 });
 
@@ -120,14 +115,13 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
   const y = yEncoding("y", options);
   const rawLayer = {
     transform: [{ filter: "!datum.dot" }, ...positive("raw", options.log)],
-    mark: { type: "line", strokeWidth: 1, opacity: RAW_OPACITY, clip: true },
+    mark: { type: "line", strokeWidth: plot.line.thin, opacity: RAW_OPACITY, clip: true },
     encoding: { x, y: yEncoding("raw", options), ...lineEncoding },
   };
   const colour = { field: "color", type: "nominal", scale: null, legend: null };
   return asSpec({
-    height: options.height,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 4, top: 4, bottom: 0 },
+    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: 0 },
     data: { name: "rows" },
     layer: [
       {
@@ -145,13 +139,13 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
       ...(options.raw ? [rawLayer] : []),
       {
         transform: positive("y", options.log),
-        mark: { type: "line", strokeWidth: 1.5, clip: true },
+        mark: { type: "line", strokeWidth: plot.line.regular, clip: true },
         encoding: { x, y, ...lineEncoding },
       },
       {
         // Eval ± sd: an error bar per measurement…
         transform: [{ filter: "datum.dot" }, ...spread(options.log)],
-        mark: { type: "rule", strokeWidth: 1, clip: true },
+        mark: { type: "rule", strokeWidth: plot.line.thin, clip: true },
         encoding: {
           x,
           y: { field: "lo", type: "quantitative" },
@@ -162,7 +156,7 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
       {
         // …and its dot.
         transform: [{ filter: "datum.dot" }, ...positive("y", options.log)],
-        mark: { type: "point", filled: true, size: 24, opacity: 1, clip: true },
+        mark: { type: "point", filled: true, size: plot.mark.dot, opacity: 1, clip: true },
         encoding: { x, y: { field: "y", type: "quantitative" }, color: colour },
       },
       {
@@ -171,7 +165,7 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
         // warm-up spike) would make the fit autosize shrink the plot to nothing.
         // A dense line marks most rows `hit: false` (decimate.ts): a few hundred targets, not one per point.
         transform: [{ filter: "datum.hit !== false" }, ...positive("y", options.log)],
-        mark: { type: "point", filled: true, size: 60, opacity: 0, clip: true },
+        mark: { type: "point", filled: true, size: plot.mark.focus, opacity: 0, clip: true },
         encoding: { x, y: { field: "y", type: "quantitative" }, tooltip: { field: "tip" } },
       },
     ],
@@ -195,7 +189,6 @@ export const figureSpec = (
   p: OverviewPalette,
   authored: Record<string, unknown>,
   color: string,
-  height: number,
   stacked = false,
 ): VegaLiteSpec => {
   // Concat owns each child size. A fit autosize or a root width is invalid here.
@@ -205,9 +198,8 @@ export const figureSpec = (
   const { title: _title, width: _width, height: _height, config: own, ...rest } = authored;
   return asSpec({
     ...rest,
-    height,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: 4, top: 4, bottom: 0 },
+    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: 0 },
     config: {
       ...config(p),
       ...markColors(color),
@@ -216,12 +208,11 @@ export const figureSpec = (
       axis: {
         ...config(p).axis,
         titleFont: p.font,
-        titleFontSize: 12,
         titleFontWeight: "normal",
         titleColor: p.muted,
         // A narrow panel drops colliding tick labels instead of running them together.
         labelOverlap: true,
-        labelSeparation: 6,
+        labelSeparation: plot.inset.small,
         labelFlush: true,
         ...(own as { axis?: object } | undefined)?.axis,
       },
@@ -230,7 +221,7 @@ export const figureSpec = (
 };
 
 /** Width of one stacked panel: a narrow column shows each panel at full width. */
-const STACKED_WIDTH = 360;
+const STACKED_WIDTH = plot.frame.regular;
 
 /** Side-by-side panels of an authored figure, one above the other. */
 export const stackPanels = (node: Record<string, unknown>): Record<string, unknown> => {

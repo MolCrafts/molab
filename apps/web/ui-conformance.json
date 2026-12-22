@@ -42,7 +42,6 @@
   },
   "scientificColor": {
     "src/lib/chart-tokens.ts": "Stable scientific series and cluster palettes",
-    "src/plugins/knowledge/graph-colors.ts": "Research relation and document class color encodings",
-    "src/lib/status-ink.ts": "Status glyph ink per theme from the Foundations frames; status hues never colour data series"
+    "src/plugins/knowledge/graph-colors.ts": "Research relation and document class color encodings"
   }
 }

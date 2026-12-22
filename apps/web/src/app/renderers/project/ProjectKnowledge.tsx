@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * A project's Knowledge view: the documents hosted on the project, its
  * experiments and its runs, with where each one lives. New document writes one
@@ -142,7 +143,11 @@ export const ProjectKnowledge = ({
         </Button>
       </div>
       {loading && docs.length === 0 ? (
-        <WorkbenchOperationState kind="loading" title="Loading documents…" skeletonRows={3} />
+        <WorkbenchOperationState
+          kind="loading"
+          title="Loading documents…"
+          skeletonRows={ui.skeleton.compact}
+        />
       ) : error ? (
         <ErrorBar sentence="Could not load knowledge documents." detail={error} />
       ) : (

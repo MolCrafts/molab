@@ -1,3 +1,4 @@
+import { plot } from "@/lib/chart-tokens";
 /**
  * The Style panel's settings, and a panel's lines turned into the rows its
  * Vega chart draws. Pure: no React, no DOM.
@@ -101,12 +102,7 @@ export const panelNote = (style: MolplotStyle, panel: PanelModel): string | unde
 };
 
 /** Dash patterns by index: solid, dashed, dotted, dash-dot. */
-export const DASH_PATTERNS: readonly (readonly number[])[] = [
-  [1, 0],
-  [4, 3],
-  [1, 3],
-  [6, 2, 1, 2],
-];
+export const DASH_PATTERNS: readonly (readonly number[])[] = plot.seriesDashes;
 
 /** A type, not an interface: Vega's data rows need an index signature. */
 export type PanelRow = {

@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * MolVis on the run page (L14): the attempt's structure files | the scene |
  * style. One view, no tabs, no toolbar row, no summary line. `RunOutputView`
@@ -20,7 +21,7 @@ import { StylePanel } from "./StylePanel";
 import { DEFAULT_STYLE, type MolvisStyle } from "./sceneStyle";
 import { type SceneInfo, type SceneSource, TrajectoryViewer } from "./TrajectoryViewer";
 
-const fileIcon = <MoleculeRegular aria-hidden fontSize={14} />;
+const fileIcon = <MoleculeRegular aria-hidden fontSize={ui.icon.small} />;
 
 const readError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

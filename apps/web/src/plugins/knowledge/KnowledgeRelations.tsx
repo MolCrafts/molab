@@ -24,6 +24,7 @@ import { EmptyState } from "@/app/components/entity/EmptyState";
 import { useIsActiveEditor } from "@/app/shell/activeEditor";
 import { WorkbenchOperationState } from "@/components/workbench/WorkbenchOperationState";
 import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
+import { ui } from "@/lib/ui-tokens";
 import { useResearchStyles } from "./researchStyles";
 import "@flowgram.ai/free-layout-editor/index.css";
 
@@ -117,7 +118,7 @@ const Body = ({ shape, data }: { shape: string; data: MapNode }) => {
   const TypeIcon = knowledgeClassIcon(knowledgeClassOf(data));
   const badge = (
     <span className={mapStyles.mapType}>
-      <TypeIcon fontSize={14} aria-hidden />
+      <TypeIcon fontSize={ui.icon.small} aria-hidden />
       {data.cls}
     </span>
   );
@@ -147,7 +148,7 @@ const Body = ({ shape, data }: { shape: string; data: MapNode }) => {
     );
   return (
     <div className={mapStyles.row}>
-      <TypeIcon className={mapStyles.typeIcon} fontSize={16} aria-hidden />
+      <TypeIcon className={mapStyles.typeIcon} fontSize={ui.icon.regular} aria-hidden />
       <span>{data.title}</span>
     </div>
   );
@@ -215,7 +216,9 @@ const RelationNode = ({ node }: WorkflowNodeProps) => {
             }}
           >
             <Body shape={shape} data={data} />
-            {Icon && <Icon aria-hidden className={mapStyles.progressIcon} fontSize={14} />}
+            {Icon && (
+              <Icon aria-hidden className={mapStyles.progressIcon} fontSize={ui.icon.small} />
+            )}
           </Button>
         </MenuTrigger>
         <MenuPopover className={mapStyles.mapMenu} data-graph-controls="true">
@@ -401,7 +404,10 @@ const MapView = ({
       entities: [target],
       zoom: 1,
       scrollToCenter: true,
-      scrollDelta: viewport.width > 900 ? { x: 242, y: 0 } : { x: 0, y: viewport.height / 4 },
+      scrollDelta:
+        viewport.width >= ui.viewportPx.large
+          ? { x: ui.graph.focusOffset, y: 0 }
+          : { x: 0, y: viewport.height * ui.graph.focusFraction },
     });
     setSelection((current) => (current === selection ? { ...current, locate: false } : current));
   }, [selection, canvasRevision, projection.visible]);
@@ -448,7 +454,7 @@ const MapView = ({
                     className={mapStyles.mapMenuTrigger}
                     aria-label="Project actions"
                   >
-                    <MoreHorizontalRegular fontSize={16} aria-hidden="true" />
+                    <MoreHorizontalRegular fontSize={ui.icon.regular} aria-hidden="true" />
                   </Button>
                 </MenuTrigger>
               </Tooltip>
@@ -552,7 +558,7 @@ const GraphCanvas = ({
       editor.current = ctx;
       if (ctx.document.disposed) return;
       ctx.document.getAllEdges().forEach((line) => {
-        line.updateUIState({ shrink: 0, strokeWidth: 1.75 });
+        line.updateUIState({ shrink: 0, strokeWidth: ui.graph.edgeWidth });
       });
       fitGraphToPane(ctx).then(() => {
         if (editor.current === ctx && !ctx.document.disposed) onReady();

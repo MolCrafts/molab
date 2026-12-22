@@ -2,13 +2,15 @@
 
 Run `npm run dev:web` from the repository root. The default project is Protein Folding. The mock is opt-in (`MOLAB_USE_MOCK=true`), uses MSW, and needs no Python server, SSH session, or user credentials. `npm run dev:api` continues to use the real API.
 
-All content and job activity are synthetic. Refreshing the tab resets edits and actions. Dates are relative to startup so the dashboard's recent activity and schedule stay populated.
+Open `/mock` for the searchable Fluent UI catalog. It generates links from the seeded projects, experiments, runs, documents and assets. Each link opens a new tab. Use loopback or a secure origin so MSW can register its service worker.
+
+The examples combine synthetic fixtures with the checked-in distil-mace-les snapshot. Refreshing the tab resets edits and actions. Dates are relative to startup so the dashboard's recent activity and schedule stay populated.
 
 ## What to explore
 
 | Entry | Example | Features |
 | --- | --- | --- |
-| Dashboard `/` | 21 runs across three projects | Arc status instrument, recent activity, attention list, durations, backend breakdown, schedule |
+| Dashboard `/` | Five projects | Arc status instrument, recent activity, attention list, durations, backend breakdown, schedule |
 | Projects `/projects/protein-folding` | AlphaFold Baseline, Structure Sweep | Experiment inventory, workflow graph and source, typed parameters, create run, project settings |
 | Projects `/projects/nve-drift` | Integrator Benchmark | 12 driver × ensemble × timestep combinations, distinct numerical results, comparison and sweep instruments |
 | Same project | Thermostat Validation | Empty experiment and unbound-workflow state |
@@ -19,11 +21,28 @@ All content and job activity are synthetic. Refreshing the tab resets edits and 
 | Assets `/assets` | Protein Folding → alphafold.pt | Two immutable version records, origin metadata, download; artifact promotion appends versions |
 | Assets → NVE Drift | Water trajectory | XYZ bytes from the same execution file |
 | Files `/workspace` | `projects`, `data`, `workflows`, `manuscript`, `managed-assets`, `knowledges` | Lazy folders, text/code/CSV/JSON, actual execution files, upload, byte-exact download, create and delete |
-| Knowledge `/knowledge` | Eight documents | All six knowledge classes, Markdown editing, tags/status/search, entity links, missing-reference example, create/move/delete, media upload, Markdown and notebook ZIP export |
+| Knowledge `/knowledge` | Markdown, HTML and TeX | All thirteen knowledge classes, Markdown editing, tags/status/search, entity links, missing-reference example, create/move/delete, media upload, Markdown and notebook ZIP export |
 | Knowledge → Integrator benchmark.tex | Manuscript source and results table | BusyTeX source/preview entry |
 | Settings `/settings` | Appearance, targets, remote descriptors, plugins | Theme/text-size controls, target and descriptor CRUD, test success/failure states, plugin preferences |
 
 For comparison, add two or more runs to the selection from Runs or their individual pages. Expand an execution to inspect its products. Opening `run-001` discovers its plugin tabs from file names, just as a real workspace does.
+
+## Reproducible states
+
+The mock reads the query once on page load. Open a normal link in a new tab to return to the default dataset.
+
+| URL | State |
+| --- | --- |
+| `/projects/review?mock=empty-project` | New project with no experiments |
+| `/projects/review/experiments/review-grid/runs?mock=grid` | 256 unsubmitted runs with multilingual labels |
+| `/runs?mock=slow` | Six-second delay before the first run inventory |
+| `/?mock=offline` | Run inventory unavailable throughout the session |
+| `/projects/protein-folding/experiments?mock=project-error` | The request and its automatic retry fail. Refresh projects restores the view. |
+| `/projects?mock=conflict` | First project creation conflicts. Retry succeeds. |
+| `/?mock=login` | Local sign-in form using the mock account admin / admin |
+| `/shared` and `/publish` | Review selected NVE Drift data, simulate publication and manage sample members. File sharing is disabled. |
+
+The failed submission link in the catalog opens a resumable attempt with `mock=submit-error`. Submitting it displays a simulated scheduler rejection. The Files category includes an empty text file, invalid JSON, Unicode paths and a 2,000-line log.
 
 ## Fixture ownership
 
@@ -41,7 +60,7 @@ Example model/data payloads are small illustrative files, not usable model weigh
 - MolVis's data and discovery routes are covered, but rendering still encounters the previously recorded external molvis/molrs export mismatch (`Cell` / `readStl`). This task does not modify those sibling packages.
 - BusyTeX compilation requires its optional browser runtime assets; the seeded TeX source does not install that runtime.
 - A physical attempt can be created and cancelled, but no scientific computation, scheduler submission or automatic progress is performed. Outputs of seeded attempts are fixed examples.
-- The one served workspace is `/mock-workspace`. Adding another served root returns an explanation. Remote descriptors and tests are simulated configuration examples; authentication, SSH, HPC, real authorization and multi-workspace isolation require the real server. Auth is disabled in mock mode.
+- The one served workspace is `/mock-workspace`. Adding another served root returns an explanation. Remote descriptors and tests are simulated configuration examples; authentication, SSH, HPC, real authorization and multi-workspace isolation require the real server. The simulated login is opt-in.
 - Browser download and upload handlers preserve bytes, including binary data. Example initial payloads are intentionally small.
 
 ## Checks

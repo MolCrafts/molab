@@ -13,8 +13,8 @@ import { type JSX, useMemo, useState } from "react";
 import type { RunViewFileItem, RunViewStateSpec } from "@/components/run/RunOutputView";
 import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
-
 import { formatBytes } from "@/lib/format-bytes";
+import { ui } from "@/lib/ui-tokens";
 import { executorText, isMolqExecutor, jobLabel, sortSchedulerFiles } from "./job";
 import { MolqFileText } from "./MolqFileText";
 import { MolqDuration, MolqJob, MolqVerdict } from "./MolqJob";
@@ -28,8 +28,8 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   icon: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
 });
 

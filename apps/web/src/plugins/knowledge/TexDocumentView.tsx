@@ -3,6 +3,7 @@ import { type JSX, useMemo } from "react";
 import { LazySurface } from "@/app/layout/LazySurface";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   pre: {
@@ -14,7 +15,7 @@ const useLayoutStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground1,
-    "@media (width >= 48rem)": {
+    [ui.media.medium]: {
       paddingInline: tokens.spacingHorizontalXXXL,
     },
   },

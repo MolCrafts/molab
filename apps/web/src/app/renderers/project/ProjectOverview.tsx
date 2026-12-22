@@ -1,3 +1,4 @@
+import { ui } from "@/lib/ui-tokens";
 /**
  * Project · Overview (frames 211:6742, 220:6192): the project's name and its
  * Goal; five readouts (Now · Runs · By status · Last activity · Wall time);
@@ -5,16 +6,24 @@
  * grouped with their rerun, bulk resolve); and the Timeline, one lane per run
  * grouped by experiment. A project with no experiment says how to create one.
  */
+
 import {
   Button,
   Link,
   makeStyles,
   mergeClasses,
   shorthands,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
   tokens,
 } from "@fluentui/react-components";
 import { AddRegular, ChevronRight12Regular, TargetRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo } from "react";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { useRunSeries } from "@/app/renderers/experiment/useRunSeries";
 import { NeedsAttention } from "@/app/renderers/project/NeedsAttention";
 import {
@@ -37,15 +46,7 @@ import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { formatDuration, formatRelative } from "@/lib/format";
 
 const useStyles = makeStyles({
-  page: {
-    display: "grid",
-    alignContent: "start",
-    rowGap: tokens.spacingVerticalXXL,
-    minWidth: 0,
-    maxWidth: "70rem",
-    paddingBlock: tokens.spacingVerticalXL,
-    paddingInline: tokens.spacingHorizontalXXL,
-  },
+  page: workbenchLayout.entityTab,
   header: { display: "grid", rowGap: tokens.spacingVerticalXS },
   title: {
     margin: 0,
@@ -61,83 +62,51 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
   },
   goalWord: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
-  readouts: {
-    display: "flex",
-    flexWrap: "wrap",
-    rowGap: tokens.spacingVerticalM,
-    margin: 0,
-  },
-  readout: {
-    display: "grid",
-    alignContent: "start",
-    minWidth: 0,
-    paddingInlineEnd: tokens.spacingHorizontalXL,
-    marginInlineEnd: tokens.spacingHorizontalXL,
-    ...shorthands.borderRight(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    ":last-child": { borderRightStyle: "none", marginInlineEnd: 0, paddingInlineEnd: 0 },
-  },
+  readouts: workbenchLayout.readouts,
+  readout: workbenchLayout.readout,
+  statusReadout: { flexGrow: 1.6, flexBasis: ui.measure.narrow },
   label: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
-  value: {
-    margin: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
-    fontWeight: tokens.fontWeightSemibold,
-    fontVariantNumeric: "tabular-nums",
-  },
+  value: workbenchLayout.readoutValue,
   statusCount: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXXS },
   sub: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
-    whiteSpace: "nowrap",
   },
   section: { display: "grid", minWidth: 0 },
   sectionHead: {
     display: "flex",
-    alignItems: "baseline",
+    alignItems: "center",
+    flexWrap: "wrap",
     gap: tokens.spacingHorizontalS,
     paddingBlockEnd: tokens.spacingVerticalS,
     ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
   },
-  sectionTitle: {
-    margin: 0,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
+  sectionTitle: workbenchLayout.sectionTitle,
   muted: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
   end: { marginInlineStart: "auto", fontSize: tokens.fontSizeBase200 },
-  table: { width: "100%", borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" },
-  th: {
-    paddingBlock: tokens.spacingVerticalS,
-    textAlign: "start",
-    fontWeight: tokens.fontWeightRegular,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground2,
-    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
+  tableScroll: { overflowX: "auto" },
+  table: {
+    tableLayout: "auto",
+    width: "100%",
+    borderCollapse: "collapse",
+    fontVariantNumeric: "tabular-nums",
   },
-  td: {
-    height: "26px",
-    paddingBlock: tokens.spacingVerticalXXS,
-    fontSize: tokens.fontSizeBase300,
-    ...shorthands.borderBottom(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke2),
-    whiteSpace: "nowrap",
-  },
+  th: { whiteSpace: "nowrap", color: tokens.colorNeutralForeground2 },
+  td: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
+  numericHeader: { justifyContent: "flex-end" },
   right: { textAlign: "end" },
-  runCell: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalXS },
+  runCell: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
   chevron: { alignSelf: "center", color: tokens.colorNeutralForeground3 },
-  runLabel: { fontWeight: tokens.fontWeightSemibold },
+  runLabel: { fontWeight: tokens.fontWeightRegular },
   job: {
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
@@ -148,7 +117,7 @@ const useStyles = makeStyles({
     display: "grid",
     justifyItems: "start",
     rowGap: tokens.spacingVerticalM,
-    maxWidth: "36rem",
+    maxWidth: ui.measure.text,
   },
   emptyTitle: {
     margin: 0,
@@ -274,7 +243,7 @@ export const ProjectOverview = ({
           kind="loading"
           density="compact"
           title="Loading runs…"
-          skeletonRows={4}
+          skeletonRows={ui.skeleton.short}
         />
       </div>
     );
@@ -314,7 +283,7 @@ export const ProjectOverview = ({
           </dd>
         </div>
         {readouts.byStatus.length > 0 && (
-          <div className={styles.readout}>
+          <div className={mergeClasses(styles.readout, styles.statusReadout)}>
             <dt className={styles.label}>By status</dt>
             <dd className={styles.value}>
               {readouts.byStatus.map(({ status, count }) => (
@@ -366,53 +335,74 @@ export const ProjectOverview = ({
               Show in Runs
             </Link>
           </div>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th className={styles.th}>Run</th>
-                <th className={mergeClasses(styles.th, styles.right)}>Step</th>
-                <th className={mergeClasses(styles.th, styles.right)}>steps/s</th>
-                <th className={mergeClasses(styles.th, styles.right)}>Last heard</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inFlight.map((item) => {
-                const progress = inFlightProgress(inFlightFacts.get(item.run.id));
-                return (
-                  <tr key={item.run.id}>
-                    <td className={styles.td}>
-                      <span className={styles.runCell}>
-                        <StatusIcon status={item.status} />
-                        <span className={styles.muted}>{item.run.experimentName}</span>
-                        <ChevronRight12Regular aria-hidden className={styles.chevron} />
-                        <Link
-                          appearance="subtle"
-                          className={styles.runLabel}
-                          onClick={() => onOpenRun(item.run)}
-                        >
-                          {item.label}
-                        </Link>
-                        {item.jobId && <span className={styles.job}>{item.jobId}</span>}
-                      </span>
-                    </td>
-                    <td className={mergeClasses(styles.td, styles.right)}>{progress.step}</td>
-                    <td className={mergeClasses(styles.td, styles.right)}>{progress.speed}</td>
-                    <td
-                      className={mergeClasses(
-                        styles.td,
-                        styles.right,
-                        item.run.id === oldest && styles.oldest,
-                      )}
-                    >
-                      {item.lastHeard === null
-                        ? "Not started"
-                        : formatRelative(item.lastHeard, now)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className={styles.tableScroll}>
+            <Table aria-label="In flight" className={styles.table}>
+              <TableHeader>
+                <TableRow>
+                  <TableHeaderCell className={styles.th}>Run</TableHeaderCell>
+                  <TableHeaderCell
+                    className={styles.th}
+                    button={{ className: styles.numericHeader }}
+                  >
+                    Step
+                  </TableHeaderCell>
+                  <TableHeaderCell
+                    className={styles.th}
+                    button={{ className: styles.numericHeader }}
+                  >
+                    steps/s
+                  </TableHeaderCell>
+                  <TableHeaderCell
+                    className={styles.th}
+                    button={{ className: styles.numericHeader }}
+                  >
+                    Last heard
+                  </TableHeaderCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {inFlight.map((item) => {
+                  const progress = inFlightProgress(inFlightFacts.get(item.run.id));
+                  return (
+                    <TableRow key={item.run.id}>
+                      <TableCell className={styles.td}>
+                        <span className={styles.runCell}>
+                          <StatusIcon status={item.status} />
+                          <span className={styles.muted}>{item.run.experimentName}</span>
+                          <ChevronRight12Regular aria-hidden className={styles.chevron} />
+                          <Link
+                            appearance="subtle"
+                            className={styles.runLabel}
+                            onClick={() => onOpenRun(item.run)}
+                          >
+                            {item.label}
+                          </Link>
+                          {item.jobId && <span className={styles.job}>{item.jobId}</span>}
+                        </span>
+                      </TableCell>
+                      <TableCell className={mergeClasses(styles.td, styles.right)}>
+                        {progress.step}
+                      </TableCell>
+                      <TableCell className={mergeClasses(styles.td, styles.right)}>
+                        {progress.speed}
+                      </TableCell>
+                      <TableCell
+                        className={mergeClasses(
+                          styles.td,
+                          styles.right,
+                          item.run.id === oldest && styles.oldest,
+                        )}
+                      >
+                        {item.lastHeard === null
+                          ? "Not started"
+                          : formatRelative(item.lastHeard, now)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         </section>
       )}
 

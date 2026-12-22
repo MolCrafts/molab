@@ -1,5 +1,6 @@
 import { makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
 import { StatusBadge } from "@/components/workbench/StatusBadge";
+import { ui } from "@/lib/ui-tokens";
 
 /**
  * The job (L14 Molq): the verdict line (in the view's top row), the lifetime
@@ -40,23 +41,23 @@ const useLayoutStyles = makeStyles({
   },
   content: {
     position: "relative",
-    height: "12px",
+    height: ui.glyph.tiny,
   },
   overlay: {
     position: "absolute",
-    top: "4px",
-    height: "4px",
+    top: tokens.spacingVerticalXS,
+    height: ui.marker.tiny,
     borderRadius: tokens.borderRadiusCircular,
   },
   lifetimeBarOverlay: {
     position: "absolute",
     top: "0",
-    width: "12px",
-    height: "12px",
-    transform: "translateX(-50%)",
+    width: ui.glyph.tiny,
+    height: ui.glyph.tiny,
+    transform: `translateX(${ui.offset.center})`,
     borderRadius: tokens.borderRadiusCircular,
     ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth("2px"),
+    ...shorthands.borderWidth(ui.marker.rule),
     ...shorthands.borderColor("currentcolor"),
     backgroundColor: tokens.colorNeutralBackground1,
   },
@@ -69,8 +70,8 @@ const useLayoutStyles = makeStyles({
   lifetimeBarContent: {
     position: "relative",
     display: "none",
-    height: "16px",
-    "@container (width >= 28rem)": {
+    height: ui.glyph.regular,
+    [ui.media.expandedPane]: {
       display: "block",
     },
   },
@@ -84,8 +85,8 @@ const useLayoutStyles = makeStyles({
     flexWrap: "wrap",
     justifyContent: "space-between",
     columnGap: tokens.spacingHorizontalL,
-    rowGap: "4px",
-    "@container (width >= 28rem)": {
+    rowGap: tokens.spacingVerticalXS,
+    [ui.media.expandedPane]: {
       display: "none",
     },
   },
@@ -94,7 +95,7 @@ const useLayoutStyles = makeStyles({
   },
   molqJobColumn: {
     display: "flex",
-    maxWidth: "56rem",
+    maxWidth: ui.measure.document,
     flexDirection: "column",
     gap: tokens.spacingHorizontalXXL,
     paddingTop: tokens.spacingVerticalL,

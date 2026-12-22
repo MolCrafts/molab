@@ -7,6 +7,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import type { ReactNode } from "react";
+import { ui } from "@/lib/ui-tokens";
 
 export type EmptyStateDensity = "default" | "compact" | "inline";
 export interface EmptyStateProps {
@@ -23,7 +24,7 @@ const useStyles = makeStyles({
     alignItems: "flex-start",
     textAlign: "start",
     gap: tokens.spacingVerticalS,
-    maxWidth: "72ch",
+    maxWidth: ui.prose.detail,
   },
   compact: { gap: tokens.spacingVerticalXS },
   inline: { gap: tokens.spacingVerticalXXS },

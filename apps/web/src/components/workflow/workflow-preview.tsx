@@ -4,6 +4,7 @@ import { type JSX, useMemo, useState } from "react";
 import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
 import { WorkflowGraph } from "@/components/workflow/workflow-graph";
 import { WorkflowNodeDetails } from "@/components/workflow/workflow-node-details";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   row: {
@@ -16,7 +17,7 @@ const useLayoutStyles = makeStyles({
     flex: "1",
   },
   scrollArea: {
-    width: "288px",
+    width: ui.measure.field,
     flexShrink: "0",
     overflow: "auto",
   },

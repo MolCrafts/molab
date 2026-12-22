@@ -55,6 +55,7 @@ import {
   filePreviewPayload,
   filePreviewPluginRegistry,
 } from "@/lib/file-preview-plugins";
+import { ui } from "@/lib/ui-tokens";
 
 import { MonacoEditor } from "./MonacoEditor";
 
@@ -74,16 +75,16 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorBrandForeground1,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   previewToTheSide: {
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       display: "none",
     },
   },
   menuPopover: {
-    width: "192px",
+    width: ui.column.description,
   },
   column: {
     display: "flex",
@@ -112,9 +113,9 @@ const useLayoutStyles = makeStyles({
     minWidth: "0",
     flex: "1",
     borderLeftStyle: "solid",
-    borderLeftWidth: "1px",
+    borderLeftWidth: ui.marker.hairline,
     ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    "@media (width < 48rem)": {
+    [ui.media.narrow]: {
       display: "none",
     },
   },
@@ -322,7 +323,13 @@ const FileEditor = ({
 
   const reading = wantsBytes ? bytes : query;
   if (reading.isPending) {
-    return <WorkbenchOperationState kind="loading" title="Loading file…" skeletonRows={6} />;
+    return (
+      <WorkbenchOperationState
+        kind="loading"
+        title="Loading file…"
+        skeletonRows={ui.skeleton.long}
+      />
+    );
   }
   if (reading.isError) {
     return (

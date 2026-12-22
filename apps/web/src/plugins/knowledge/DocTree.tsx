@@ -35,6 +35,7 @@ import type { Selection, WorkspaceSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePrompt } from "@/components/PromptDialog";
 import { WorkbenchOperationState } from "@/components/workbench";
+import { ui } from "@/lib/ui-tokens";
 import { CreateDocDialog, type CreateDocInput } from "./CreateDocDialog";
 import { runsForHost } from "./docTemplates";
 import { HostPickerDialog } from "./HostPickerDialog";
@@ -47,22 +48,22 @@ import { useKnowledgeDocs, useKnowledgeFacets } from "./useKnowledgeDocs";
 
 const useLayoutStyles = makeStyles({
   icon: {
-    width: "14px",
-    height: "14px",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
   },
   detail: {
-    height: "6px",
-    width: "6px",
+    height: ui.marker.small,
+    width: ui.marker.small,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorBrandForeground1,
   },
   popoverSurface: {
-    width: "224px",
+    width: ui.measure.narrow,
     padding: "0",
   },
   readonly: {
-    width: "0.875rem",
-    height: "0.875rem",
+    width: ui.glyph.small,
+    height: ui.glyph.small,
     color: tokens.colorNeutralForeground2,
   },
   text: {
@@ -88,8 +89,8 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalXXS,
   },
   docTreeDetail2: {
-    width: "6px",
-    height: "6px",
+    width: ui.marker.small,
+    height: ui.marker.small,
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorBrandForeground1,
   },
@@ -100,8 +101,8 @@ const useLayoutStyles = makeStyles({
     padding: tokens.spacingHorizontalS,
   },
   docTreeIcon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   workbenchOperationState: {
     paddingInline: tokens.spacingHorizontalS,
@@ -110,16 +111,16 @@ const useLayoutStyles = makeStyles({
     "& > :not(:last-child)": {
       marginBlockEnd: tokens.spacingVerticalXS,
     },
-    paddingInline: "4px",
+    paddingInline: tokens.spacingHorizontalXS,
   },
   docTreeWorkbenchOperationState: {
     position: "absolute",
-    width: "1px",
-    height: "1px",
+    width: ui.marker.hairline,
+    height: ui.marker.hairline,
     padding: "0",
-    margin: "-1px",
+    margin: ui.offset.visuallyHidden,
     overflow: "hidden",
-    clipPath: "inset(50%)",
+    clipPath: `inset(${ui.ratio.half})`,
     whiteSpace: "nowrap",
     ...shorthands.borderWidth("0"),
   },
@@ -184,7 +185,7 @@ const useLayoutStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  pin: { width: "16px", height: "16px" },
+  pin: { width: ui.glyph.regular, height: ui.glyph.regular },
   docTreeCaption2: {
     paddingInline: tokens.spacingHorizontalS,
     fontSize: tokens.fontSizeBase200,
@@ -377,7 +378,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
         .finally(() => {
           if (!cancelled) setSearchLoading(false);
         });
-    }, 300);
+    }, ui.timing.search);
     return () => {
       cancelled = true;
       window.clearTimeout(handle);
@@ -406,7 +407,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
 
   useEffect(() => {
     if (!operationSuccess) return;
-    const handle = window.setTimeout(() => setOperationSuccess(null), 3000);
+    const handle = window.setTimeout(() => setOperationSuccess(null), ui.timing.feedback);
     return () => window.clearTimeout(handle);
   }, [operationSuccess]);
 
@@ -740,7 +741,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
               kind="loading"
               density="compact"
               title="Searching knowledge…"
-              skeletonRows={3}
+              skeletonRows={ui.skeleton.compact}
             />
           ) : searchError ? (
             <ErrorBar sentence="Knowledge search failed." detail={searchError} />
@@ -786,7 +787,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
           kind="loading"
           density="compact"
           title="Loading knowledge documents…"
-          skeletonRows={5}
+          skeletonRows={ui.skeleton.regular}
         />
       ) : error && notes.length === 0 ? (
         <ErrorBar sentence="Could not load knowledge documents." detail={error} />

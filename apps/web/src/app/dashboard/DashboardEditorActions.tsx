@@ -13,24 +13,25 @@ import {
   MenuTrigger,
   makeStyles,
   Tooltip,
+  tokens,
 } from "@fluentui/react-components";
-
 import { AddRegular, MoreHorizontalRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
 import { usePermissions } from "@/app/auth";
+import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: tokens.spacingHorizontalXS,
   },
   icon: {
-    width: "1rem",
-    height: "1rem",
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
   },
   menuPopover: {
-    width: "208px",
+    width: ui.column.wide,
   },
 });
 
