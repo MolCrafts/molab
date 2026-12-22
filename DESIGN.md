@@ -21,13 +21,13 @@ colors:
   dark-colorBrandBackgroundHover: "#0d7377"
   dark-colorBrandForeground1: "#5cbab9"
   dark-colorBrandBackground2: "#042124"
-  dark-colorNeutralBackground1: "#1f1f1f"
-  dark-colorNeutralBackground2: "#181818"
-  dark-colorNeutralForeground1: "#ececec"
-  dark-colorNeutralForeground2: "#cccccc"
+  dark-colorNeutralBackground1: "#292929"
+  dark-colorNeutralBackground2: "#1f1f1f"
+  dark-colorNeutralForeground1: "#ffffff"
+  dark-colorNeutralForeground2: "#d6d6d6"
   dark-colorNeutralForeground3: "#adadad"
   dark-colorNeutralStroke1: "#666666"
-  dark-colorNeutralStroke2: "#333333"
+  dark-colorNeutralStroke2: "#525252"
   dark-colorStrokeFocus2: "#ffffff"
   dark-colorStatusSuccessForeground1: "#54b054"
   dark-colorStatusDangerForeground1: "#dc626d"
@@ -35,19 +35,19 @@ colors:
   light-status-running: "#0d7377"
   light-status-queued: "#616161"
   light-status-interrupted: "#bc4b09"
-  light-status-failed: "#c50f1f"
+  light-status-failed: "#b10e1c"
   light-status-stopped: "#424242"
-  light-status-cancelled: "#707070"
-  light-status-succeeded: "#107c10"
-  light-status-none: "#8a8a8a"
-  dark-status-running: "#3db0b5"
+  light-status-cancelled: "#616161"
+  light-status-succeeded: "#0e700e"
+  light-status-none: "#707070"
+  dark-status-running: "#5cbab9"
   dark-status-queued: "#adadad"
-  dark-status-interrupted: "#e8825a"
+  dark-status-interrupted: "#faa06b"
   dark-status-failed: "#dc626d"
   dark-status-stopped: "#d6d6d6"
   dark-status-cancelled: "#adadad"
   dark-status-succeeded: "#54b054"
-  dark-status-none: "#8a8a8a"
+  dark-status-none: "#999999"
   light-chart-ink: "#0c5da5"
   light-chart-system-1: "#0c5da5"
   light-chart-system-2: "#a67c00"
@@ -114,7 +114,7 @@ The workbench keeps the explorer, open editors and the active scientific task in
 
 The web root supplies one `FluentProvider`. The web app and the VS Code webview apply their provider theme to the document body. Dialogs and menus inherit the theme through Fluent portals. The DSH panel scopes its theme, document reset and portals to its mount in the host page. The MolCrafts teal ramp feeds Fluent’s `createLightTheme` and `createDarkTheme`. The workbench follows the operating system’s color preference until the user chooses Light or Dark using **Theme** in the application bar or **Settings › Appearance**. That choice and the text-size choice are stored separately.
 
-The frontmatter lists resolved theme values at Compact size. Components read the corresponding Fluent tokens. For example, the light brand button background and brand text are both `#0d7377`. In dark mode those roles resolve to different steps, `#0b696d` for the background and `#5cbab9` for the text. The editor uses `colorNeutralBackground1`, the status strip uses `colorNeutralBackground2`, and quiet separators use `colorNeutralStroke2`. In dark mode the chrome (title bar, explorer, tab strip, status strip) is one level, `#181818`, one step below the `#1f1f1f` content, and the workflow canvas draws its dot grid in `colorNeutralStroke2`.
+The frontmatter lists resolved theme values at Compact size. Components read the corresponding Fluent tokens. For example, the light brand button background and brand text are both `#0d7377`. In dark mode those roles resolve to different steps, `#0b696d` for the background and `#5cbab9` for the text. The editor uses `colorNeutralBackground1`, the status strip uses `colorNeutralBackground2`, and quiet separators use `colorNeutralStroke2`. In dark mode the chrome (title bar, explorer, tab strip, status strip) is one level, `#1f1f1f`, one step below the `#292929` content, and the workflow canvas draws its dot grid in `colorNeutralStroke2`.
 
 ## Typography
 
@@ -134,7 +134,7 @@ Overview content starts 24 px inside the editor with 20 px of space above it. At
 
 ## Shapes and elevation
 
-Neutral surfaces and hairline separators give the shell its flat appearance. Containers are hairline lists, not cards; the only filled blocks are code and logs (#f5f5f5) and the interrupted banner (#fdf6f3). Corner radii are 2 px (checkboxes) and 4 px (buttons, inputs, menus, chips, tooltips); the Fluent theme supplies them and the overlay shadows. Hit targets are 24 px or more: a 16 px glyph sits in a 24 × 24 target. Row actions appear on hover and keyboard focus.
+Neutral surfaces and hairline separators give the shell its flat appearance. Containers are hairline lists, not cards; the only filled blocks are code and logs (#f5f5f5) and the interrupted banner (`colorStatusWarningBackground1`, #fff9f5). Corner radii are 2 px (checkboxes) and 4 px (buttons, inputs, menus, chips, tooltips); the Fluent theme supplies them and the overlay shadows. Hit targets are 24 px or more: a 16 px glyph sits in a 24 × 24 target. Row actions appear on hover and keyboard focus.
 
 ## Components and keyboard focus
 
@@ -149,7 +149,7 @@ The vocabulary has seven run states in one canonical order, used by facets, lege
 
 **Problem** (outline triangle, neutral) is not a run state: a permission denied, an unreadable file, a status word molab cannot read. It never uses the Interrupted triangle. Refresh is an action, not a state.
 
-Glyph ink follows the theme: running #0d7377 / #3db0b5, queued #616161 / #adadad, interrupted #bc4b09 / #e8825a, failed #c50f1f / #dc626d, stopped #424242 / #d6d6d6, cancelled #707070 / #adadad, succeeded #107c10 / #54b054, no runs #8a8a8a. The web root installs these as `--molabStatus*` variables on the body; elsewhere `statusColor` falls back to the nearest Fluent token. Status hues appear only in status glyphs and outcome bars.
+Glyph ink is a Fluent token in both themes: running `colorBrandForeground1` (#0d7377 / #5cbab9), queued and cancelled `colorNeutralForeground3` (#616161 / #adadad), interrupted `colorStatusWarningForeground1` (#bc4b09 / #faa06b), failed `colorStatusDangerForeground1` (#b10e1c / #dc626d), stopped `colorNeutralForeground2` (#424242 / #d6d6d6), succeeded `colorStatusSuccessForeground1` (#0e700e / #54b054), no runs `colorNeutralForeground4` (#707070 / #999999). Status hues appear only in status glyphs and outcome bars.
 
 A failed attempt whose error is `ZombieRun` (molab reaped a lost owner) shows Interrupted, unless the server sends a `displayStatus`. Needs attention, the tree badge and the status bar count one open set: runs whose latest attempt is failed or interrupted and that nobody marked resolved, even after a rerun superseded them. A collapsed tree node rolls up attention and live states only: Failed, then Interrupted, Running, Queued. The status bar prints glyph, count and word ("2 interrupted", "1 failed").
 

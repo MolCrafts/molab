@@ -8,32 +8,33 @@
   --g-playground-selectBox-outline: var(--colorBrandStroke1);
   --g-selection-background: var(--colorBrandBackground2);
 }
+/* Edge ink: the same Fluent tokens as statusTokens in lib/status-ink.ts. */
 .molab-edge-running stop {
-  stop-color: var(--molabStatusRunning, var(--colorNeutralForeground3));
+  stop-color: var(--colorBrandForeground1);
 }
 .molab-edge-queued stop {
-  stop-color: var(--molabStatusQueued, var(--colorNeutralForeground3));
+  stop-color: var(--colorNeutralForeground3);
 }
 .molab-edge-interrupted stop {
-  stop-color: var(--molabStatusInterrupted, var(--colorNeutralForeground3));
+  stop-color: var(--colorStatusWarningForeground1);
 }
 .molab-edge-failed stop {
-  stop-color: var(--molabStatusFailed, var(--colorNeutralForeground3));
+  stop-color: var(--colorStatusDangerForeground1);
 }
 .molab-edge-stopped stop {
-  stop-color: var(--molabStatusStopped, var(--colorNeutralForeground3));
+  stop-color: var(--colorNeutralForeground2);
 }
 .molab-edge-cancelled stop {
-  stop-color: var(--molabStatusCancelled, var(--colorNeutralForeground3));
+  stop-color: var(--colorNeutralForeground3);
 }
 .molab-edge-succeeded stop {
-  stop-color: var(--molabStatusSucceeded, var(--colorNeutralForeground3));
+  stop-color: var(--colorStatusSuccessForeground1);
 }
 .molab-edge-none stop {
-  stop-color: var(--molabStatusNone, var(--colorNeutralForeground3));
+  stop-color: var(--colorNeutralForeground4);
 }
 .molab-edge-problem stop {
-  stop-color: var(--molabStatusProblem, var(--colorNeutralForeground3));
+  stop-color: var(--colorNeutralForeground3);
 }
 
 .molab-edge-running .flowing-line {
