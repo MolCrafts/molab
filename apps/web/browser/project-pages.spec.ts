@@ -116,7 +116,7 @@ test.describe("Shell", () => {
     );
     await expect(page.getByRole("combobox", { name: "Go to" })).toHaveAttribute(
       "placeholder",
-      /^Go to…\s+Ctrl K$/,
+      /^Go to…\s+(Ctrl|Command) K$/,
     );
     await page.goto("/runs");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Workspace");
