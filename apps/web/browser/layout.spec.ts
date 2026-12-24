@@ -1,0 +1,253 @@
+import { expect, type Locator, test } from "@playwright/test";
+
+import { bounds } from "./bounds";
+
+const experiment = "/projects/protein-folding/experiments/exp-001";
+
+async function expectContinuousRail(slider: Locator) {
+  const rail = slider.locator("..").locator(".fui-Slider__rail");
+  await expect(rail).toBeVisible();
+  await expect(rail).toHaveCSS("background-image", /^linear-gradient\(/);
+  await expect(rail).toHaveCSS("background-image", "none", { pseudo: "before" });
+}
+
+test("C5.5 C7.1 C8.2 run rows keep names, badges and selection inside their cells", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/runs");
+  const table = page.getByRole("table", { name: "Runs" });
+  const row = table.locator("tbody tr").first();
+  const cells = row.getByRole("cell");
+  const pane = await bounds(page.getByRole("main", { name: "Editor" }));
+  expect((await bounds(cells.last())).right).toBeLessThanOrEqual(pane.right + 1);
+  const box = await bounds(cells.nth(0));
+  const indicator = await bounds(row.locator(".fui-Checkbox__indicator"));
+  expect(indicator.left).toBeGreaterThanOrEqual(box.left);
+  expect(indicator.top).toBeGreaterThanOrEqual(box.top);
+  expect(indicator.bottom).toBeLessThanOrEqual(box.bottom);
+  const status = await bounds(cells.nth(2).getByRole("img").first());
+  expect(status.right).toBeLessThanOrEqual((await bounds(cells.nth(3))).left);
+});
+
+test("C5.1 C8.2 facet labels and indicators share a row", async ({ page }) => {
+  await page.goto("/runs");
+  const checkbox = page
+    .getByRole("region", { name: "Status", exact: true })
+    .getByRole("checkbox")
+    .first();
+  const root = checkbox.locator("..");
+  const box = await bounds(root.locator(".fui-Checkbox__indicator"));
+  const label = await bounds(root.locator("label"));
+  expect(box.top).toBeLessThan(label.bottom);
+  expect(box.bottom).toBeGreaterThan(label.top);
+  expect(box.right).toBeLessThanOrEqual(label.left);
+});
+
+test("C5.1 C8.2 the palette shows multiple results below its labeled input", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByRole("combobox", { name: "Go to" }).click();
+  const dialog = page.getByRole("region", { name: "Go to" });
+  const field = page.getByRole("combobox", { name: "Go to" });
+  const list = dialog.getByRole("listbox");
+  const results = await bounds(list);
+  expect(results.top).toBeGreaterThanOrEqual((await bounds(field)).bottom);
+  expect(results.bottom).toBeLessThanOrEqual((await bounds(dialog)).bottom);
+  expect(results.height).toBeGreaterThan(
+    (await bounds(list.getByRole("option").first())).height * 2,
+  );
+  await field.press("ArrowDown");
+  await expect(field).toHaveAttribute("aria-activedescendant", /.+/);
+  await field.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("C5.1 registered run output opens with its own metadata before visiting Assets", async ({
+  page,
+}) => {
+  await page.goto(`${experiment}/runs/run-001`);
+  await page.getByRole("tab", { name: "Files" }).click();
+  // What the run made heads its Files view.
+  await page
+    .getByRole("tree", { name: "Files" })
+    .getByRole("treeitem", { name: /^metrics\.json/ })
+    .click();
+  const download = page.getByRole("link", { name: "Download", exact: true });
+  await expect(download).toBeVisible();
+  expect(
+    await download.evaluate(
+      async (element) => (await fetch((element as HTMLAnchorElement).href)).ok,
+    ),
+  ).toBe(true);
+});
+
+test("C9.2 the knowledge graph stays centered when its pane changes size", async ({ page }) => {
+  await page.goto("/projects/nve-drift/map");
+  const map = page.getByRole("tabpanel", { name: "map" });
+  const nodes = map.getByRole("button", { name: /^[A-Za-z]+: / });
+  await expect(map.getByRole("button", { name: /^Hypothesis: Timestep hypothesis/ })).toBeVisible();
+  for (const width of [1440, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(async () => {
+        const area = await bounds(map);
+        const [left, right] = await nodes.evaluateAll((elements) => {
+          const rects = elements.map((element) => element.getBoundingClientRect());
+          return [
+            Math.min(...rects.map((rect) => rect.left)),
+            Math.max(...rects.map((rect) => rect.right)),
+          ];
+        });
+        return Math.abs(area.right - right - (left - area.left));
+      })
+      .toBeLessThan(12);
+  }
+});
+
+test("C5.1 the publication project select and its indicator share one field", async ({ page }) => {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname === "/api/sharing/me") {
+        return Promise.resolve(Response.json({ id: "reader", display_name: "Reader" }));
+      }
+      if (url.pathname === "/api/sharing/worker/inventory") {
+        return Promise.resolve(
+          Response.json([{ id: "example", name: "Example project", experiments: [] }]),
+        );
+      }
+      return fetch(input, init);
+    };
+  });
+  await page.goto("/publish");
+  const select = page.getByRole("combobox", { name: "Project" });
+  await select.selectOption("example");
+  const input = await bounds(select);
+  const indicator = await bounds(select.locator("..").locator("svg"));
+  expect(indicator.left).toBeGreaterThan(input.left);
+  expect(indicator.right).toBeLessThan(input.right);
+  expect(indicator.top).toBeGreaterThan(input.top);
+  expect(indicator.bottom).toBeLessThan(input.bottom);
+});
+
+test("C4.3 narrow workbench titles and primary actions occupy separate rows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  for (const [path, name] of [
+    ["/projects/protein-folding", "More actions"],
+    [`${experiment}/runs/run-001`, "More actions"],
+  ]) {
+    await page.goto(path);
+    const toolbar = page.getByRole("toolbar", { name: "Document commands" });
+    const search = await bounds(page.getByRole("banner").getByRole("combobox", { name: "Go to" }));
+    const action = await bounds(toolbar.getByRole("button", { name, exact: true }));
+    expect(search.bottom).toBeLessThanOrEqual(action.top);
+    expect(action.right).toBeLessThanOrEqual((await bounds(toolbar)).right);
+  }
+});
+
+test("C5.1 direct workspace asset links distinguish registered assets from a confirmed 404", async ({
+  page,
+}) => {
+  await page.goto("/assets/asset-001");
+  await expect(page.getByRole("link", { name: "Download", exact: true })).toBeVisible();
+  await page.goto("/assets/unregistered");
+  await expect(
+    page.getByRole("alert").getByText("Asset not found.", { exact: true }),
+  ).toBeVisible();
+});
+
+test("C5.1 C8.2 a long trajectory scrubs one frame at a time along a continuous rail", async ({
+  page,
+}) => {
+  const frames = 2048;
+  const filename = "trajectory.xyz";
+  const content = Array.from(
+    { length: frames },
+    (_, index) => `1\nFrame ${index}\nH ${index / frames} 0 0\n`,
+  ).join("");
+  await page.goto("/workspace");
+  await expect(page.getByRole("treeitem", { name: "README.md", exact: true })).toBeVisible();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Upload file", exact: true }).click(),
+  ]);
+  await chooser.setFiles({
+    name: filename,
+    mimeType: "chemical/x-xyz",
+    buffer: Buffer.from(content),
+  });
+  await page
+    .getByRole("dialog", { name: "Upload file" })
+    .getByRole("button", { name: "Upload" })
+    .click();
+  await page.getByRole("treeitem", { name: filename, exact: true }).dblclick();
+  await page.getByRole("button", { name: "Preview to the side" }).click();
+  const slider = page.getByRole("slider", { name: "Frame", exact: true });
+  // The first structure preview starts molvis (WASM and WebGL): about 5 s on a busy machine
+  // even for a two-frame file, so this wait has more than the default expect budget.
+  await expect(page.getByText(`1 / ${frames}`, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expectContinuousRail(slider);
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("1");
+  await expect(page.getByText(`2 / ${frames}`, { exact: true })).toBeVisible();
+});
+
+for (const width of [1440, 2560]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test.describe(`${width}px ${scheme}`, () => {
+      test.use({ viewport: { width, height: width === 1440 ? 900 : 1291 }, colorScheme: scheme });
+      test("C4.2 C4.3 C7.1 explorer statuses fit a narrow side bar", async ({ page }) => {
+        // Open the running state example so its run row (and glyph) is in the tree.
+        await page.goto(
+          "/projects/state-examples/experiments/state-examples-peo-gen0/runs/01a283a3-fe59-75f7-b469-71646efab807-running",
+        );
+        const tree = page.getByRole("tree", { name: "Explorer", exact: true });
+        const badge = tree.getByRole("img", { name: "Running", exact: true }).last();
+        await expect(badge).toBeVisible();
+        const divider = await page
+          .getByRole("separator", { name: "Resize side bar" })
+          .evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+        await page.mouse.move(divider.x + divider.width / 2, divider.y + divider.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(
+          divider.x - (await bounds(tree)).width + 200,
+          divider.y + divider.height / 2,
+        );
+        await page.mouse.up();
+        expect((await bounds(tree)).width).toBeLessThan(210);
+        const clipped = await tree.evaluate((root) => {
+          const box = root.getBoundingClientRect();
+          let ellipses = 0;
+          for (const item of root.querySelectorAll(".fui-TreeItemLayout")) {
+            for (const el of [item, ...item.querySelectorAll('[role="img"]')]) {
+              const rect = el.getBoundingClientRect();
+              if (rect.left < box.left - 1 || rect.right > box.right + 1)
+                throw new Error(`Outside tree: ${el.textContent}`);
+            }
+            const label = item.querySelector(".fui-TreeItemLayout__main > span:last-child");
+            if (label && label.scrollWidth > label.clientWidth) {
+              if (getComputedStyle(label).textOverflow !== "ellipsis" || !label.clientWidth)
+                throw new Error(`Clipped: ${label.textContent}`);
+              ellipses++;
+            }
+          }
+          return { ellipses, overflow: root.scrollWidth - root.clientWidth };
+        });
+        expect(clipped.ellipses).toBeGreaterThan(0);
+        expect(clipped.overflow).toBeLessThanOrEqual(1);
+      });
+
+      test("C4.2 C4.3 C7.1 attempt rows keep each value inside its cell", async ({ page }) => {
+        await page.goto(`${experiment}/runs/run-001?tab=attempts`);
+        const cells = page
+          .getByRole("table", { name: "Attempts" })
+          .locator("tbody")
+          .getByRole("cell");
+        await expect(cells.first()).toBeVisible();
+        for (const cell of await cells.all())
+          expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      });
+    });
+  }
+}

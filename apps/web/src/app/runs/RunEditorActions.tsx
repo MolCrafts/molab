@@ -1,0 +1,236 @@
+/**
+ * A run's editor actions: ⋯ at the right of the editor tab row. The state's
+ * own actions (Continue training, Resume, Cancel, Mark resolved) live on the
+ * Overview; ⋯ holds New attempt…, Rerun from scratch, Harvest…, Export,
+ * Copy run link, Copy run id, Copy definition hash.
+ * ⌥R New attempt · ⌥⇧R Rerun from scratch · ⌥L the attempt's log.
+ */
+import {
+  Button,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  makeStyles,
+  Tooltip,
+  tokens,
+} from "@fluentui/react-components";
+import { MoreHorizontalRegular } from "@fluentui/react-icons";
+import { type JSX, useEffect, useState } from "react";
+import { useHref, useSearchParams } from "react-router-dom";
+import { runsApi } from "@/api";
+import { usePermissions } from "@/app/auth";
+import { HarvestDialog } from "@/app/components/HarvestDialog";
+import { runPath } from "@/app/entities/paths";
+import { NewAttemptDialog, type NewAttemptRequest } from "@/app/runs/NewAttemptDialog";
+import { canHarvest, canResume } from "@/app/runs/runLifecycle";
+import { useIsActiveEditor } from "@/app/shell/activeEditor";
+import { shortcut } from "@/app/shell/keys";
+import { ShortcutHint } from "@/app/shell/ShortcutHint";
+import type { RunSummary } from "@/app/types";
+import { toast } from "@/components/ui/toast";
+import { ui } from "@/lib/ui-tokens";
+
+const useLayoutStyles = makeStyles({
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXS,
+  },
+  icon: {
+    width: ui.glyph.regular,
+    height: ui.glyph.regular,
+  },
+  menuPopover: {
+    width: ui.measure.small,
+  },
+});
+
+export interface RunEditorActionsProps {
+  run: RunSummary;
+  /** The attempt the page shows: the default base of a new attempt. */
+  pageExecutionId: string | null;
+  /** A new attempt was created: the page follows it. */
+  onCreated: (executionId: string) => void;
+  onOpenLogs: () => void;
+  onHarvested: (path: string) => void;
+  /** An outside request to open New attempt (a Preview's Resume, `?new=resume`). */
+  request: NewAttemptRequest | null;
+  onRequestHandled: () => void;
+}
+
+/** ⌥ + key, without ⌘ / Ctrl, outside a text field. */
+const altKey = (event: KeyboardEvent, key: string, shift = false): boolean => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, textarea, [contenteditable='true']")) return false;
+  return (
+    event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    event.shiftKey === shift &&
+    event.code === `Key${key}`
+  );
+};
+
+export function RunEditorActions({
+  run,
+  pageExecutionId,
+  onCreated,
+  onOpenLogs,
+  onHarvested,
+  request,
+  onRequestHandled,
+}: RunEditorActionsProps): JSX.Element {
+  const layoutStyles = useLayoutStyles();
+
+  const { writeDeniedReason } = usePermissions();
+  // The page's own link: the attempt it shows when the URL names one.
+  const [searchParams] = useSearchParams();
+  const runHref = useHref(
+    runPath(run.projectId, run.experimentId, run.id, undefined, {
+      attempt: searchParams.has("attempt") ? pageExecutionId : null,
+    }),
+  );
+  const copyLink = async (): Promise<void> => {
+    const url = new URL(runHref, window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Run link copied");
+    } catch {
+      window.prompt("Copy this run link", url);
+    }
+  };
+  const [dialog, setDialog] = useState<NewAttemptRequest | null>(null);
+  const [harvesting, setHarvesting] = useState(false);
+  const history = run.executionHistory;
+  const latest = history.at(-1) ?? null;
+  const status = latest?.status ?? "";
+  const canWrite = !writeDeniedReason;
+
+  const openDialog = (next: NewAttemptRequest): void => {
+    if (canWrite) setDialog(next);
+  };
+
+  useEffect(() => {
+    if (!request) return;
+    onRequestHandled();
+    if (canWrite && !dialog) setDialog(request);
+  }, [request, onRequestHandled, canWrite, dialog]);
+
+  const activeEditor = useIsActiveEditor();
+  useEffect(() => {
+    if (!activeEditor) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (altKey(event, "R", true)) {
+        event.preventDefault();
+        openDialog({ mode: "rerun", bypassCache: true });
+      } else if (altKey(event, "R")) {
+        event.preventDefault();
+        openDialog({ mode: canResume(latest?.status ?? "") ? "resume" : "rerun" });
+      } else if (altKey(event, "L")) {
+        event.preventDefault();
+        onOpenLogs();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <div className={layoutStyles.row}>
+      <Menu>
+        <Tooltip content="More actions" relationship="label">
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              appearance="subtle"
+              size="small"
+              aria-label="More actions"
+              icon={<MoreHorizontalRegular className={layoutStyles.icon} />}
+            />
+          </MenuTrigger>
+        </Tooltip>
+        <MenuPopover className={layoutStyles.menuPopover}>
+          <MenuList>
+            <MenuItem
+              disabled={!canWrite}
+              onClick={() => openDialog({ mode: canResume(status) ? "resume" : "rerun" })}
+            >
+              New attempt…
+              <ShortcutHint shortcut={shortcut("alt+r")} />
+            </MenuItem>
+            <MenuItem
+              disabled={!canWrite || history.length === 0}
+              onClick={() => openDialog({ mode: "rerun", bypassCache: true })}
+            >
+              Rerun from scratch…
+              <ShortcutHint shortcut={shortcut("alt+shift+r")} />
+            </MenuItem>
+            {canHarvest(status) ? (
+              <MenuItem disabled={!canWrite} onClick={() => setHarvesting(true)}>
+                Harvest…
+              </MenuItem>
+            ) : null}
+            <MenuDivider />
+            <MenuItem>
+              <a href={runsApi.exportUrl(run.projectId, run.experimentId, run.id)} download>
+                Export
+              </a>
+            </MenuItem>
+            <MenuDivider />
+            <MenuItem onClick={() => void copyLink()}>Copy run link</MenuItem>
+            <MenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(run.id);
+                toast("Copied run id");
+              }}
+            >
+              Copy run id
+            </MenuItem>
+            {run.definitionHash ? (
+              <MenuItem
+                onClick={() => {
+                  void navigator.clipboard.writeText(run.definitionHash);
+                  toast("Copied definition hash");
+                }}
+              >
+                Copy definition hash
+              </MenuItem>
+            ) : null}
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+
+      <NewAttemptDialog
+        run={run}
+        open={dialog !== null}
+        onOpenChange={(next) => {
+          if (!next) setDialog(null);
+        }}
+        request={dialog}
+        pageExecutionId={pageExecutionId}
+        onCreated={({ id, target }) => {
+          toast.success(`Attempt ${id} created and queued on ${target}.`, {
+            action: { label: "Open logs", onClick: onOpenLogs },
+          });
+          onCreated(id);
+        }}
+      />
+      {harvesting ? (
+        <HarvestDialog
+          projectId={run.projectId}
+          experimentId={run.experimentId}
+          runId={run.id}
+          trigger={null}
+          open
+          onOpenChange={setHarvesting}
+          onHarvested={(path) => {
+            setHarvesting(false);
+            onHarvested(path);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
