@@ -6,7 +6,7 @@
  *                      (+ dist/webview.css for the document and FlowGram canvas)
  *
  * The webview reuses the molab UI components directly: the `@/` alias points at
- * `../web/src`, so `import { WorkflowPreview } from "@/components/workflow"`
+ * `../web/src`, so `import { FlowgramCanvas } from "@/plugins/workflow/…"`
  * resolves to the very files `molab serve` ships. All third-party packages
  * (React, FlowGram, Fluent UI) resolve from the hoisted repo-root
  * `node_modules`.
