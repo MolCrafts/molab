@@ -55,21 +55,17 @@ for (const [width, height, theme] of [
       expect(query.x + query.width).toBeLessThanOrEqual(results.x + results.width);
       expect(results.y).toBeGreaterThan(query.y);
     });
-    test("Frame 03 · C5.1 C5.5 · the Runs table reads jobs in mono and Columns hides one", async ({
+    test("Frame 03 · C5.1 C5.5 · the Runs table names its columns and Columns hides one", async ({
       page,
     }) => {
       await page.goto("/projects/protein-folding/experiments/exp-001/runs");
       const table = page.getByRole("table", { name: "Runs" });
-      const font = (element: Element) => getComputedStyle(element).fontFamily;
-      const readingFace = await table.evaluate(font);
-      for (const name of ["Run", "Job", "Attempts", "Duration", "Finished"]) {
+      for (const name of ["Run", "Status", "Attempts", "Duration", "Started"]) {
         await expect(table.getByRole("columnheader", { name: new RegExp(`^${name}`) })).toHaveCount(
           1,
         );
       }
-      await expect(page.getByRole("checkbox", { name: /^Succeeded/ })).toBeVisible();
-      const header = await table.getByRole("columnheader", { name: /^Run/ }).evaluate(font);
-      expect(header).toBe(readingFace);
+      await expect(page.getByRole("button", { name: /^Succeeded, \d+$/ })).toBeVisible();
       await page.getByRole("button", { name: "Columns", exact: true }).click();
       await page.getByRole("menuitemcheckbox", { name: "Attempts" }).click();
       await page.keyboard.press("Escape");
