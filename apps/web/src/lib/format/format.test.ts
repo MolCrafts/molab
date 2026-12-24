@@ -183,6 +183,10 @@ describe("run labels", () => {
     expect(sharedSystemPrefix(["ecemc_80", "ecemc_640"])).toBe("");
     expect(buildTreeRowLabel({ kind: "train-monitor", min_step: 1000000 }).label).toBe("1M");
   });
+
+  it("does not name a sweep's run by its step limit", () => {
+    expect(buildTreeRowLabel({ seed: 1, steps: 90 }, "", "seed 1").label).toBe("seed 1");
+  });
 });
 
 describe("hashes", () => {
