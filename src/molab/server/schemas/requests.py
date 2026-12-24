@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import ConfigDict, Discriminator, Field, Tag, model_validator
+from pydantic import ConfigDict, Field
 
 from ._wire import ApiModel, HarvestClassName
 
@@ -35,23 +35,9 @@ class WorkspaceOpenRemoteRequest(ApiModel):
     name: str = Field(..., description="Registered workspace-target name")
 
 
-def _workspace_open_discriminator(v: object) -> str:
-    """Discriminator with back-compat default — bodies that omit ``kind``
-    are treated as ``kind: "local"`` so existing clients keep working."""
-    from typing import cast
-
-    if isinstance(v, dict):
-        kind = cast(dict[str, object], v).get("kind")
-        return str(kind) if kind is not None else "local"
-    if hasattr(v, "kind"):
-        return str(v.kind)
-    return "local"
-
-
 WorkspaceOpenRequest = Annotated[
-    Annotated[WorkspaceOpenLocalRequest, Tag("local")]
-    | Annotated[WorkspaceOpenRemoteRequest, Tag("remote")],
-    Discriminator(_workspace_open_discriminator),
+    WorkspaceOpenLocalRequest | WorkspaceOpenRemoteRequest,
+    Field(discriminator="kind"),
 ]
 
 
@@ -89,18 +75,6 @@ class ExperimentCreateRequest(ApiModel):
 # ── Run ─────────────────────────────────────────────────────────────────────
 
 
-def _reject_parameters_alias(data: object) -> object:
-    """Refuse the removed ``parameters`` request key.
-
-    The on-disk run field is still ``parameters``. The create body is
-    ``params``. Accepting the old key as an alias, or ignoring it, stores
-    an empty param dict.
-    """
-    if isinstance(data, dict) and "parameters" in data:
-        raise ValueError("unknown field 'parameters'; send 'params'")
-    return data
-
-
 class RunCreateRequest(ApiModel):
     params: dict[str, Any] = Field(default_factory=dict, description="Run params")
     inputs: list[str] = Field(
@@ -112,12 +86,7 @@ class RunCreateRequest(ApiModel):
         description="Declared compute-target hint (must exist in workspace registry)",
     )
 
-    model_config = ConfigDict(populate_by_name=True)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_parameters_alias(cls, data: object) -> object:
-        return _reject_parameters_alias(data)
+    model_config = ConfigDict(extra="forbid")
 
 
 class RunHarvestRequest(ApiModel):
@@ -213,6 +182,8 @@ class WorkflowDocumentRequest(ApiModel):
 
 
 class ExecutionCreateRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
     project_id: str = Field(..., description="Target project ID")
     experiment_id: str = Field(..., description="Target experiment ID")
     params: dict[str, Any] = Field(default_factory=dict, description="Run params")
@@ -227,11 +198,6 @@ class ExecutionCreateRequest(ApiModel):
             "binding memo."
         ),
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_parameters_alias(cls, data: object) -> object:
-        return _reject_parameters_alias(data)
 
 
 # ── Asset ───────────────────────────────────────────────────────────────────

@@ -8,10 +8,6 @@ both cite without depending on each other.
 
 This module must not import any molab business layer; only stdlib and the
 root-level ``mollog`` logger are permitted.
-
-``molab.workspace.base`` / ``molab.workspace._file_lock`` re-export these
-symbols as back-compat aliases (same function objects), so existing call
-sites keep working unchanged.
 """
 
 from __future__ import annotations

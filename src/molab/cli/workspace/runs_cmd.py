@@ -331,8 +331,8 @@ def run_reconcile(
     """Bring one of the run's remote attempts home now (default: the newest).
 
     Every status read does this for a queued attempt. This also brings home a
-    cancelled attempt an older molab sealed before it came home, once its job
-    has ended, and removes its job files from the target.
+    cancelled attempt that ``Run.cancel`` sealed before it came home, once its
+    job has ended, and removes its job files from the target.
     """
     from molab.plugins.submit_molq.submit import reconcile_submission
 

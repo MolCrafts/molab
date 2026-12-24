@@ -46,39 +46,9 @@ import type { RunCreateRequest } from "../api/generated/models/RunCreateRequest"
 export type { ExperimentCreateRequest, ProjectCreateRequest, RunCreateRequest };
 
 import type { ExecutionOutputsResponse } from "../api/generated/models/ExecutionOutputsResponse";
-import type { ExperimentResponse } from "../api/generated/models/ExperimentResponse";
-import type { ProjectResponse } from "../api/generated/models/ProjectResponse";
-import type { RunResponse } from "../api/generated/models/RunResponse";
 import type { RunStatusSummaryResponse } from "../api/generated/models/RunStatusSummaryResponse";
-import type { RunSummary as ApiRunSummaryModel } from "../api/generated/models/RunSummary";
 import type { WorkflowSnapshotResponse } from "../api/generated/models/WorkflowSnapshotResponse";
 
-// Re-export as Api*Response for compatibility
-export type ApiProjectResponse = ProjectResponse;
-export type ApiExperimentResponse = ExperimentResponse;
-// ``name`` and ``path`` are as required as ``id``: only the server knows what a
-// run is called and where it lives, and there is no id-shaped substitute for
-// either — a fallback would put a UUID in front of the user.
-export type ApiRunResponse = Pick<
-  RunResponse,
-  "id" | "name" | "path" | "projectId" | "experimentId" | "created"
-> &
-  Partial<Omit<RunResponse, "error">> & {
-    /** Mock-only v1 fields; production mapping never treats them as truth. */
-    status?: string;
-    results?: Record<string, unknown>;
-    profile?: string | null;
-    configHash?: string | null;
-    executorInfo?: Record<string, unknown>;
-    executionHistory?: Array<{
-      executionId: string;
-      startedAt: string;
-      finishedAt?: string | null;
-      status: string;
-      schedulerJobId?: string | null;
-    }>;
-    error?: ({ message?: string } & Record<string, unknown>) | null;
-  };
 /** One registered file, as the project asset routes return it. */
 export interface ApiAssetResponse {
   id: string;
@@ -98,8 +68,6 @@ export interface ApiAssetResponse {
   producer?: Record<string, unknown> | null;
   contentHash?: string | null;
 }
-export type ApiWorkflowSnapshot = WorkflowSnapshotResponse;
-export type ApiRunSummary = ApiRunSummaryModel;
 
 /**
  * Known asset kinds emitted by the unified catalog. The list is open — the
@@ -357,15 +325,18 @@ export interface WorkspaceSnapshot {
   consoleEntries: ConsoleEntry[];
 }
 
-export type CoreObjectView = "overview" | "metrics" | "parameters" | "files" | "attempts";
+export type CoreObjectView =
+  "overview" | "metrics" | "workflow" | "parameters" | "files" | "attempts";
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 
-/** An experiment's tabs, in order: Overview · Metrics · Runs · Parameters · Workflow · Knowledge · Assets. */
+/** An experiment's tabs, in order. */
 export type ExperimentView =
-  "overview" | "metrics" | "runs" | "parameters" | "workflow" | "knowledge" | "assets";
-/** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
-export type ProjectView = "overview" | "metrics" | "experiments" | "knowledge" | "assets";
+  "overview" | "runs" | "metrics" | "workflow" | "parameters" | "knowledge" | "assets";
+/** A project's own views, in order. */
+export type CoreProjectView = "overview" | "experiments" | "metrics" | "knowledge" | "assets";
+/** Core views plus the tab values plugins contribute (Knowledge Map). */
+export type ProjectView = CoreProjectView | (string & {});
 
 export interface ObjectSelection {
   objectType: BaseObjectType;
@@ -379,12 +350,8 @@ export interface ObjectSelection {
   experimentView?: ExperimentView;
   /** Route-backed view within a project. Only meaningful for project selections. */
   projectView?: ProjectView;
-  /** A contributed project view opened as its own workbench editor tab. */
-  pluginView?: string;
-  /** Document to select when opening a knowledge relation view. */
-  pluginFocus?: string;
-  /** Keep the explorer that launched a project plugin. */
-  pluginExplorer?: "knowledge" | "files" | "projects";
+  /** Project only: what a view opens on (`?focus=`), such as a document of the map. */
+  focus?: string;
 }
 
 export interface WorkflowSelection {
@@ -406,7 +373,7 @@ export interface TaskSelection {
   objectType: "task";
   taskId: string; // workflow-graph node id
   runId: string; // owning run — used to resolve the task's produced assets
-  objectId: string; // === taskId, for RendererProps compatibility
+  objectId: string; // === taskId
 }
 
 export interface KnowledgeSelection {
@@ -479,7 +446,7 @@ export type ScopedRendererProps<K extends keyof RendererSnapshot> = Omit<
 
 export interface BreadcrumbItem {
   /** What the segment names; the breadcrumb row draws the kind's icon. */
-  kind: SemanticObjectType | "section" | "attempt";
+  kind: SemanticObjectType | "section";
   label: string;
   to?: string;
 }

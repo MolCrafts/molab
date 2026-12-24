@@ -15,14 +15,11 @@
  */
 
 import type { ExecutionResponse } from "../../src/api/generated/models/ExecutionResponse";
+import type { ExperimentResponse } from "../../src/api/generated/models/ExperimentResponse";
 import type { ManagedAssetResponse } from "../../src/api/generated/models/ManagedAssetResponse";
+import type { ProjectResponse } from "../../src/api/generated/models/ProjectResponse";
 import { RunStatus } from "../../src/api/generated/models/RunStatus";
-import type {
-  ApiAssetResponse,
-  ApiExperimentResponse,
-  ApiProjectResponse,
-  ApiRunResponse,
-} from "../../src/app/types";
+import type { ApiAssetResponse } from "../../src/app/types";
 import {
   DISTIL_ASSETS,
   DISTIL_EXPERIMENTS,
@@ -37,12 +34,13 @@ import {
 } from "./distilMaceLesData";
 import { DISTIL_DENSITIES } from "./distilMaceLesDensity";
 import { FIGURE_6852861_PNG_BASE64 } from "./distilMaceLesFigure";
+import type { MockRun } from "./types";
 
 /** What the seeder needs from the database module (passed in to keep imports one-way). */
 export interface DistilSeedApi {
-  setProject: (project: ApiProjectResponse) => void;
-  setExperiment: (experiment: ApiExperimentResponse) => void;
-  setRun: (run: ApiRunResponse) => void;
+  setProject: (project: ProjectResponse) => void;
+  setExperiment: (experiment: ExperimentResponse) => void;
+  setRun: (run: MockRun) => void;
   setAsset: (asset: ApiAssetResponse) => void;
   createDirectory: (path: string) => void;
   writeFile: (path: string, content: string | Uint8Array<ArrayBuffer>) => void;
@@ -121,7 +119,7 @@ interface AttemptFiles {
 
 const writeAttempt = (
   api: DistilSeedApi,
-  run: ApiRunResponse,
+  run: MockRun,
   execution: ExecutionResponse,
   shift: number,
   { files = {}, metrics, densities, until }: AttemptFiles,
@@ -180,7 +178,7 @@ const seedStateExamples = (api: DistilSeedApi, now: number): void => {
   });
   api.setExperiment({
     ...(DISTIL_EXPERIMENTS.find((experiment) => experiment.name === "peo-gen0") ??
-      ({} as ApiExperimentResponse)),
+      ({} as ExperimentResponse)),
     id: STATE_EXAMPLES_EXPERIMENT,
     projectId: STATE_EXAMPLES_PROJECT,
     path: experimentPath,
@@ -222,10 +220,10 @@ const seedStateExamples = (api: DistilSeedApi, now: number): void => {
         resolution: null,
         supersededBy: null,
         executions: [],
-      } as ApiRunResponse,
+      } as MockRun,
       shift,
     );
-    const run = { ...shiftedRun, executions: [execution] } as ApiRunResponse;
+    const run = { ...shiftedRun, executions: [execution] } as MockRun;
     api.setRun(run);
     api.createDirectory(`/${run.path}`);
     writeAttempt(api, run, execution, shift, files(first));

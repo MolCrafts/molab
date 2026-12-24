@@ -36,7 +36,7 @@ from molab.workspace.models import ComputeTarget
 from molab.workspace.run_attention import execution_display_status, run_states
 from molab.workspace.targets import resolve_compute_target
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..deps.auth import get_optional_user
 from ..exceptions import RunNotFoundError
 from ..schemas import (

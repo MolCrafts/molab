@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v7
       # molvis and the molpy it builds molwasm from, at the commits
       # .github/partners.env pins. Molab owns the Markdown and file-tree modules.
-      # The UI packages are installed from vendor/molcrafts-ui.
+      # The UI packages come from npm; their conformance checker from vendor/molcrafts-ui.
       - uses: MolCrafts/molcrafts-ci/actions/setup-partners@f545bed45f7b6314d81b926fdb7e819f040eeafd
       # setup-node hashes the lockfile with hashFiles, which cannot see a
       # sibling checkout. Node is installed here; npm install runs in the shell.

@@ -1,7 +1,7 @@
 """Server settings loaded via molcfg.
 
 Part of :mod:`molab.server.deps`; the historical import path
-``molab.server.dependencies`` re-exports this surface.
+``molab.server.deps`` re-exports this surface.
 """
 
 from __future__ import annotations

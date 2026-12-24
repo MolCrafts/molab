@@ -3,9 +3,8 @@
 ``RunMetadata.target`` / ``ExperimentMetadata.default_target`` name a compute
 target that must exist in the workspace's ``WorkspaceMetadata.targets``
 registry (models.py: "Validated against WorkspaceMetadata.targets at write
-time"). When the registry is non-empty, ``add_run`` / ``add_experiment`` reject
-an unregistered target name; a registry-less workspace keeps accepting
-free-form target strings (back-compat).
+time"). ``add_run`` / ``add_experiment`` reject a name the registry does not
+hold; the built-in ``local`` needs no registration.
 """
 
 from __future__ import annotations
@@ -31,7 +30,6 @@ class TestTargetReferenceValidation:
         r = exp.add_run(target="laptop")
         assert r.metadata.target == "laptop"
 
-        # Unregistered target is rejected once the registry is non-empty.
         with pytest.raises(ValueError, match="compute target"):
             exp.add_run(target="cluster")
 
@@ -41,8 +39,8 @@ class TestTargetReferenceValidation:
         with pytest.raises(ValueError, match="compute target"):
             proj.add_experiment("bad", target="ghost")
 
-    def test_freeform_target_allowed_when_registry_empty(self, ws):
-        # No targets registered → free-form target accepted (back-compat).
+    def test_an_empty_registry_accepts_only_the_builtin_local(self, ws):
         exp = ws.add_project("p").add_experiment("e")
-        r = exp.add_run(target="adhoc")
-        assert r.metadata.target == "adhoc"
+        assert exp.add_run(target="local").metadata.target == "local"
+        with pytest.raises(ValueError, match="compute target"):
+            exp.add_run(target="adhoc")

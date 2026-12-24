@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 import { runsApi } from "@/api";
+import { executionJournalQueryOptions } from "@/app/state/entityQueries";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
-import { formatDateTime } from "@/lib/format";
 import { RunOverview } from "./RunOverview";
 
 afterEach(() => {
@@ -14,11 +14,12 @@ afterEach(() => {
   rs.restoreAllMocks();
 });
 
-const frame = (node: ReactNode) =>
+const newClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+
+const frame = (node: ReactNode, client: QueryClient) =>
   renderWorkbench(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>,
   );
@@ -62,78 +63,96 @@ const run = (over: Partial<RunSummary> = {}): RunSummary =>
     ...over,
   }) as RunSummary;
 
-const overview = (summary: RunSummary, events: string[] = []) =>
+const overview = (summary: RunSummary, events: string[] = [], client = newClient()) =>
   frame(
     <RunOverview
       run={summary}
       attempt={summary.executionHistory.at(-1) ?? null}
       runs={[summary]}
-      onOpenTab={(tab) => events.push(`tab:${tab}`)}
+      onOpenAttempt={(id) => events.push(`attempt:${id}`)}
+      onOpenAttempts={() => events.push("attempts")}
       onOpenLog={(id) => events.push(`log:${id}`)}
       onOpenRun={(id) => events.push(`run:${id}`)}
-      onCancel={(attempt) => events.push(`cancel:${attempt.executionId}`)}
-      onResume={() => events.push("resume")}
       onStart={() => events.push("start")}
       onChanged={() => events.push("changed")}
     />,
+    client,
   );
 
 describe("RunOverview", () => {
-  it("says an interrupted attempt's cause and supersession, with no chart", () => {
+  it("says why an interrupted attempt ended and which rerun replaced it", () => {
     const events: string[] = [];
     overview(run(), events);
-    const strip = screen.getByLabelText("Run readouts");
-    expect(within(strip).getByText(formatDateTime("2026-12-17T08:41:00Z"))).toBeTruthy();
-    expect(within(strip).getByText("Superseded by a rerun")).toBeTruthy();
-    const banner = screen.getByRole("region", { name: "Interrupted, attempt e01" });
-    expect(banner.textContent).toContain("Lost contact");
-    expect(banner.textContent).toContain("Superseded: rerun 6853500 with the same parameters");
-    expect(document.querySelector("canvas, .vega-embed")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open rerun 6853500" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open log of e01" }));
-    expect(events).toEqual(["run:r6853500", "log:e01"]);
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    expect(attention.textContent).toContain("Lost contact on n239.");
+    expect(attention.textContent).toContain("Superseded: rerun 6853500");
+    fireEvent.click(within(attention).getByRole("button", { name: "Open rerun 6853500" }));
+    expect(events).toEqual(["run:r6853500"]);
   });
 
-  it("marks the run resolved, says by whom, and undoes it", async () => {
-    const now = new Date().toISOString();
-    const resolve = rs.spyOn(runsApi, "resolveRun").mockResolvedValue({
-      attention: "resolved",
-      resolution: { executionId: "e01", resolvedAt: now, resolvedBy: "Molab UI" },
-    } as never);
-    const reopen = rs
-      .spyOn(runsApi, "reopenRun")
-      .mockResolvedValue({ attention: "open", resolution: null } as never);
+  it("marks the run resolved, and a resolved one open again", async () => {
+    const resolve = rs.spyOn(runsApi, "resolveRun").mockResolvedValue({} as never);
+    const reopen = rs.spyOn(runsApi, "reopenRun").mockResolvedValue({} as never);
+    const coords = ["distil-mace-les", "peo-gen0", "r6843335"];
     overview(run());
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
     });
-    expect(resolve).toHaveBeenCalledWith("distil-mace-les", "peo-gen0", "r6843335");
-    const banner = screen.getByRole("region", { name: "Interrupted, attempt e01" });
-    expect(within(banner).getByText(/Resolved by you, just now/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mark resolved" })).toBeNull();
+    expect(resolve.mock.calls).toEqual([coords]);
+    cleanup();
+    overview(
+      run({
+        attention: "resolved",
+        resolution: {
+          executionId: "e01",
+          resolvedAt: new Date().toISOString(),
+          resolvedBy: "Molab UI",
+        },
+      }),
+    );
+    expect(screen.getByText("Resolved by you, just now")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(within(banner).getByRole("button", { name: "Undo" }));
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     });
-    expect(reopen).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy();
+    expect(reopen.mock.calls).toEqual([coords]);
   });
 
-  it("offers a stopped run Continue training and its reason, not a banner", () => {
+  it("gives a stopped attempt's reason", () => {
     const stopped: ExecutionRecordSummary = {
       ...interrupted,
       status: "succeeded",
       displayStatus: "stopped",
       error: null,
-      outcomeReason: "Stopped at step 500\u2009000: the stop rule was not met.",
+      outcomeReason: "Stopped at step 500: the stop rule was not met.",
     };
-    const events: string[] = [];
-    overview(run({ executionHistory: [stopped], attention: null, supersededBy: null }), events);
-    expect(screen.queryByRole("region", { name: /attempt e01/ })).toBeNull();
-    // The verdict, and the attempt's own line.
-    expect(
-      screen.getAllByText(/^Stopped at step 500.000: the stop rule was not met\.$/),
-    ).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Continue training…" }));
-    expect(events).toEqual(["resume"]);
+    overview(run({ executionHistory: [stopped], attention: null, supersededBy: null }));
+    expect(screen.getByText("Stopped at step 500: the stop rule was not met.")).toBeTruthy();
+  });
+
+  it("times a reused task by the attempt that ran it", () => {
+    const resumed: ExecutionRecordSummary = {
+      ...interrupted,
+      executionId: "e02",
+      mode: "resume",
+      basedOnExecutionId: "e01",
+      status: "succeeded",
+      displayStatus: null,
+      error: null,
+    };
+    const client = newClient();
+    const key = (id: string) =>
+      executionJournalQueryOptions("distil-mace-les", "peo-gen0", "r6843335", id).queryKey;
+    const melt = (started_at: string, finished_at: string, extra = {}) => ({
+      task_configs: [{ task_id: "melt", status: "completed", started_at, finished_at, ...extra }],
+    });
+    client.setQueryData(key("e01"), melt("2026-12-16T23:49:00Z", "2026-12-16T23:49:18Z") as never);
+    client.setQueryData(
+      key("e02"),
+      melt("2026-12-17T13:00:00Z", "2026-12-17T13:00:00Z", { seeded_from: "e01" }) as never,
+    );
+    overview(run({ executionHistory: [interrupted, resumed], attention: null }), [], client);
+    const tasks = screen.getByRole("region", { name: "Tasks" });
+    expect(tasks.textContent).toContain("from e01");
+    expect(within(tasks).getByText("18 s")).toBeTruthy();
   });
 });

@@ -1,12 +1,13 @@
-import { Button, Field, Input, mergeClasses, Select, Tooltip } from "@fluentui/react-components";
+import { Button, Field, Input, makeStyles, Select, tokens } from "@fluentui/react-components";
 import { DeleteRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { ApiError } from "@/api/generated/core/ApiError";
 import { type DocRelationUpdate, type EmbedRole, knowledgeApi } from "@/api/knowledge";
+import { IconAction, Muted } from "@/app/components/entity/view";
+import { ui } from "@/lib/ui-tokens";
 import { knowledgeKeys, knowledgeListQueryOptions } from "./queries";
-import { useResearchStyles } from "./researchStyles";
 
 const roles: { value: EmbedRole; label: string }[] = [
   { value: "derived_from", label: "Derived from" },
@@ -16,6 +17,28 @@ const roles: { value: EmbedRole; label: string }[] = [
   { value: "references", label: "References" },
 ];
 
+/** What a link to a web page can be. */
+const WEB_ROLES: readonly EmbedRole[] = ["cites", "derived_from", "references"];
+
+const useStyles = makeStyles({
+  editor: { display: "grid", rowGap: tokens.spacingVerticalM, justifyItems: "start" },
+  rows: {
+    display: "grid",
+    gridTemplateColumns: `${ui.column.detail} minmax(0, 1fr) auto`,
+    columnGap: tokens.spacingHorizontalM,
+    alignItems: "center",
+    width: "100%",
+    maxWidth: ui.measure.document,
+  },
+  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  form: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "end",
+    columnGap: tokens.spacingHorizontalM,
+  },
+});
+
 /** Inline authoring writes the source document; the graph is always derived. */
 export function KnowledgeRelationEditor({
   path,
@@ -24,9 +47,8 @@ export function KnowledgeRelationEditor({
   path: string;
   readOnly?: boolean;
 }) {
-  const mapStyles = useResearchStyles();
+  const styles = useStyles();
 
-  const [expanded, setExpanded] = useState(false);
   const [target, setTarget] = useState("");
   const [role, setRole] = useState<EmbedRole>("references");
   const [text, setText] = useState("");
@@ -37,9 +59,8 @@ export function KnowledgeRelationEditor({
   const relations = useQuery({
     queryKey,
     queryFn: () => knowledgeApi.getDocRelations(path),
-    enabled: expanded,
   });
-  const documents = useQuery({ ...knowledgeListQueryOptions(), enabled: expanded });
+  const documents = useQuery(knowledgeListQueryOptions());
   const mutation = useMutation({
     mutationFn: (update: DocRelationUpdate) => knowledgeApi.updateDocRelation(path, update),
     onSuccess: async (data, update) => {
@@ -64,201 +85,154 @@ export function KnowledgeRelationEditor({
   const disabled = readOnly || mutation.isPending || !relations.data || conflict;
   const webTarget = target.trim().startsWith("http://") || target.trim().startsWith("https://");
   const availableRoles = webTarget
-    ? roles.filter((option) => ["cites", "derived_from", "references"].includes(option.value))
+    ? roles.filter((option) => WEB_ROLES.includes(option.value))
     : roles;
 
   return (
-    <section
-      className={mergeClasses(mapStyles.section, mapStyles.relationEditor)}
-      aria-label="Edit document relations"
-    >
-      <Button
-        appearance="transparent"
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        {expanded ? "Close relation editor" : "Edit relations"}
-      </Button>
-      {expanded && (
-        <>
-          <p className={mapStyles.hint}>
-            Relations are listed at the end of the document. Prose links stay in the text.
-          </p>
-          {readOnly && <p className={mapStyles.hint}>This workspace is read-only.</p>}
-          {relations.isLoading && <p className={mapStyles.muted}>Loading relations…</p>}
-          {relations.error && (
-            <ErrorBar
-              sentence="Could not load relations."
-              detail={
-                relations.error instanceof Error
-                  ? relations.error.message
-                  : "The document relations are unavailable."
-              }
-            />
-          )}
-          {relations.data?.relations.map((link) => (
-            <div className={mapStyles.relationRow} key={link.id}>
-              <div>
-                <strong>{link.label || link.target}</strong>
-                <p className={mapStyles.path}>{link.target}</p>
-              </div>
-              <div className={mergeClasses(mapStyles.row, mapStyles.wrap)}>
-                <Select
-                  appearance="underline"
-                  className={mapStyles.relationInput}
-                  value={link.role}
-                  disabled={disabled}
-                  aria-label={`Relation type for ${link.label || link.target}`}
-                  onChange={(event) =>
-                    mutation.mutate({
-                      action: "replace",
-                      id: link.id,
-                      role: event.target.value as EmbedRole,
-                      ifMatch: relations.data.digest,
-                    })
-                  }
-                >
-                  {roles
-                    .filter(
-                      (option) =>
-                        link.kind !== "external" ||
-                        ["cites", "derived_from", "references"].includes(option.value),
-                    )
-                    .map((option) => (
-                      <option value={option.value} key={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                </Select>
-                <Tooltip
-                  content={`Remove relation to ${link.label || link.target}`}
-                  relationship="label"
-                >
-                  <Button
-                    icon={<DeleteRegular />}
-                    type="button"
-                    appearance="transparent"
-                    className={mapStyles.red}
-                    disabled={disabled}
-                    aria-label={`Remove relation to ${link.label || link.target}`}
-                    onClick={() =>
-                      mutation.mutate({
-                        action: "remove",
-                        id: link.id,
-                        ifMatch: relations.data.digest,
-                      })
-                    }
-                  />
-                </Tooltip>
-              </div>
-            </div>
-          ))}
-          {relations.data?.relations.length === 0 && (
-            <p className={mapStyles.muted}>No outgoing relations.</p>
-          )}
-          {!readOnly && (
-            <form
-              className={mapStyles.relationFields}
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!relations.data || !target.trim() || disabled) return;
-                mutation.mutate({
-                  action: "add",
-                  target: target.trim(),
-                  role,
-                  ...(text.trim() ? { text: text.trim() } : {}),
-                  ifMatch: relations.data.digest,
-                });
-              }}
-            >
-              <Field label={<>Target</>}>
-                <Input
-                  appearance="underline"
-                  className={mapStyles.relationInput}
-                  list={listId}
-                  value={target}
-                  disabled={disabled}
-                  placeholder="Document, molab: reference or https://…"
-                  required
-                  onChange={(event) => {
-                    setTarget(event.target.value);
-                    if (
-                      event.target.value.startsWith("http") &&
-                      !["cites", "derived_from", "references"].includes(role)
-                    ) {
-                      setRole("references");
-                    }
-                  }}
-                />
-              </Field>
-              <datalist id={listId}>
-                {documents.data?.notes
-                  .filter((note) => note.relPath !== path)
-                  .map((note) => (
-                    <option key={note.relPath} value={note.relPath}>
-                      {note.title || note.name}
-                    </option>
-                  ))}
-              </datalist>
-              <Field label={<>Relation</>}>
-                <Select
-                  appearance="underline"
-                  className={mapStyles.relationInput}
-                  value={role}
-                  disabled={disabled}
-                  onChange={(event) => setRole(event.target.value as EmbedRole)}
-                >
-                  {availableRoles.map((option) => (
+    <section className={styles.editor} aria-label="Edit document relations">
+      {readOnly && <Muted>This workspace is read-only.</Muted>}
+      {relations.isLoading && <Muted>Loading relations…</Muted>}
+      {relations.error && (
+        <ErrorBar
+          sentence="Could not load relations."
+          detail={
+            relations.error instanceof Error
+              ? relations.error.message
+              : "The document relations are unavailable."
+          }
+        />
+      )}
+      <div className={styles.rows}>
+        {relations.data?.relations.map((link) => {
+          const name = link.label || link.target;
+          return (
+            <Fragment key={link.id}>
+              <Select
+                size="small"
+                appearance="underline"
+                value={link.role}
+                disabled={disabled}
+                aria-label={`Relation type for ${name}`}
+                onChange={(event) =>
+                  mutation.mutate({
+                    action: "replace",
+                    id: link.id,
+                    role: event.target.value as EmbedRole,
+                    ifMatch: relations.data.digest,
+                  })
+                }
+              >
+                {roles
+                  .filter((option) => link.kind !== "external" || WEB_ROLES.includes(option.value))
+                  .map((option) => (
                     <option value={option.value} key={option.value}>
                       {option.label}
                     </option>
                   ))}
-                </Select>
-              </Field>
-              <Field
-                label={
-                  <>
-                    Label <span className={mapStyles.muted}>(optional)</span>
-                  </>
+              </Select>
+              <span className={styles.title} title={link.target}>
+                {name}
+              </span>
+              <IconAction
+                label={`Remove relation to ${name}`}
+                icon={DeleteRegular}
+                disabled={disabled}
+                onClick={() =>
+                  mutation.mutate({
+                    action: "remove",
+                    id: link.id,
+                    ifMatch: relations.data.digest,
+                  })
                 }
-              >
-                <Input
-                  appearance="underline"
-                  className={mapStyles.relationInput}
-                  value={text}
-                  disabled={disabled}
-                  onChange={(event) => setText(event.target.value)}
-                />
-              </Field>
-              <Button type="submit" disabled={disabled || !target.trim()}>
-                Add relation
-              </Button>
-            </form>
-          )}
-          {mutation.isPending && (
-            <p className={mapStyles.hint} role="status">
-              Saving relation…
-            </p>
-          )}
-          {notice && (
-            <p className={mapStyles.hint} role="status">
-              {notice}
-            </p>
-          )}
-          {failure && <ErrorBar sentence="Could not save the relation." detail={failure} />}
-          {conflict && (
-            <Button
-              type="button"
-              onClick={async () => {
-                const result = await relations.refetch();
-                if (!result.error) mutation.reset();
-              }}
+              />
+            </Fragment>
+          );
+        })}
+      </div>
+      {!readOnly && (
+        <form
+          className={styles.form}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!relations.data || !target.trim() || disabled) return;
+            mutation.mutate({
+              action: "add",
+              target: target.trim(),
+              role,
+              ...(text.trim() ? { text: text.trim() } : {}),
+              ifMatch: relations.data.digest,
+            });
+          }}
+        >
+          <Field size="small" label="Relation">
+            <Select
+              size="small"
+              appearance="underline"
+              value={role}
+              disabled={disabled}
+              onChange={(event) => setRole(event.target.value as EmbedRole)}
             >
-              Reload relations
-            </Button>
-          )}
-        </>
+              {availableRoles.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field size="small" label="Target">
+            <Input
+              size="small"
+              appearance="underline"
+              list={listId}
+              value={target}
+              disabled={disabled}
+              placeholder="Document, molab: reference or https://…"
+              onChange={(event) => {
+                setTarget(event.target.value);
+                if (event.target.value.startsWith("http") && !WEB_ROLES.includes(role))
+                  setRole("references");
+              }}
+            />
+          </Field>
+          <datalist id={listId}>
+            {documents.data?.notes
+              .filter((note) => note.relPath !== path)
+              .map((note) => (
+                <option key={note.relPath} value={note.relPath}>
+                  {note.title || note.name}
+                </option>
+              ))}
+          </datalist>
+          <Field size="small" label="Label (optional)">
+            <Input
+              size="small"
+              appearance="underline"
+              value={text}
+              disabled={disabled}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </Field>
+          <Button size="small" type="submit" disabled={disabled || !target.trim()}>
+            Add relation
+          </Button>
+        </form>
+      )}
+      <span role="status">
+        {(mutation.isPending || notice) && (
+          <Muted>{mutation.isPending ? "Saving relation…" : notice}</Muted>
+        )}
+      </span>
+      {failure && <ErrorBar sentence="Could not save the relation." detail={failure} />}
+      {conflict && (
+        <Button
+          size="small"
+          onClick={async () => {
+            const result = await relations.refetch();
+            if (!result.error) mutation.reset();
+          }}
+        >
+          Reload relations
+        </Button>
       )}
     </section>
   );

@@ -14,9 +14,7 @@ describe("knowledge plugin", () => {
   it("registers Knowledge Map only for projects, and removes it on disable or disposal", async () => {
     const { api, disposeAll } = createPluginAPI("knowledge");
     await knowledgePlugin.activate(api);
-    expect(listEntityTabs("project")).toMatchObject([
-      { value: "relations", label: "Knowledge Map" },
-    ]);
+    expect(listEntityTabs("project")).toMatchObject([{ value: "map", label: "Knowledge Map" }]);
     expect(listEntityTabs("experiment")).toEqual([]);
     expect(listEntityTabs("knowledge")).toEqual([]);
     setPluginEnabled("knowledge", false);

@@ -230,7 +230,7 @@ class TestCancelTheSchedulerForgot:
 
 
 class TestCancelledBeforeItCameHome:
-    """An attempt an older molab sealed CANCELLED at the cancel, left on the target."""
+    """An attempt ``Run.cancel`` sealed CANCELLED while it was still on the target."""
 
     def _sealed_away(self, lab: Lab, *, signal: bool) -> tuple[Run, Path]:
         from molab.plugins.submit_molq.cancel import try_cancel
@@ -244,7 +244,7 @@ class TestCancelledBeforeItCameHome:
             while job.status()["snapshots"][0]["state"] != "cancelled":
                 assert time.monotonic() < deadline, job.status()
                 time.sleep(0.05)
-        run.cancel(run.executions[-1].id)  # the old cancel: sealed here at once
+        run.cancel(run.executions[-1].id)  # sealed here at once
         remote = _remote_attempt(lab, run)
         assert (remote / "jobs" / ".molq").is_dir()
         return run, remote
@@ -302,7 +302,7 @@ class TestDeleteBringsTheAttemptHomeFirst:
 
 class TestExec:
     def test_exec_prints_the_command_output_and_leaves_no_job_files(self, lab: Lab) -> None:
-        code, output = _molab("target", "exec", "-t", "@here", "--", "echo", "molq-exec-ok")
+        code, output = _molab("target", "exec", "-ws", "@here", "--", "echo", "molq-exec-ok")
 
         assert code == 0, output
         assert "molq-exec-ok" in output

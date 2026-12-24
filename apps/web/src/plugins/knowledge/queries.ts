@@ -29,9 +29,6 @@ export const knowledgeKeys = {
   /** Documents citing a run or an experiment. */
   citations: (kind: "run" | "experiment", experimentId: string, runId: string | null) =>
     [...knowledgeKeys.all, "citations", kind, experimentId, runId] as const,
-  /** Documents citing an asset (`molab:asset/<id>`). */
-  assetCitations: (assetId: string) =>
-    [...knowledgeKeys.all, "citations", "asset", assetId] as const,
 };
 
 /** Knowledge documents that cite a run (or an experiment). */
@@ -46,15 +43,6 @@ export const entityCitationsQueryOptions = (
     queryFn: async () =>
       (await KnowledgeService.entityBacklinks(kind, projectId, experimentId, runId)).backlinks,
     staleTime: 30_000,
-  });
-
-/** Knowledge documents whose links cite an asset (L08 Cited in). */
-export const assetCitationsQueryOptions = (assetId: string) =>
-  queryOptions({
-    queryKey: knowledgeKeys.assetCitations(assetId),
-    queryFn: async () =>
-      (await KnowledgeService.entityBacklinks("asset", null, null, null, assetId)).backlinks,
-    staleTime: 60_000,
   });
 
 export const knowledgeListQueryOptions = (filters: KnowledgeListFilters = {}) =>

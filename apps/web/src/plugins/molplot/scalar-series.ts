@@ -28,6 +28,8 @@ export interface ScalarSeries {
   timed?: boolean;
   /** Attempts some of these points were replayed from by the node cache. */
   replayedFrom?: string[];
+  /** The task that wrote it (`tags.task`), when the records name one. */
+  task?: string;
 }
 
 /** The task a record was written from (`tags.task`), if any. */
@@ -68,13 +70,19 @@ interface Accumulator {
   points: ScalarPoint[];
   timed: boolean;
   replays: Set<string>;
+  task: string | null;
 }
 
 const accumulate = (records: readonly MetricRecord[]): Map<string, Accumulator> => {
   const grouped = new Map<string, Accumulator>();
   records.forEach((record, index) => {
     if (record.t !== "scalar" || !isFiniteNumber(record.v)) return;
-    const entry = grouped.get(record.k) ?? { points: [], timed: true, replays: new Set() };
+    const entry = grouped.get(record.k) ?? {
+      points: [],
+      timed: true,
+      replays: new Set<string>(),
+      task: taskOf(record),
+    };
     const source = replayedFromOf(record);
     if (source) entry.replays.add(source);
     const wall = parseWall(record.w);
@@ -93,7 +101,7 @@ const accumulate = (records: readonly MetricRecord[]): Map<string, Accumulator> 
 /** One series per scalar key, sorted by key; other record types are ignored. */
 export const buildScalarSeries = (records: readonly MetricRecord[]): ScalarSeries[] =>
   Array.from(accumulate(records).entries())
-    .map(([key, { points, timed, replays }]) => {
+    .map(([key, { points, timed, replays, task }]) => {
       const sorted = [...points].sort((a, b) => a.step - b.step);
       const slash = key.indexOf("/");
       return {
@@ -103,6 +111,7 @@ export const buildScalarSeries = (records: readonly MetricRecord[]): ScalarSerie
         latest: sorted[sorted.length - 1]?.y ?? 0,
         timed,
         ...(replays.size > 0 ? { replayedFrom: [...replays].sort() } : {}),
+        ...(task ? { task } : {}),
       };
     })
     .sort((left, right) => left.key.localeCompare(right.key));

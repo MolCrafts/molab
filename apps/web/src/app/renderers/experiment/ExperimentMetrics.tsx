@@ -1,142 +1,65 @@
-import {
-  MetricGrid,
-  MetricPanel,
-  MetricsTemplate,
-} from "@/app/components/entity/templates/MetricsTemplate";
-import { ui } from "@/lib/ui-tokens";
-import { SeriesPlot } from "@/plugins/molplot/SeriesPlot";
 /**
- * Experiment · Metrics: one chart per metric, one line per run, coloured by a
- * parameter (system by default), the legend inside the plot at the top right.
- * Several kinds of run log different metrics, so the view starts narrowed to
- * the commonest kind ("kind = train-monitor · 7 runs"). Curves fill their own
- * plot; "Shared x" (off by default) gives every chart one x range.
+ * Experiment · Metrics: one line per run in every chart, coloured by a
+ * parameter; single values are drawn against the parameter the runs sweep.
  *
- * Compare is a mode of this tab (owner decision 3): with `?compare=` it shows
- * only those runs, under "Comparing 3 runs" with a removable chip per run, the
- * parameters that differ, and each evaluation's ± sd. Dismiss returns to the
- * plain view.
+ * Compare is a mode of this tab: with `?compare=` it shows only those runs,
+ * each in its own colour and named in a dismissible tag.
  */
 
-import {
-  Button,
-  Dropdown,
-  Label,
-  Menu,
-  MenuItemRadio,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  makeStyles,
-  mergeClasses,
-  Option,
-  Switch,
-  shorthands,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import { ChevronDownRegular, DismissRegular } from "@fluentui/react-icons";
-import { type JSX, useId, useMemo, useState } from "react";
+import { Button, makeStyles, Tag, TagGroup, tokens } from "@fluentui/react-components";
+import { DataLineRegular, NumberSymbolRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo, useState } from "react";
 import { EmptyState } from "@/app/components/entity";
-import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
 import {
-  colorGroups,
+  BarPick,
+  Muted,
+  View,
+  ViewBar,
+  ViewScroll,
+  ViewSection,
+} from "@/app/components/entity/view";
+import {
   compareLabel,
   comparePrefix,
   defaultColorBy,
   defaultKind,
-  type MetricPanel as MetricPanelModel,
-  metricPanels,
-  panelAxes,
-  parameterDiff,
-  parameterDiffSentence,
-  spreadAcrossGroups,
-  varyingKeys,
+  experimentGroups,
+  RESULTS,
+  sharedSteps,
 } from "@/app/renderers/experiment/experimentMetricsModel";
 import type { RunFacts } from "@/app/renderers/experiment/runFacts";
 import { MAX_SERIES_RUNS, useRunSeries } from "@/app/renderers/experiment/useRunSeries";
+import { ChartSettings, ColorKey, FindMetrics, RunFilter } from "@/app/renderers/metrics/MetricBar";
+import { type MetricSection, MetricSections } from "@/app/renderers/metrics/MetricSections";
+import {
+  BY_RUN,
+  colorGroups,
+  narrowRuns,
+  type RunNarrowing,
+  resultAxis,
+  spreadAcrossGroups,
+  varyingParameters,
+} from "@/app/renderers/metrics/runParameters";
+import { usePinnedMetrics } from "@/app/renderers/metrics/usePinnedMetrics";
 import type { RunSummary } from "@/app/types";
+import { SwitchField } from "@/components/run/SettingFields";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
 import { useUiTheme } from "@/lib/ui-theme";
-import { panelTitleOf } from "@/plugins/molplot/MolplotPanels";
-import {
-  axisLabelExpr,
-  DEFAULT_STYLE,
-  logAxis,
-  type MolplotStyle,
-  panelChartRows,
-} from "@/plugins/molplot/panel-data";
-
-/** Measurements as measured: no smoothing, no raw trace behind. */
-const STYLE: MolplotStyle = { ...DEFAULT_STYLE, smoothing: 0, raw: false };
+import { LineFields, YAxisField } from "@/plugins/molplot/MolplotStyle";
+import { DEFAULT_STYLE, type MolplotStyle } from "@/plugins/molplot/panel-data";
 
 const useStyles = makeStyles({
-  toolbar: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-  },
-  colorBy: { minWidth: 0 },
-  chip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-
-    paddingInlineStart: tokens.spacingHorizontalS,
-    ...shorthands.border(tokens.strokeWidthThin, "solid", tokens.colorNeutralStroke1),
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorNeutralBackground1,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    whiteSpace: "nowrap",
-  },
-  chipNoDismiss: { paddingInlineEnd: tokens.spacingHorizontalS },
-
-  kindTrigger: {
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    minWidth: "0",
-
-    paddingInline: "0",
-  },
-  title: {
-    margin: "0",
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
-    fontWeight: tokens.fontWeightSemibold,
-  },
-  chips: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalS },
+  comparing: { display: "flex", alignItems: "center", columnGap: tokens.spacingHorizontalM },
+  tags: { flexWrap: "wrap", rowGap: tokens.spacingVerticalXS },
+  grow: { flexGrow: 1 },
 });
 
-const MetricChart = ({
-  model,
-  xDomain,
-}: {
-  model: MetricPanelModel;
-  xDomain: readonly [number, number] | undefined;
-}): JSX.Element => {
-  const { panel, legend } = model;
-  const rows = useMemo(() => panelChartRows(panel, STYLE), [panel]);
-  const data = useMemo(() => ({ rows }), [rows]);
-  const log = logAxis(STYLE, panel);
-  const options = {
-    time: false,
-    log,
-    yLabels: axisLabelExpr(STYLE),
-    raw: false,
-    ...panelAxes(rows, log, xDomain),
-  };
-  const title = panelTitleOf(panel);
-  return (
-    <MetricPanel title={title}>
-      <SeriesPlot label={`${title} by step`} data={data} options={options} legend={legend} />
-    </MetricPanel>
-  );
-};
-
 export interface ExperimentMetricsProps {
+  /** Why this user may not write; null when they may. */
+  writeDeniedReason: string | null;
+  /** The experiment's project, whose pins its charts show. */
+  projectId: string;
   /** Every run of the experiment, as the Runs tab lists them. */
   runs: readonly RunSummary[];
   facts: readonly RunFacts[];
@@ -145,238 +68,200 @@ export interface ExperimentMetricsProps {
   onCompareChange: (runIds: readonly string[]) => void;
 }
 
+const Comparing = ({
+  facts,
+  onChange,
+}: {
+  facts: readonly RunFacts[];
+  onChange: (runIds: readonly string[]) => void;
+}): JSX.Element => {
+  const styles = useStyles();
+  const prefix = comparePrefix(facts);
+  return (
+    <ViewSection
+      title={`Comparing ${facts.length} ${facts.length === 1 ? "run" : "runs"}`}
+      controls={
+        <>
+          <span className={styles.grow} />
+          <Button size="small" appearance="subtle" onClick={() => onChange([])}>
+            Show all runs
+          </Button>
+        </>
+      }
+    >
+      <TagGroup
+        size="small"
+        aria-label="Compared runs"
+        className={styles.tags}
+        onDismiss={(_, data) =>
+          onChange(facts.map((fact) => fact.id).filter((id) => id !== data.value))
+        }
+      >
+        {facts.map((fact) => {
+          const { label, jobId } = compareLabel(fact, prefix);
+          const name = [label, jobId].filter(Boolean).join(" ");
+          return (
+            <Tag
+              key={fact.id}
+              value={fact.id}
+              dismissible
+              dismissIcon={{ "aria-label": `Remove ${name}` }}
+              icon={<StatusIcon status={fact.status} />}
+            >
+              {name}
+            </Tag>
+          );
+        })}
+      </TagGroup>
+    </ViewSection>
+  );
+};
+
+const shownParameters = (facts: readonly RunFacts[]) =>
+  facts.map((fact) => ({ id: fact.id, parameters: fact.run.parameters, fact }));
+
 export const ExperimentMetrics = ({
+  writeDeniedReason,
+  projectId,
   runs,
   facts,
   compared,
   onCompareChange,
 }: ExperimentMetricsProps): JSX.Element => {
-  const layout = useExperimentLayout();
-  const styles = useStyles();
   const mode = useUiTheme();
-  const colorById = useId();
+  const pins = usePinnedMetrics(projectId, writeDeniedReason);
   const comparing = compared.length > 0;
-
-  const firstKind = useMemo(() => defaultKind(facts), [facts]);
-  // undefined: the default narrowing; null: every kind.
-  const [kindChoice, setKindChoice] = useState<string | null | undefined>(undefined);
-  const kind = kindChoice === undefined ? firstKind : kindChoice;
-  const kinds = useMemo(
-    () => [...new Set(facts.map((fact) => fact.kind).filter((k): k is string => Boolean(k)))],
-    [facts],
-  );
-
-  const shown = useMemo(() => {
-    if (comparing) {
-      const byId = new Map(facts.map((fact) => [fact.id, fact]));
-      return compared.flatMap((id) => {
-        const fact = byId.get(id);
-        return fact ? [fact] : [];
-      });
-    }
-    return kind ? facts.filter((fact) => fact.kind === kind) : [...facts];
-  }, [comparing, compared, facts, kind]);
-
-  const colorOptions = useMemo(() => [...varyingKeys(shown), "run"], [shown]);
-  const [colorChoice, setColorChoice] = useState<string | null>(null);
-  const colorBy =
-    colorChoice && colorOptions.includes(colorChoice) ? colorChoice : defaultColorBy(shown);
+  const [find, setFind] = useState("");
+  const [style, setStyle] = useState<MolplotStyle>({ ...DEFAULT_STYLE, raw: false });
+  const patch = (change: Partial<MolplotStyle>): void =>
+    setStyle((current) => ({ ...current, ...change }));
   const [sharedX, setSharedX] = useState(false);
 
-  const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
-  const groups = useMemo(() => colorGroups(shown, colorBy, mode), [shown, colorBy, mode]);
+  // Runs of different kinds log different metrics: start with the commonest kind.
+  const firstNarrowing = useMemo((): RunNarrowing | null => {
+    const kind = defaultKind(facts);
+    return kind ? { parameter: "kind", values: [kind] } : null;
+  }, [facts]);
+  const [chosen, setChosen] = useState<RunNarrowing | null | undefined>(undefined);
+  const narrowing = chosen === undefined ? firstNarrowing : chosen;
+  const every = useMemo(() => shownParameters(facts), [facts]);
+  const shown = useMemo(
+    () =>
+      comparing ? every.filter((item) => compared.includes(item.id)) : narrowRuns(every, narrowing),
+    [comparing, compared, every, narrowing],
+  );
+  const shownFacts = useMemo(() => shown.map((item) => item.fact), [shown]);
+
+  const [colorChoice, setColorChoice] = useState<string | null>(null);
+  const colorOptions = useMemo(() => [...varyingParameters(shown), BY_RUN], [shown]);
+  const colorBy = comparing
+    ? BY_RUN
+    : colorChoice && colorOptions.includes(colorChoice)
+      ? colorChoice
+      : defaultColorBy(shownFacts);
+  const prefix = comparePrefix(shownFacts);
+  const colors = useMemo(() => {
+    const labels = new Map(
+      shownFacts.map((fact) => {
+        const { label, jobId } = compareLabel(fact, prefix);
+        return [fact.id, [label, jobId].filter(Boolean).join(" ")];
+      }),
+    );
+    return colorGroups(shown, colorBy, mode).map((group) =>
+      colorBy === BY_RUN ? { ...group, label: labels.get(group.value) ?? group.label } : group,
+    );
+  }, [shown, shownFacts, prefix, colorBy, mode]);
   // Past the read limit, every colour group keeps some of its runs.
-  const drawn = useMemo(() => spreadAcrossGroups(groups, MAX_SERIES_RUNS), [groups]);
+  const drawn = useMemo(() => spreadAcrossGroups(colors, MAX_SERIES_RUNS), [colors]);
   const sources = useMemo(() => {
-    const factOf = new Map(shown.map((fact) => [fact.id, fact]));
+    const runById = new Map(runs.map((run) => [run.id, run]));
+    const factById = new Map(shownFacts.map((fact) => [fact.id, fact]));
     return drawn.flatMap((id) => {
       const run = runById.get(id);
-      const fact = factOf.get(id);
+      const fact = factById.get(id);
       return run && fact ? [{ run, label: fact.label, color: "" }] : [];
     });
-  }, [drawn, shown, runById]);
-  const series = useRunSeries(sources, true);
+  }, [drawn, shownFacts, runs]);
+  const read = useRunSeries(sources, true);
 
-  const panels = useMemo(
-    () => metricPanels(series.runs, shown, groups, { comparing, colorBy, mode }),
-    [series.runs, shown, groups, comparing, colorBy, mode],
-  );
-  const xDomain = useMemo((): readonly [number, number] | undefined => {
-    if (!sharedX) return undefined;
-    let last = Number.NEGATIVE_INFINITY;
-    for (const { panel } of panels) {
-      for (const line of panel.lines)
-        last = Math.max(last, line.series.points.at(-1)?.step ?? last);
-    }
-    return Number.isFinite(last) ? [0, last] : undefined;
-  }, [sharedX, panels]);
+  const groups = useMemo((): MetricSection[] => {
+    const parameters = new Map(shown.map((item) => [item.id, item.parameters]));
+    const built = experimentGroups(read.runs, {
+      colors,
+      colorBy,
+      x: resultAxis(shown, colorBy),
+      parametersOf: (id) => parameters.get(id),
+      comparing,
+    });
+    const steps = sharedX ? sharedSteps(built) : undefined;
+    return built.map((group) => ({
+      ...group,
+      icon: group.id === RESULTS ? <NumberSymbolRegular /> : <DataLineRegular />,
+      charts: group.charts.map((chart) =>
+        steps && !chart.panel.x ? { ...chart, axes: { x: steps } } : chart,
+      ),
+    }));
+  }, [read.runs, shown, colors, colorBy, comparing, sharedX]);
 
-  const prefix = comparePrefix(shown);
-  const diff = comparing ? parameterDiffSentence(parameterDiff(shown, colorBy)) : "";
-
-  const toolbar = (
-    <>
-      <Label htmlFor={colorById} size="small" className={layout.muted}>
-        Color by
-      </Label>
-      <Dropdown
-        id={colorById}
-        appearance="underline"
-        size="small"
-        className={styles.colorBy}
-        value={colorBy}
-        selectedOptions={[colorBy]}
-        onOptionSelect={(_, data) => setColorChoice(data.optionValue ?? null)}
-      >
-        {colorOptions.map((option) => (
-          <Option key={option} value={option}>
-            {option}
-          </Option>
-        ))}
-      </Dropdown>
-      {!comparing && kinds.length > 1 ? (
-        <span className={mergeClasses(styles.chip, !kind && styles.chipNoDismiss)}>
-          <Menu>
-            <MenuTrigger disableButtonEnhancement>
-              <Button
-                appearance="transparent"
-                size="small"
-                className={styles.kindTrigger}
-                icon={kind ? undefined : <ChevronDownRegular />}
-                iconPosition="after"
-              >
-                {kind ? `kind = ${kind}` : "kind: all"}
-              </Button>
-            </MenuTrigger>
-            <MenuPopover>
-              <MenuList
-                checkedValues={{ kind: [kind ?? ""] }}
-                onCheckedValueChange={(_, data) => setKindChoice(data.checkedItems[0] || null)}
-              >
-                <MenuItemRadio name="kind" value="">
-                  All kinds
-                </MenuItemRadio>
-                {kinds.map((option) => (
-                  <MenuItemRadio key={option} name="kind" value={option}>
-                    {option}
-                  </MenuItemRadio>
-                ))}
-              </MenuList>
-            </MenuPopover>
-          </Menu>
-          {kind ? (
-            <Tooltip content="Show every kind" relationship="label">
-              <Button
-                appearance="transparent"
-                size="small"
-                icon={<DismissRegular />}
-                onClick={() => setKindChoice(null)}
-              />
-            </Tooltip>
-          ) : null}
-        </span>
-      ) : null}
-      {!comparing ? (
-        <span className={mergeClasses(layout.caption, layout.numeric)}>
-          {shown.length} {shown.length === 1 ? "run" : "runs"}
-        </span>
-      ) : null}
-      <span className={layout.spacer} />
-      <Switch
-        label="Shared x"
-        labelPosition="before"
-        checked={sharedX}
-        onChange={(_, data) => setSharedX(data.checked)}
-      />
-    </>
-  );
-
-  const header = comparing ? (
-    <div className={layout.section}>
-      <div className={styles.toolbar}>
-        <h2 className={styles.title}>
-          Comparing {shown.length} {shown.length === 1 ? "run" : "runs"}
-        </h2>
-        <div className={styles.chips}>
-          {shown.map((fact) => {
-            const { label, jobId } = compareLabel(fact, prefix);
-            return (
-              <span key={fact.id} className={styles.chip}>
-                <StatusIcon status={fact.status} />
-                <span>{label}</span>
-                {jobId ? <span className={layout.job}>{jobId}</span> : null}
-                <Tooltip
-                  content={`Remove ${label}${jobId ? ` ${jobId}` : ""}`}
-                  relationship="label"
-                >
-                  <Button
-                    appearance="transparent"
-                    size="small"
-                    icon={<DismissRegular />}
-                    onClick={() => onCompareChange(compared.filter((id) => id !== fact.id))}
-                  />
-                </Tooltip>
-              </span>
-            );
-          })}
-        </div>
-        <span className={layout.spacer} />
-        <Button icon={<DismissRegular />} size="small" onClick={() => onCompareChange([])}>
-          Dismiss
-        </Button>
-      </div>
-      <span className={layout.caption}>{diff}</span>
-    </div>
-  ) : null;
+  const unread = read.failed + read.unreadable;
+  const notes = [
+    !comparing && narrowing ? `${shown.length} of ${facts.length} runs` : null,
+    shown.length > drawn.length ? `${drawn.length} of ${shown.length} runs drawn` : null,
+    unread > 0 ? `${unread} ${unread === 1 ? "run" : "runs"} could not be read in full` : null,
+    pins.error,
+  ].filter(Boolean);
+  const ordered =
+    colorBy !== BY_RUN &&
+    shown.every((item) => ["number", "undefined"].includes(typeof item.parameters?.[colorBy]));
 
   const body =
     shown.length === 0 ? (
-      <EmptyState
-        title={comparing ? "None of these runs is in this experiment" : "No runs"}
-        density="compact"
-      />
-    ) : panels.length === 0 && series.pending > 0 ? (
-      <WorkbenchOperationState
-        kind="loading"
-        density="compact"
-        title="Reading metrics…"
-        skeletonRows={ui.skeleton.compact}
-      />
-    ) : panels.length === 0 ? (
-      <EmptyState
-        title={
-          comparing
-            ? "These runs recorded no metrics"
-            : `No metrics for ${kind ? `${kind} runs` : "these runs"}`
-        }
-        density="compact"
-      />
+      <ViewSection title={comparing ? "None of these runs is in this experiment" : "No runs"}>
+        {null}
+      </ViewSection>
+    ) : groups.length === 0 && read.pending > 0 ? (
+      <WorkbenchOperationState kind="loading" density="compact" title="Reading metrics…" />
+    ) : groups.length === 0 ? (
+      <ViewSection title="Metrics">
+        <EmptyState density="inline" title="These runs recorded no metrics." />
+      </ViewSection>
     ) : (
-      <MetricGrid>
-        {panels.map((model) => (
-          <MetricChart key={model.panel.id} model={model} xDomain={xDomain} />
-        ))}
-      </MetricGrid>
+      <MetricSections groups={groups} find={find} style={style} pins={pins} />
     );
 
   return (
-    <MetricsTemplate toolbar={toolbar} header={header}>
-      {/* Above the charts: what is not drawn must be said before what is. */}
-      {shown.length > drawn.length ? (
-        <span className={layout.caption}>
-          {drawn.length} of {shown.length} runs drawn
-          {colorBy === "run" ? "" : `, some of every ${colorBy}`}; filter by a parameter to see the
-          rest.
-        </span>
-      ) : null}
-      {series.failed + series.unreadable > 0 ? (
-        <span className={layout.caption}>
-          {series.failed + series.unreadable}{" "}
-          {series.failed + series.unreadable === 1 ? "run's" : "runs'"} metrics could not be read in
-          full; the run's Metrics tab says why.
-        </span>
-      ) : null}
-      {body}
-    </MetricsTemplate>
+    <View>
+      <ViewBar
+        label="Metrics view"
+        end={
+          <>
+            {comparing ? null : (
+              <RunFilter runs={every} narrowing={narrowing} onChange={setChosen} />
+            )}
+            <ChartSettings>
+              <LineFields style={style} onChange={patch} />
+              <YAxisField style={style} onChange={patch} />
+              <SwitchField label="Shared x" checked={sharedX} onChange={setSharedX} />
+            </ChartSettings>
+          </>
+        }
+      >
+        <FindMetrics value={find} onChange={setFind} />
+        {comparing ? null : (
+          <BarPick
+            label="Color"
+            value={colorBy}
+            options={colorOptions.map((option) => ({ value: option, label: option }))}
+            onChange={setColorChoice}
+          />
+        )}
+        <ColorKey groups={colors} ordered={ordered} />
+        {notes.length > 0 ? <Muted>{notes.join(" · ")}</Muted> : null}
+      </ViewBar>
+      <ViewScroll>
+        {comparing ? <Comparing facts={shownFacts} onChange={onCompareChange} /> : null}
+        {body}
+      </ViewScroll>
+    </View>
   );
 };

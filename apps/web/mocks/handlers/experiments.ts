@@ -4,7 +4,7 @@
 
 import { HttpResponse, http } from "msw";
 import type { ExperimentCreateRequest } from "../../src/api/generated/models/ExperimentCreateRequest";
-import type { ApiExperimentResponse } from "../../src/app/types";
+import type { ExperimentResponse } from "../../src/api/generated/models/ExperimentResponse";
 import {
   deleteExperiment,
   getExperiment,
@@ -63,7 +63,7 @@ export const experimentHandlers = [
       const body = (await request.json()) as ExperimentCreateRequest;
 
       const experimentId = body.name?.toLowerCase().replace(/\s+/g, "-") || `exp-${Date.now()}`;
-      const newExperiment: ApiExperimentResponse = {
+      const newExperiment: ExperimentResponse = {
         id: experimentId,
         projectId: projectId as string,
         name: body.name,

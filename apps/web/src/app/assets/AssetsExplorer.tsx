@@ -79,7 +79,7 @@ export const buildAssetExplorerNodes = ({
       id: asset.id,
       label: asset.name,
       icon: kind.icon,
-      iconColor: kind.ink,
+      iconColor: tokens.colorNeutralForeground2,
       meta: asset.sizeBytes != null ? formatBytes(asset.sizeBytes) : undefined,
       onPrefetch: () => onPrefetchAsset?.(asset),
       onSelect: () => onSelect({ objectType: "asset", objectId: asset.id }),

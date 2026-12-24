@@ -1,621 +1,330 @@
-import { ui } from "@/lib/ui-tokens";
 /**
- * Experiment · Runs (Figma 211:5917): a filter (`kind:train-monitor
- * system:peo_dp25_n4`), status checkboxes with counts, Kind and System menus,
- * then one row per run — Run · Job · Attempts · Duration · the headline metric
- * · Finished — with a ⋯ menu. Ticking rows swaps in the selection bar, whose
- * "Compare N in Metrics" opens the Metrics tab comparing them. A row click
- * previews the run; a double click opens it. Filters live in the URL.
+ * Experiment · Runs: one table, grouped by a parameter when there are many
+ * runs. A click previews a run, its name opens it; ticking runs swaps the
+ * toolbar for what can be done with them, and two or more open side by side in
+ * a pane. Filter, statuses and grouping live in the URL.
  */
 
-import {
-  Button,
-  Checkbox,
-  Dropdown,
-  Input,
-  Menu,
-  MenuButton,
-  MenuItem,
-  MenuItemCheckbox,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  makeStyles,
-  mergeClasses,
-  Option,
-  shorthands,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import { MoreHorizontalRegular, SearchRegular } from "@fluentui/react-icons";
 import { type JSX, type MouseEvent, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { EmptyState } from "@/app/components/entity";
-import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
-import { headlineKey, latestValue } from "@/app/renderers/experiment/experimentMetricsModel";
+import { countsOf, View, ViewBar } from "@/app/components/entity/view";
+import { runPath } from "@/app/entities/paths";
+import { compareInMetricsPath } from "@/app/renderers/experiment/compareInMetrics";
 import {
-  naturalCompare,
-  orderFacts,
-  type RunFacts,
-  runsToRead,
-  type SortKey,
-} from "@/app/renderers/experiment/runFacts";
-import { MAX_SERIES_RUNS, useRunSeries } from "@/app/renderers/experiment/useRunSeries";
+  NO_GROUP,
+  RunsFilters,
+  type RunsNarrowing,
+  RunsSelection,
+  RunsView,
+} from "@/app/renderers/experiment/RunsBar";
+import { RunsCompare } from "@/app/renderers/experiment/RunsCompare";
+import {
+  type RunAction,
+  type RunsGroupRows,
+  type RunsSort,
+  RunsTable,
+} from "@/app/renderers/experiment/RunsTable";
+import { naturalCompare, orderFacts, type RunFacts } from "@/app/renderers/experiment/runFacts";
+import {
+  defaultGroup,
+  groupRuns,
+  runColumns,
+  runNames,
+} from "@/app/renderers/experiment/runsTableModel";
+import { useMetricSeries } from "@/app/renderers/experiment/useMetricSeries";
+import { useRunBatch } from "@/app/renderers/experiment/useRunBatch";
+import { varyingParameters } from "@/app/renderers/overview/scopeOverview";
+import { useRunningProgress } from "@/app/renderers/overview/useRunningProgress";
 import { type MultiSelectState, nextSelection } from "@/app/runs/nextSelection";
 import { filterRuns } from "@/app/runs/runsFilter";
-import { SelectionActions } from "@/app/runs/SelectionActions";
-import { RUN_STATUSES, statusWord } from "@/app/status/vocabulary";
+import { useResolveRuns } from "@/app/runs/useResolveRuns";
 import type { RunSummary } from "@/app/types";
-import { toast } from "@/components/ui/toast";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatDuration, formatMetricTitle, formatRelative, formatValue } from "@/lib/format";
-
-const useStyles = makeStyles({
-  controls: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
-  filterLine: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
-  filter: { width: `min(${ui.measure.content}, 100%)` },
-  facets: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalL,
-    rowGap: tokens.spacingVerticalXS,
-  },
-  facetLabel: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
-  facet: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXS },
-  divider: {
-    width: ui.marker.hairline,
-    height: ui.glyph.large,
-    backgroundColor: tokens.colorNeutralStroke2,
-    marginInline: tokens.spacingHorizontalS,
-  },
-  menu: { minWidth: ui.column.value },
-  selection: {
-    paddingBlock: tokens.spacingVerticalS,
-    paddingInline: tokens.spacingHorizontalM,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground2,
-  },
-  table: { tableLayout: "auto", width: "100%" },
-  head: { fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightSemibold },
-  check: { width: ui.row.regular, paddingInline: "0" },
-  glyph: { width: ui.row.compact, paddingInline: "0" },
-  number: { textAlign: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
-  numberHead: { "& > button, & > div": { justifyContent: "flex-end" } },
-  actions: { width: ui.row.large, paddingInline: "0" },
-  row: {
-    cursor: "default",
-    ":focus": {
-      outlineStyle: "solid",
-      outlineWidth: ui.marker.rule,
-      outlineOffset: `calc(-1 * ${ui.marker.rule})`,
-      outlineColor: tokens.colorStrokeFocus2,
-    },
-  },
-  picked: { backgroundColor: tokens.colorNeutralBackground1Selected },
-  groupRow: {
-    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
-    fontWeight: tokens.fontWeightSemibold,
-  },
-});
-
-export interface RunsNarrowing {
-  filter: string;
-  statuses: readonly string[];
-  kind: string | null;
-  system: string | null;
-  group: string | null;
-}
+import { copyText } from "@/lib/copyText";
+import { downloadCsv } from "@/lib/csv";
 
 export interface ExperimentRunsProps {
+  experimentName: string;
   runs: readonly RunSummary[];
   facts: readonly RunFacts[];
   narrowing: RunsNarrowing;
   onNarrowingChange: (next: Partial<RunsNarrowing>) => void;
-  experimentName: (experimentId: string) => string;
+  writeDeniedReason?: string | null;
   onPreview: (run: RunSummary) => void;
   onOpen: (run: RunSummary) => void;
-  /** The run's own Metrics tab. */
-  onOpenMetrics: (run: RunSummary) => void;
+  onChanged: () => void;
 }
 
-const BASE_COLUMNS = ["job", "attempts", "duration", "metric", "finished"] as const;
-type BaseColumn = (typeof BASE_COLUMNS)[number];
-const COLUMN_LABEL: Record<BaseColumn, string> = {
-  job: "Job",
-  attempts: "Attempts",
-  duration: "Duration",
-  metric: "Headline metric",
-  finished: "Finished",
-};
+const NOTHING_SELECTED: MultiSelectState = { selected: new Set(), anchor: null };
+/** With more runs than this, only the first group starts open. */
+const MAX_OPEN_RUNS = 30;
 
-const copy = async (text: string, what: string): Promise<void> => {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(`Copied ${what}`);
-  } catch {
-    toast.error("Could not copy.", "The browser refused the clipboard.");
-  }
-};
+const distinct = (values: readonly (string | null)[]): string[] =>
+  [...new Set(values.flatMap((value) => (value ? [value] : [])))].sort(naturalCompare);
 
-const paramText = (value: unknown): string =>
-  value === null || value === undefined ? "" : typeof value === "string" ? value : String(value);
+/** Runs the filter text and the Kind and System choices leave; statuses are counted over these. */
+const narrow = (
+  facts: readonly RunFacts[],
+  names: ReadonlyMap<string, string>,
+  { filter, kind, system }: RunsNarrowing,
+): RunFacts[] => {
+  const byText = new Set(
+    filterRuns(
+      facts.map((fact) => ({
+        id: fact.id,
+        title: `${names.get(fact.id) ?? fact.label} ${fact.jobId}`,
+        status: fact.status,
+        parameters: fact.run.parameters ?? {},
+      })),
+      filter,
+    ).map((row) => row.id),
+  );
+  return facts.filter(
+    (fact) =>
+      byText.has(fact.id) && (!kind || fact.kind === kind) && (!system || fact.system === system),
+  );
+};
 
 export const ExperimentRuns = ({
+  experimentName,
   runs,
   facts,
   narrowing,
   onNarrowingChange,
-  experimentName,
+  writeDeniedReason,
   onPreview,
   onOpen,
-  onOpenMetrics,
+  onChanged,
 }: ExperimentRunsProps): JSX.Element => {
-  const layout = useExperimentLayout();
-  const styles = useStyles();
-  const now = Date.now();
-  const [draft, setDraft] = useState(narrowing.filter);
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
-    key: "finished",
-    desc: true,
-  });
-  const [selection, setSelection] = useState<MultiSelectState>({
-    selected: new Set(),
-    anchor: null,
-  });
-  const [columns, setColumns] = useState<readonly string[]>(BASE_COLUMNS);
+  const navigate = useNavigate();
+  const [sort, setSort] = useState<RunsSort>({ id: "run", desc: false });
+  const [selection, setSelection] = useState<MultiSelectState>(NOTHING_SELECTED);
+  // Only what the person changed: columns and groups otherwise follow the data.
+  const [chosenColumns, setChosenColumns] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [toggledGroups, setToggledGroups] = useState<ReadonlySet<string>>(new Set());
+  const [compareClosed, setCompareClosed] = useState(false);
+  const batch = useRunBatch(onChanged);
+  const resolve = useResolveRuns(onChanged);
 
   const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
+  const group = narrowing.group === NO_GROUP ? null : (narrowing.group ?? defaultGroup(facts));
+  const groupOptions = useMemo(() => {
+    const keys = varyingParameters(facts).map((entry) => entry.key);
+    return group && !keys.includes(group) ? [...keys, group] : keys;
+  }, [facts, group]);
+  const titles = useMemo(() => runNames(runs, facts, null), [runs, facts]);
+  const names = useMemo(() => runNames(runs, facts, group), [runs, facts, group]);
+  const running = useMemo(() => facts.filter((fact) => fact.status === "running"), [facts]);
+  const tasks = useRunningProgress(running);
+  const progress = new Map(
+    running.flatMap((fact, index) => {
+      const task = tasks[index];
+      return task ? [[fact.id, task] as const] : [];
+    }),
+  );
 
-  const kinds = useMemo(
+  const narrowed = useMemo(() => narrow(facts, titles, narrowing), [facts, titles, narrowing]);
+  const shown = useMemo(
     () =>
-      [...new Set(facts.map((fact) => fact.kind).filter((k): k is string => Boolean(k)))].sort(
-        naturalCompare,
+      narrowed.filter(
+        (fact) => narrowing.statuses.length === 0 || narrowing.statuses.includes(fact.status),
       ),
-    [facts],
-  );
-  const systems = useMemo(
-    () =>
-      [...new Set(facts.map((fact) => fact.system).filter((s): s is string => Boolean(s)))].sort(
-        naturalCompare,
-      ),
-    [facts],
-  );
-  const paramKeys = useMemo(
-    () =>
-      [...new Set(facts.flatMap((fact) => Object.keys(fact.run.parameters ?? {})))].sort(
-        naturalCompare,
-      ),
-    [facts],
+    [narrowed, narrowing.statuses],
   );
 
-  // Text first, then the menus; the status counts are of what the rest leaves.
-  const narrowed = useMemo(() => {
-    const byText = new Set(
-      filterRuns(
-        facts.map((fact) => ({
-          id: fact.id,
-          title: `${fact.label} ${fact.jobId}`,
-          status: fact.status,
-          parameters: fact.run.parameters ?? {},
-        })),
-        narrowing.filter,
-      ).map((row) => row.id),
-    );
-    return facts.filter(
-      (fact) =>
-        byText.has(fact.id) &&
-        (!narrowing.kind || fact.kind === narrowing.kind) &&
-        (!narrowing.system || fact.system === narrowing.system),
-    );
-  }, [facts, narrowing.filter, narrowing.kind, narrowing.system]);
-  const statusCounts = RUN_STATUSES.map((status) => ({
-    status,
-    count: narrowed.filter((fact) => fact.status === status).length,
-  })).filter((entry) => entry.count > 0 || narrowing.statuses.includes(entry.status));
-  const shown = narrowed.filter(
-    (fact) => narrowing.statuses.length === 0 || narrowing.statuses.includes(fact.status),
-  );
+  const groupRows = (ordered: readonly RunFacts[]): RunsGroupRows[] => {
+    if (!group) return [{ title: null, facts: [...ordered], open: true }];
+    return groupRuns(ordered, group).map(({ title, facts: members }, index) => {
+      const openAtFirst = ordered.length <= MAX_OPEN_RUNS || index === 0;
+      return { title, facts: members, open: openAtFirst !== toggledGroups.has(title) };
+    });
+  };
+  const byName = (fact: RunFacts): string => names.get(fact.id) ?? fact.label;
 
-  // The headline column reads what is on screen first: a run filtered out,
-  // or past the read limit, costs no download.
-  const readIds = useMemo(() => runsToRead(shown, sort, MAX_SERIES_RUNS), [shown, sort]);
-  const readSet = useMemo(() => new Set(readIds), [readIds]);
-  const sources = useMemo(
-    () =>
-      readIds.flatMap((id) => {
-        const run = runById.get(id);
-        return run ? [{ run, label: run.id, color: "" }] : [];
-      }),
-    [readIds, runById],
-  );
-  const series = useRunSeries(sources, sources.length > 0);
-  const seriesOf = useMemo(() => new Map(series.runs.map((run) => [run.id, run])), [series.runs]);
-  const metric = useMemo(() => headlineKey(series.runs), [series.runs]);
-  const metricUnit = metric
-    ? (series.runs.map((run) => run.units?.get(metric)).find(Boolean) ?? null)
-    : null;
-
-  const metricOf = (fact: RunFacts): number | null =>
-    metric ? latestValue(seriesOf.get(fact.id), metric) : null;
-  const sorted = useMemo(
-    () =>
-      orderFacts(shown, sort.key, sort.desc, (fact) =>
-        metric ? latestValue(seriesOf.get(fact.id), metric) : null,
-      ),
-    [shown, sort, metric, seriesOf],
-  );
-
-  const grouped = useMemo(() => {
-    if (!narrowing.group) return [{ value: null as string | null, rows: sorted }];
-    const groups = new Map<string, RunFacts[]>();
-    for (const fact of sorted) {
-      const value = paramText(fact.run.parameters?.[narrowing.group]) || "not set";
-      groups.set(value, [...(groups.get(value) ?? []), fact]);
-    }
-    return [...groups.keys()]
-      .sort(naturalCompare)
-      .map((value) => ({ value: value as string | null, rows: groups.get(value) ?? [] }));
-  }, [sorted, narrowing.group]);
-  const orderedIds = grouped.flatMap((entry) => entry.rows.map((fact) => fact.id));
-
+  // What is ticked is read first, then what is on screen, then the closed groups.
   const picked = facts.filter((fact) => selection.selected.has(fact.id));
-  const allShownPicked = shown.length > 0 && shown.every((fact) => selection.selected.has(fact.id));
-  const someShownPicked = shown.some((fact) => selection.selected.has(fact.id));
+  const readOrder = groupRows(orderFacts(shown, byName, false)).sort(
+    (a, b) => Number(b.open) - Number(a.open),
+  );
+  const readKey = [
+    ...new Set([...picked, ...readOrder.flatMap((entry) => entry.facts)].map((fact) => fact.id)),
+  ].join("\n");
+  const toRead = useMemo(
+    () => readKey.split("\n").flatMap((id) => runById.get(id) ?? []),
+    [readKey, runById],
+  );
+  const metrics = useMetricSeries(toRead);
 
-  const headerCell = (key: SortKey, label: string, numeric = false): JSX.Element => (
-    <TableHeaderCell
-      className={mergeClasses(styles.head, numeric && styles.numberHead)}
-      sortDirection={sort.key === key ? (sort.desc ? "descending" : "ascending") : undefined}
-      onClick={() =>
-        setSort((current) => ({
-          key,
-          desc: current.key === key ? !current.desc : key === "finished" || numeric,
-        }))
-      }
-    >
-      {label}
-    </TableHeaderCell>
+  const columns = useMemo(
+    () => runColumns(facts, metrics.columns, metrics.series, metrics.read),
+    [facts, metrics],
+  );
+  const visible = columns.filter((column) => chosenColumns.get(column.id) ?? column.shown);
+  const sortValue = columns.find((column) => column.id === sort.id)?.value ?? byName;
+  const groups = groupRows(orderFacts(shown, sortValue, sort.desc));
+  const orderedIds = groups.flatMap((entry) =>
+    entry.open ? entry.facts.map((fact) => fact.id) : [],
   );
 
-  const shows = (column: string): boolean => columns.includes(column);
-  const extraParams = columns.filter((column) => !BASE_COLUMNS.includes(column as BaseColumn));
-  const metricTitle = metric ? formatMetricTitle(metric, metricUnit) : "";
+  const select = (next: MultiSelectState): void => {
+    setSelection(next);
+    setCompareClosed(false);
+  };
+  const clear = (): void => select(NOTHING_SELECTED);
+  const pickedRuns = picked.flatMap((fact) => runById.get(fact.id) ?? []);
+  const openInMetrics = (fact: RunFacts): void =>
+    void navigate(runPath(fact.run.projectId, fact.run.experimentId, fact.id, "metrics"));
 
   const clickRow = (fact: RunFacts, event: MouseEvent): void => {
-    const run = runById.get(fact.id);
-    if (event.shiftKey || event.metaKey || event.ctrlKey) {
-      setSelection((current) =>
-        nextSelection(current, orderedIds.indexOf(fact.id), orderedIds, {
+    const meta = event.metaKey || event.ctrlKey;
+    if (event.shiftKey || meta) {
+      select(
+        nextSelection(selection, orderedIds.indexOf(fact.id), orderedIds, {
           shift: event.shiftKey,
-          meta: event.metaKey || event.ctrlKey,
+          meta,
         }),
       );
       return;
     }
+    const run = runById.get(fact.id);
     if (run) onPreview(run);
   };
+  const actionsOf = (fact: RunFacts): RunAction[] => {
+    const run = runById.get(fact.id);
+    if (!run) return [];
+    return [
+      { label: "Open run", onSelect: () => onOpen(run) },
+      { label: "Open in Metrics", onSelect: () => openInMetrics(fact) },
+      ...(fact.jobId
+        ? [{ label: "Copy job id", onSelect: () => void copyText(fact.jobId, "job id") }]
+        : []),
+      { label: "Copy run path", onSelect: () => void copyText(run.path, "run path") },
+    ];
+  };
+  const exportRows = (): void =>
+    downloadCsv(`${experimentName} runs`, [
+      ["Run", "Status", ...visible.map((column) => column.label)],
+      ...groups
+        .flatMap((entry) => entry.facts)
+        .map((fact) => [
+          titles.get(fact.id),
+          fact.status,
+          ...visible.map((column) =>
+            typeof column.value(fact) === "number" && !["started", "finished"].includes(column.id)
+              ? column.value(fact)
+              : column.text(fact),
+          ),
+        ]),
+    ]);
 
-  if (facts.length === 0) {
-    return (
-      <div className={layout.page}>
-        <EmptyState title="No runs" density="compact" />
-      </div>
-    );
-  }
+  if (facts.length === 0) return <EmptyState title="No runs yet" density="compact" />;
 
+  const selecting = picked.length > 0;
   return (
-    <div className={layout.page}>
-      <div className={layout.stack}>
-        <div className={styles.controls}>
-          <div className={styles.filterLine}>
-            <Input
-              appearance="underline"
-              type="search"
-              className={styles.filter}
-              contentBefore={<SearchRegular aria-hidden />}
-              placeholder="Filter runs, e.g. kind:train-monitor system:peo_dp25_n4"
-              aria-label="Filter runs"
-              value={draft}
-              onChange={(_, data) => setDraft(data.value)}
-              onBlur={() => onNarrowingChange({ filter: draft.trim() })}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") onNarrowingChange({ filter: draft.trim() });
-              }}
-            />
-            <span className={layout.spacer} />
-            <Menu
-              checkedValues={{ columns: [...columns] }}
-              onCheckedValueChange={(_, data) => setColumns(data.checkedItems)}
-            >
-              <MenuTrigger disableButtonEnhancement>
-                <Button size="small">Columns</Button>
-              </MenuTrigger>
-              <MenuPopover>
-                <MenuList>
-                  {BASE_COLUMNS.map((column) => (
-                    <MenuItemCheckbox key={column} name="columns" value={column}>
-                      {column === "metric" && metricTitle ? metricTitle : COLUMN_LABEL[column]}
-                    </MenuItemCheckbox>
-                  ))}
-                  {paramKeys.map((key) => (
-                    <MenuItemCheckbox key={key} name="columns" value={key}>
-                      {key}
-                    </MenuItemCheckbox>
-                  ))}
-                </MenuList>
-              </MenuPopover>
-            </Menu>
-          </div>
-          <div className={styles.facets}>
-            <span className={styles.facetLabel}>Status</span>
-            {statusCounts.map(({ status, count }) => (
-              <Checkbox
-                key={status}
-                checked={narrowing.statuses.includes(status)}
-                onChange={(_, data) =>
-                  onNarrowingChange({
-                    statuses: data.checked
-                      ? [...narrowing.statuses, status]
-                      : narrowing.statuses.filter((item) => item !== status),
-                  })
-                }
-                label={
-                  <span className={styles.facet}>
-                    <StatusIcon status={status} count={count} />
-                    {statusWord(status)}
-                    <span className={layout.caption}>{count}</span>
-                  </span>
-                }
-              />
-            ))}
-            <span aria-hidden className={styles.divider} />
-            {kinds.length > 1 ? (
-              <Dropdown
-                appearance="underline"
-                size="small"
-                className={styles.menu}
-                aria-label="Kind"
-                value={`Kind: ${narrowing.kind ?? "all"}`}
-                selectedOptions={[narrowing.kind ?? ""]}
-                onOptionSelect={(_, data) => onNarrowingChange({ kind: data.optionValue || null })}
-              >
-                <Option value="" text="Kind: all">
-                  all
-                </Option>
-                {kinds.map((kind) => (
-                  <Option key={kind} value={kind}>
-                    {kind}
-                  </Option>
-                ))}
-              </Dropdown>
-            ) : null}
-            {systems.length > 1 ? (
-              <Dropdown
-                appearance="underline"
-                size="small"
-                className={styles.menu}
-                aria-label="System"
-                value={`System: ${narrowing.system ?? "all"}`}
-                selectedOptions={[narrowing.system ?? ""]}
-                onOptionSelect={(_, data) =>
-                  onNarrowingChange({ system: data.optionValue || null })
-                }
-              >
-                <Option value="" text="System: all">
-                  all
-                </Option>
-                {systems.map((system) => (
-                  <Option key={system} value={system}>
-                    {system}
-                  </Option>
-                ))}
-              </Dropdown>
-            ) : null}
-          </div>
-        </div>
-
-        {picked.length > 0 ? (
-          <div className={styles.selection}>
-            <SelectionActions
-              runs={picked.map((fact) => fact.run)}
-              experimentName={experimentName}
-              onClear={() => setSelection({ selected: new Set(), anchor: null })}
-            />
-          </div>
-        ) : null}
-
-        {shown.length === 0 ? (
-          <EmptyState title="No run matches these filters" density="compact" />
+    <View>
+      <ViewBar
+        label="Runs"
+        end={
+          <RunsView
+            group={group}
+            groups={groupOptions}
+            onGroup={(next) => onNarrowingChange({ group: next })}
+            columns={columns}
+            shown={visible.map((column) => column.id)}
+            onColumns={(ids) =>
+              setChosenColumns(new Map(columns.map(({ id }) => [id, ids.includes(id)])))
+            }
+            onExport={selecting ? undefined : exportRows}
+          />
+        }
+      >
+        {selecting ? (
+          <RunsSelection
+            count={picked.length}
+            attentionCount={picked.filter((fact) => fact.open).length}
+            busy={batch.busy || resolve.isPending}
+            writeDeniedReason={writeDeniedReason}
+            onClear={clear}
+            onOpenMetrics={() => {
+              const [first] = picked;
+              if (!first) return;
+              if (picked.length === 1) openInMetrics(first);
+              else
+                void navigate(
+                  compareInMetricsPath(
+                    first.run,
+                    picked.map((fact) => fact.id),
+                  ),
+                );
+            }}
+            onRerun={() => void batch.rerun(pickedRuns)}
+            onResolve={() =>
+              resolve.mutate({ runs: picked.filter((fact) => fact.open).map((fact) => fact.run) })
+            }
+            onCopyNames={() =>
+              void copyText(
+                picked.map((fact) => titles.get(fact.id) ?? fact.label).join("\n"),
+                "names",
+              )
+            }
+            onDelete={() => void batch.remove(pickedRuns).then((asked) => asked && clear())}
+          />
         ) : (
-          <Table size="small" className={styles.table} aria-label="Runs">
-            <TableHeader>
-              <TableRow>
-                <TableHeaderCell className={styles.check}>
-                  <Checkbox
-                    aria-label="Select every run shown"
-                    checked={allShownPicked ? true : someShownPicked ? "mixed" : false}
-                    onChange={(_, data) =>
-                      setSelection({
-                        selected:
-                          data.checked === true ? new Set(shown.map((fact) => fact.id)) : new Set(),
-                        anchor: null,
-                      })
-                    }
-                  />
-                </TableHeaderCell>
-                <TableHeaderCell className={styles.glyph} aria-label="Status" />
-                {headerCell("run", "Run")}
-                {shows("job") ? headerCell("job", "Job") : null}
-                {extraParams.map((key) => (
-                  <TableHeaderCell key={key} className={styles.head}>
-                    {key}
-                  </TableHeaderCell>
-                ))}
-                {shows("attempts") ? headerCell("attempts", "Attempts", true) : null}
-                {shows("duration") ? headerCell("duration", "Duration", true) : null}
-                {shows("metric") && metric ? headerCell("metric", metricTitle, true) : null}
-                {shows("finished") ? headerCell("finished", "Finished", true) : null}
-                <TableHeaderCell className={styles.actions} aria-label="Actions" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {grouped.map((entry) => (
-                <Group
-                  key={entry.value ?? "all"}
-                  title={
-                    entry.value !== null && narrowing.group
-                      ? `${narrowing.group} = ${entry.value} · ${entry.rows.length}`
-                      : null
-                  }
-                  span={7 + extraParams.length}
-                >
-                  {entry.rows.map((fact) => {
-                    const run = runById.get(fact.id);
-                    const value = metricOf(fact);
-                    const isPicked = selection.selected.has(fact.id);
-                    return (
-                      <TableRow
-                        key={fact.id}
-                        className={mergeClasses(styles.row, isPicked && styles.picked)}
-                        aria-selected={isPicked}
-                        tabIndex={0}
-                        onClick={(event) => clickRow(fact, event)}
-                        onKeyDown={(event) => {
-                          if (event.target !== event.currentTarget || !run) return;
-                          if (event.key === "Enter") onPreview(run);
-                        }}
-                        onDoubleClick={() => run && onOpen(run)}
-                      >
-                        <TableCell
-                          className={styles.check}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <Checkbox
-                            aria-label={`Select ${fact.label}${fact.jobId ? ` ${fact.jobId}` : ""}`}
-                            checked={isPicked}
-                            onChange={(_, data) =>
-                              setSelection((current) => {
-                                const selected = new Set(current.selected);
-                                if (data.checked) selected.add(fact.id);
-                                else selected.delete(fact.id);
-                                return { selected, anchor: orderedIds.indexOf(fact.id) };
-                              })
-                            }
-                          />
-                        </TableCell>
-                        <TableCell className={styles.glyph}>
-                          <StatusIcon status={fact.status} />
-                        </TableCell>
-                        <TableCell>{fact.label}</TableCell>
-                        {shows("job") ? (
-                          <TableCell>
-                            <span className={layout.job}>{fact.jobId}</span>
-                          </TableCell>
-                        ) : null}
-                        {extraParams.map((key) => (
-                          <TableCell key={key} className={layout.mono}>
-                            {paramText(fact.run.parameters?.[key])}
-                          </TableCell>
-                        ))}
-                        {shows("attempts") ? (
-                          <TableCell className={styles.number}>{fact.attempts}</TableCell>
-                        ) : null}
-                        {shows("duration") ? (
-                          <TableCell className={styles.number}>
-                            {formatDuration(fact.seconds)}
-                          </TableCell>
-                        ) : null}
-                        {shows("metric") && metric ? (
-                          <TableCell
-                            className={styles.number}
-                            title={
-                              readSet.has(fact.id)
-                                ? undefined
-                                : `Not read: the first ${MAX_SERIES_RUNS} runs shown are. Filter or sort to bring this run up.`
-                            }
-                          >
-                            {value !== null ? formatValue(value) : readSet.has(fact.id) ? "" : "–"}
-                          </TableCell>
-                        ) : null}
-                        {shows("finished") ? (
-                          <TableCell className={styles.number}>
-                            {fact.finished !== null ? formatRelative(fact.finished, now) : ""}
-                          </TableCell>
-                        ) : null}
-                        <TableCell
-                          className={styles.actions}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <Menu>
-                            <Tooltip content={`Actions for ${fact.label}`} relationship="label">
-                              <MenuTrigger disableButtonEnhancement>
-                                <MenuButton
-                                  appearance="subtle"
-                                  size="small"
-                                  icon={<MoreHorizontalRegular />}
-                                  menuIcon={null}
-                                />
-                              </MenuTrigger>
-                            </Tooltip>
-                            <MenuPopover>
-                              <MenuList>
-                                <MenuItem onClick={() => run && onOpen(run)}>Open run</MenuItem>
-                                <MenuItem onClick={() => run && onOpenMetrics(run)}>
-                                  Open in Metrics
-                                </MenuItem>
-                                <MenuItem
-                                  disabled={!fact.jobId}
-                                  onClick={() => void copy(fact.jobId, "job id")}
-                                >
-                                  Copy job id
-                                </MenuItem>
-                                <MenuItem
-                                  disabled={!run?.path}
-                                  onClick={() => run && void copy(run.path, "run path")}
-                                >
-                                  Copy run path
-                                </MenuItem>
-                              </MenuList>
-                            </MenuPopover>
-                          </Menu>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </Group>
-              ))}
-            </TableBody>
-          </Table>
+          <RunsFilters
+            narrowing={narrowing}
+            counts={countsOf(narrowed.map((fact) => fact.status))}
+            kinds={distinct(facts.map((fact) => fact.kind))}
+            systems={distinct(facts.map((fact) => fact.system))}
+            onChange={onNarrowingChange}
+          />
         )}
-      </div>
-    </div>
-  );
-};
-
-const Group = ({
-  title,
-  span,
-  children,
-}: {
-  title: string | null;
-  span: number;
-  children: JSX.Element[];
-}): JSX.Element => {
-  const styles = useStyles();
-  return (
-    <>
-      {title ? (
-        <TableRow className={styles.groupRow}>
-          <TableCell colSpan={span}>{title}</TableCell>
-        </TableRow>
-      ) : null}
-      {children}
-    </>
+      </ViewBar>
+      {shown.length === 0 ? (
+        <EmptyState title="No run matches these filters" density="compact" />
+      ) : (
+        <RunsTable
+          groups={groups}
+          columns={visible}
+          names={names}
+          progress={progress}
+          sort={sort}
+          onSort={setSort}
+          selected={selection.selected}
+          onSelect={(ids, on) => {
+            const others = [...selection.selected].filter((id) => !ids.includes(id));
+            select({
+              selected: new Set(on ? [...others, ...ids] : others),
+              anchor: orderedIds.indexOf(ids[0] ?? ""),
+            });
+          }}
+          onToggleGroup={(title) =>
+            setToggledGroups(
+              (current) =>
+                new Set(
+                  current.has(title)
+                    ? [...current].filter((item) => item !== title)
+                    : [...current, title],
+                ),
+            )
+          }
+          onRowClick={clickRow}
+          onOpen={(fact) => {
+            const run = runById.get(fact.id);
+            if (run) onOpen(run);
+          }}
+          actionsOf={actionsOf}
+        />
+      )}
+      {picked.length > 1 && !compareClosed && (
+        <RunsCompare
+          facts={picked}
+          columns={visible}
+          metrics={metrics.columns}
+          series={metrics.series}
+          onClose={() => setCompareClosed(true)}
+        />
+      )}
+      {batch.dialog}
+    </View>
   );
 };

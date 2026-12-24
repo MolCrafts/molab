@@ -9,68 +9,50 @@
  * (`&group=kind`) — so the Overview and Parameters can open exactly the runs
  * they count, and a link keeps what was narrowed.
  */
-import { makeStyles, tokens } from "@fluentui/react-components";
-import {
-  BeakerRegular,
-  DataLineRegular,
-  DocumentTextRegular,
-  FlowRegular,
-  LibraryRegular,
-  OptionsRegular,
-  PulseRegular,
-  TableRegular,
-} from "@fluentui/react-icons";
+import { Button, makeStyles } from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { experimentsApi } from "@/api";
+import { AssetsTab } from "@/app/assets/AssetsTab";
+import { usePermissions } from "@/app/auth";
 import { CreateRunDialog } from "@/app/components/CreateRunDialog";
 import { EmptyState, EntityPage } from "@/app/components/entity";
+import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { experimentPath, runPath } from "@/app/entities/paths";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { usePreview } from "@/app/preview/PreviewContext";
-import { ExperimentStructures, useExperimentAssets } from "@/app/renderers/ExperimentStructures";
 import { experimentRunCompleteness } from "@/app/renderers/entityWorkbenchData";
 import { COMPARE_PARAM, comparedRunIds } from "@/app/renderers/experiment/compareInMetrics";
 import { ExperimentEditorActions } from "@/app/renderers/experiment/ExperimentEditorActions";
 import { ExperimentMetrics } from "@/app/renderers/experiment/ExperimentMetrics";
 import { ExperimentOverview } from "@/app/renderers/experiment/ExperimentOverview";
-import { ExperimentParams, parameterCount } from "@/app/renderers/experiment/ExperimentParams";
-import { ExperimentRuns, type RunsNarrowing } from "@/app/renderers/experiment/ExperimentRunsPanel";
-import { factsOf } from "@/app/renderers/experiment/experimentOverviewModel";
+import { ExperimentParams } from "@/app/renderers/experiment/ExperimentParams";
+import { ExperimentRuns } from "@/app/renderers/experiment/ExperimentRunsPanel";
 import { RecordJobDialog } from "@/app/renderers/experiment/RecordJobDialog";
+import type { RunsNarrowing } from "@/app/renderers/experiment/RunsBar";
+import { factsOf } from "@/app/renderers/experiment/runFacts";
 import { UnboundWorkflow } from "@/app/renderers/experiment/UnboundWorkflow";
 import { runLabel } from "@/app/runs/runTitle";
 import { isEditorDirty, useDirtyEditors } from "@/app/shell/dirtyEditors";
 import { experimentWorkflowLabel } from "@/app/state/api";
 import { useNavigationState } from "@/app/state/useNavigationState";
+import { liveStatus } from "@/app/status/vocabulary";
 import { SweepDialog } from "@/app/sweep/SweepDialog";
 import type { ExperimentView, RunSummary, ScopedRendererProps } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { toast } from "@/components/ui/toast";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { parseTaskGraphIr } from "@/components/workflow/flowgram-document";
+import { StatusBadge } from "@/components/workbench/StatusBadge";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { ui } from "@/lib/ui-tokens";
-import { ExperimentNotebook, useHostDocs } from "@/plugins/knowledge/ExperimentNotebook";
+import { ExperimentNotebook } from "@/plugins/knowledge/ExperimentNotebook";
 import { isPluginEnabled, usePluginPreferencesGeneration } from "@/plugins/preferences";
+import { parseTaskGraphIr } from "@/plugins/workflow/flowgram-document";
 
 const useLayoutStyles = makeStyles({
   emptyFrame: workbenchLayout.panelInset,
-  scrollArea: {
-    height: "100%",
-    minHeight: "0",
-    overflow: "hidden",
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
-  column: {
-    display: "flex",
-    height: "100%",
-    minHeight: "0",
-    flexDirection: "column",
-    overflow: "hidden",
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
 });
 
 const WorkflowGraphViewer = lazy(() =>
@@ -128,25 +110,29 @@ export const ExperimentViewer = ({
   onInspectorTargetChange,
   onRefresh,
 }: ScopedRendererProps<
-  "projects" | "experiments" | "runs" | "workflows" | "workspaces"
+  "projects" | "experiments" | "runs" | "workflows" | "workspaces" | "assets"
 >): JSX.Element => {
   const layoutStyles = useLayoutStyles();
-
+  const { writeDeniedReason } = usePermissions();
   const [sweepOpen, setSweepOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const preview = usePreview();
-  // `?run=new` (a Preview's New run) opens the dialog once, then leaves the URL.
+  // `?run=new` (a Preview's New run) opens the dialog once, then leaves the URL;
+  // `&inputs=` are the asset ids it starts with.
   const [searchParams, setSearchParams] = useSearchParams();
   const [createRunOpen, setCreateRunOpen] = useState(false);
+  const [runInputs, setRunInputs] = useState("");
   useEffect(() => {
     if (searchParams.get("run") !== "new") return;
+    setRunInputs(searchParams.get("inputs") ?? "");
     setCreateRunOpen(true);
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
         next.delete("run");
+        next.delete("inputs");
         return next;
       },
       { replace: true },
@@ -162,6 +148,10 @@ export const ExperimentViewer = ({
   const experiment = snapshot.experiments.find((e) => e.id === experimentId);
   const projectId = experiment?.projectId || "";
   const projectName = snapshot.projects.find((item) => item.id === projectId)?.name ?? projectId;
+  const assetProjects = useMemo(
+    () => [{ id: projectId, name: projectName }],
+    [projectId, projectName],
+  );
   // A view this page does not have (an old link) opens the Overview.
   const askedView = selection.objectType === "experiment" ? selection.experimentView : undefined;
   const activeTab: ExperimentView = askedView && VIEWS.includes(askedView) ? askedView : "overview";
@@ -181,12 +171,6 @@ export const ExperimentViewer = ({
     [snapshot.runs, experimentId],
   );
   const facts = useMemo(() => factsOf(runs), [runs]);
-  const assets = useExperimentAssets(runs);
-  const knowledge = useHostDocs(experiment?.path ?? "");
-  const experimentName = useCallback(
-    (id: string) => snapshot.experiments.find((item) => item.id === id)?.name ?? id,
-    [snapshot.experiments],
-  );
 
   const narrowing = narrowingOf(searchParams);
   const setNarrowing = (next: Partial<RunsNarrowing>): void =>
@@ -267,6 +251,7 @@ export const ExperimentViewer = ({
   const openRun = (runId: string): void =>
     preview.open({ kind: "run", runId, projectId, experimentId });
 
+  const live = liveStatus(facts.map((fact) => fact.status));
   const loadingRuns = !runsComplete && runs.length === 0;
   const loading = (
     <WorkbenchOperationState
@@ -281,15 +266,17 @@ export const ExperimentViewer = ({
     {
       value: "overview",
       label: "Overview",
-      icon: PulseRegular,
       content: loadingRuns ? (
         loading
       ) : (
         <ExperimentOverview
-          runs={runs}
           facts={facts}
-          onOpenRuns={openRuns}
+          writeDeniedReason={writeDeniedReason}
+          onOpenRuns={(status) => openRuns({ statuses: [status] })}
           onOpenRun={openRun}
+          onResume={(fact) =>
+            navigate(runPath(projectId, experimentId, fact.id, undefined, { create: "resume" }))
+          }
           onOpenWorkflow={() => setEntityTab("workflow")}
           onRecordJob={() => setRecordOpen(true)}
           onChanged={onRefresh}
@@ -297,25 +284,8 @@ export const ExperimentViewer = ({
       ),
     },
     {
-      value: "metrics",
-      label: "Metrics",
-      icon: DataLineRegular,
-      content: loadingRuns ? (
-        loading
-      ) : (
-        <ExperimentMetrics
-          runs={runs}
-          facts={facts}
-          compared={compared}
-          onCompareChange={setCompared}
-        />
-      ),
-    },
-    {
       value: "runs",
       label: "Runs",
-      icon: TableRegular,
-      count: loadingRuns ? undefined : runs.length,
       content: loadingRuns ? (
         loading
       ) : (
@@ -324,34 +294,33 @@ export const ExperimentViewer = ({
           facts={facts}
           narrowing={narrowing}
           onNarrowingChange={setNarrowing}
-          experimentName={experimentName}
+          experimentName={experiment.name}
+          writeDeniedReason={writeDeniedReason}
           onPreview={previewRun}
           onOpen={(run) => openRun(run.id)}
-          onOpenMetrics={(run) => navigate(runPath(projectId, experimentId, run.id, "metrics"))}
+          onChanged={onRefresh}
         />
       ),
     },
     {
-      value: "parameters",
-      label: "Parameters",
-      icon: OptionsRegular,
-      count: parameterCount(facts),
-      content: (
-        <ExperimentParams
-          experiment={experiment}
+      value: "metrics",
+      label: "Metrics",
+      content: loadingRuns ? (
+        loading
+      ) : (
+        <ExperimentMetrics
+          writeDeniedReason={writeDeniedReason}
+          projectId={projectId}
           runs={runs}
           facts={facts}
-          onGroupRuns={(key) => openRuns({ group: key })}
-          onFilterRuns={(filter) => openRuns({ filter })}
-          onOpenRun={openRun}
-          onSweep={() => setSweepOpen(true)}
+          compared={compared}
+          onCompareChange={setCompared}
         />
       ),
     },
     {
       value: "workflow",
       label: "Workflow",
-      icon: FlowRegular,
       dirty: workflowDirty,
       content: workflowSelection ? (
         <Suspense
@@ -364,15 +333,13 @@ export const ExperimentViewer = ({
             />
           }
         >
-          <div className={layoutStyles.scrollArea}>
-            <WorkflowGraphViewer
-              selection={workflowSelection}
-              snapshot={snapshot}
-              inspectorTarget={inspectorTarget}
-              onInspectorTargetChange={onInspectorTargetChange}
-              onRefresh={onRefresh}
-            />
-          </div>
+          <WorkflowGraphViewer
+            selection={workflowSelection}
+            snapshot={snapshot}
+            inspectorTarget={inspectorTarget}
+            onInspectorTargetChange={onInspectorTargetChange}
+            onRefresh={onRefresh}
+          />
         </Suspense>
       ) : workflowPluginEnabled ? (
         <UnboundWorkflow
@@ -387,37 +354,60 @@ export const ExperimentViewer = ({
       ),
     },
     {
+      value: "parameters",
+      label: "Parameters",
+      content: (
+        <ExperimentParams
+          experiment={experiment}
+          runs={runs}
+          facts={facts}
+          writeDeniedReason={writeDeniedReason}
+          onGroupRuns={(key) => openRuns({ group: key })}
+          onFilterRuns={(filter) => openRuns({ filter })}
+          onOpenRun={openRun}
+          onSweep={() => setSweepOpen(true)}
+        />
+      ),
+    },
+    {
       value: "knowledge",
       label: "Knowledge",
-      icon: DocumentTextRegular,
-      count:
-        (knowledge.loading && knowledge.docs.length === 0) || knowledge.error
-          ? undefined
-          : knowledge.docs.length,
       content: (
-        <div className={layoutStyles.column}>
-          <ExperimentNotebook
-            hostPath={experiment.path}
-            runs={snapshot.runs}
-            onOpen={setSelection}
-          />
-        </div>
+        <ExperimentNotebook hostPath={experiment.path} runs={snapshot.runs} onOpen={setSelection} />
       ),
     },
     {
       value: "assets",
       label: "Assets",
-      icon: LibraryRegular,
-      count: assets.loading ? undefined : assets.listed.length,
-      content: <ExperimentStructures runs={runs} />,
+      content: (
+        <AssetsTab
+          projects={assetProjects}
+          experimentId={experimentId}
+          experiments={[experiment]}
+          writeDeniedReason={writeDeniedReason}
+          empty={<EmptyState title="Its runs have registered no files" />}
+          onSelect={setSelection}
+        />
+      ),
     },
   ];
 
   return (
     <>
       <EntityPage
-        icon={BeakerRegular}
         title={experiment.name}
+        trail={buildTrail(selection, "projects", snapshot).slice(0, -1)}
+        status={live && <StatusBadge status={live} />}
+        primary={
+          <Button
+            appearance="primary"
+            icon={<AddRegular />}
+            disabled={Boolean(writeDeniedReason)}
+            onClick={() => setCreateRunOpen(true)}
+          >
+            New run
+          </Button>
+        }
         actions={
           <ExperimentEditorActions
             experiment={experiment}
@@ -438,6 +428,8 @@ export const ExperimentViewer = ({
         experimentName={experiment.name}
       />
       <CreateRunDialog
+        key={runInputs}
+        initialInputs={runInputs}
         projectId={projectId}
         experimentId={experimentId}
         workflowFile={experimentWorkflowLabel(experiment)}

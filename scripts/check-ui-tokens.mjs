@@ -15,22 +15,6 @@ const sources = new Set([
 	"apps/web/src/lib/ui-tokens.ts",
 	"apps/web/src/lib/chart-tokens.ts",
 ]);
-// A standalone Molab checkout needs no companion repository. A joint audit
-// explicitly includes the runtime packages and their own token modules.
-if (process.argv.includes("--molcrafts-ui")) {
-	const base = "../molcrafts-ui/packages";
-	for (const pkg of ["ui", "vega", "vega-lite"])
-		roots.push(`${base}/${pkg}/src`);
-	for (const token of [
-		"ui/src/preview/layout-tokens.ts",
-		"ui/src/error/layout-tokens.ts",
-		"vega/src/view-tokens.ts",
-		"vega/src/preset-tokens.ts",
-		"vega/src/preset.generated.ts",
-		"vega-lite/src/layout-tokens.ts",
-	])
-		sources.add(`${base}/${token}`);
-}
 const length =
 	/(?<![\w.])-?(?:\d*\.)?\d+(?:(?:px|rem|em|ch|ex|pt|r?lh|[dsl]?v(?:h|w|min|max)|cq[whib]|ms|deg)\b|%(?!\w))/g;
 const designField =

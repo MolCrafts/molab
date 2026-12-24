@@ -8,7 +8,7 @@ import {
   useWorkbenchGeneration,
 } from "@/plugins/contributions/workbench";
 
-export type NavigationPlacement = "primary" | "secondary" | "management" | "legacy";
+export type NavigationPlacement = "primary" | "secondary" | "management";
 export type NavigationShellMode = "explorer" | "rail-only";
 
 export interface NavigationFileSystemPorts {

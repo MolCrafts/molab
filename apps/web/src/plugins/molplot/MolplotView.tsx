@@ -1,122 +1,159 @@
-import { Field, Select } from "@fluentui/react-components";
-import { MetricGrid } from "@/app/components/entity/templates/MetricsTemplate";
-import { CompactRun, RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
-import { ui } from "@/lib/ui-tokens";
-
 /**
- * MolPlot's run view (L14 v6): files | one figure | style.
- *
- * Files (left) — the attempt's files MolPlot reads, each checkable in its
- * legend colour. Figure (centre) — every series of every checked file and the
- * run's own Vega-Lite figures, as panels; Group by at its top right, the
- * legend beside it. Style (right, closable) — lines, axes, numbers, data.
- * There are no tabs, toolbars or summary lines. In a compact run page only
- * the figure and its legend remain, and side-by-side panels stack.
+ * MolPlot's run view: the attempt's files and their series | the figure |
+ * settings. Every checked series is drawn, one panel per Group by choice. In a
+ * narrow host only the figure remains.
  */
 
-import { DataLineRegular, DocumentTextRegular } from "@fluentui/react-icons";
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { ArrowDownloadRegular, CodeRegular } from "@fluentui/react-icons";
 import type { RunViewProps } from "@molcrafts/molab-plugin";
-
-import { type JSX, useCallback, useContext, useMemo, useState } from "react";
-import { formatBytes } from "@/lib/format-bytes";
+import { type JSX, useCallback, useContext, useState } from "react";
+import { BarGroup, BarPick, ViewBar, ViewScroll, WorkFrame } from "@/app/components/entity/view";
+import { AttemptControl, CompactRun } from "@/components/run/RunOutputView";
+import { RunViewState } from "@/components/run/RunViewState";
+import { toast } from "@/components/ui/toast";
+import { copyText } from "@/lib/copyText";
+import { downloadText } from "@/lib/download";
 import { GROUP_BY_OPTIONS, type GroupBy } from "./figure-model";
-import { FigurePanel, SeriesPanel } from "./MolplotPanels";
+import { FigurePanel, panelTitleOf, SeriesPanel } from "./MolplotPanels";
 import { MolplotStylePanel } from "./MolplotStyle";
 import { DEFAULT_STYLE, type MolplotStyle } from "./panel-data";
-import { type MolplotFigure, useMolplotFigure, type ViewFile } from "./use-molplot-figure";
+import { SeriesTree } from "./SeriesTree";
+import { type MolplotFigure, useMolplotFigure } from "./use-molplot-figure";
 
-const fileItem = (file: ViewFile, unchecked: ReadonlySet<string>) => ({
-  id: file.path,
-  label: file.label,
-  meta: file.error ? "unreadable" : file.size === null ? undefined : formatBytes(file.size),
-  color: file.color,
-  checked: !unchecked.has(file.path),
-  icon: file.figure ? (
-    <DataLineRegular fontSize={ui.icon.small} aria-hidden />
-  ) : (
-    <DocumentTextRegular fontSize={ui.icon.small} aria-hidden />
-  ),
+const useStyles = makeStyles({
+  figure: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    rowGap: tokens.spacingVerticalM,
+    paddingInline: tokens.spacingHorizontalXXL,
+    paddingBlock: tokens.spacingVerticalS,
+  },
 });
 
-const Figure = ({ figure }: { figure: MolplotFigure }): JSX.Element => {
-  const panels = [
-    ...figure.panels.map((panel) => (
-      <SeriesPanel key={panel.id} panel={panel} style={figure.drawn} />
-    )),
-    ...figure.figures.map((file) => (
-      <FigurePanel key={file.path} path={file.path} color={file.color} />
-    )),
-  ];
-  return <MetricGrid>{panels}</MetricGrid>;
+/** The figure's document; the module that builds and draws it loads on first use. */
+const documentOf = async (figure: MolplotFigure) => {
+  const { figureDocument, figureSvg } = await import("./figure-export");
+  const document = figureDocument(
+    figure.panels.map((panel) => ({ panel, title: panelTitleOf(panel) })),
+    figure.drawn,
+  );
+  return { document, svg: () => figureSvg(document) };
 };
 
-const useToggleSet = (): [ReadonlySet<string>, (id: string) => void] => {
-  const [set, setSet] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = useCallback((id: string) => {
-    setSet((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-  return [set, toggle];
+const failed = (reason: unknown): void => {
+  toast.error(
+    "Could not export the figure.",
+    reason instanceof Error ? reason.message : String(reason),
+  );
 };
 
-export const MolplotView = ({ attempt, files: matched }: RunViewProps): JSX.Element => {
+const FigureActions = ({
+  figure,
+  attemptId,
+}: {
+  figure: MolplotFigure;
+  attemptId: string;
+}): JSX.Element => {
+  const disabled = figure.panels.length === 0;
+  const copySpec = (): void => {
+    documentOf(figure).then(
+      ({ document }) => copyText(JSON.stringify(document, null, 2), "Vega-Lite spec"),
+      failed,
+    );
+  };
+  const save = (): void => {
+    documentOf(figure)
+      .then(({ svg }) => svg())
+      .then((text) => downloadText(text, `${attemptId}.svg`, "image/svg+xml"))
+      .catch(failed);
+  };
+  return (
+    <BarGroup>
+      <Button
+        size="small"
+        appearance="subtle"
+        icon={<CodeRegular />}
+        disabled={disabled}
+        onClick={copySpec}
+      >
+        Copy spec
+      </Button>
+      <Button
+        size="small"
+        appearance="subtle"
+        icon={<ArrowDownloadRegular />}
+        disabled={disabled}
+        onClick={save}
+      >
+        Export
+      </Button>
+    </BarGroup>
+  );
+};
+
+export const MolplotView = ({ attempt, files }: RunViewProps): JSX.Element => {
+  const styles = useStyles();
+  const compact = useContext(CompactRun);
+  const picker = useContext(AttemptControl);
   const [style, setStyle] = useState<MolplotStyle>(DEFAULT_STYLE);
   const [groupBy, setGroupBy] = useState<GroupBy>("quantity");
-  const [unchecked, toggleFile] = useToggleSet();
-  const figure = useMolplotFigure(attempt, matched, style, groupBy, unchecked);
-  // A narrow column keeps only the figures and their legend.
-  const compact = useContext(CompactRun);
-  const patchStyle = useCallback(
-    (patch: Partial<MolplotStyle>) => setStyle((current) => ({ ...current, ...patch })),
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
+  const figure = useMolplotFigure(attempt, files, style, groupBy, chosen);
+  const patch = useCallback(
+    (change: Partial<MolplotStyle>) => setStyle((current) => ({ ...current, ...change })),
     [],
   );
-  const items = useMemo(
-    () => figure.files.map((file) => fileItem(file, unchecked)),
-    [figure.files, unchecked],
-  );
-
-  const files = <RunOutputFiles items={items} mode="check" onSelect={toggleFile} />;
-  const stylePanel = (
-    <MolplotStylePanel
-      style={figure.drawn}
-      onChange={patchStyle}
-      tasks={figure.tasks}
-      timed={figure.timed}
-    />
-  );
-  const groupMenu = (
-    <Field label={"Group by"}>
-      <Select
-        appearance="underline"
-        value={groupBy}
-        onChange={(_, d) => {
-          const option = GROUP_BY_OPTIONS.find((item) => item.value === d.value);
-          if (option) setGroupBy(option.value);
-        }}
-      >
-        {GROUP_BY_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
-
+  const listed = figure.files.length > 0;
   return (
-    <RunOutputView
-      files={compact ? null : files}
-      // Each panel carries its legend inside the plot (Foundations · Charts).
-      header={null}
-      actions={compact ? null : groupMenu}
-      style={stylePanel}
-      state={figure.state}
+    <WorkFrame
+      stacked={compact}
+      bar={
+        compact ? null : (
+          <ViewBar
+            label="MolPlot"
+            end={<FigureActions figure={figure} attemptId={attempt.executionId} />}
+          >
+            {picker}
+            <BarPick
+              label="Group by"
+              value={groupBy}
+              options={GROUP_BY_OPTIONS}
+              onChange={setGroupBy}
+            />
+          </ViewBar>
+        )
+      }
+      left={
+        listed && !compact ? (
+          <SeriesTree files={figure.files} checked={figure.checked} onCheck={setChosen} />
+        ) : undefined
+      }
+      right={
+        listed && !compact ? (
+          <MolplotStylePanel
+            style={figure.drawn}
+            onChange={patch}
+            tasks={figure.tasks}
+            timed={figure.timed}
+          />
+        ) : undefined
+      }
     >
-      <Figure figure={figure} />
-    </RunOutputView>
+      {figure.state ? (
+        <RunViewState state={figure.state} />
+      ) : (
+        <ViewScroll>
+          <div className={styles.figure}>
+            {figure.panels.map((panel) => (
+              <SeriesPanel key={panel.id} panel={panel} style={figure.drawn} />
+            ))}
+            {figure.figures.map((file) => (
+              <FigurePanel key={file.path} full path={file.path} color={file.color} />
+            ))}
+          </div>
+        </ViewScroll>
+      )}
+    </WorkFrame>
   );
 };

@@ -3,11 +3,9 @@ import { describe, expect, it } from "@rstest/core";
 import {
   BASE_FRAME_MS,
   colourByOptions,
-  formatSpeed,
   frameIntervalMs,
-  nextFrame,
-  PLAYBACK_SPEEDS,
-  speedStep,
+  playedFrame,
+  stepFrame,
 } from "./sceneStyle";
 
 describe("playback", () => {
@@ -20,16 +18,16 @@ describe("playback", () => {
     expect(frameIntervalMs(-1)).toBe(BASE_FRAME_MS);
   });
 
-  it("maps a speed onto its slider step, 1× for anything off the ladder", () => {
-    expect(speedStep(4)).toBe(PLAYBACK_SPEEDS.length - 1);
-    expect(speedStep(3)).toBe(PLAYBACK_SPEEDS.indexOf(1));
-    expect(formatSpeed(0.5)).toBe("0.5×");
+  it("steps both ways round the trajectory", () => {
+    expect(stepFrame(11, 12, 1)).toBe(0);
+    expect(stepFrame(0, 12, -1)).toBe(11);
+    expect(stepFrame(0, 0, 1)).toBe(0);
   });
 
-  it("loops the player back to the first frame", () => {
-    expect(nextFrame(0, 12)).toBe(1);
-    expect(nextFrame(11, 12)).toBe(0);
-    expect(nextFrame(0, 0)).toBe(0);
+  it("plays round when looping and ends on the last frame when not", () => {
+    expect(playedFrame(0, 12, false)).toBe(1);
+    expect(playedFrame(11, 12, true)).toBe(0);
+    expect(playedFrame(11, 12, false)).toBeNull();
   });
 });
 

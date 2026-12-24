@@ -5,8 +5,8 @@
 import { Button, Link, makeStyles, tokens } from "@fluentui/react-components";
 import { CopyRegular } from "@fluentui/react-icons";
 import type { JSX } from "react";
+import { ViewScroll, ViewSection } from "@/app/components/entity/view";
 import { CommandBlock, copyText } from "@/app/renderers/experiment/CommandBlock";
-import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
 import { ui } from "@/lib/ui-tokens";
 
 const WORKFLOW_GUIDE = "https://docs.molcrafts.org/molab/getting-started/first-workflow/";
@@ -41,29 +41,29 @@ export const UnboundWorkflow = ({
   experimentName: string;
   runCount: number;
 }): JSX.Element => {
-  const layout = useExperimentLayout();
   const styles = useStyles();
   const snippet = bindSnippet(projectName, experimentName);
   return (
-    <div className={layout.page}>
-      <div className={styles.body}>
-        <h2 className={layout.heading}>No workflow bound yet</h2>
-        <p className={styles.text}>
-          {runCount > 0
-            ? `This experiment's ${runCount} ${runCount === 1 ? "run was" : "runs were"} recorded without a workflow (adopted jobs and monitors). Bind one to start new runs from here.`
-            : "Bind a workflow to start runs from here."}{" "}
-          Run this in Python after you build wf:
-        </p>
-        <CommandBlock code={snippet} copyButton={false} />
-        <div className={styles.actions}>
-          <Button icon={<CopyRegular />} onClick={() => void copyText(snippet)}>
-            Copy
-          </Button>
-          <Link href={WORKFLOW_GUIDE} target="_blank" rel="noreferrer">
-            Workflow guide
-          </Link>
+    <ViewScroll>
+      <ViewSection title="No workflow bound yet">
+        <div className={styles.body}>
+          <p className={styles.text}>
+            {runCount > 0
+              ? `This experiment's ${runCount} ${runCount === 1 ? "run was" : "runs were"} recorded without a workflow (adopted jobs and monitors). Bind one to start new runs from here.`
+              : "Bind a workflow to start runs from here."}{" "}
+            Run this in Python after you build wf:
+          </p>
+          <CommandBlock code={snippet} copyButton={false} />
+          <div className={styles.actions}>
+            <Button icon={<CopyRegular />} onClick={() => void copyText(snippet)}>
+              Copy
+            </Button>
+            <Link href={WORKFLOW_GUIDE} target="_blank" rel="noreferrer">
+              Workflow guide
+            </Link>
+          </div>
         </div>
-      </div>
-    </div>
+      </ViewSection>
+    </ViewScroll>
   );
 };

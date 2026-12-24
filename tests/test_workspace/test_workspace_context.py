@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -101,7 +101,6 @@ class TestAssembleWorkspaceContext:
         raw["origin"]["run_id"] = "ghost-run"
         record.write_text(json.dumps(raw), encoding="utf-8")
 
-        beat = datetime(2020, 1, 1, tzinfo=UTC)
         rr = exp.add_run(params={"k": 2})
         running_ctx = rr.start()
         running_ctx.__enter__()
@@ -109,10 +108,9 @@ class TestAssembleWorkspaceContext:
         # HEARTBEAT_STALE_SECONDS == 600.0; the heartbeat is the directory's mtime
         old = time.time() - 601.0
         os.utime(attempt, (old, old))
-        now = beat + timedelta(minutes=20)
 
         try:
-            c = assemble_workspace_context(ws, now=now)
+            c = assemble_workspace_context(ws)
             kinds = {h.kind for h in c.stale_or_missing}
             assert "failed_run" in kinds
             assert "stale_running" in kinds

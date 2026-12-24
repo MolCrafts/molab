@@ -1,64 +1,28 @@
 /**
- * The 36px frame player under a trajectory (L14 MolVis): step, play / pause,
- * a scrubber and the frame readout. Shown only when there is more than one
- * frame; the stage's own player stays off.
+ * The player under a trajectory: previous, play, next, a scrubber and the
+ * frame readout. Shown only when there is more than one frame; the stage's own
+ * player stays off.
  */
-import {
-  Button,
-  makeStyles,
-  Slider,
-  shorthands,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import { NextRegular, PauseRegular, PlayRegular } from "@fluentui/react-icons";
+import { Caption1, makeStyles, Slider, tokens } from "@fluentui/react-components";
+import { NextRegular, PauseRegular, PlayRegular, PreviousRegular } from "@fluentui/react-icons";
 import type { Molvis } from "@molcrafts/molvis-stage";
 import { useEffect, useState } from "react";
+import { BarGroup, IconAction } from "@/app/components/entity/view";
 import { ui } from "@/lib/ui-tokens";
-import { frameIntervalMs, nextFrame } from "./sceneStyle";
+import { frameIntervalMs, playedFrame, stepFrame } from "./sceneStyle";
 
-const useLayoutStyles = makeStyles({
+const useStyles = makeStyles({
   row: {
     display: "flex",
-    height: ui.row.medium,
-    flex: "none",
+    flexShrink: 0,
     alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    borderTopStyle: "solid",
-    borderTopWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingInline: tokens.spacingHorizontalL,
+    columnGap: tokens.spacingHorizontalS,
+    minHeight: ui.row.spacious,
+    paddingInline: tokens.spacingHorizontalXXL,
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
   },
-  icon: {
-    width: ui.glyph.small,
-    height: ui.glyph.small,
-  },
-  framePlayerRow: {
-    display: "inline-flex",
-    width: ui.row.compact,
-    height: ui.row.compact,
-    flex: "none",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground,
-    color: tokens.colorNeutralForegroundOnBrand,
-    "&:hover": {
-      backgroundColor: tokens.colorBrandBackgroundHover,
-    },
-  },
-  frame: {
-    minWidth: "0",
-    flex: "1",
-  },
-  identifier: {
-    flex: "none",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
-  },
+  frame: { flexGrow: 1, minWidth: 0 },
+  readout: { flexShrink: 0, fontVariantNumeric: "tabular-nums" },
 });
 
 interface FrameState {
@@ -88,9 +52,16 @@ const useFrames = (app: Molvis): FrameState => {
   return frames;
 };
 
-export const FramePlayer = ({ app, speed }: { app: Molvis; speed: number }): JSX.Element | null => {
-  const layoutStyles = useLayoutStyles();
-
+export const FramePlayer = ({
+  app,
+  speed,
+  loop,
+}: {
+  app: Molvis;
+  speed: number;
+  loop: boolean;
+}): JSX.Element | null => {
+  const styles = useStyles();
   const { index, length } = useFrames(app);
   const [playing, setPlaying] = useState(false);
 
@@ -98,43 +69,38 @@ export const FramePlayer = ({ app, speed }: { app: Molvis; speed: number }): JSX
     if (!playing) return;
     const timer = setInterval(() => {
       const { index: at, length: total } = readFrames(app);
-      void app.seekFrame(nextFrame(at, total));
+      const next = playedFrame(at, total, loop);
+      if (next === null) setPlaying(false);
+      else void app.seekFrame(next);
     }, frameIntervalMs(speed));
     return () => clearInterval(timer);
-  }, [app, playing, speed]);
+  }, [app, playing, speed, loop]);
 
   if (length <= 1) return null;
-  const step = (): void => {
+  const step = (by: number): void => {
     setPlaying(false);
-    void app.seekFrame(nextFrame(index, length));
+    void app.seekFrame(stepFrame(index, length, by));
+  };
+  const toggle = (): void => {
+    // Play on the last frame starts over; without this a finished player would not move.
+    if (!playing && index >= length - 1) void app.seekFrame(0);
+    setPlaying(!playing);
   };
 
   return (
-    <div className={layoutStyles.row}>
-      <Tooltip content={"Next frame"} relationship="label">
-        <Button
-          appearance="subtle"
-          aria-label={"Next frame"}
-          onClick={step}
-          icon={<NextRegular aria-hidden className={layoutStyles.icon} />}
+    <div className={styles.row}>
+      <BarGroup>
+        <IconAction label="Previous frame" icon={PreviousRegular} onClick={() => step(-1)} />
+        <IconAction
+          label={playing ? "Pause" : "Play"}
+          icon={playing ? PauseRegular : PlayRegular}
+          onClick={toggle}
         />
-      </Tooltip>
-      <Button
-        appearance="transparent"
-        type="button"
-        aria-label={playing ? "Pause" : "Play"}
-        title={playing ? "Pause" : "Play"}
-        onClick={() => setPlaying((value) => !value)}
-        className={layoutStyles.framePlayerRow}
-      >
-        {playing ? (
-          <PauseRegular aria-hidden className={layoutStyles.icon} />
-        ) : (
-          <PlayRegular aria-hidden className={layoutStyles.icon} />
-        )}
-      </Button>
+        <IconAction label="Next frame" icon={NextRegular} onClick={() => step(1)} />
+      </BarGroup>
       <Slider
-        className={layoutStyles.frame}
+        size="small"
+        className={styles.frame}
         min={0}
         max={length - 1}
         input={{ step: 1 }}
@@ -142,9 +108,9 @@ export const FramePlayer = ({ app, speed }: { app: Molvis; speed: number }): JSX
         onChange={(_, { value }) => void app.seekFrame(value)}
         aria-label="Frame"
       />
-      <span className={layoutStyles.identifier}>
+      <Caption1 className={styles.readout}>
         {index + 1} / {length}
-      </span>
+      </Caption1>
     </div>
   );
 };

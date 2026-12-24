@@ -113,16 +113,14 @@ export class ProjectsService {
     }
     /**
      * List Project Assets
-     * List long-lived Project data identities.
+     * List the assets a project and its experiments own, newest first.
      * @param projectId
-     * @param limit
      * @param molabSession
      * @returns ManagedAssetResponse Successful Response
      * @throws ApiError
      */
     public static listProjectAssets(
         projectId: string,
-        limit: number = 100,
         molabSession?: (string | null),
     ): CancelablePromise<Array<ManagedAssetResponse>> {
         return __request(OpenAPI, {
@@ -133,9 +131,6 @@ export class ProjectsService {
             },
             cookies: {
                 'molab_session': molabSession,
-            },
-            query: {
-                'limit': limit,
             },
             errors: {
                 422: `Validation Error`,
@@ -575,10 +570,9 @@ export class ProjectsService {
     }
     /**
      * List Project Assets
-     * List long-lived Project data identities.
+     * List the assets a project and its experiments own, newest first.
      * @param projectId
      * @param ws
-     * @param limit
      * @param molabSession
      * @returns ManagedAssetResponse Successful Response
      * @throws ApiError
@@ -586,7 +580,6 @@ export class ProjectsService {
     public static listProjectAssetsWs(
         projectId: string,
         ws: string,
-        limit: number = 100,
         molabSession?: (string | null),
     ): CancelablePromise<Array<ManagedAssetResponse>> {
         return __request(OpenAPI, {
@@ -598,9 +591,6 @@ export class ProjectsService {
             },
             cookies: {
                 'molab_session': molabSession,
-            },
-            query: {
-                'limit': limit,
             },
             errors: {
                 422: `Validation Error`,

@@ -5,19 +5,13 @@ for (const { colorScheme, width, height } of [
   { colorScheme: "light", width: 1440, height: 900 },
   { colorScheme: "dark", width: 2560, height: 1291 },
 ] as const) {
-  test(`C3.7 the ${colorScheme} document, dialog, activity selector and first steps at ${width}px`, async ({
+  test(`C3.7 the ${colorScheme} document, dialog and first steps at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme });
     await page.goto("/");
-    const group = page.getByRole("group", { name: "Activity window" });
-    await expect(group).toBeVisible();
-    await expect(group).toHaveCSS("border-style", "none");
-    await expect(group).toHaveCSS("padding", "0px");
-    const selectorStart = await group.evaluate((el) => el.getBoundingClientRect().left);
-    expect((await group.getByRole("button").first().boundingBox())?.x).toBe(selectorStart);
-
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
     const root = page.locator("#root > .fui-FluentProvider");
     const theme = await root.evaluate((el) => {
       const css = getComputedStyle(el);

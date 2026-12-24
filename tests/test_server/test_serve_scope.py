@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from molab.server.app import create_app
-from molab.server.dependencies import (
+from molab.server.deps import (
     ServedWorkspace,
     set_served_workspaces,
     set_workspace_path_override,

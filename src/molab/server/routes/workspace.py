@@ -26,7 +26,7 @@ from molab.workspace.fs_prefetch import prefetch_workspace_indices
 from molab.workspace.run_attention import RunState, run_states
 from molab.workspace.scope import as_folder, descendants, display_name, open_serve_root
 
-from ..dependencies import (
+from ..deps import (
     get_remote_fs_factory,
     get_served_workspaces,
     get_workspace,
@@ -637,7 +637,7 @@ def open_workspace(
 
     Switching the active workspace drains any registered workspace
     subscribers (SSE streams, file watchers — registered via
-    :func:`~molab.server.dependencies.register_workspace_subscriber`)
+    :func:`~molab.server.deps.register_workspace_subscriber`)
     *before* the cache is reset, so the new workspace starts from a
     clean subscriber slate.
     """

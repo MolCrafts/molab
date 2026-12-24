@@ -10,7 +10,7 @@ from pydantic import Field
 from molab.services.auth import AuthUser
 from molab.workspace.errors import AttemptNotHomeError
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..deps.auth import get_optional_user
 from ..deps.served import active_served_key, assert_workspace_writable
 from ..exceptions import AssetNotFoundError, ProjectNotFoundError
@@ -68,14 +68,15 @@ def delete_project(project_id: str, workspace=Depends(get_workspace)) -> Message
 @router.get("/{project_id}/assets", response_model=list[ManagedAssetResponse])
 def list_project_assets(
     project_id: str,
-    limit: int = 100,
     workspace=Depends(get_workspace),  # noqa: ANN001
 ) -> list[ManagedAssetResponse]:
-    """List long-lived Project data identities."""
+    """List the assets a project and its experiments own, newest first."""
     project = workspace.get_project(project_id)
+    hosts = [project, *project.list_experiments()]
+    assets = [asset for host in hosts for asset in host.assets.list()]
     return [
         ManagedAssetResponse.from_model(asset, workspace.fs)
-        for asset in project.assets.list()[:limit]
+        for asset in sorted(assets, key=lambda asset: asset.created_at, reverse=True)
     ]
 
 

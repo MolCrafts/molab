@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { assetsApi, projectsApi, runsApi, workspaceApi } from "@/api";
 import { isActiveStatus } from "@/app/status/vocabulary";
-import { mountPath } from "@/lib/mount";
 import { getWorkspaceQueryScope } from "./workspaceSwitchEvents";
 
 export const projectKeys = {
@@ -229,34 +228,6 @@ export const executionJournalQueryOptions = (
     },
   });
 
-export const artifactContentQueryOptions = (
-  projectId: string,
-  experimentId: string,
-  runId: string,
-  executionId: string,
-  artifactId: string,
-  complete = false,
-) =>
-  queryOptions({
-    queryKey: complete
-      ? ([
-          ...runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
-          "complete",
-        ] as const)
-      : runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
-    queryFn: async () => {
-      const body = await runsApi.getAssetContent(
-        projectId,
-        experimentId,
-        runId,
-        executionId,
-        artifactId,
-      );
-      return complete ? structurePreviewText(body) : artifactPreviewText(body);
-    },
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
 export const runFileTextQueryOptions = (
   projectId: string,
   experimentId: string,
@@ -350,36 +321,6 @@ export const runFileBytesQueryOptions = (
         download: true,
       });
       return new Uint8Array(await blob.arrayBuffer());
-    },
-    staleTime: Number.POSITIVE_INFINITY,
-    structuralSharing: false,
-  });
-
-/** Whole bytes of one registered asset. The text content client would decode a DCD. */
-export const artifactBytesQueryOptions = (
-  projectId: string,
-  experimentId: string,
-  runId: string,
-  executionId: string,
-  artifactId: string,
-) =>
-  queryOptions({
-    queryKey: [
-      ...runKeys.artifactContent(projectId, experimentId, runId, executionId, artifactId),
-      "bytes",
-    ],
-    queryFn: async (): Promise<Uint8Array> => {
-      const url =
-        `${mountPath}/api/projects/${encodeURIComponent(projectId)}` +
-        `/experiments/${encodeURIComponent(experimentId)}` +
-        `/runs/${encodeURIComponent(runId)}` +
-        `/executions/${encodeURIComponent(executionId)}` +
-        `/assets/${encodeURIComponent(artifactId)}/content`;
-      const response = await fetch(url, { credentials: "same-origin" });
-      if (!response.ok) {
-        throw new Error(`Could not read the asset (HTTP ${response.status})`);
-      }
-      return new Uint8Array(await response.arrayBuffer());
     },
     staleTime: Number.POSITIVE_INFINITY,
     structuralSharing: false,

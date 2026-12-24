@@ -1,491 +1,370 @@
 /**
- * The workspace Runs page (Figma "Runs" 207:2187): a filter field with the
- * run count and the Columns menu, the selection bar when runs are ticked,
- * then one table of every run. The side bar is the filter view
- * (`RunsFacetPanel`); its picks show in the field as chips and the field takes
- * the same tokens as an experiment's Runs (`status:` `project:` `target:`
- * `finished:` become picks, anything else filters by label, parameters,
- * project or experiment). The breadcrumb names the page; there is no title row.
+ * The workspace Runs page: the table of an experiment's runs, over every run
+ * of the workspace. The side bar is the filter view (`RunsFacetPanel`); its
+ * picks show beside the search box, where each can be dropped. Filter, sort
+ * and grouping live in the URL.
  */
-import {
-  Button,
-  Input,
-  Menu,
-  MenuItemCheckbox,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  makeStyles,
-  mergeClasses,
-  shorthands,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import {
-  ChevronDownRegular,
-  DismissRegular,
-  FilterRegular,
-  VideoClipRegular,
-} from "@fluentui/react-icons";
+
+import { Button, makeStyles, Tag, TagGroup } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
-import { type JSX, useCallback, useEffect, useMemo, useState } from "react";
+import { type JSX, type MouseEvent, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { runsApi } from "@/api";
-import { apiErrorMessage, isSoftRemoteWait } from "@/api/errors";
+import { isSoftRemoteWait } from "@/api/errors";
 import { usePermissions } from "@/app/auth";
-import { EntityPage } from "@/app/components/entity";
-import { EmptyState } from "@/app/components/entity/EmptyState";
+import { EmptyState, EntityPage } from "@/app/components/entity";
+import { Muted, View, ViewBar } from "@/app/components/entity/view";
 import { runPath } from "@/app/entities/paths";
+import type { NavigationLandingProps } from "@/app/navigation/sections";
 import { usePreview } from "@/app/preview/PreviewContext";
 import type { PreviewTarget } from "@/app/preview/target";
+import {
+  checkCompareSelection,
+  compareInMetricsPath,
+} from "@/app/renderers/experiment/compareInMetrics";
+import { NO_GROUP, RunsSearch, RunsSelection, RunsView } from "@/app/renderers/experiment/RunsBar";
+import {
+  type RunAction,
+  type RunsGroupRows,
+  RunsTable,
+} from "@/app/renderers/experiment/RunsTable";
+import { orderFacts, type RunFacts } from "@/app/renderers/experiment/runFacts";
+import { useRunBatch } from "@/app/renderers/experiment/useRunBatch";
+import { useRunningProgress } from "@/app/renderers/overview/useRunningProgress";
+import { type MultiSelectState, nextSelection } from "@/app/runs/nextSelection";
 import { runLabel } from "@/app/runs/runTitle";
-import { SelectionActions } from "@/app/runs/SelectionActions";
-import { CHART_GROUPS } from "@/app/status/vocabulary";
-import type { WorkspaceSnapshot } from "@/app/types";
-import { useConfirm } from "@/components/ConfirmDialog";
-import { toast } from "@/components/ui/toast";
-import { buildRunLabel } from "@/lib/format";
+import { WorkbenchOperationState } from "@/components/workbench";
+import { copyText } from "@/lib/copyText";
+import { downloadCsv } from "@/lib/csv";
 import { ui } from "@/lib/ui-tokens";
 import { applyFilters } from "./aggregates";
+import { absorbFacetTokens, parseFilterParams, writeFilterParams } from "./filterParams";
+import { runSummaryFromRow } from "./projections";
 import {
-  type ArrayFilterKey,
-  absorbFacetTokens,
-  parseFilterParams,
-  setFinished,
-  toggleArrayFilter,
-  writeFilterParams,
-} from "./filterParams";
+  filterPicks,
+  groupByScope,
+  parseSort,
+  RUN_GROUPS,
+  sortParam,
+  workspaceRunColumns,
+} from "./runsPageModel";
 import type { WorkspaceRunRow, WorkspaceRunsFilters } from "./types";
-import type { MultiSelectState } from "./useRunMultiSelect";
+import { useResolveRuns } from "./useResolveRuns";
+import { useRunColumns } from "./useRunColumns";
 import { useWorkspaceRuns } from "./useWorkspaceRuns";
-import {
-  type Column,
-  DEFAULT_COLUMNS,
-  DEFAULT_RUNS_SORT,
-  OPTIONAL_COLUMNS,
-  type RunsSort,
-  SORTABLE_COLUMNS,
-  WorkspaceRunsTable,
-  workspaceRunKey,
-} from "./WorkspaceRunsTable";
+import { workspaceFacts, workspaceRunKey } from "./workspaceFacts";
 
-const useLayoutStyles = makeStyles({
-  column: {
-    display: "flex",
-    minHeight: "0",
-    flex: "1",
-    flexDirection: "column",
-    gap: tokens.spacingVerticalS,
-    paddingTop: tokens.spacingVerticalL,
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
-  row: {
-    display: "flex",
-    minHeight: ui.row.regular,
-    flexShrink: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    paddingInline: tokens.spacingHorizontalXXL,
-  },
-  selectionRow: {
-    borderBottomStyle: "solid",
-    borderBottomWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingBlock: tokens.spacingVerticalXS,
-  },
-  filterField: {
-    flex: "1",
-    minWidth: "0",
-    flexWrap: "wrap",
-  },
-  activeFilter: {
-    borderBottomColor: tokens.colorBrandStroke1,
-  },
-  filterIcon: {
-    width: ui.glyph.regular,
-    height: ui.glyph.regular,
-    flexShrink: "0",
-    color: tokens.colorNeutralForeground3,
-  },
-  chips: {
-    maxWidth: "100%",
-    flexWrap: "wrap",
-    gap: tokens.spacingHorizontalXS,
-  },
-  chip: {
-    display: "inline-flex",
-    height: ui.row.compact,
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXXS,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground2,
-    paddingLeft: tokens.spacingHorizontalS,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground1,
-  },
-  chipRemove: {
-    minWidth: ui.row.compact,
-    width: ui.row.compact,
-    height: ui.row.compact,
-    padding: "0",
-    color: tokens.colorNeutralForeground3,
-  },
-  chipIcon: { width: ui.glyph.tiny, height: ui.glyph.tiny },
-  filterInput: {
-    minWidth: ui.column.value,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    "&::placeholder": { color: tokens.colorNeutralForeground3 },
-  },
-  caption: {
-    flexShrink: "0",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground3,
-  },
-  errorRow: { paddingInline: tokens.spacingHorizontalXXL },
-  scrollArea: {
-    minHeight: "0",
-    flex: "1",
-    overflow: "auto",
-    paddingInline: tokens.spacingHorizontalXXL,
-  },
+const useStyles = makeStyles({ picks: { flexWrap: "wrap" } });
+
+const NOTHING_SELECTED: MultiSelectState = { selected: new Set(), anchor: null };
+
+const targetOf = (run: WorkspaceRunRow): PreviewTarget => ({
+  kind: "run",
+  runId: run.id,
+  projectId: run.projectId,
+  experimentId: run.experimentId,
+  workspaceKey: run.workspaceKey,
+  label: runLabel(run),
 });
 
-interface RunsPageProps {
-  snapshot: WorkspaceSnapshot;
-}
-
-const EMPTY_SELECTION: MultiSelectState = { selected: new Set<string>(), anchor: null };
-
-const COLUMNS_KEY = "molab.runs.columns";
-
-const readColumns = (): Set<Column> => {
-  try {
-    const raw = window.localStorage.getItem(COLUMNS_KEY);
-    if (!raw) return new Set(DEFAULT_COLUMNS);
-    const picked = JSON.parse(raw) as unknown;
-    if (!Array.isArray(picked)) return new Set(DEFAULT_COLUMNS);
-    const known = new Set(OPTIONAL_COLUMNS.map((item) => item.column));
-    return new Set(picked.filter((value): value is Column => known.has(value as Column)));
-  } catch {
-    return new Set(DEFAULT_COLUMNS);
-  }
-};
-
-const parseSort = (raw: string | null): RunsSort => {
-  const [column, dir] = (raw ?? "").split(":");
-  return column && (SORTABLE_COLUMNS as readonly string[]).includes(column)
-    ? { column: column as Column, dir: dir === "desc" ? -1 : 1 }
-    : DEFAULT_RUNS_SORT;
-};
-
-const FILTER_EXAMPLE = "Filter, e.g.  system:peo_dp25_n4  kind:train-monitor  status:failed";
-
-interface Chip {
-  key: string;
-  label: string;
-  remove: (filters: WorkspaceRunsFilters) => WorkspaceRunsFilters;
-}
-
-/** The facet picks, as the field's chips. */
-const chipsOf = (
-  filters: WorkspaceRunsFilters,
-  names: { projects: Map<string, string>; experiments: Map<string, string> },
-): Chip[] => {
-  const picks = (key: ArrayFilterKey, prefix: string, label: (value: string) => string): Chip[] =>
-    (filters[key] ?? []).map((value) => ({
-      key: `${key}:${value}`,
-      label: `${prefix}:${label(value)}`,
-      remove: (current) => toggleArrayFilter(current, key, value),
-    }));
-  const statusWord = (value: string): string =>
-    CHART_GROUPS.find((group) => group.id === value)?.label.toLowerCase() ?? value;
-  return [
-    ...picks("status", "status", statusWord),
-    ...picks("projectId", "project", (value) => names.projects.get(value) ?? value),
-    ...picks("experimentId", "experiment", (value) => names.experiments.get(value) ?? value),
-    ...picks("target", "target", (value) => value),
-    ...picks("backend", "backend", (value) => value),
-    ...picks("cluster", "cluster", (value) => value),
-    ...(filters.finished
-      ? [
-          {
-            key: `finished:${filters.finished}`,
-            label: `finished:${filters.finished}`,
-            remove: (current: WorkspaceRunsFilters) => setFinished(current, null),
-          },
-        ]
-      : []),
-  ];
-};
-
-export const RunsPage = (_props: RunsPageProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { writeDeniedReason } = usePermissions();
-  const { confirm, dialog: confirmDialog } = useConfirm();
-  const filters = useMemo<WorkspaceRunsFilters>(
-    () => parseFilterParams(searchParams),
-    [searchParams],
-  );
-  const sort = useMemo(() => parseSort(searchParams.get("sort")), [searchParams]);
-  const { rows, truncated, unreachable, loading, error, refresh } = useWorkspaceRuns();
-  const filteredRuns = useMemo(() => applyFilters(rows, filters), [rows, filters]);
-  const [columns, setColumns] = useState<Set<Column>>(readColumns);
-  const toggleColumn = (column: Column): void =>
-    setColumns((current) => {
-      const next = new Set(current);
-      if (next.has(column)) next.delete(column);
-      else next.add(column);
-      try {
-        window.localStorage.setItem(COLUMNS_KEY, JSON.stringify([...next]));
-      } catch {
-        // A private window keeps the choice for this page only.
-      }
-      return next;
-    });
-
-  const setFilters = useCallback(
-    (next: WorkspaceRunsFilters) =>
-      setSearchParams((previous) => writeFilterParams(previous, next), { replace: true }),
-    [setSearchParams],
-  );
-  const setSort = (next: RunsSort): void =>
-    setSearchParams(
+/** Filter, sort and grouping, read from and written to the URL. */
+const useRunsUrl = () => {
+  const [params, setParams] = useSearchParams();
+  const set = (name: string, value: string | null): void =>
+    setParams(
       (previous) => {
-        const params = new URLSearchParams(previous);
-        if (next.column === DEFAULT_RUNS_SORT.column && next.dir === DEFAULT_RUNS_SORT.dir) {
-          params.delete("sort");
-        } else {
-          params.set("sort", `${next.column}:${next.dir === 1 ? "asc" : "desc"}`);
-        }
-        return params;
+        const next = new URLSearchParams(previous);
+        if (value === null) next.delete(name);
+        else next.set(name, value);
+        return next;
       },
       { replace: true },
     );
+  return {
+    filters: useMemo<WorkspaceRunsFilters>(() => parseFilterParams(params), [params]),
+    sort: useMemo(() => parseSort(params.get("sort")), [params]),
+    group: RUN_GROUPS.find((name) => name === params.get("group")) ?? null,
+    set,
+    setFilters: (next: WorkspaceRunsFilters): void =>
+      setParams((previous) => writeFilterParams(previous, next), { replace: true }),
+  };
+};
 
-  const names = useMemo(
-    () => ({
-      projects: new Map(rows.map((row) => [row.projectId, row.projectName])),
-      experiments: new Map(rows.map((row) => [row.experimentId, row.experimentName])),
+const useWorkspaceProgress = (facts: readonly RunFacts[]) => {
+  const running = useMemo(
+    () => facts.filter((fact) => fact.status === "running").slice(0, ui.list.regular),
+    [facts],
+  );
+  const tasks = useRunningProgress(running);
+  return new Map(
+    running.flatMap((fact, index) => {
+      const task = tasks[index];
+      return task ? [[fact.id, task] as const] : [];
     }),
-    [rows],
   );
-  const chips = chipsOf(filters, names);
-  // The field edits the free tokens; facet tokens are absorbed into picks on ↵ and on blur.
-  const [draft, setDraft] = useState(filters.q ?? "");
-  useEffect(() => setDraft(filters.q ?? ""), [filters.q]);
-  const projects = useMemo(
-    () => [...names.projects].map(([id, name]) => ({ id, name })),
-    [names.projects],
-  );
-  const commitDraft = (): void =>
-    setFilters(absorbFacetTokens({ ...filters, q: undefined }, draft, projects));
+};
 
-  const [selection, setSelection] = useState<MultiSelectState>(EMPTY_SELECTION);
-  const selectedRows = filteredRuns.filter((run) => selection.selected.has(workspaceRunKey(run)));
-
-  // The highlighted row is the one the Preview shows (L12).
+export const RunsPage = ({ onRefresh }: NavigationLandingProps): JSX.Element => {
+  const styles = useStyles();
+  const navigate = useNavigate();
   const preview = usePreview();
-  const previewed = preview.target?.kind === "run" ? preview.target : null;
-  const previewedKey = previewed
-    ? (rows
-        .filter(
-          (row) =>
-            row.id === previewed.runId &&
-            (!previewed.workspaceKey || row.workspaceKey === previewed.workspaceKey),
-        )
-        .map(workspaceRunKey)[0] ?? null)
-    : null;
-  const runTarget = (run: WorkspaceRunRow): PreviewTarget => ({
-    kind: "run",
-    runId: run.id,
-    projectId: run.projectId,
-    experimentId: run.experimentId,
-    workspaceKey: run.workspaceKey,
-    label: runLabel(run),
-  });
-
-  const copy = (text: string, what: string): void => {
-    void navigator.clipboard.writeText(text);
-    toast(`Copied ${what}`);
+  const { writeDeniedReason } = usePermissions();
+  const { rows, truncated, unreachable, loading, error, refresh } = useWorkspaceRuns();
+  const { filters, sort, group, set, setFilters } = useRunsUrl();
+  const [selection, setSelection] = useState<MultiSelectState>(NOTHING_SELECTED);
+  const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set());
+  const [chosenColumns, setChosenColumns] = useRunColumns();
+  const reload = (): void => {
+    refresh();
+    onRefresh();
   };
-  const deleteRun = async (run: WorkspaceRunRow): Promise<void> => {
-    const { label, jobId } = buildRunLabel(run.parameters, runLabel(run));
-    const named = jobId ? `${label} ${jobId}` : label;
-    const confirmed = await confirm({
-      title: `Delete run “${named}”?`,
-      description: `Its attempts, logs and files in ${run.experimentName} are removed. A run that is still active, has registered products or is cited by a document is kept, and molab says why.`,
-      confirmLabel: "Delete run",
-      destructive: true,
-    });
-    if (!confirmed) return;
-    try {
-      await runsApi.deleteRun(run.projectId, run.experimentId, run.id);
-      toast.success(`Deleted ${named}`);
-      setSelection(EMPTY_SELECTION);
-      refresh();
-    } catch (err) {
-      toast.error("Could not delete the run.", apiErrorMessage(err, "The server refused."));
-    }
-  };
+  const batch = useRunBatch(reload);
+  const resolve = useResolveRuns(reload);
 
-  const count =
-    filteredRuns.length === rows.length
-      ? `${rows.length} runs`
-      : `${filteredRuns.length} of ${rows.length} runs`;
-  const trouble = [
-    truncated ? "the first 1000 shown" : null,
-    unreachable.length > 0 ? `${unreachable.join(", ")} unreachable` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const firstLoad = loading && rows.length === 0;
+  const rowById = useMemo(() => new Map(rows.map((row) => [workspaceRunKey(row), row])), [rows]);
+  const names = useMemo(
+    () => new Map([...rowById].map(([id, row]) => [id, runLabel(row)])),
+    [rowById],
+  );
+  const facts = useMemo(() => workspaceFacts(rows, Date.now()), [rows]);
+  const shown = useMemo(() => {
+    const kept = new Set(applyFilters(rows, filters).map(workspaceRunKey));
+    return facts.filter((fact) => kept.has(fact.id));
+  }, [rows, facts, filters]);
+  const progress = useWorkspaceProgress(shown);
+
+  const rowOf = (fact: RunFacts): WorkspaceRunRow | undefined => rowById.get(fact.id);
+  const nameOf = (fact: RunFacts): string => names.get(fact.id) ?? fact.label;
+  const columns = workspaceRunColumns(facts, rowOf);
+  const chosen = columns.filter(({ id, shown: byDefault }) =>
+    chosenColumns ? chosenColumns.includes(id) : byDefault,
+  );
+  // The group rows already say it.
+  const visible = chosen.filter(({ label }) => label !== group);
+  const ordered = orderFacts(
+    shown,
+    columns.find((column) => column.id === sort.id)?.value ?? nameOf,
+    sort.desc,
+  );
+  const groups: RunsGroupRows[] = group
+    ? groupByScope(ordered, group, rowOf).map((entry) => ({
+        ...entry,
+        open: !closedGroups.has(entry.title),
+      }))
+    : [{ title: null, facts: ordered, open: true }];
+  const orderedIds = groups.flatMap((entry) =>
+    entry.open ? entry.facts.map((fact) => fact.id) : [],
+  );
+  const picked = shown.filter((fact) => selection.selected.has(fact.id));
+  const pickedRows = picked.flatMap((fact) => rowOf(fact) ?? []);
+  const pickedRuns = pickedRows.map(runSummaryFromRow);
+  const compare = checkCompareSelection(
+    pickedRows,
+    (id) => pickedRows.find((row) => row.experimentId === id)?.experimentName ?? id,
+  );
+  const clear = (): void => setSelection(NOTHING_SELECTED);
+
+  const openMetrics = ({ projectId, experimentId, id }: WorkspaceRunRow): void =>
+    void navigate(runPath(projectId, experimentId, id, "metrics"));
+  const open = (fact: RunFacts): void => {
+    const row = rowOf(fact);
+    if (row) preview.open(targetOf(row));
+  };
+  const clickRow = (fact: RunFacts, event: MouseEvent): void => {
+    const row = rowOf(fact);
+    const meta = event.metaKey || event.ctrlKey;
+    if (event.shiftKey || meta)
+      setSelection(
+        nextSelection(selection, orderedIds.indexOf(fact.id), orderedIds, {
+          shift: event.shiftKey,
+          meta,
+        }),
+      );
+    else if (row) preview.preview(targetOf(row));
+  };
+  const actionsOf = (fact: RunFacts): RunAction[] => {
+    const row = rowOf(fact);
+    if (!row) return [];
+    return [
+      { label: "Open run", onSelect: () => open(fact) },
+      { label: "Open in Metrics", onSelect: () => openMetrics(row) },
+      ...(fact.jobId
+        ? [{ label: "Copy job id", onSelect: () => copyText(fact.jobId, "job id") }]
+        : []),
+      { label: "Copy run path", onSelect: () => copyText(row.path, "run path") },
+      {
+        label: "Delete run…",
+        disabled: Boolean(writeDeniedReason),
+        onSelect: () => void batch.remove([runSummaryFromRow(row)]),
+      },
+    ];
+  };
+  const exportRows = (): void =>
+    downloadCsv("runs", [
+      ["Run", "Status", ...visible.map((column) => column.label)],
+      ...ordered.map((fact) => [
+        nameOf(fact),
+        fact.status,
+        ...visible.map((column) => column.text(fact)),
+      ]),
+    ]);
+
+  const picks = filterPicks(filters, rows);
+  const projects = [...new Map(rows.map((row) => [row.projectId, row.projectName]))].map(
+    ([id, name]) => ({ id, name }),
+  );
+  const selecting = picked.length > 0;
+  const notes = [
+    shown.length < rows.length && `${shown.length} of ${rows.length} runs`,
+    truncated && "not every run is listed",
+    unreachable.length > 0 && `${unreachable.join(", ")} unreachable`,
+  ].filter(Boolean);
+
+  const body = (): JSX.Element => {
+    if (loading && rows.length === 0)
+      return (
+        <WorkbenchOperationState
+          kind="loading"
+          title="Loading runs…"
+          skeletonRows={ui.skeleton.regular}
+        />
+      );
+    if (rows.length === 0)
+      return (
+        <EmptyState
+          title="No runs yet"
+          action={<Button onClick={() => void navigate("/projects")}>Open projects</Button>}
+        />
+      );
+    if (shown.length === 0)
+      return (
+        <EmptyState
+          title="No run matches these filters"
+          action={<Button onClick={() => setFilters({})}>Clear filters</Button>}
+        />
+      );
+    return (
+      <RunsTable
+        groups={groups}
+        columns={visible}
+        names={names}
+        progress={progress}
+        sort={sort}
+        onSort={(next) => set("sort", sortParam(next))}
+        selected={selection.selected}
+        onSelect={(ids, on) => {
+          const others = [...selection.selected].filter((id) => !ids.includes(id));
+          setSelection({
+            selected: new Set(on ? [...others, ...ids] : others),
+            anchor: orderedIds.indexOf(ids[0] ?? ""),
+          });
+        }}
+        onToggleGroup={(title) =>
+          setClosedGroups(
+            (current) =>
+              new Set(
+                current.has(title)
+                  ? [...current].filter((item) => item !== title)
+                  : [...current, title],
+              ),
+          )
+        }
+        onRowClick={clickRow}
+        onOpen={open}
+        previewed={
+          ordered.find((fact) => {
+            const row = rowOf(fact);
+            return row && preview.isPreviewed(targetOf(row));
+          })?.id ?? null
+        }
+        actionsOf={actionsOf}
+      />
+    );
+  };
 
   return (
-    <EntityPage icon={VideoClipRegular} title="Runs" headerless>
-      <div className={layoutStyles.column}>
-        <div className={layoutStyles.row}>
-          <Input
-            appearance="underline"
-            className={mergeClasses(
-              layoutStyles.filterField,
-              (chips.length > 0 || !!filters.q) && layoutStyles.activeFilter,
-            )}
-            input={{ className: layoutStyles.filterInput }}
-            contentBefore={{
-              className: layoutStyles.chips,
-              children: (
-                <>
-                  <FilterRegular aria-hidden className={layoutStyles.filterIcon} />
-                  {chips.map((chip) => (
-                    <span key={chip.key} className={layoutStyles.chip}>
-                      {chip.label}
-                      <Tooltip content={`Remove ${chip.label}`} relationship="label">
-                        <Button
-                          appearance="transparent"
-                          type="button"
-                          aria-label={`Remove ${chip.label}`}
-                          onClick={() => setFilters(chip.remove(filters))}
-                          className={layoutStyles.chipRemove}
-                          icon={<DismissRegular aria-hidden className={layoutStyles.chipIcon} />}
-                        />
-                      </Tooltip>
-                    </span>
-                  ))}
-                </>
-              ),
-            }}
-            type="search"
-            aria-label="Filter runs"
-            placeholder={chips.length > 0 ? "" : FILTER_EXAMPLE}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") commitDraft();
-              if (event.key === "Backspace" && draft === "" && chips.length > 0) {
-                setFilters((chips.at(-1) as Chip).remove(filters));
-              }
-            }}
-          />
-          {firstLoad ? null : (
-            <span className={layoutStyles.caption}>
-              {count}
-              {trouble ? ` · ${trouble}` : ""}
-            </span>
-          )}
-          <Menu checkedValues={{ columns: [...columns] }} positioning="below-end">
-            <MenuTrigger disableButtonEnhancement>
-              <Button icon={<ChevronDownRegular />} iconPosition="after">
-                Columns
-              </Button>
-            </MenuTrigger>
-            <MenuPopover>
-              <MenuList>
-                {OPTIONAL_COLUMNS.map((item) => (
-                  <MenuItemCheckbox
-                    key={item.column}
-                    name="columns"
-                    value={item.column}
-                    onClick={() => toggleColumn(item.column)}
-                  >
-                    {item.label}
-                  </MenuItemCheckbox>
-                ))}
-              </MenuList>
-            </MenuPopover>
-          </Menu>
-        </div>
-        {selectedRows.length > 0 ? (
-          <div className={mergeClasses(layoutStyles.row, layoutStyles.selectionRow)}>
-            <SelectionActions
-              runs={selectedRows}
-              experimentName={(id) => names.experiments.get(id) ?? id}
-              onClear={() => setSelection(EMPTY_SELECTION)}
-              showScope
-            />
-          </div>
-        ) : null}
-        {error && !isSoftRemoteWait(error) ? (
-          <div className={layoutStyles.errorRow}>
-            <ErrorBar sentence="Could not load runs." detail={error} />
-          </div>
-        ) : null}
-        <div className={layoutStyles.scrollArea}>
-          <WorkspaceRunsTable
-            runs={filteredRuns}
-            loading={firstLoad}
-            columns={columns}
-            previewedKey={previewedKey}
-            onPreview={(run) => preview.preview(runTarget(run))}
-            onOpen={(run, background = false) => preview.open(runTarget(run), { background })}
-            selection={selection}
-            onSelectionChange={setSelection}
-            sort={sort}
-            onSortChange={setSort}
-            rowActions={{
-              onOpen: (run) => preview.open(runTarget(run)),
-              onOpenMetrics: (run) =>
-                void navigate(runPath(run.projectId, run.experimentId, run.id, "metrics")),
-              onCopyJobId: (_run, jobId) => copy(jobId, "job id"),
-              onCopyPath: (run) => copy(run.path, "run path"),
-              onDelete: (run) => void deleteRun(run),
-              deleteDeniedReason: writeDeniedReason,
-            }}
-          />
-          {!loading && !error && !filteredRuns.length && (
-            <EmptyState
-              title={
-                rows.length
-                  ? `No run matches “${[...chips.map((chip) => chip.label), draft].filter(Boolean).join(" ")}”.`
-                  : "No runs"
-              }
-              action={
-                rows.length ? (
-                  <Button
-                    onClick={() => {
-                      setDraft("");
-                      setFilters({});
+    <EntityPage title="Runs">
+      <View>
+        {error && !isSoftRemoteWait(error) && (
+          <ErrorBar sentence="Could not load runs." detail={error} />
+        )}
+        {rows.length > 0 && (
+          <ViewBar
+            label="Runs"
+            end={
+              <>
+                {notes.length > 0 && <Muted>{notes.join(" · ")}</Muted>}
+                <RunsView
+                  group={group}
+                  groups={projects.length > 1 ? RUN_GROUPS : ["Experiment"]}
+                  onGroup={(next) => set("group", next === NO_GROUP ? null : next)}
+                  columns={columns}
+                  shown={chosen.map((column) => column.id)}
+                  onColumns={setChosenColumns}
+                  onExport={selecting ? undefined : exportRows}
+                />
+              </>
+            }
+          >
+            {selecting ? (
+              <RunsSelection
+                count={picked.length}
+                attentionCount={picked.filter((fact) => fact.open).length}
+                busy={batch.busy || resolve.isPending}
+                writeDeniedReason={writeDeniedReason}
+                metricsDeniedReason={picked.length > 1 && !compare.ok ? compare.reason : null}
+                onClear={clear}
+                onOpenMetrics={() => {
+                  const [only] = pickedRows;
+                  if (compare.ok) void navigate(compareInMetricsPath(compare.ref, compare.runIds));
+                  else if (only) openMetrics(only);
+                }}
+                onRerun={() => void batch.rerun(pickedRuns)}
+                onResolve={() =>
+                  resolve.mutate({
+                    runs: picked.filter((fact) => fact.open).map((fact) => fact.run),
+                  })
+                }
+                onCopyNames={() => copyText(picked.map(nameOf).join("\n"), "names")}
+                onDelete={() => void batch.remove(pickedRuns).then((asked) => asked && clear())}
+              />
+            ) : (
+              <>
+                <RunsSearch
+                  key={filters.q}
+                  filter={filters.q ?? ""}
+                  onChange={(text) =>
+                    setFilters(absorbFacetTokens({ ...filters, q: undefined }, text, projects))
+                  }
+                />
+                {picks.length > 0 && (
+                  <TagGroup
+                    aria-label="Filters"
+                    size="small"
+                    className={styles.picks}
+                    onDismiss={(_, { value }) => {
+                      const pick = picks.find(({ key }) => key === value);
+                      if (pick) setFilters(pick.remove(filters));
                     }}
                   >
-                    Clear filter
-                  </Button>
-                ) : (
-                  <Button onClick={() => navigate("/projects")}>Open projects</Button>
-                )
-              }
-            />
-          )}
-        </div>
-      </div>
-      {confirmDialog}
+                    {picks.map(({ key, label }) => (
+                      <Tag
+                        key={key}
+                        value={key}
+                        dismissible
+                        dismissIcon={{ "aria-label": `Remove ${label}` }}
+                      >
+                        {label}
+                      </Tag>
+                    ))}
+                  </TagGroup>
+                )}
+              </>
+            )}
+          </ViewBar>
+        )}
+        {body()}
+      </View>
+      {batch.dialog}
     </EntityPage>
   );
 };

@@ -6,15 +6,13 @@
  */
 
 import type { ExecutionResponse } from "../../src/api/generated/models/ExecutionResponse";
+import type { ExperimentResponse } from "../../src/api/generated/models/ExperimentResponse";
 import type { ManagedAssetResponse } from "../../src/api/generated/models/ManagedAssetResponse";
-import type {
-  ApiAssetResponse,
-  ApiExperimentResponse,
-  ApiProjectResponse,
-  ApiRunResponse,
-} from "../../src/app/types";
+import type { ProjectResponse } from "../../src/api/generated/models/ProjectResponse";
+import type { ApiAssetResponse } from "../../src/app/types";
 import { seedDistilMaceLes } from "./distilMaceLes";
 import { previewFiles } from "./previewFiles";
+import type { MockRun } from "./types";
 
 /**
  * File tree node structure for mock filesystem
@@ -34,9 +32,9 @@ export interface FileNode {
  * In-memory database structure
  */
 interface MockDatabase {
-  projects: Map<string, ApiProjectResponse>;
-  experiments: Map<string, ApiExperimentResponse>;
-  runs: Map<string, ApiRunResponse>;
+  projects: Map<string, ProjectResponse>;
+  experiments: Map<string, ExperimentResponse>;
+  runs: Map<string, MockRun>;
   assets: Map<string, ApiAssetResponse>;
   files: Map<string, FileNode>; // path -> node
   runLogs: Map<string, string[]>; // runId -> log lines
@@ -149,7 +147,7 @@ const mockRun = (
   parameters: Record<string, unknown>,
   source: string,
   options: MockRunOptions = {},
-): ApiRunResponse => {
+): MockRun => {
   const terminal = ["succeeded", "failed", "cancelled", "interrupted"].includes(status);
   const finished = terminal ? isoAt(createdOffset + (options.durationMinutes ?? 48)) : null;
   const schedulerJobId = options.schedulerJobId ?? (options.backend === "molq" ? "482017" : null);
@@ -272,7 +270,7 @@ function createEmptyDb(): MockDatabase {
  */
 export function seed(): void {
   // Projects
-  const projects: ApiProjectResponse[] = [
+  const projects: ProjectResponse[] = [
     {
       id: "protein-folding",
       name: "Protein Folding",
@@ -304,7 +302,7 @@ export function seed(): void {
   });
 
   // Experiments
-  const experiments: Array<ApiExperimentResponse> = [
+  const experiments: Array<ExperimentResponse> = [
     {
       id: "exp-001",
       projectId: "protein-folding",
@@ -374,7 +372,7 @@ export function seed(): void {
   const alphaFoldSource = workflowIr("alphafold-baseline", "model.alphafold");
   const structureSource = workflowIr("structure-sweep", "simulation.gromacs");
   const catalystSource = workflowIr("catalyst-screen", "simulation.dft");
-  const runs: ApiRunResponse[] = [
+  const runs: MockRun[] = [
     mockRun(
       "run-001",
       "protein-folding",
@@ -1254,21 +1252,21 @@ seed();
 /**
  * Get all projects
  */
-export function getAllProjects(): ApiProjectResponse[] {
+export function getAllProjects(): ProjectResponse[] {
   return Array.from(db.projects.values());
 }
 
 /**
  * Get project by ID
  */
-export function getProject(id: string): ApiProjectResponse | undefined {
+export function getProject(id: string): ProjectResponse | undefined {
   return db.projects.get(id);
 }
 
 /**
  * Add or update a project
  */
-export function setProject(project: ApiProjectResponse): void {
+export function setProject(project: ProjectResponse): void {
   db.projects.set(project.id, project);
 }
 
@@ -1290,21 +1288,21 @@ export function deleteProject(id: string): boolean {
 /**
  * Get experiments for a project
  */
-export function getExperimentsByProject(projectId: string): ApiExperimentResponse[] {
+export function getExperimentsByProject(projectId: string): ExperimentResponse[] {
   return Array.from(db.experiments.values()).filter((e) => e.projectId === projectId);
 }
 
 /**
  * Get experiment by ID
  */
-export function getExperiment(id: string): ApiExperimentResponse | undefined {
+export function getExperiment(id: string): ExperimentResponse | undefined {
   return db.experiments.get(id);
 }
 
 /**
  * Add or update an experiment
  */
-export function setExperiment(experiment: ApiExperimentResponse): void {
+export function setExperiment(experiment: ExperimentResponse): void {
   db.experiments.set(experiment.id, experiment);
 }
 
@@ -1322,21 +1320,21 @@ export function deleteExperiment(id: string): boolean {
 /**
  * Get runs for an experiment
  */
-export function getRunsByExperiment(experimentId: string): ApiRunResponse[] {
+export function getRunsByExperiment(experimentId: string): MockRun[] {
   return Array.from(db.runs.values()).filter((r) => r.experimentId === experimentId);
 }
 
 /**
  * Get run by ID
  */
-export function getRun(id: string): ApiRunResponse | undefined {
+export function getRun(id: string): MockRun | undefined {
   return db.runs.get(id);
 }
 
 /**
  * Add or update a run
  */
-export function setRun(run: ApiRunResponse): void {
+export function setRun(run: MockRun): void {
   const executions: ExecutionResponse[] =
     run.executions ??
     (run.executionHistory ?? []).map((rec, index) => ({

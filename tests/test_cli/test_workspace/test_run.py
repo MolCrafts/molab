@@ -1391,7 +1391,7 @@ class TestExec:
         exit_code, output = _molab(
             "target",
             "exec",
-            "-t",
+            "-ws",
             "@hpc",
             "-A",
             "proj-1",
@@ -1416,7 +1416,7 @@ class TestExec:
         _workspace_with_remote_target(tmp_path, monkeypatch)
         _fake_exec_client(monkeypatch, reject="sbatch: error: Invalid account")
 
-        exit_code, output = _molab("target", "exec", "-t", "@hpc", "--", "hostname")
+        exit_code, output = _molab("target", "exec", "-ws", "@hpc", "--", "hostname")
 
         assert exit_code == 1
         assert "sbatch: error: Invalid account" in output

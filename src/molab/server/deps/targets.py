@@ -3,7 +3,7 @@
 This module is the **single owner** of the mutable
 ``_workspace_target_registry`` global; tests that need to substitute a
 registry should monkeypatch *this* module (or override the FastAPI
-dependency), not the ``molab.server.dependencies`` facade.
+dependency), not the ``molab.server.deps`` facade.
 """
 
 from __future__ import annotations

@@ -249,30 +249,6 @@ export const workspaceHandlers = [
     });
   }),
 
-  // GET /api/files - Compatibility endpoint used by document resolvers
-  http.get(workspaceRoute(`${API_BASE}/files`), ({ request }) => {
-    const url = new URL(request.url);
-    const path = url.searchParams.get("path") || "";
-    const file = getFile(path);
-
-    if (file?.type !== "file") {
-      return HttpResponse.json({ message: "File not found" }, { status: 404 });
-    }
-
-    const content = file.content || "";
-    const trimmed = content.trim();
-
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      try {
-        return HttpResponse.json(JSON.parse(content));
-      } catch {
-        return HttpResponse.json({ content });
-      }
-    }
-
-    return HttpResponse.json({ content });
-  }),
-
   // GET /api/workspace/file/blob - Read file content (binary)
   http.get(workspaceRoute(`${API_BASE}/workspace/file/blob`), ({ request }) => {
     const url = new URL(request.url);

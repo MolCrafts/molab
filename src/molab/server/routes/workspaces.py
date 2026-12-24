@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from molq import Cluster
 from pydantic import BaseModel, Field
 
-from molab.server.dependencies import (
+from molab.server.deps import (
     active_served_key,
     get_served_workspaces,
     get_workspace_by_key,

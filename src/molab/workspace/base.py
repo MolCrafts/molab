@@ -3,9 +3,6 @@
 Provides the record payload / metadata loading shared by Workspace, Project,
 Experiment, and Run (their record is the frontmatter of ``index.md``), and
 child reconstruction.
-
-The atomic write helpers ``atomic_write_json`` / ``atomic_write_text``
-are re-exported from the cross-layer primitive :mod:`molab.atomicio`.
 """
 
 from __future__ import annotations
@@ -14,8 +11,6 @@ from collections.abc import Mapping
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
-
-from molab.atomicio import atomic_write_json, atomic_write_text
 
 T = TypeVar("T")
 
@@ -77,6 +72,3 @@ def _reconstruct[T](
     for key, value in attrs.items():
         setattr(obj, key, value)
     return obj
-
-
-__all__ = ["atomic_write_json", "atomic_write_text"]

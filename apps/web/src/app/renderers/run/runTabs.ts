@@ -1,10 +1,22 @@
 // The run page's tabs. A run URL names its tab (`?tab=`); Overview is the default.
+// After the run's own views come the run views plugins contribute (MolPlot,
+// MolVis, Molq), each under its contribution id.
 
-/** The run's tabs, in order: Overview · Metrics · Parameters · Files · Attempts. */
-export const RUN_TABS = ["overview", "metrics", "parameters", "files", "attempts"] as const;
+import type { RunViewContribution } from "@molcrafts/molab-plugin";
+import type { CoreObjectView, ObjectView } from "@/app/types";
 
-export type RunTab = (typeof RUN_TABS)[number];
+export const RUN_TABS: readonly CoreObjectView[] = [
+  "overview",
+  "metrics",
+  "workflow",
+  "parameters",
+  "files",
+  "attempts",
+];
 
-/** The tab a view value shows under; anything else opens the Overview. */
-export const runTabOf = (view: string | undefined): RunTab =>
-  (RUN_TABS as readonly string[]).includes(view ?? "") ? (view as RunTab) : "overview";
+/** The tab a view value shows under; a view nobody provides opens the Overview. */
+export const runTabOf = (
+  view: string | undefined,
+  contributed: readonly Pick<RunViewContribution, "id">[] = [],
+): ObjectView =>
+  view && [...RUN_TABS, ...contributed.map((item) => item.id)].includes(view) ? view : "overview";

@@ -2,6 +2,7 @@ import {
   Button,
   Checkbox,
   Field,
+  makeStyles,
   mergeClasses,
   Popover,
   PopoverSurface,
@@ -9,11 +10,18 @@ import {
   Radio,
   Select,
   Tooltip,
+  tokens,
 } from "@fluentui/react-components";
-import { ArrowLeftRegular, ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
+import {
+  ArrowLeftRegular,
+  ChevronRightRegular,
+  FilterFilled,
+  FilterRegular,
+} from "@fluentui/react-icons";
 import { useState } from "react";
 import { plot } from "@/lib/chart-tokens";
 import { ui } from "@/lib/ui-tokens";
+import { stateWord } from "./documentState";
 import {
   arrowKey,
   DEFAULT_GRAPH_VIEW,
@@ -25,18 +33,76 @@ import {
   roleStyles,
 } from "./graph-view";
 import { knowledgeClassOf } from "./knowledgeClass";
-import { knowledgeClassIcon, mapClassColor } from "./knowledgeClassIcon";
+import { knowledgeClassIcon } from "./knowledgeClassIcon";
 import type { ResearchMap } from "./research-map";
-import { reasoningLabel } from "./research-ui";
-import { useResearchStyles } from "./researchStyles";
 
-function ArrowSwatch({ role }: { role: string }) {
-  const mapStyles = useResearchStyles();
+const useStyles = makeStyles({
+  arrowSwatch: { flexShrink: 0 },
+  viewOptions: { width: ui.measure.tile, padding: 0 },
+  viewDimension: {
+    display: "grid",
+    gridTemplateColumns: `1fr auto ${ui.glyph.small}`,
+    columnGap: tokens.spacingHorizontalM,
+    justifyItems: "start",
+    width: "100%",
+    maxWidth: "none",
+    paddingInline: tokens.spacingHorizontalL,
+    "& strong": { fontWeight: tokens.fontWeightRegular },
+    "& span": {
+      color: tokens.colorNeutralForeground3,
+      fontSize: tokens.fontSizeBase200,
+      fontWeight: tokens.fontWeightRegular,
+    },
+  },
+  viewFooter: {
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    padding: tokens.spacingHorizontalS,
+  },
+  viewPageHead: {
+    display: "flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalS,
+    padding: tokens.spacingHorizontalS,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  viewPage: {
+    display: "flex",
+    flexDirection: "column",
+    rowGap: tokens.spacingVerticalM,
+    paddingBlock: tokens.spacingVerticalM,
+    paddingInline: tokens.spacingHorizontalL,
+    maxHeight: `min(${ui.viewport.short},${ui.measure.content})`,
+    overflow: "auto",
+    "& fieldset": { border: 0, padding: 0, margin: 0, minWidth: 0 },
+    "& legend": { fontWeight: tokens.fontWeightSemibold },
+    "& summary": { cursor: "pointer", marginBottom: tokens.spacingVerticalS },
+  },
+  viewCheck: {
+    "& label": { display: "flex", alignItems: "center", columnGap: tokens.spacingHorizontalS },
+    "& small": { color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
+  },
+  viewHiddenRow: {
+    display: "flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    "& span": { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" },
+  },
+  viewHint: { margin: 0, color: tokens.colorNeutralForeground3 },
+  individualArrow: {
+    "& span": { minWidth: 0, overflowWrap: "anywhere" },
+    "& small": { display: "block" },
+  },
+  viewAnchor: { display: "grid" },
+});
+
+/** How a role is drawn on the map. */
+export function ArrowSwatch({ role }: { role: string }) {
+  const styles = useStyles();
 
   const style = roleStyles.get(role);
   return (
     <svg
-      className={mapStyles.arrowSwatch}
+      className={styles.arrowSwatch}
       width={plot.swatch.arrowWidth}
       height={plot.swatch.arrowHeight}
       viewBox="0 0 28 14"
@@ -65,7 +131,7 @@ export function GraphViewMenu({
   selected: string;
   onChange: (next: GraphViewState) => void;
 }) {
-  const mapStyles = useResearchStyles();
+  const styles = useStyles();
 
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<"root" | "nodes" | "relations" | "scope">("root");
@@ -110,6 +176,7 @@ export function GraphViewMenu({
   const label = { root: "Filters", nodes: "Nodes", relations: "Arrows", scope: "Scope" }[page];
   return (
     <Popover
+      positioning="below-start"
       open={open}
       onOpenChange={(_, { open: value }) => {
         setOpen(value);
@@ -119,15 +186,16 @@ export function GraphViewMenu({
       <PopoverTrigger disableButtonEnhancement>
         <Button
           type="button"
-          className={mapStyles.mapMenuTrigger}
-          aria-label={changed ? "Map filters · modified" : "Map filters"}
+          size="small"
+          appearance="subtle"
+          icon={changed ? <FilterFilled /> : <FilterRegular />}
+          aria-label={changed ? "Filters, modified" : "Filters"}
         >
-          Filters {changed && <i className={mapStyles.viewModified} aria-hidden="true" />}
-          <ChevronDownRegular fontSize={ui.icon.tiny} aria-hidden="true" />
+          Filters
         </Button>
       </PopoverTrigger>
       <PopoverSurface
-        className={mergeClasses(mapStyles.mapMenu, mapStyles.viewOptions)}
+        className={styles.viewOptions}
         aria-label="Graph view"
         data-graph-controls="true"
         onKeyDown={(event) => {
@@ -168,7 +236,8 @@ export function GraphViewMenu({
                 <Button
                   key={key}
                   type="button"
-                  className={mapStyles.viewDimension}
+                  appearance="subtle"
+                  className={styles.viewDimension}
                   onClick={() => setPage(key)}
                 >
                   <strong>{title}</strong>
@@ -177,7 +246,7 @@ export function GraphViewMenu({
                 </Button>
               ))}
             </nav>
-            <div className={mapStyles.viewFooter}>
+            <div className={styles.viewFooter}>
               <Button
                 type="button"
                 appearance="transparent"
@@ -190,15 +259,21 @@ export function GraphViewMenu({
           </>
         ) : (
           <>
-            <div className={mapStyles.viewPageHead}>
+            <div className={styles.viewPageHead}>
               <Tooltip content="Back to filters" relationship="label">
-                <Button type="button" aria-label="Back to filters" onClick={() => setPage("root")}>
+                <Button
+                  type="button"
+                  appearance="subtle"
+                  size="small"
+                  aria-label="Back to filters"
+                  onClick={() => setPage("root")}
+                >
                   <ArrowLeftRegular fontSize={ui.icon.regular} aria-hidden="true" />
                 </Button>
               </Tooltip>
               <strong>{label}</strong>
             </div>
-            <div className={mapStyles.viewPage}>
+            <div className={styles.viewPage}>
               {page === "nodes" && (
                 <>
                   <fieldset>
@@ -213,16 +288,12 @@ export function GraphViewMenu({
                     {classes.map((cls) => {
                       const Icon = knowledgeClassIcon(knowledgeClassOf({ cls }));
                       return (
-                        <div className={mapStyles.viewCheck} key={cls}>
+                        <div className={styles.viewCheck} key={cls}>
                           <Checkbox
                             label={{
                               children: (
                                 <>
-                                  <Icon
-                                    fontSize={ui.icon.regular}
-                                    color={mapClassColor(cls)}
-                                    aria-hidden
-                                  />
+                                  <Icon fontSize={ui.icon.regular} aria-hidden />
                                   <span>{cls}</span>
                                   <small>
                                     {map.nodes.filter((node) => node.cls === cls).length}
@@ -251,18 +322,13 @@ export function GraphViewMenu({
                         <fieldset key={cls}>
                           <legend>{cls}</legend>
                           {states.map((state) => {
-                            const node = map.nodes.find(
-                              (node) => node.cls === cls && node.state === state,
-                            );
                             return (
-                              <div key={state} className={mapStyles.viewCheck}>
+                              <div key={state} className={styles.viewCheck}>
                                 <Checkbox
                                   label={{
                                     children: (
                                       <>
-                                        <span>
-                                          {node ? (reasoningLabel(node) ?? state) : state}
-                                        </span>
+                                        <span>{stateWord(state)}</span>
                                       </>
                                     ),
                                   }}
@@ -300,7 +366,7 @@ export function GraphViewMenu({
                           Restore all hidden documents
                         </Button>
                         {manual.map((node) => (
-                          <div className={mapStyles.viewHiddenRow} key={node.id}>
+                          <div className={styles.viewHiddenRow} key={node.id}>
                             <span title={node.id}>{node.title}</span>
                             <Button
                               type="button"
@@ -323,7 +389,7 @@ export function GraphViewMenu({
                     )}
                   </details>
                   {anchor && (
-                    <p className={mapStyles.viewHint}>
+                    <p className={styles.viewHint}>
                       The focus anchor stays visible, including when its type or state is hidden.
                     </p>
                   )}
@@ -331,7 +397,7 @@ export function GraphViewMenu({
               )}
               {page === "relations" && (
                 <>
-                  <Field label={<>Show relations</>} className={mapStyles.viewField}>
+                  <Field label={<>Show relations</>}>
                     <Select
                       appearance="underline"
                       aria-label="Relation preset"
@@ -366,7 +432,7 @@ export function GraphViewMenu({
                     return (
                       <fieldset key={group.label}>
                         <legend>
-                          <div className={mapStyles.viewCheck}>
+                          <div className={styles.viewCheck}>
                             <Checkbox
                               label={{
                                 children: (
@@ -392,7 +458,7 @@ export function GraphViewMenu({
                           </div>
                         </legend>
                         {group.roles.map((role) => (
-                          <div key={role.value} className={mapStyles.viewCheck}>
+                          <div key={role.value} className={styles.viewCheck}>
                             <Checkbox
                               label={{
                                 children: (
@@ -417,7 +483,7 @@ export function GraphViewMenu({
                       const { from, to } = displayArrow(edge);
                       return (
                         <div
-                          className={mergeClasses(mapStyles.viewCheck, mapStyles.individualArrow)}
+                          className={mergeClasses(styles.viewCheck, styles.individualArrow)}
                           key={key}
                         >
                           <Checkbox
@@ -452,7 +518,7 @@ export function GraphViewMenu({
                 <>
                   <fieldset>
                     <legend>Visible area</legend>
-                    <div className={mapStyles.viewCheck}>
+                    <div className={styles.viewCheck}>
                       <Radio
                         label={{
                           children: (
@@ -466,7 +532,7 @@ export function GraphViewMenu({
                         onChange={() => onChange({ ...view, focus: null })}
                       />
                     </div>
-                    <div className={mapStyles.viewCheck}>
+                    <div className={styles.viewCheck}>
                       <Radio
                         label={{
                           children: (
@@ -490,7 +556,7 @@ export function GraphViewMenu({
                   </fieldset>
                   {anchor && focus ? (
                     <>
-                      <div className={mapStyles.viewAnchor}>
+                      <div className={styles.viewAnchor}>
                         <span>Anchor</span>
                         <strong>{anchor.title}</strong>
                       </div>
@@ -508,7 +574,7 @@ export function GraphViewMenu({
                           Use selected document as anchor
                         </Button>
                       )}
-                      <Field label={<>Direction</>} className={mapStyles.viewField}>
+                      <Field label={<>Direction</>}>
                         <Select
                           appearance="underline"
                           aria-label="Focus direction"
@@ -530,7 +596,7 @@ export function GraphViewMenu({
                           <option value="outgoing">Outgoing arrows</option>
                         </Select>
                       </Field>
-                      <Field label={<>Depth</>} className={mapStyles.viewField}>
+                      <Field label={<>Depth</>}>
                         <Select
                           appearance="underline"
                           aria-label="Focus depth"
@@ -553,13 +619,13 @@ export function GraphViewMenu({
                           <option value="all">All hops</option>
                         </Select>
                       </Field>
-                      <p className={mapStyles.viewHint}>
+                      <p className={styles.viewHint}>
                         Follows the enabled relations. Previewing another document keeps this anchor
                         fixed.
                       </p>
                     </>
                   ) : (
-                    <p className={mapStyles.viewHint}>
+                    <p className={styles.viewHint}>
                       Select a document, then focus here. You can also right-click a node and choose
                       “Focus here”.
                     </p>

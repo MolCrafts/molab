@@ -9,7 +9,7 @@ const run = (id: string, parameters: Record<string, unknown>, experimentId = "x"
 });
 
 describe("run titles", () => {
-  it("names a run by the values that vary in its experiment, keys in order", () => {
+  it("names a run by the values that vary in its experiment", () => {
     const titles = runTitles([
       run("a", { timestep_fs: 2, driver: "ase", ensemble: "nve", steps: 500000 }),
       run("b", { timestep_fs: 1, driver: "ase", ensemble: "nvt", steps: 500000 }),
@@ -17,6 +17,15 @@ describe("run titles", () => {
     ]);
     expect(titles.get("a")).toBe("ase · nve · 2 fs");
     expect(titles.get("b")).toBe("ase · nvt · 1 fs");
+  });
+
+  it("leads with the parameter that tells most runs apart, a seed last", () => {
+    const titles = runTitles([
+      run("a", { n: 256, seed: 1, temperature: 0.7 }),
+      run("b", { n: 864, seed: 2, temperature: 0.85 }),
+      run("c", { n: 864, seed: 3, temperature: 1 }),
+    ]);
+    expect(titles.get("c")).toBe("temperature 1 · n 864 · seed 3");
   });
 
   it("reads a unit from the key suffix and keeps the key on a bare number", () => {

@@ -23,7 +23,6 @@ generic five-verb CRUD.
 
 from molab.param import GridSpace, Params, ParamSpace, UniformSpace
 
-from .base import atomic_write_json, atomic_write_text
 from .context import Context
 from .domain import (
     Asset,
@@ -147,6 +146,4 @@ __all__ = [
     "WorkspaceFormatError",
     "WorkspacePaths",
     "WorkspaceRef",
-    "atomic_write_json",
-    "atomic_write_text",
 ]

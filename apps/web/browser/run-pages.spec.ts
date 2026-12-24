@@ -52,169 +52,151 @@ const holdSubmit = (page: Page, mode: "hang" | "refuse") =>
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "Europe/Stockholm" });
 
-test("the run page has five views and the attempt at the right of the tab bar", async ({
-  page,
-}) => {
+test("the run page's views, plugin tabs last", async ({ page }) => {
   await page.goto(STOPPED);
-  const views = page
-    .getByRole("tablist")
-    .filter({ has: page.getByRole("tab", { name: "Overview", exact: true }) });
-  const tabs = views.getByRole("tab");
-  await expect(tabs).toHaveCount(5);
+  await expect(page.getByRole("tablist", { name: "Views" }).getByRole("tab")).toHaveCount(9);
   for (const [index, name] of [
     "Overview",
     "Metrics",
+    "Workflow",
     "Parameters",
-    /^Files\W*5$/,
-    /^Attempts\W*2$/,
+    "Files",
+    "Attempts",
+    "MolPlot",
+    "MolVis",
+    "Molq",
   ].entries())
-    await expect(tabs.nth(index)).toHaveAccessibleName(name);
-  const picker = page.getByRole("button", { name: /Attempt e02 · latest/ });
-  await expect(picker).toBeVisible();
-  const [bar, attempt] = [await views.boundingBox(), await picker.boundingBox()];
-  expect(attempt && bar && attempt.x > bar.x + bar.width / 2).toBe(true);
-  // The folded views are gone: an old link opens Overview.
-  for (const gone of ["monitor", "artifacts", "assets", "molplot", "molvis", "molq"]) {
-    await page.goto(`${STOPPED}?tab=${gone}`);
-    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  }
+    await expect(
+      page.getByRole("tablist", { name: "Views" }).getByRole("tab").nth(index),
+    ).toHaveAccessibleName(name);
 });
 
-test("Overview of a stopped run: readouts, its reason, Continue training, no chart", async ({
-  page,
-}) => {
+test("Overview of a stopped run says why and links to the attempt's log", async ({ page }) => {
   await page.goto(STOPPED);
-  const strip = page.getByLabel("Run readouts");
-  await expect(strip.getByText("Stopped", { exact: true })).toBeVisible();
-  await expect(strip.getByText("Not converged")).toBeVisible();
-  await expect(strip.getByText("sum of 2 attempts")).toBeVisible();
-  await expect(strip.getByText("per seed")).toBeVisible();
-  await expect(page.getByText(/^Stopped at step 500.000: eval F RMSE fell/).first()).toBeVisible();
-  await expect(page.locator("main canvas, main .vega-embed")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Continue training…" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Attempts" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Needs attention" })).toContainText(
+    /Stopped at step 500.000: eval F RMSE fell/,
+  );
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  const attempts = page.getByRole("region", { name: "Attempts" });
+  await expect(attempts.getByRole("button")).toHaveText(["e02", "e01"]);
   await shoot(page, "r-ov");
-  await page.getByRole("button", { name: "Open Metrics" }).click();
-  await expect(page.getByRole("tab", { name: "Metrics" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Open log" }).click();
+  await expect(page.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "stdout.log" })).toBeVisible();
 });
 
 test("Overview of an interrupted run: cause, supersession, Mark resolved and Undo", async ({
   page,
 }) => {
   await page.goto(INTERRUPTED);
-  const banner = page.getByRole("region", { name: "Interrupted, attempt e01" });
-  await expect(banner.getByText(/^Lost contact after step/)).toBeVisible();
-  await expect(
-    banner.getByText(/^Superseded: rerun 6853500 with the same parameters/),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Resume from step 70.000…$/ })).toBeVisible();
+  const open = page.getByRole("region", { name: "Needs attention" });
+  await expect(open).toContainText("Lost contact after step");
+  await expect(open).toContainText("Superseded: rerun 6853500 with the same parameters");
   await expect(page.getByRole("button", { name: "Open rerun 6853500" })).toBeVisible();
   await shoot(page, "r-int");
-  await page.getByRole("button", { name: "Mark resolved" }).click();
-  await expect(banner.getByText("Resolved by you, just now")).toBeVisible();
+  await open.getByRole("button", { name: "Mark resolved" }).click();
+  const resolved = page.getByRole("region", { name: "Resolved" });
+  await expect(resolved).toContainText("Resolved by you, just now");
   await shoot(page, "st-resolve2");
-  await banner.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("button", { name: "Mark resolved" })).toBeVisible();
+  await resolved.getByRole("button", { name: "Undo" }).click();
+  await expect(open.getByRole("button", { name: "Mark resolved" })).toBeVisible();
 });
 
 test("Overview of a failed, running and queued run", async ({ page }) => {
   await page.goto(FAILED);
-  await expect(page.getByRole("region", { name: "Failed, attempt e01" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Log tail" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Needs attention" })).toContainText(
+    "no exit recorded",
+  );
+  await expect(page.getByRole("region", { name: "Log" })).toContainText("teacher MD");
   await expect(page.getByRole("button", { name: "Open rerun 6835667–71" })).toBeVisible();
   await shoot(page, "r-fail");
 
-  await page.clock.install({ time: new Date("2026-12-17T11:50:00Z") });
   await page.goto(RUNNING);
-  await expect(
-    page.getByText(/^At step 455.001 of 500.000\. The stop rule is checked/),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancel run…" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await shoot(page, "r-run2");
-  await page.getByRole("button", { name: "Cancel run…" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Cancel e01?" });
   await dialog.getByRole("button", { name: "Keep running" }).click();
   await expect(dialog).toBeHidden();
-});
 
-test("Overview of a queued run says what it waits for", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-12-16T17:40:00Z") });
   await page.goto(QUEUED);
-  await expect(
-    page.getByText(/^Waiting for resources: the scheduler has not started any of the 5 jobs/),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Attempts" })).toContainText("e01");
+  await expect(page.getByText("Queued", { exact: true }).first()).toBeVisible();
   await shoot(page, "r-q2");
 });
 
-test("Metrics: train and eval on one panel per quantity, with axis toggles", async ({ page }) => {
+test("Metrics: train and eval share a chart; a run without metrics says where they come from", async ({
+  page,
+}) => {
   await page.goto(`${STOPPED}?tab=metrics`);
-  const force = page.getByRole("region", { name: "F RMSE (meV/Å)" });
-  await expect(force).toBeVisible();
-  await expect(force.getByText("train ± sd")).toBeVisible();
-  await expect(force.getByText("eval ± sd")).toBeVisible();
-  await expect(
-    page.getByRole("group", { name: "x axis" }).getByRole("button", { name: "Step" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await page
-    .getByRole("group", { name: "RMSE axis" })
-    .getByRole("button", { name: "Linear" })
-    .click();
+  await expect(page.getByRole("list", { name: "Series" }).getByRole("listitem")).toHaveText([
+    "train",
+    "eval",
+  ]);
+  const force = page.getByRole("region", { name: "F_RMSE (meV/Å)", exact: true });
+  await expect(force.locator("canvas.marks, svg.marks")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Step", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Time", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(force.locator("canvas.marks, svg.marks")).toBeVisible({ timeout: 20_000 });
   await shoot(page, "r-met");
-  // A run with no metric source says where metrics come from.
   await page.goto(`${FAILED}?tab=metrics`);
   await expect(page.getByRole("heading", { name: "No metrics for this run" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a reader…" })).toBeVisible();
   await shoot(page, "states-metrics-empty");
 });
 
-test("Parameters: baseline note, varies tags with their set, identity with copy", async ({
+test("Parameters: what this run set, who else used it, and what it left unset", async ({
   page,
 }) => {
   await page.goto(`${STOPPED}?tab=parameters`);
-  await expect(page.getByText(/^Same parameters as/)).toContainText("6843334 except the job id");
-  const params = page.getByRole("region", { name: "Parameters" });
-  await expect(params.getByText("varies")).toHaveCount(3);
-  await expect(params.getByText(/^of 100.000, 500.000, 2.000.000$/)).toBeVisible();
-  const identity = page.getByRole("region", { name: "Identity" });
-  for (const name of ["Run id", "Definition", "Experiment revision", "Created", "Inputs"])
-    await expect(identity.getByText(name, { exact: true })).toBeVisible();
-  await expect(identity.getByRole("button", { name: /copy/i })).toHaveCount(3);
+  const table = page.getByRole("table", { name: "Parameters" });
+  const step = table.getByRole("row", { name: /^min_step/ });
+  await expect(step.getByRole("cell")).toHaveText([
+    "min_step",
+    "500000",
+    "3",
+    /100000.*2000000/,
+    "",
+  ]);
+  await expect(table.locator("tbody tr")).toHaveCount(6);
+  await page.getByRole("button", { name: "Not set 5" }).click();
+  await expect(table.getByRole("row", { name: /^hardware/ })).toBeVisible();
+  await expect(step).toHaveCount(0);
   await shoot(page, "r-par");
 });
 
-test("Files: product first, the attempt's files, the log, an earlier attempt on demand", async ({
-  page,
-}) => {
+test("Files: the attempt's log opens first, and another attempt on demand", async ({ page }) => {
   await page.goto(`${STOPPED}?tab=files`);
-  const files = page.getByRole("navigation", { name: "Run files" });
-  await expect(files.getByText("Product", { exact: true })).toBeVisible();
-  await expect(files.getByText("peo_dp25_n4-teacher-md-and-training.png")).toBeVisible();
-  const attempt = files.getByRole("region", { name: "Attempt e02 files" });
-  await expect(attempt.getByRole("button")).toHaveCount(4);
-  await expect(attempt.getByRole("button").first()).toContainText("stdout.log");
+  const files = page.getByRole("tree", { name: "Files" });
+  await expect(files.getByRole("treeitem", { name: /^metrics\.mlp\.jsonl/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "stdout.log" })).toBeVisible();
   await expect(page.getByText(/not converged; last eval step 500000/)).toBeVisible();
   await shoot(page, "r-fil");
-  await files.getByRole("button", { name: "Show e01 files" }).click();
-  await expect(files.getByRole("region", { name: "Attempt e01 files" })).toBeVisible();
-  // Open log from Attempts lands on that attempt's log.
-  await page.getByRole("tab", { name: /^Attempts/ }).click();
-  await page.getByRole("button", { name: "Open log of e01" }).click();
-  await expect(page.getByText(/attempt e01$/)).toBeVisible();
+  const attempt = page.getByRole("combobox", { name: "Attempt" });
+  await expect(attempt).toHaveText("e02");
+  await attempt.click();
+  await page.getByRole("option", { name: "e01" }).click();
+  await expect(attempt).toHaveText("e01");
+  await expect(page.getByText(/not converged; last eval step 500000/)).toHaveCount(0);
 });
 
-test("Attempts: newest first with times and mode, and the state's action", async ({ page }) => {
+test("Attempts: newest first, what each started from, and its log", async ({ page }) => {
   await page.goto(`${STOPPED}?tab=attempts`);
-  await expect(page.getByRole("heading", { name: "2 attempts" })).toBeVisible();
-  const rows = page.getByRole("list", { name: "Attempts" }).getByRole("listitem");
-  await expect(rows.first()).toContainText("e02");
-  await expect(rows.first()).toContainText("mode resume");
-  await expect(rows.nth(1)).toContainText("mode initial");
-  await expect(page.getByRole("button", { name: "Continue training…" })).toBeVisible();
+  const rows = page.getByRole("table", { name: "Attempts" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(/e02.*Stopped.*e01/);
+  await expect(rows.nth(1)).toContainText(/e01.*Cancelled.*the beginning/);
+  await rows.nth(1).getByRole("button", { name: "e01" }).click();
   await shoot(page, "r-att");
+  await page.getByRole("region", { name: "e01" }).getByRole("button", { name: "Open log" }).click();
+  // The log it opens belongs to that attempt.
+  await expect(page.getByRole("combobox", { name: "Attempt" })).toHaveText("e01");
 });
 
 for (const [state, mode] of [
@@ -225,7 +207,7 @@ for (const [state, mode] of [
   test(`Resume dialog: ${state}`, async ({ page }) => {
     if (mode) await holdSubmit(page, mode);
     await page.goto(INTERRUPTED);
-    await page.getByRole("button", { name: /^Resume from step/ }).click();
+    await page.getByRole("button", { name: "Resume" }).click();
     const dialog = page.getByRole("alertdialog", { name: /^Resume from step 70.000\?$/ });
     await expect(dialog.getByText(/^molab submits a new attempt for/)).toBeVisible();
     await expect(dialog.getByText(/^Rerun 6853500 already reached step 100.000/)).toBeVisible();

@@ -6,7 +6,6 @@ import { cleanup } from "@testing-library/react";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
 
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import { MAX_LINES, MolqFileText, textLines } from "@/plugins/molq/MolqFileText";
 import { MolqRunView } from "@/plugins/molq/MolqRunView";
 import { molqExecutionKey } from "@/plugins/molq/queries";
 
@@ -66,63 +65,29 @@ const render = (record: Partial<ExecutionResponse> | null) => {
 };
 
 describe("MolqRunView", () => {
-  it("shows the job first: verdict, duration, lifetime and submission facts", () => {
+  it("shows where the job ran, how long it waited and ran, and its files", () => {
     const html = render({
       executor: {
         backend: "molq",
         cluster_name: "hpc-slurm",
         scheduler: "slurm",
         scheduler_job_id: "421337",
-        target: "hpc-slurm",
       },
     });
-    expect(html.container.textContent).toContain("Job 421337 on hpc-slurm");
-    expect(html.container.textContent).toContain("53 m");
-    expect(html.getByRole("region", { name: "Lifetime" })).toBeDefined();
-    expect(html.getByRole("region", { name: "Submission" })).toBeDefined();
-    // The files: the job, then the script before its stderr, with sizes.
-    expect((html.container.textContent ?? "").indexOf("Job 421337")).toBeLessThan(
-      (html.container.textContent ?? "").indexOf("jobs/train.sh"),
-    );
-    expect((html.container.textContent ?? "").indexOf("jobs/train.sh")).toBeLessThan(
-      (html.container.textContent ?? "").indexOf("jobs/train.err"),
-    );
-    expect(html.container.textContent).toContain("1.0 KB");
+    const text = html.container.textContent ?? "";
+    expect(text).toContain("Job 421337");
+    expect(text).toContain("hpc-slurm");
+    expect(text).toContain("Waited 3 m");
+    expect(text).toContain("Ran 53 m");
+    // No stdout of the job was kept, so there is no tab for it.
+    expect(html.getByRole("tab", { name: "Errors" })).toBeDefined();
+    expect(html.queryByRole("tab", { name: "Job output" })).toBeNull();
   });
 
-  it("says when the attempt did not run through Molq", () => {
+  it("says when the attempt has no job", () => {
     const html = render({ executor: { backend: "local" } });
-    expect(html.container.textContent).toContain("Not a Molq attempt");
-    expect(html.container.textContent).not.toContain("Lifetime");
-  });
-
-  it("is loading until the record arrives", () => {
-    expect(render(null).getByRole("status").getAttribute("aria-busy")).toBe("true");
-  });
-});
-
-describe("MolqFileText", () => {
-  it("numbers lines and marks error lines", () => {
-    const html = renderWorkbench(
-      <MolqFileText text={"step 1\nslurmstepd: error: task exited\n"} />,
-    );
-    expect(html.getAllByRole("listitem")).toHaveLength(2);
-    expect(html.getByRole("listitem", { name: "Line 2, error" }).textContent).toContain(
-      "slurmstepd: error",
-    );
-  });
-
-  it("shows the tail of a long file with its true line numbers", () => {
-    const text = Array.from({ length: MAX_LINES + 10 }, (_, i) => `line ${i + 1}`).join("\n");
-    const html = renderWorkbench(<MolqFileText text={text} />);
-    expect(html.container.textContent).toContain("Lines 1–10 are not shown");
-    expect(html.getByRole("listitem", { name: `Line ${MAX_LINES + 10}` })).toBeDefined();
-    expect(html.queryByRole("listitem", { name: "Line 10" })).toBeNull();
-  });
-
-  it("drops only the empty line after a final newline", () => {
-    expect(textLines("a\nb\n")).toEqual(["a", "b"]);
-    expect(textLines("a\n\n")).toEqual(["a", ""]);
+    expect(html.container.textContent).toContain("No job for this attempt");
+    expect(html.queryByRole("tab")).toBeNull();
   });
 });
 

@@ -62,7 +62,7 @@ describe("project knowledge relations", () => {
       ],
       edges: [link(goal, evidence), link(evidence, lesson)],
     };
-    const map = projectResearchMap(input, "", {});
+    const map = projectResearchMap(input, "");
     expect(map.nodes.map((node) => node.id)).toEqual([goal, evidence, lesson]);
     expect(map.edges.map(({ from, to }) => [from, to])).toEqual([
       [goal, evidence],
@@ -105,11 +105,8 @@ describe("project knowledge relations", () => {
       literature,
       note,
     ]);
-    const research = projectResearchMap(source, root, {
-      [hypothesis]: { verdict: "supported" },
-    });
+    const research = projectResearchMap(source, root);
     expect(research.nodes.map((node) => node.id)).toEqual(scope.nodes.map((node) => node.id));
-    expect(research.nodes.find((node) => node.id === hypothesis)?.state).toBe("supported");
     expect(research.edges).toHaveLength(4);
     expect(projectKnowledgeMap(source, "projects/empty").nodes).toEqual([]);
   });
@@ -131,7 +128,7 @@ describe("project knowledge relations", () => {
 describe("research map integration", () => {
   it("keeps the full preview references and every arrow on the canvas", () => {
     // The scoped map drops external references; the preview still lists them.
-    const map = projectResearchMap(graph, root, {});
+    const map = projectResearchMap(graph, root);
     expect(map.nodes.find((node) => node.id === plan)?.refs).toContainEqual({
       target: "https://example.org",
       role: "cites",

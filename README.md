@@ -171,11 +171,9 @@ The manual is kept in this repository and is built with Zensical from
 - [`tests`](tests): The Python test suite, one directory per layer
 - [`examples`](examples): Example scripts
 - [`docs`](docs): Sources of the manual, in English and Chinese
-- [`regressions`](regressions): Scripts that replay the expected output of
-  past refactoring steps through the public interface
 - [`scripts`](scripts): OpenAPI dumps, the partner-pin resolver and a scale
   benchmark
-- [`vendor`](vendor): Pinned archives of the MolCrafts user-interface packages
+- [`vendor`](vendor): The pinned archive of the MolCrafts user-interface conformance checker
 
 ## Contributing
 

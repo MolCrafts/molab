@@ -381,10 +381,6 @@ class TestRunStatusLabel:
         assert e02.finished_at is not None
         assert run.finished_at == e02.finished_at
 
-    def test_the_scalar_status_spelling_is_retired(self, run: Run) -> None:
-        with pytest.raises(AttributeError, match="status_summary"):
-            _ = run.status
-
     def test_no_attempt_reads_pending(self, run: Run) -> None:
         assert run.status_label == "pending"
         assert run.has_failures is False

@@ -7,12 +7,10 @@ import {
   formatDuration,
   formatJobRange,
   formatMetricName,
-  formatMetricTitle,
   formatNumber,
   formatQuantity,
   formatRelative,
   formatSignificant,
-  formatSize,
   formatSpread,
   formatStep,
   formatStepShort,
@@ -201,16 +199,6 @@ describe("metric names", () => {
     expect(formatQuantity("step")).toBe("step");
   });
 
-  it("titles a rate by what it measures, the per in its unit", () => {
-    expect(formatMetricTitle("speed/steps_per_s_per_seed", "steps/s")).toBe(
-      "train speed (steps/s per seed)",
-    );
-    expect(formatMetricTitle("speed/steps_per_s")).toBe("train speed (steps/s)");
-    expect(formatMetricTitle("md/steps_per_s", "steps/s")).toBe("md speed (steps/s)");
-    expect(formatMetricTitle("F_RMSE", "meV/Å")).toBe("F RMSE (meV/Å)");
-    expect(formatMetricTitle("ms_per_step/T250", "ms")).toBe("ms per step T250 (ms)");
-  });
-
   it("puts RMSE-like quantities on a log axis by default", () => {
     expect(["eval/F_RMSE", "train/E_RMSE_per_atom", "loss", "val_mae"].map(isLogByDefault)).toEqual(
       [true, true, true, true],
@@ -220,17 +208,6 @@ describe("metric names", () => {
       false,
       false,
     ]);
-  });
-});
-
-describe("formatSize", () => {
-  it("prints decimal units at three significant figures", () => {
-    expect(formatSize(879)).toBe("879 B");
-    expect(formatSize(1547)).toBe("1.55 kB");
-    expect(formatSize(62_265)).toBe("62.3 kB");
-    expect(formatSize(622_820)).toBe("623 kB");
-    expect(formatSize(999_999)).toBe("1 MB");
-    expect(formatSize(null)).toBe("");
   });
 });
 

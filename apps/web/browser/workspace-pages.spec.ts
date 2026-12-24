@@ -5,23 +5,24 @@ import { accessibilityViolations } from "./axe";
 const runRows = async (page: Page) => {
   const table = page.getByRole("table", { name: "Runs" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
-  const experimentColumn = await table
-    .getByRole("columnheader")
-    .evaluateAll((headers) => headers.findIndex((header) => header.textContent === "Experiment"));
+  const heads = await table.getByRole("columnheader").allTextContents();
+  // Two projects can each have an experiment of one name.
+  const scope = [heads.indexOf("Experiment"), heads.indexOf("Project")];
   return table.locator("tbody tr").evaluateAll(
-    (rows, column) =>
-      rows.map((row) => ({
-        label: row.getAttribute("aria-label") ?? "",
-        experiment: row.children[column]?.textContent ?? "",
+    (rows, columns) =>
+      rows.map((row, index) => ({
+        index,
+        experiment: columns.map((column) => row.children[column]?.textContent).join(" / "),
       })),
-    experimentColumn,
+    scope,
   );
 };
 
-const tick = (page: Page, rowLabel: string) =>
+const tick = (page: Page, index: number) =>
   page
     .getByRole("table", { name: "Runs" })
-    .getByRole("row", { name: rowLabel, exact: true })
+    .locator("tbody tr")
+    .nth(index)
     .getByRole("checkbox")
     .check();
 
@@ -35,86 +36,66 @@ test.describe("Workspace › Runs (Figma 207:2187)", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900);
   });
 
-  test("facets, filter, count and the columns the frame names", async ({ page }) => {
+  test("facets, filter and the columns the page names", async ({ page }) => {
     await page.goto("/runs");
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(
-      /^Workspace.*Runs$/,
-    );
-    for (const facet of ["Project", "Status", "Experiment", "Finished"])
+    await expect(page.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+    for (const facet of ["Project", "Status", "Experiment"])
       await expect(page.getByRole("region", { name: facet })).toBeVisible();
-    // Every state, in the canonical order, even at 0.
-    const status = page.getByRole("region", { name: "Status" });
-    await expect(status.getByRole("checkbox")).toHaveCount(7);
-    await expect(status.getByRole("checkbox").first()).toHaveAccessibleName("Running");
-    await expect(page.getByRole("radio", { name: "Any time" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Last 24 hours" })).toBeVisible();
-    await expect(page.getByRole("searchbox", { name: "Filter runs" })).toHaveAttribute(
-      "placeholder",
-      /^Filter, e\.g\./,
-    );
-    await expect(page.getByText(/^\d+ runs?$/)).toBeVisible();
     const table = page.getByRole("table", { name: "Runs" });
     await expect(table.getByRole("columnheader")).toHaveText([
       "",
       "Run",
+      "Status",
       "Experiment",
+      "Project",
       "Attempts",
       "Duration",
-      /^Finished/,
-      "Actions",
+      "Started",
+      "",
     ]);
-    await expect(table.getByRole("columnheader", { name: /^Finished/ })).toHaveAttribute(
-      "aria-sort",
-      "descending",
-    );
+    const all = await table.locator("tbody tr").count();
+    await page.getByRole("searchbox", { name: "Filter runs" }).fill("Catalyst");
+    await page.getByRole("searchbox", { name: "Filter runs" }).press("Enter");
+    await expect.poll(() => table.locator("tbody tr").count()).toBeLessThan(all);
     await page.getByRole("button", { name: "Columns" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Target" }).click();
     await page.keyboard.press("Escape");
     await expect(table.getByRole("columnheader", { name: "Target" })).toBeVisible();
   });
 
-  test("Compare N in Metrics opens one experiment's Metrics", async ({ page }) => {
-    await page.goto("/runs");
+  test("ticked runs of one experiment open its Metrics", async ({ page }) => {
+    // Few enough rows that none scrolls below the fixed header, where contrast cannot be read.
+    await page.goto("/runs?q=AlphaFold%20Baseline");
     const rows = await runRows(page);
-    const experiment = rows.find(
-      (row) => rows.filter((other) => other.experiment === row.experiment).length >= 2,
-    )?.experiment;
-    expect(experiment).toBeTruthy();
-    const pair = rows.filter((row) => row.experiment === experiment).slice(0, 2);
-    for (const row of pair) await tick(page, row.label);
+    expect(rows).toHaveLength(4);
+    for (const row of rows.slice(0, 2)) await tick(page, row.index);
     await expect(page.getByText("2 selected")).toBeVisible();
-    await expect(
-      page.getByText(`Both from ${experiment}; Compare opens its Metrics tab`),
-    ).toBeVisible();
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
       expect(await accessibilityViolations(page)).toEqual([]);
     }
-    await page.getByRole("button", { name: "Compare 2 in Metrics" }).click();
+    await page.getByRole("button", { name: "Open in Metrics" }).click();
     await expect(page).toHaveURL(/\/experiments\/[^/]+\/metrics\?compare=[^&]+(%2C|,)/);
   });
 
-  test("Runs · Compare across experiments is disabled with its reason", async ({ page }) => {
+  test("runs of two experiments cannot open in Metrics together", async ({ page }) => {
     await page.goto("/runs");
     const rows = await runRows(page);
-    const first = rows[0];
-    const other = rows.find((row) => row.experiment !== first.experiment);
+    const other = rows.find((row) => row.experiment !== rows[0].experiment);
     expect(other).toBeTruthy();
-    await tick(page, first.label);
-    await tick(page, other?.label ?? "");
-    const compare = page.getByRole("button", { name: "Compare 2 in Metrics" });
-    await expect(compare).toBeDisabled();
-    await expect(page.getByText(/Keep runs from one experiment\.$/).first()).toBeVisible();
-    await page.getByRole("button", { name: "Clear selection" }).click();
+    await tick(page, rows[0].index);
+    await tick(page, other?.index ?? 0);
+    await expect(page.getByRole("button", { name: "Open in Metrics" })).toBeDisabled();
+    await page.getByRole("button", { name: "2 selected" }).click();
     await expect(page.getByText("2 selected")).toHaveCount(0);
   });
 
   test("a row's ⋯ menu", async ({ page }) => {
     await page.goto("/runs");
-    const [row] = await runRows(page);
-    const tableRow = page.getByRole("row", { name: row.label, exact: true });
-    await tableRow.hover();
-    await tableRow.getByRole("button", { name: /^Actions for / }).click();
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "Open run",
       "Open in Metrics",
@@ -124,7 +105,7 @@ test.describe("Workspace › Runs (Figma 207:2187)", () => {
     ]);
   });
 
-  test("Runs · loading keeps the header and columns while rows load", async ({ page }) => {
+  test("Runs · while rows load the page does not say there are none", async ({ page }) => {
     // Hold the workspace runs request until the test lets it through.
     await page.addInitScript(() => {
       const fetch = window.fetch.bind(window);
@@ -140,13 +121,10 @@ test.describe("Workspace › Runs (Figma 207:2187)", () => {
       };
     });
     await page.goto("/runs");
-    const table = page.getByRole("table", { name: "Runs" });
-    await expect(table).toHaveAttribute("aria-busy", "true");
-    await expect(table.getByRole("columnheader", { name: "Run", exact: true })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /^Finished/ })).toBeVisible();
-    await expect(page.locator(".fui-Spinner")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^No run/ })).toHaveCount(0);
     await page.evaluate(() => (window as unknown as { releaseRuns: () => void }).releaseRuns());
-    await expect(table).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.getByRole("table", { name: "Runs" })).toBeVisible();
   });
 });
 

@@ -1,127 +1,116 @@
-import { Badge, Button, mergeClasses, Subtitle2, Tooltip } from "@fluentui/react-components";
-import { DismissRegular } from "@fluentui/react-icons";
+import { Badge, Button, Link, makeStyles, tokens } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
+import type { JSX } from "react";
 import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGraphResponse";
+import { DetailPane, Muted, PaneSection } from "@/app/components/entity/view";
+import { ui } from "@/lib/ui-tokens";
 import type { auditKnowledge } from "./knowledge-audit";
-import { useResearchStyles } from "./researchStyles";
 
-/** Original Tack floating inspector; each review opens the existing document. */
+const SEVERITY = {
+  error: { color: "danger", label: "Broken reference" },
+  review: { color: "warning", label: "Review" },
+  info: { color: "informative", label: "Not yet checked" },
+} as const;
+
+const useStyles = makeStyles({
+  body: { display: "grid", rowGap: tokens.spacingVerticalM, alignContent: "start" },
+  list: {
+    display: "grid",
+    rowGap: tokens.spacingVerticalM,
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+  },
+  issue: { display: "grid", rowGap: tokens.spacingVerticalXXS, justifyItems: "start" },
+  line: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+  },
+  path: { overflowWrap: "anywhere" },
+});
+
+/** The evidence check under the map: each line leads to the document it is about. */
 export function KnowledgeAudit({
   result,
   graph,
   onSelect,
   onClose,
-  loading = false,
-  errors = [],
+  loading,
+  errors,
   onRetry,
 }: {
   result: ReturnType<typeof auditKnowledge>;
   graph: KnowledgeGraphResponse;
   onSelect: (path: string) => void;
   onClose: () => void;
-  loading?: boolean;
-  errors?: readonly { path: string; error: string }[];
-  onRetry?: () => void;
-}) {
-  const mapStyles = useResearchStyles();
-
-  const labels = new Map(graph.nodes.map((node) => [node.relPath, node.title || node.name]));
-  const tones = { error: "danger", review: "warning", info: "informative" } as const;
-  const severityLabels = { error: "Broken reference", review: "Review", info: "Not yet checked" };
+  loading: boolean;
+  errors: readonly { path: string; error: string }[];
+  onRetry: () => void;
+}): JSX.Element {
+  const styles = useStyles();
+  const titles = new Map(graph.nodes.map((node) => [node.relPath, node.title || node.name]));
+  const document = (path: string): JSX.Element => (
+    <Link as="button" key={path} onClick={() => onSelect(path)}>
+      {titles.get(path) ?? path}
+    </Link>
+  );
+  const clean =
+    !loading &&
+    errors.length === 0 &&
+    result.uncheckedHypotheses.length === 0 &&
+    result.issues.length === 0;
   return (
-    <section
-      className={mergeClasses(mapStyles.card, mapStyles.panel, mapStyles.panelWide)}
-      aria-label="Evidence audit"
+    <DetailPane
+      title="Evidence check"
+      aside={loading && <Muted>Checking source records…</Muted>}
+      onClose={onClose}
+      height={ui.bottomPane.short}
     >
-      <div className={mapStyles.row}>
-        <Badge appearance="tint" color="informative">
-          Evidence audit
-        </Badge>
-        <span className={mapStyles.grow} />
-        <Tooltip content="Close evidence audit" relationship="label">
-          <Button
-            type="button"
-            appearance="subtle"
-            aria-label="Close evidence audit"
-            onClick={onClose}
-            icon={<DismissRegular />}
-          />
-        </Tooltip>
+      <div className={styles.body}>
+        {clean && <span>No issues found in the declared links.</span>}
+        {errors.length > 0 && (
+          <PaneSection
+            title="Sources not checked"
+            controls={
+              <Button size="small" onClick={onRetry}>
+                Retry
+              </Button>
+            }
+          >
+            {errors.map(({ path, error }) => (
+              <div key={path}>
+                {document(path)}
+                <ErrorBar sentence="Could not read the document." detail={error} />
+              </div>
+            ))}
+          </PaneSection>
+        )}
+        {result.issues.length > 0 && (
+          <ul className={styles.list}>
+            {result.issues.map((issue) => (
+              <li key={issue.id} className={styles.issue}>
+                <span className={styles.line}>
+                  <Badge appearance="tint" color={SEVERITY[issue.severity].color}>
+                    {SEVERITY[issue.severity].label}
+                  </Badge>
+                  {document(issue.document)}
+                  <span>{issue.title}</span>
+                </span>
+                <Muted>{issue.detail}</Muted>
+                {issue.target && <Muted className={styles.path}>{issue.target}</Muted>}
+                <span className={styles.line}>{issue.related.map(document)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {result.uncheckedHypotheses.length > 0 && (
+          <PaneSection title="Verdicts not yet checked">
+            <span className={styles.line}>{result.uncheckedHypotheses.map(document)}</span>
+          </PaneSection>
+        )}
       </div>
-      <h2 className={mapStyles.serif}>Check the evidence</h2>
-      <p className={mapStyles.muted}>
-        Review declared sources, counter-evidence and replaced conclusions. Verdicts stay as
-        recorded.
-      </p>
-      <div className={mergeClasses(mapStyles.row, mapStyles.wrap)}>
-        {(["error", "review", "info"] as const).map((severity) => (
-          <Badge appearance="tint" key={severity} color={tones[severity]}>
-            {result.issues.filter((issue) => issue.severity === severity).length}{" "}
-            {severityLabels[severity].toLowerCase()}
-          </Badge>
-        ))}
-      </div>
-      {loading && (
-        <p className={mapStyles.muted} role="status">
-          Checking source records…
-        </p>
-      )}
-      {errors.length > 0 && (
-        <section className={mapStyles.section} aria-label="Sources not checked">
-          <h3 className={mapStyles.eyebrow}>Sources not checked · {errors.length}</h3>
-          {errors.map(({ path, error }) => (
-            <div key={path}>
-              <Button type="button" appearance="transparent" onClick={() => onSelect(path)}>
-                {labels.get(path) ?? path} ›
-              </Button>
-              <ErrorBar sentence="Could not load the knowledge audit." detail={error} />
-            </div>
-          ))}
-          {onRetry && <Button onClick={onRetry}>Retry source checks</Button>}
-        </section>
-      )}
-      {!loading &&
-        errors.length === 0 &&
-        result.uncheckedHypotheses.length === 0 &&
-        result.issues.length === 0 && <p>No issues found in the checked relations.</p>}
-      {result.issues.map((issue) => (
-        <section className={mapStyles.section} key={issue.id} aria-label={issue.title}>
-          <Badge appearance="tint" color={tones[issue.severity]}>
-            {severityLabels[issue.severity]}
-          </Badge>
-          <Subtitle2 as="h3">{issue.title}</Subtitle2>
-          <Button type="button" appearance="transparent" onClick={() => onSelect(issue.document)}>
-            {labels.get(issue.document) ?? issue.document} ›
-          </Button>
-          <p>{issue.detail}</p>
-          {issue.target && <p className={mapStyles.path}>{issue.target}</p>}
-          {issue.related.map((path) => (
-            <div className={mapStyles.kv} key={path}>
-              <Button type="button" appearance="transparent" onClick={() => onSelect(path)}>
-                {labels.get(path) ?? path} ›
-              </Button>
-            </div>
-          ))}
-          <Button onClick={() => onSelect(issue.document)}>Inspect document</Button>
-        </section>
-      ))}
-      {result.uncheckedHypotheses.length > 0 && (
-        <section className={mapStyles.section} aria-label="Hypotheses not yet checked">
-          <h3 className={mapStyles.eyebrow}>
-            Verdicts not yet checked · {result.uncheckedHypotheses.length}
-          </h3>
-          <p className={mapStyles.muted}>
-            Load the hypotheses to compare their recorded verdicts with evidence.
-          </p>
-          {result.uncheckedHypotheses.map((path) => (
-            <div className={mapStyles.kv} key={path}>
-              <Button type="button" appearance="transparent" onClick={() => onSelect(path)}>
-                {labels.get(path) ?? path} ›
-              </Button>
-            </div>
-          ))}
-        </section>
-      )}
-    </section>
+    </DetailPane>
   );
 }

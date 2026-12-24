@@ -12,7 +12,7 @@ import { DocumentRegular } from "@fluentui/react-icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { ProductMark } from "@/app/shell/ProductMark";
-import { WorkflowPreview } from "@/components/workflow";
+import { WorkflowPreview } from "./WorkflowPreview";
 import { useDocumentTheme } from "@/lib/document-theme";
 import { dark, light } from "../../web/src/lib/brand";
 import "@/styles/document.css";

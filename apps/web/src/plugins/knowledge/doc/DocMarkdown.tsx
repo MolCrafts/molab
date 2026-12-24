@@ -3,7 +3,7 @@ import { ui } from "@/lib/ui-tokens";
 
 /**
  * One markdown block of a knowledge page (L10), in the MkDocs reading style:
- * h2 22px regular with ¶ on hover, h3 16px semibold, body 15px, accent list
+ * h2 20px and h3 16px semibold with ¶ on hover, body 15px, accent list
  * bullets, GFM task boxes that toggle their line, `molab:` links as chips,
  * document-relative images as captioned figures.
  *
@@ -44,34 +44,34 @@ const useLayoutStyles = makeStyles({
   h2: {
     marginTop: tokens.spacingVerticalXXL,
     marginBottom: tokens.spacingVerticalS,
-    fontSize: tokens.fontSizeBase600,
-    lineHeight: tokens.lineHeightBase600,
-    fontWeight: tokens.fontWeightRegular,
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
   },
   docMarkdownH2: {
-    marginTop: tokens.spacingVerticalXXXL,
+    marginTop: tokens.spacingVerticalXXL,
     marginBottom: tokens.spacingVerticalM,
     scrollMarginTop: ui.row.compact,
-    fontSize: tokens.fontSizeBase600,
-    lineHeight: tokens.lineHeightBase600,
-    fontWeight: tokens.fontWeightRegular,
+    fontSize: tokens.fontSizeBase500,
+    lineHeight: tokens.lineHeightBase500,
+    fontWeight: tokens.fontWeightSemibold,
     "&:first-child": {
       marginTop: "0",
     },
   },
   h3: {
-    marginTop: tokens.spacingVerticalXXL,
+    marginTop: tokens.spacingVerticalXL,
     marginBottom: tokens.spacingVerticalS,
     scrollMarginTop: ui.row.compact,
-    fontSize: tokens.fontSizeBase500,
-    lineHeight: tokens.lineHeightBase500,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
     fontWeight: tokens.fontWeightSemibold,
   },
   h4: {
     marginTop: tokens.spacingVerticalL,
     marginBottom: tokens.spacingVerticalXS,
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
     fontWeight: tokens.fontWeightSemibold,
   },
   p: {

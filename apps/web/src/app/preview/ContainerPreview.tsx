@@ -201,10 +201,7 @@ export const ContainerPreview = ({
       {loaded ? (
         <>
           <div className={layoutStyles.content}>
-            <StatusBar
-              group={{ id: target.kind, label: title, counts }}
-              label={`Runs of ${title} by state`}
-            />
+            <StatusBar group={{ label: title, counts }} label={`Runs of ${title} by state`} />
           </div>
           <StatusWords counts={counts} />
           <PreviewSubhead>Latest</PreviewSubhead>

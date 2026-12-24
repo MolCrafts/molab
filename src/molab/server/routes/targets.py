@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from molab.workspace import ComputeTarget, Workspace
 from molab.workspace.targets import effective_targets, to_filesystem
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..schemas import (
     TargetCreateRequest,
     TargetListResponse,

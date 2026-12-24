@@ -93,7 +93,7 @@ test("C8.2 the side bar resizes by keyboard and restores after reload", async ({
 
 test("C8.3 cancelling a destructive confirmation returns focus to Cancel run", async ({ page }) => {
   await page.goto("/projects/protein-folding/experiments/exp-001/runs/run-002");
-  const stop = page.getByRole("button", { name: "Cancel run…" });
+  const stop = page.getByRole("button", { name: "Cancel", exact: true });
   await stop.press("Enter");
   const dialog = page.getByRole("alertdialog", { name: /^Cancel / });
   await expect(dialog).toBeVisible();
@@ -162,10 +162,9 @@ test("L06 L00 unsaved edits stay open behind another editor, and closing their t
 }) => {
   await page.goto("/projects/protein-folding/experiments/exp-001/workflow");
   const editors = page.getByRole("region", { name: "Open editors" });
-  await page
-    .getByRole("toolbar", { name: "Workflow" })
-    .getByRole("button", { name: "Source", exact: true })
-    .click();
+  const workflow = page.getByRole("toolbar", { name: "Workflow" });
+  await workflow.getByRole("button", { name: "Edit", exact: true }).click();
+  await workflow.getByRole("button", { name: "Source", exact: true }).click();
   const source = editors.getByRole("textbox", { name: "Editor content" });
   await source.focus();
   await source.press("Control+Home");
@@ -211,10 +210,9 @@ test("L00 L06 ⌘S saves only the editor in front, and an edit keeps its preview
     editors.getByRole("tab", { name: "AlphaFold Baseline, preview", exact: true }),
   ).toBeVisible();
   await editors.getByRole("tab", { name: /^Workflow/ }).click();
-  await page
-    .getByRole("toolbar", { name: "Workflow" })
-    .getByRole("button", { name: "Source", exact: true })
-    .click();
+  const workflow = page.getByRole("toolbar", { name: "Workflow" });
+  await workflow.getByRole("button", { name: "Edit", exact: true }).click();
+  await workflow.getByRole("button", { name: "Source", exact: true }).click();
   const source = editors.getByRole("textbox", { name: "Editor content" });
   await source.focus();
   await source.press("ControlOrMeta+Home");

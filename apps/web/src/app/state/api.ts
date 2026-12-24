@@ -1,12 +1,12 @@
+import type { ExperimentResponse } from "@/api/generated/models/ExperimentResponse";
 import type { ManagedAssetResponse } from "@/api/generated/models/ManagedAssetResponse";
+import type { ProjectResponse } from "@/api/generated/models/ProjectResponse";
+import type { RunResponse } from "@/api/generated/models/RunResponse";
 import type { WorkspaceFileNode, WorkspaceFilesResponse } from "@/api/workspace";
 import { withRunTitles } from "@/app/runs/runTitle";
-import { isActiveStatus, latestStatus, type StatusBearer } from "@/app/status/vocabulary";
+import { latestStatus, type StatusBearer } from "@/app/status/vocabulary";
 import type {
   ApiAssetResponse,
-  ApiExperimentResponse,
-  ApiProjectResponse,
-  ApiRunResponse,
   AssetOrigin,
   AssetSummary,
   ExecutionRecordSummary,
@@ -41,7 +41,7 @@ export const buildEmptySnapshot = (): WorkspaceSnapshot => {
 };
 
 export const mapProjects = (
-  projects: ApiProjectResponse[],
+  projects: ProjectResponse[],
   workspaceKey?: string,
 ): ProjectSummary[] => {
   return projects.map((project) => ({
@@ -91,7 +91,7 @@ export const splitExperimentWorkflowField = (
 
 export const mapExperiments = (
   projectId: string,
-  experiments: ApiExperimentResponse[],
+  experiments: ExperimentResponse[],
   workspaceKey?: string,
 ): ExperimentSummary[] => {
   return experiments.map((experiment) => {
@@ -125,7 +125,7 @@ export const experimentWorkflowLabel = (
 
 /** One attempt record of the run API as the web app holds it. */
 export const executionSummary = (
-  rec: NonNullable<ApiRunResponse["executions"]>[number],
+  rec: NonNullable<RunResponse["executions"]>[number],
 ): ExecutionRecordSummary => ({
   executionId: rec.id,
   mode: rec.mode,
@@ -145,7 +145,7 @@ export const executionSummary = (
 export const mapRuns = (
   projectId: string,
   experimentId: string,
-  runs: ApiRunResponse[],
+  runs: RunResponse[],
   workspaceKey?: string,
 ): RunSummary[] => {
   // A run reads as its latest attempt (the server's `status_label`): a later
@@ -157,21 +157,7 @@ export const mapRuns = (
   };
 
   const mapped = runs.map((run): RunSummary => {
-    const executions =
-      run.executions ??
-      (run.executionHistory ?? []).map((item) => ({
-        id: item.executionId,
-        runId: run.id,
-        mode: "initial",
-        status: item.status,
-        createdAt: item.startedAt,
-        startedAt: item.startedAt,
-        finishedAt: item.finishedAt,
-        basedOnExecutionId: null,
-        executor: item.schedulerJobId ? { scheduler_job_id: item.schedulerJobId } : {},
-        environment: {},
-        error: null,
-      }));
+    const executions = run.executions ?? [];
     const status = mapStatus(executions);
     const firstStarted = executions.find((item) => item.startedAt)?.startedAt ?? null;
     const terminalErrors = executions.filter((item) => item.error);
@@ -183,38 +169,25 @@ export const mapRuns = (
       name: run.name,
       path: run.path,
       status,
-      summary: run.statusSummary?.notStarted
+      summary: run.statusSummary.notStarted
         ? "Not executed"
-        : `${run.statusSummary?.total ?? executions.length} execution${(run.statusSummary?.total ?? executions.length) === 1 ? "" : "s"}`,
+        : `${run.statusSummary.total} execution${run.statusSummary.total === 1 ? "" : "s"}`,
       updatedAt: run.finished ?? run.created,
       createdAt: run.created,
       projectId: run.projectId || projectId,
       experimentId: run.experimentId || experimentId,
-      definitionHash: run.definitionHash ?? "",
-      experimentRevisionId: run.experimentRevisionId ?? "",
+      definitionHash: run.definitionHash,
+      experimentRevisionId: run.experimentRevisionId,
       inputs: run.inputs ?? [],
-      statusSummary: run.statusSummary ?? {
-        total: executions.length,
-        active: executions.filter((item) => isActiveStatus(item.status)).length,
-        notStarted: executions.length === 0,
-        byStatus: Object.fromEntries(
-          [...new Set(executions.map((item) => item.status))].map((value) => [
-            value,
-            executions.filter((item) => item.status === value).length,
-          ]),
-        ),
-      },
+      statusSummary: run.statusSummary,
       parameters: (run.parameters ?? {}) as Record<string, unknown>,
       workflowSource: run.workflowSource ?? run.workflow?.source ?? null,
       workflowSnapshot: run.workflow ?? null,
       startedAt: firstStarted,
       finishedAt: run.finished ?? null,
       executionHistory: executions.map(executionSummary),
-      errorMessage:
-        lastError && typeof lastError.message === "string"
-          ? lastError.message
-          : (run.error?.message ?? null),
-      ...(run.ref ? { ref: run.ref } : {}),
+      errorMessage: lastError && typeof lastError.message === "string" ? lastError.message : null,
+      ref: run.ref,
       ...(workspaceKey ? { workspaceKey } : {}),
       attention: run.attention ?? null,
       resolution: run.resolution ?? null,
@@ -312,7 +285,7 @@ export const mapAssets = (
 
 export const mapWorkflows = (
   experiments: ExperimentSummary[],
-  rawExperiments: ApiExperimentResponse[],
+  rawExperiments: ExperimentResponse[],
 ): WorkflowSummary[] => {
   const experimentById = new Map(rawExperiments.map((experiment) => [experiment.id, experiment]));
   return experiments.map((experiment) => {

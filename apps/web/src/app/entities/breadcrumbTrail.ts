@@ -1,13 +1,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Breadcrumb trail (L00) — where the active editor sits: project › experiment ›
-// run › attempt for the hierarchy, section › entity for everything else. Each
+// run for the hierarchy, section › entity for everything else. Each
 // segment carries its kind so the row can draw the entity's icon, and every
 // ancestor routes through the single ``entityPath`` URL builder. A section
 // page (Dashboard, Runs, Settings…) is one segment: that section's name.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { entityMeta } from "@/app/entities/kinds";
-import { entityPath, runPath } from "@/app/entities/paths";
+import { entityPath } from "@/app/entities/paths";
 import { listAllNavigationContributions } from "@/app/navigation/sections";
 import { runLabel } from "@/app/runs/runTitle";
 import type { BreadcrumbItem, LeftPanelView, Selection, WorkspaceSnapshot } from "@/app/types";
@@ -32,38 +32,6 @@ const runChain = (runId: string, snapshot: TrailSnapshot, linkRun: boolean): Bre
     ...(project ? [item("project", project.name, link("project", project.id))] : []),
     ...(experiment ? [item("experiment", experiment.name, link("experiment", experiment.id))] : []),
     item("run", runLabel(run), linkRun ? link("run", run.id) : undefined),
-  ];
-};
-
-/** Order in the run's history, then the mode when the record has one: `#2 · resume`. */
-const attemptLabel = (
-  history: ReadonlyArray<{ executionId: string; mode?: string }>,
-  shown: { executionId: string; mode?: string },
-): string => {
-  const index = history.findIndex((execution) => execution.executionId === shown.executionId);
-  const order = index >= 0 ? index + 1 : history.length;
-  const mode = shown.mode?.trim() ?? "";
-  return mode ? `#${order} · ${mode}` : `#${order}`;
-};
-
-/** The attempt the run page shows (its `?attempt=`, else the latest); it opens the Attempts view. */
-const shownAttempt = (
-  runId: string,
-  attemptId: string | undefined,
-  snapshot: TrailSnapshot,
-): BreadcrumbItem[] => {
-  const run = snapshot.runs.find((candidate) => candidate.id === runId);
-  const history = run?.executionHistory ?? [];
-  const shown = history.find((execution) => execution.executionId === attemptId);
-  if (!run || !shown) return [];
-  return [
-    item(
-      "attempt",
-      attemptLabel(history, shown),
-      runPath(run.projectId, run.experimentId, run.id, "attempts", {
-        attempt: attemptId ? shown.executionId : null,
-      }),
-    ),
   ];
 };
 
@@ -113,7 +81,6 @@ const sectionTrail = (
 
   switch (selection.objectType) {
     case "project": {
-      if (selection.pluginView === "relations") return [];
       const project = snapshot.projects.find((p) => p.id === selection.objectId);
       return [item("project", project?.name ?? selection.objectId)];
     }
@@ -137,10 +104,7 @@ const sectionTrail = (
       ];
     }
     case "run":
-      return [
-        ...runChain(selection.objectId, snapshot, true),
-        ...shownAttempt(selection.objectId, selection.attemptId, snapshot),
-      ];
+      return runChain(selection.objectId, snapshot, false);
     case "task":
       return [...runChain(selection.runId, snapshot, true), item("task", selection.taskId)];
     case "workflow": {

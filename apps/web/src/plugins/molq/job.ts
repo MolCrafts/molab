@@ -1,31 +1,67 @@
-import { plot } from "@/lib/chart-tokens";
 /**
  * What the Molq run view reads off one attempt (L14): its scheduler files, the
- * job's name, its submission facts and its lifetime. Pure, so the view only
+ * job's name, its submission facts and its times. Pure, so the view only
  * paints. Every value comes from the execution record; nothing is invented.
  */
 
 import type { AttemptFile, FileTypeMatcher } from "@molcrafts/molab-plugin";
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import { formatClock, formatDate, formatDateTime, parseInstant } from "@/lib/format";
+import { parseInstant } from "@/lib/format";
 
 /**
- * Scheduler evidence, flat under the attempt's `jobs/` (`execution_dirs.JOBS`):
- * the submit script, its stdout and its stderr. Only a scheduler submission
- * writes them, so the view exists exactly for the attempts that have them.
+ * Scheduler evidence under the attempt's `jobs/`: the files molq keeps per job
+ * (`jobs/.molq/jobs/<id>/`), and the flat copies a reaped attempt has.
  */
 export const SCHEDULER_FILES: FileTypeMatcher = {
-  patterns: ["jobs/*.sh", "jobs/*.out", "jobs/*.err"],
+  patterns: [
+    "jobs/*.sh",
+    "jobs/*.out",
+    "jobs/*.err",
+    "jobs/.molq/jobs/*/launch",
+    "jobs/.molq/jobs/*/stdout",
+    "jobs/.molq/jobs/*/stderr",
+  ],
 };
 
-const FILE_ORDER = [".sh", ".out", ".err"];
+export type JobPart = "launch" | "output" | "errors";
+
+const PARTS: readonly { part: JobPart; ending: RegExp }[] = [
+  { part: "launch", ending: /(\.sh|\/launch)$/ },
+  { part: "output", ending: /(\.out|\/stdout)$/ },
+  { part: "errors", ending: /(\.err|\/stderr)$/ },
+];
+
+/** Which job a scheduler file belongs to, and what it holds. */
+const jobFileOf = (path: string): { job: string; order: number } => {
+  const order = PARTS.findIndex(({ ending }) => ending.test(path));
+  const ending = PARTS[order]?.ending;
+  return { job: (ending ? path.replace(ending, "") : path).split("/").pop() ?? path, order };
+};
 
 /** The scheduler files, a job's script, stdout and stderr together. */
-export const sortSchedulerFiles = (files: readonly AttemptFile[]): AttemptFile[] => {
-  const stem = (path: string): string => path.replace(/\.[^.]+$/, "");
-  const rank = (path: string): number => FILE_ORDER.findIndex((ext) => path.endsWith(ext));
-  return [...files].sort(
-    (a, b) => stem(a.relPath).localeCompare(stem(b.relPath)) || rank(a.relPath) - rank(b.relPath),
+export const sortSchedulerFiles = (files: readonly AttemptFile[]): AttemptFile[] =>
+  [...files].sort((a, b) => {
+    const [left, right] = [jobFileOf(a.relPath), jobFileOf(b.relPath)];
+    return left.job.localeCompare(right.job) || left.order - right.order;
+  });
+
+/** The files of the attempt's job: the recorded id's, else the last job's. */
+export const jobFiles = (
+  files: readonly AttemptFile[],
+  jobId: string | undefined,
+): Partial<Record<JobPart, string>> => {
+  const sorted = sortSchedulerFiles(files).map(({ relPath }) => ({
+    relPath,
+    ...jobFileOf(relPath),
+  }));
+  const job = sorted.some((file) => file.job === jobId) ? jobId : sorted.at(-1)?.job;
+  return Object.fromEntries(
+    sorted
+      .filter((file) => file.job === job)
+      .flatMap(({ relPath, order }) => {
+        const part = PARTS[order]?.part;
+        return part ? [[part, relPath] as const] : [];
+      }),
   );
 };
 
@@ -40,120 +76,26 @@ export const executorText = (record: ExecutionResponse | undefined): Record<stri
 export const isMolqExecutor = (executor: Record<string, string>): boolean =>
   executor.backend === "molq";
 
-/** "Job 421337" — the scheduler's id first, molq's own when that is all there is. */
-export const jobLabel = (executor: Record<string, string>): string => {
-  const id = executor.scheduler_job_id ?? executor.job_id;
-  return id ? `Job ${id}` : "Job";
+/** The scheduler's id first, molq's own when that is all there is. */
+export const jobId = (executor: Record<string, string>): string | undefined =>
+  executor.scheduler_job_id ?? executor.job_id;
+
+/** Where it ran: the cluster, else the target it was submitted to. */
+export const jobPlace = (executor: Record<string, string>): string | undefined =>
+  executor.cluster_name ?? executor.target;
+
+const secondsBetween = (
+  from: string | null | undefined,
+  to: string | null | undefined,
+): number | null => {
+  const [start, end] = [parseInstant(from), parseInstant(to)];
+  return start !== null && end !== null && end >= start ? (end - start) / 1000 : null;
 };
 
-/** "Job 421337 on hpc-slurm" — where it ran is the target, else the cluster. */
-export const jobVerdict = (executor: Record<string, string>): string => {
-  const where = executor.target ?? executor.cluster_name;
-  return where ? `${jobLabel(executor)} on ${where}` : jobLabel(executor);
-};
-
-const FACTS: readonly (readonly [string, string])[] = [
-  ["backend", "Backend"],
-  ["cluster_name", "Cluster"],
-  ["scheduler", "Scheduler"],
-  ["scheduler_job_id", "Job id"],
-  ["job_id", "Molq job id"],
-  ["target", "Target"],
-];
-
-const sentenceCase = (key: string): string => {
-  const words = key.replace(/_/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-/** Submission facts in sentence case: the known keys in a fixed order, then the rest. */
-export const submissionFacts = (
-  executor: Record<string, string>,
-): (readonly [string, string])[] => {
-  const known = new Set(FACTS.map(([key]) => key));
-  const ordered = FACTS.flatMap(([key, label]) =>
-    executor[key] ? [[label, executor[key]] as const] : [],
-  );
-  const rest = Object.keys(executor)
-    .filter((key) => !known.has(key))
-    .sort()
-    .map((key) => [sentenceCase(key), executor[key] ?? ""] as const);
-  return [...ordered, ...rest];
-};
-
-export type LifetimeKey = "submitted" | "started" | "ended";
-
-export interface LifetimePoint {
-  key: LifetimeKey;
-  iso: string;
-  at: number;
-  /** 0 … 1 along the bar. */
-  fraction: number;
-}
-
-export interface LifetimeLabel {
-  fraction: number;
-  text: string;
-}
-
-export interface Lifetime {
-  points: LifetimePoint[];
-  /** Two neighbouring points; `run` is started → ended, `wait` anything before. */
-  segments: { from: number; to: number; kind: "wait" | "run" }[];
-  /** Labels under the bar; points too close to read apart share one. */
-  labels: LifetimeLabel[];
-}
-
-/** Labels closer than this share one, so they never print over each other. */
-const LABEL_GAP = plot.layout.labelGap;
-
-/** "14:10" on the first point's day, "18 Dec 09:41" on another. */
-const clock = (iso: string, first: string): string =>
-  formatDate(iso) === formatDate(first) ? formatClock(iso) : formatDateTime(iso);
-
-/**
- * The job's lifetime from the times the record holds: submitted (the record is
- * created before submit), started, ended. A missing time is left out.
- */
-export const lifetime = (record: ExecutionResponse | undefined): Lifetime => {
-  const raw: { key: LifetimeKey; iso: string | null | undefined }[] = [
-    { key: "submitted", iso: record?.createdAt },
-    { key: "started", iso: record?.startedAt },
-    { key: "ended", iso: record?.finishedAt },
-  ];
-  const timed = raw.flatMap(({ key, iso }) => {
-    const at = parseInstant(iso);
-    return iso && at !== null ? [{ key, iso, at }] : [];
-  });
-  const start = timed[0]?.at ?? 0;
-  const span = (timed.at(-1)?.at ?? start) - start;
-  const points = timed.map((point) => ({
-    ...point,
-    fraction: span > 0 ? Math.min(1, Math.max(0, (point.at - start) / span)) : 0,
-  }));
-  const segments = points.slice(1).map((point, index) => ({
-    from: points[index]?.fraction ?? 0,
-    to: point.fraction,
-    kind:
-      points[index]?.key === "started" && point.key === "ended"
-        ? ("run" as const)
-        : ("wait" as const),
-  }));
-  const first = points[0]?.iso ?? "";
-  const labels = points.reduce<LifetimeLabel[]>((acc, point) => {
-    const text = `${point.key} ${clock(point.iso, first)}`;
-    const last = acc.at(-1);
-    if (last && point.fraction - last.fraction < LABEL_GAP) {
-      return [...acc.slice(0, -1), { ...last, text: `${last.text} · ${text}` }];
-    }
-    return acc.concat({ fraction: point.fraction, text });
-  }, []);
-  return { points, segments, labels };
-};
+/** Seconds in the queue, submitted to started. */
+export const waitedSeconds = (record: ExecutionResponse | undefined): number | null =>
+  secondsBetween(record?.createdAt, record?.startedAt);
 
 /** Seconds from started to ended; null unless the record holds both. */
-export const jobSeconds = (record: ExecutionResponse | undefined): number | null => {
-  const started = parseInstant(record?.startedAt);
-  const ended = parseInstant(record?.finishedAt);
-  return started !== null && ended !== null && ended >= started ? (ended - started) / 1000 : null;
-};
+export const jobSeconds = (record: ExecutionResponse | undefined): number | null =>
+  secondsBetween(record?.startedAt, record?.finishedAt);

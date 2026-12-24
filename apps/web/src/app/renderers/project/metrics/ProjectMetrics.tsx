@@ -1,191 +1,56 @@
 /**
- * Project · Metrics: a saved view lays one metric per panel out for every
- * value of a parameter ("PEO size scan": a row per system), with one overlay
- * chart above the rows. Rows by, Shared x and the panels are the view's, kept
- * in the project record (`config.metrics_views`). The Readers button opens
- * the readers ingest uses. No tables: each curve ends in its plot.
+ * Project · Metrics: where the runs of every experiment ended, one equal chart
+ * per experiment and metric, each against the parameter that experiment
+ * sweeps; repeats show as mean ± sd. Chart settings opens the readers ingest
+ * uses.
  */
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  Dropdown,
-  Field,
-  Link,
-  makeStyles,
-  Option,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Switch,
-  tokens,
-} from "@fluentui/react-components";
-import { AddRegular, DocumentRegular } from "@fluentui/react-icons";
+
+import { Button, Switch } from "@fluentui/react-components";
+import { BeakerRegular, NumberSymbolRegular } from "@fluentui/react-icons";
 import { type JSX, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import type { MetricsPanel, MetricsView } from "@/api/projects";
+import { EmptyState } from "@/app/components/entity";
 import {
-  MetricGrid,
-  MetricPanel,
-  MetricsTemplate,
-} from "@/app/components/entity/templates/MetricsTemplate";
-import { runPath } from "@/app/entities/paths";
+  BarPick,
+  Muted,
+  View,
+  ViewBar,
+  ViewScroll,
+  ViewSection,
+} from "@/app/components/entity/view";
+import { ChartSettings, FindMetrics, RunFilter } from "@/app/renderers/metrics/MetricBar";
+import { type MetricSection, MetricSections } from "@/app/renderers/metrics/MetricSections";
+import { narrowRuns, type RunNarrowing } from "@/app/renderers/metrics/runParameters";
+import { usePinnedMetrics } from "@/app/renderers/metrics/usePinnedMetrics";
 import type { WorkspaceRunRow } from "@/app/runs/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { ProblemIcon, StatusIcon } from "@/components/workbench/StatusBadge";
-import { METRIC_ASPECT_RATIO } from "@/lib/chart-tokens";
-import { isLogByDefault, runJobId } from "@/lib/format";
-import { ui } from "@/lib/ui-tokens";
-import { useChartColors } from "@/lib/use-chart-colors";
-import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
-import { CommandLine } from "./CommandLine";
-import { MetricChart } from "./MetricChart";
+import { useUiTheme } from "@/lib/ui-theme";
+import { YAxisField } from "@/plugins/molplot/MolplotStyle";
+import { DEFAULT_STYLE, type MolplotStyle } from "@/plugins/molplot/panel-data";
 import {
-  type ChartLine,
-  chartRows,
-  defaultView,
-  kindCaption,
-  type MetricsRow,
-  type MetricsRun,
   metricsRunsOf,
-  panelTitle,
-  rowParameters,
-  rowRuns,
-  rowsOf,
-  runFor,
-  runQualifier,
-  scopedRuns,
-  selectLines,
-  unionExtent,
-  xExtent,
+  type ProjectGrouping,
+  projectGroups,
+  shareAmongExperiments,
 } from "./projectMetricsModel";
 import { ReadersPanel } from "./ReadersPanel";
-import { useMetricsViews, useReaders, useRunsSeries } from "./useProjectMetrics";
+import { useRunsSeries } from "./useProjectMetrics";
 
-const useLayoutStyles = makeStyles({
-  control: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground3,
-  },
-  dropdown: { minWidth: ui.column.label },
-  spacer: { flexGrow: 1 },
-  caption: {
-    fontWeight: tokens.fontWeightRegular,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground3,
-  },
-  row: {
-    display: "grid",
-    gridTemplateColumns: "minmax(0,1fr)",
-    gap: tokens.spacingVerticalM,
-    borderBlockStartStyle: "solid",
-    borderBlockStartWidth: tokens.strokeWidthThin,
-    borderBlockStartColor: tokens.colorNeutralStroke2,
-    paddingBlock: tokens.spacingVerticalL,
-  },
-  system: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    color: tokens.colorNeutralForeground3,
-    fontSize: tokens.fontSizeBase200,
-  },
-  name: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
-  },
-  dot: {
-    width: tokens.spacingHorizontalS,
-    height: tokens.spacingVerticalS,
-    borderRadius: tokens.borderRadiusCircular,
-    flexShrink: 0,
-  },
-  run: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-    minWidth: 0,
-  },
-  job: {
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-  },
-  note: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    aspectRatio: String(METRIC_ASPECT_RATIO),
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground3,
-  },
-  planned: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
-  },
-  addForm: { display: "grid", gap: tokens.spacingVerticalM, width: ui.measure.field },
-  empty: {
-    display: "grid",
-    gap: tokens.spacingVerticalS,
-    paddingBlock: tokens.spacingVerticalXXL,
-    maxWidth: ui.measure.text,
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
-  },
-});
+/** Runs read at once: each costs a listing and a download per metric file. */
+const MAX_PROJECT_RUNS = 60;
+
+const GROUPINGS: readonly { value: ProjectGrouping; label: string }[] = [
+  { value: "metric", label: "Metric" },
+  { value: "experiment", label: "Experiment" },
+];
 
 export interface ProjectMetricsProps {
   projectId: string;
   projectName: string;
-  /** Every run of the project (the workspace run inventory). */
   rows: readonly WorkspaceRunRow[];
   loading: boolean;
-  writeDeniedReason?: string | null;
+  /** Why this user may not write; null when they may. */
+  writeDeniedReason: string | null;
 }
-
-/** The lines of one panel in one row, coloured by its job. */
-const panelLines = (
-  panel: MetricsPanel,
-  item: MetricsRun | null,
-  series: ReadonlyMap<string, ScalarSeries[]>,
-  rowColor: string,
-  temperature: (kelvin: number) => string,
-): ChartLine[] => {
-  if (!item) return [];
-  const selected = selectLines(panel.metric, series.get(item.run.id) ?? []);
-  let rank = 0;
-  return selected.map((line) => {
-    const hot = line.kelvin !== null;
-    const dash = hot ? rank++ % 3 : 0;
-    return {
-      id: `${item.run.id}:${line.key}`,
-      label: line.label,
-      color: hot ? temperature(line.kelvin as number) : rowColor,
-      dash,
-      line,
-    };
-  });
-};
 
 export const ProjectMetrics = ({
   projectId,
@@ -194,408 +59,89 @@ export const ProjectMetrics = ({
   loading,
   writeDeniedReason,
 }: ProjectMetricsProps): JSX.Element => {
-  const styles = useLayoutStyles();
-  const colors = useChartColors();
-  const navigate = useNavigate();
-  const { query: viewsQuery, save } = useMetricsViews(projectId);
-  const readers = useReaders(projectId);
+  const mode = useUiTheme();
+  const pins = usePinnedMetrics(projectId, writeDeniedReason);
+  const [find, setFind] = useState("");
+  const [by, setBy] = useState<ProjectGrouping>("metric");
+  const [sharedY, setSharedY] = useState(false);
+  const [narrowing, setNarrowing] = useState<RunNarrowing | null>(null);
+  const [style, setStyle] = useState<MolplotStyle>(DEFAULT_STYLE);
   const [readersOpen, setReadersOpen] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [adopting, setAdopting] = useState<string | null>(null);
 
   const runs = useMemo(() => metricsRunsOf(rows), [rows]);
-  const saved = viewsQuery.data ?? [];
-  const view: MetricsView =
-    saved.find((item) => item.name === picked) ?? saved[0] ?? defaultView(runs);
-  const inScope = useMemo(() => scopedRuns(view, runs), [view, runs]);
-  const metricRows = useMemo(() => rowsOf(view, inScope), [view, inScope]);
-  const parameters = useMemo(() => rowParameters(inScope), [inScope]);
-  const panels = view.panels ?? [];
-  const overlay = view.overlay ?? null;
-
-  // Every run some panel reads, once.
-  const reading = useMemo(() => {
-    const byId = new Map<string, MetricsRun>();
-    for (const row of metricRows) {
-      if (row.planned) continue;
-      for (const item of rowRuns(view, inScope, row.value)) byId.set(item.run.id, item);
-    }
-    return [...byId.values()];
-  }, [metricRows, view, inScope]);
-  const { byRun, pending, failed } = useRunsSeries(reading);
-
-  const writeView = (next: MetricsView): void => {
-    if (writeDeniedReason) return;
-    const others = saved.filter((item) => item.name !== view.name);
-    const index = saved.findIndex((item) => item.name === view.name);
-    const views =
-      index < 0 ? [...others, next] : saved.map((item, i) => (i === index ? next : item));
-    save.mutate(views);
-    setPicked(next.name);
-  };
-
-  const rowColor = (row: MetricsRow): string => colors.category(row.index);
-  const cellLines = (panel: MetricsPanel, row: MetricsRow) =>
-    panelLines(
-      panel,
-      runFor(view, inScope, row.value, panel),
-      byRun,
-      rowColor(row),
-      colors.temperature,
-    );
-
-  // Shared x: one x range per column, across its rows.
-  const domains = panels.map((panel) =>
-    view.sharedX
-      ? unionExtent(
-          metricRows
-            .filter((row) => !row.planned)
-            .map((row) => xExtent(chartRows(cellLines(panel, row), panel.xPerStep, panel.unit))),
-        )
+  const shown = useMemo(() => narrowRuns(runs, narrowing), [runs, narrowing]);
+  const drawn = useMemo(() => shareAmongExperiments(shown, MAX_PROJECT_RUNS), [shown]);
+  const { byRun, pending, failed } = useRunsSeries(drawn);
+  const groups = useMemo(
+    (): MetricSection[] =>
+      projectGroups(drawn, byRun, { by, sharedY, mode }).map((group) => ({
+        ...group,
+        icon: by === "metric" ? <NumberSymbolRegular /> : <BeakerRegular />,
+      })),
+    [drawn, byRun, by, sharedY, mode],
+  );
+  const notes = [
+    narrowing ? `${shown.length} of ${runs.length} runs` : null,
+    shown.length > drawn.length ? `${drawn.length} of ${shown.length} runs drawn` : null,
+    failed.size > 0
+      ? `${failed.size} ${failed.size === 1 ? "run" : "runs"} could not be read in full`
       : null,
-  );
+    pins.error,
+  ].filter(Boolean);
 
-  const overlayLines: ChartLine[] = overlay
-    ? metricRows
-        .filter((row) => !row.planned)
-        .flatMap((row) =>
-          panelLines(
-            overlay,
-            runFor(view, inScope, row.value, overlay),
-            byRun,
-            rowColor(row),
-            colors.temperature,
-          ).map((line) => ({ ...line, label: row.value, legend: row.value })),
-        )
-    : [];
-
-  const readerCount = readers.data?.length;
-
-  const toolbar = (
-    <>
-      <span className={styles.control}>
-        View
-        <Dropdown
-          appearance="underline"
-          size="small"
-          className={styles.dropdown}
-          aria-label="View"
-          value={view.name}
-          selectedOptions={[view.name]}
-          onOptionSelect={(_, data) => setPicked(data.optionValue ?? null)}
-        >
-          {(saved.length ? saved : [view]).map((item) => (
-            <Option key={item.name} value={item.name}>
-              {item.name}
-            </Option>
-          ))}
-        </Dropdown>
-      </span>
-      <span className={styles.control}>
-        Rows by
-        <Dropdown
-          appearance="underline"
-          size="small"
-          className={styles.dropdown}
-          aria-label="Rows by"
-          value={view.rowsBy}
-          selectedOptions={[view.rowsBy]}
-          disabled={Boolean(writeDeniedReason)}
-          onOptionSelect={(_, data) =>
-            data.optionValue && writeView({ ...view, rowsBy: data.optionValue })
-          }
-        >
-          {[...new Set([view.rowsBy, ...parameters])].map((key) => (
-            <Option key={key} value={key}>
-              {key}
-            </Option>
-          ))}
-        </Dropdown>
-      </span>
-      <Switch
-        label="Shared x"
-        checked={Boolean(view.sharedX)}
-        disabled={Boolean(writeDeniedReason)}
-        onChange={(_, data) => writeView({ ...view, sharedX: data.checked })}
-      />
-      <span className={styles.spacer} />
-      <Button icon={<DocumentRegular />} onClick={() => setReadersOpen(true)}>
-        {readerCount === undefined ? "Readers" : `Readers ${readerCount}`}
-      </Button>
-      <AddPanel
-        runs={reading.length ? reading : inScope}
-        series={byRun}
-        disabledReason={writeDeniedReason ?? null}
-        onAdd={(panel) => writeView({ ...view, panels: [...panels, panel] })}
-      />
-    </>
-  );
-
-  const body =
-    loading || viewsQuery.isPending ? (
-      <WorkbenchOperationState
-        kind="loading"
-        title="Loading metrics…"
-        skeletonRows={ui.skeleton.short}
-      />
-    ) : metricRows.length === 0 || (panels.length === 0 && !overlay) ? (
-      <div className={styles.empty}>
-        <strong>{panels.length === 0 ? "No panels yet" : `No run has a ${view.rowsBy}`}</strong>
-        <span>
-          {panels.length === 0
-            ? `Add a panel to plot one metric for every ${view.rowsBy}.`
-            : `Rows come from the ${view.rowsBy} parameter of the runs; pick another in Rows by.`}
-        </span>
-      </div>
-    ) : (
-      <>
-        {overlay && overlayLines.length > 0 ? (
-          <MetricGrid>
-            <MetricPanel
-              title={panelTitle(overlay)}
-              caption={
-                <span className={styles.caption}>
-                  {overlayLines.some((line) => line.line.spread && line.line.dot)
-                    ? `mean ± sd at each evaluation, one line per ${view.rowsBy}`
-                    : `one line per ${view.rowsBy}`}
-                </span>
-              }
-            >
-              <MetricChart
-                label={panelTitle(overlay)}
-                lines={overlayLines}
-                log={isLogByDefault(overlay.metric)}
-                xTitle={overlay.xTitle}
-                xPerStep={overlay.xPerStep}
-                unit={overlay.unit}
-              />
-            </MetricPanel>
-          </MetricGrid>
-        ) : null}
-        <section aria-label={`Rows by ${view.rowsBy}`}>
-          {metricRows.map((row) =>
-            row.planned ? (
-              <div key={row.value} className={styles.row}>
-                <div className={styles.system}>
-                  <span>{view.rowsBy}</span>
-                  <span className={styles.name}>{row.value}</span>
-                  <span>planned</span>
-                </div>
-                <div className={styles.planned}>
-                  Not adopted into molab yet
-                  <Button size="small" onClick={() => setAdopting(row.value)}>
-                    Adopt run…
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div key={row.value} className={styles.row}>
-                <div className={styles.system}>
-                  <span>{view.rowsBy}</span>
-                  <span className={styles.name}>
-                    <span
-                      aria-hidden
-                      className={styles.dot}
-                      style={{ backgroundColor: rowColor(row) }}
-                    />
-                    {row.value}
-                  </span>
-                  {rowRuns(view, inScope, row.value).map((item) => {
-                    const qualifier = runQualifier(item, row.value);
-                    const job = runJobId(item.run.parameters);
-                    return (
-                      <span key={item.run.id} className={styles.run}>
-                        <StatusIcon status={item.status} />
-                        <Link
-                          className={styles.job}
-                          href={runPath(item.run.projectId, item.run.experimentId, item.run.id)}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            void navigate(
-                              runPath(item.run.projectId, item.run.experimentId, item.run.id),
-                            );
-                          }}
-                        >
-                          {job || item.kind || item.run.name}
-                        </Link>
-                        {qualifier ? <span>· {qualifier}</span> : null}
-                      </span>
-                    );
-                  })}
-                </div>
-                <MetricGrid>
-                  {panels.map((panel, index) => {
-                    const item = runFor(view, inScope, row.value, panel);
-                    const lines = cellLines(panel, row);
-                    const label = `${panelTitle(panel)} · ${row.value}`;
-                    return (
-                      <MetricPanel
-                        key={`${panel.metric}:${panel.source}`}
-                        title={panelTitle(panel)}
-                        caption={
-                          panel.source ? (
-                            <span className={styles.caption}>{kindCaption(panel.source)}</span>
-                          ) : null
-                        }
-                      >
-                        {!item ? (
-                          <div className={styles.note}>
-                            {panel.source ? `No ${panel.source} run` : "No run"}
-                          </div>
-                        ) : failed.has(item.run.id) ? (
-                          <div className={styles.note}>
-                            <ProblemIcon detail="The run's files could not be read." />
-                            Could not read this run's files.
-                          </div>
-                        ) : pending.has(item.run.id) ? (
-                          <div className={styles.note}>Reading…</div>
-                        ) : lines.length === 0 ? (
-                          <div className={styles.note}>No {panel.metric} series in this run.</div>
-                        ) : (
-                          <MetricChart
-                            label={label}
-                            lines={lines}
-                            log={isLogByDefault(panel.metric)}
-                            xTitle={panel.xTitle}
-                            xPerStep={panel.xPerStep}
-                            unit={panel.unit}
-                            xDomain={domains[index]}
-                          />
-                        )}
-                      </MetricPanel>
-                    );
-                  })}
-                </MetricGrid>
-              </div>
-            ),
-          )}
-        </section>
-      </>
-    );
-
-  const adoptExperiment = view.experiments?.[0] ?? "EXPERIMENT";
   return (
-    <MetricsTemplate toolbar={toolbar}>
-      {body}
+    <View>
+      <ViewBar
+        label="Metrics view"
+        end={
+          <>
+            <Switch
+              label="Shared y"
+              checked={sharedY}
+              onChange={(_, data) => setSharedY(data.checked)}
+            />
+            <RunFilter runs={runs} narrowing={narrowing} onChange={setNarrowing} />
+            <ChartSettings>
+              <YAxisField
+                style={style}
+                onChange={(patch) => setStyle((current) => ({ ...current, ...patch }))}
+              />
+              <Button size="small" onClick={() => setReadersOpen(true)}>
+                Readers…
+              </Button>
+            </ChartSettings>
+          </>
+        }
+      >
+        <FindMetrics value={find} onChange={setFind} />
+        <BarPick label="Group by" value={by} options={GROUPINGS} onChange={setBy} />
+        {notes.length > 0 ? <Muted>{notes.join(" · ")}</Muted> : null}
+      </ViewBar>
+      <ViewScroll>
+        {groups.length > 0 ? (
+          <MetricSections groups={groups} find={find} style={style} pins={pins} />
+        ) : loading || pending.size > 0 ? (
+          <WorkbenchOperationState kind="loading" density="compact" title="Reading metrics…" />
+        ) : (
+          <ViewSection title="No metrics">
+            <EmptyState
+              density="inline"
+              title={
+                runs.length === 0
+                  ? "Charts appear once runs record metrics."
+                  : "These runs recorded no metrics."
+              }
+            />
+          </ViewSection>
+        )}
+      </ViewScroll>
       <ReadersPanel
         projectId={projectId}
         projectName={projectName}
         open={readersOpen}
         onOpenChange={setReadersOpen}
-        writeDeniedReason={writeDeniedReason ?? null}
+        writeDeniedReason={writeDeniedReason}
       />
-      <Dialog open={adopting !== null} onOpenChange={(_, data) => !data.open && setAdopting(null)}>
-        <DialogSurface>
-          <DialogBody>
-            <DialogTitle>Adopt a run for {adopting}</DialogTitle>
-            <DialogContent>
-              <p>
-                A job that ran outside molab joins the project with its log, job script and source.
-                Run this where the job's files are:
-              </p>
-              <CommandLine
-                label="adopt command"
-                command={`molab runs adopt RUN -p ${projectName} -e ${adoptExperiment} --params '${JSON.stringify({ [view.rowsBy]: adopting })}' --log FILE --job FILE --source FILE`}
-              />
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setAdopting(null)}>Close</Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
-    </MetricsTemplate>
-  );
-};
-
-/** Add panel: a metric the rows' runs logged, from runs of one kind. */
-const AddPanel = ({
-  runs,
-  series,
-  disabledReason,
-  onAdd,
-}: {
-  runs: readonly MetricsRun[];
-  series: ReadonlyMap<string, ScalarSeries[]>;
-  disabledReason: string | null;
-  onAdd: (panel: MetricsPanel) => void;
-}): JSX.Element => {
-  const styles = useLayoutStyles();
-  const [open, setOpen] = useState(false);
-  const [metric, setMetric] = useState<string | null>(null);
-  const [source, setSource] = useState<string | null>(null);
-  const kinds = [
-    ...new Set(runs.map((item) => item.kind).filter((kind): kind is string => !!kind)),
-  ];
-  const keys = [
-    ...new Set(
-      runs
-        .filter((item) => !source || item.kind === source)
-        .flatMap((item) => (series.get(item.run.id) ?? []).map((entry) => entry.key))
-        .filter((key) => !key.endsWith("_sd")),
-    ),
-  ].sort();
-  return (
-    <Popover open={open} onOpenChange={(_, data) => setOpen(data.open)} positioning="below-end">
-      <PopoverTrigger disableButtonEnhancement>
-        <Button
-          icon={<AddRegular />}
-          disabled={Boolean(disabledReason)}
-          title={disabledReason ?? undefined}
-        >
-          Add panel
-        </Button>
-      </PopoverTrigger>
-      <PopoverSurface aria-label="Add panel">
-        <form
-          className={styles.addForm}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!metric) return;
-            onAdd({ metric, source });
-            setOpen(false);
-            setMetric(null);
-          }}
-        >
-          <Field label="From runs of kind">
-            <Dropdown
-              appearance="underline"
-              placeholder="Any kind"
-              value={source ?? "Any kind"}
-              selectedOptions={[source ?? ""]}
-              onOptionSelect={(_, data) => setSource(data.optionValue || null)}
-            >
-              <Option value="">Any kind</Option>
-              {kinds.map((kind) => (
-                <Option key={kind} value={kind}>
-                  {kind}
-                </Option>
-              ))}
-            </Dropdown>
-          </Field>
-          <Field
-            label="Metric"
-            hint={keys.length ? undefined : "The rows' runs have no series read yet."}
-          >
-            <Dropdown
-              appearance="underline"
-              placeholder="Pick a series"
-              value={metric ?? ""}
-              selectedOptions={metric ? [metric] : []}
-              onOptionSelect={(_, data) => setMetric(data.optionValue ?? null)}
-            >
-              {keys.map((key) => (
-                <Option key={key} value={key}>
-                  {key}
-                </Option>
-              ))}
-            </Dropdown>
-          </Field>
-          <Button appearance="primary" type="submit" disabled={!metric}>
-            Add panel
-          </Button>
-        </form>
-      </PopoverSurface>
-    </Popover>
+    </View>
   );
 };

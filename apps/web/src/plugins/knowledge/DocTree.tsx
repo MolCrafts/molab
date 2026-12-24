@@ -29,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentType, type JSX, useEffect, useState } from "react";
 import { knowledgeApi } from "@/api";
 import type { KnowledgeSearchRow } from "@/api/generated/models/KnowledgeSearchRow";
+import { KNOWLEDGE_MAP_VIEW } from "@/app/entities/paths";
 import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { runLabel } from "@/app/runs/runTitle";
 import type { Selection, WorkspaceSnapshot } from "@/app/types";
@@ -584,8 +585,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
             onSelect({
               objectType: "project",
               objectId: project.id,
-              pluginView: "relations",
-              pluginExplorer: "knowledge",
+              projectView: KNOWLEDGE_MAP_VIEW,
             })
         : undefined,
       icon: presented.icon,
@@ -601,8 +601,7 @@ export const DocTree = ({ snapshot, activeId, onSelect }: DocTreeProps): JSX.Ele
                   onSelect({
                     objectType: "project",
                     objectId: project.id,
-                    pluginView: "relations",
-                    pluginExplorer: "knowledge",
+                    projectView: KNOWLEDGE_MAP_VIEW,
                   }),
               },
             ]
