@@ -9,10 +9,11 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 from molab._typing import JSONValue
 
+from .job_request import JobRequest
 from .timestamps import UtcDatetime, utc_now
 
 # ── Shared value objects ────────────────────────────────────────────────────
@@ -90,6 +91,12 @@ class ComputeTarget(BaseModel, frozen=True):
     registry_id: str | None = None
     cluster_id: str | None = None
     scratch_root: str
+    job: JobRequest = Field(default_factory=JobRequest)
+    """What every job on this target asks for unless its submission says otherwise."""
+
+    @field_serializer("job")
+    def _written_options(self, job: JobRequest) -> dict[str, JSONValue]:
+        return job.written()
 
     @model_validator(mode="after")
     def _validate_reference(self) -> ComputeTarget:

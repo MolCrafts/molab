@@ -102,10 +102,11 @@ molq puts a job's default logs and (Shell) receipts in
 ``<project_root>/.molq/jobs/<run_id>`` on the target and never deletes them;
 the project owner does. molab gives each attempt's job the attempt's ``jobs/``
 as its project root, so these files are that attempt's alone. They are molq's
-layout, not a molab record: stage-out leaves them on the target, molab keeps
+layout, not a molab record: a running job's are mirrored so its output can be
+read (:func:`mirror`), stage-out leaves them on the target, molab keeps
 what it reads from them through molq (the job's stdout / stderr, flat as
 ``jobs/<job>.out`` / ``.err``), and then removes them
-(:func:`~molab.plugins.submit_molq.submit.reconcile_submission`)."""
+on both sides (:func:`~molab.plugins.submit_molq.submit.reconcile_submission`)."""
 
 
 class StagingFiles(Protocol):
@@ -346,11 +347,56 @@ def _stage_predecessor_journal(
         transport.upload(str(nodes), remote_nodes, recursive=True, exclude=_RSYNC_EXCLUDES)
 
 
+def mirror(
+    transport: StagingFiles,
+    mol_run: Run,
+    target: ComputeTarget,
+    execution_id: str,
+    *,
+    job_files: bool = True,
+) -> None:
+    """Pull what the attempt has written so far: its logs, metrics, journal and values.
+
+    Left on the target are its record (``execution.json``: only
+    :func:`stage_out` merges it) and its bulk tiers. The pull adds what is
+    new, so it is repeated while the job runs, and the run's pages read the
+    attempt's files here as they read a local one's.
+
+    With *job_files*, molq's files for the job come too: until the job ends
+    they alone hold what it printed. The end of the job replaces them with
+    the flat ``jobs/<job>.out`` / ``.err``.
+
+    Raises:
+        MolqError: The transfer did not complete; what arrived stays.
+    """
+    remote_run = remote_run_dir(mol_run, target, execution_id)
+    local_run = str(Path(mol_run.run_dir).resolve())
+    if remote_run == local_run:
+        return
+    local_exec = Path(local_run) / "executions" / execution_id
+    local_exec.mkdir(parents=True, exist_ok=True)
+    transport.download(
+        f"{remote_run}/executions/{execution_id}",
+        str(local_exec),
+        recursive=True,
+        # ``/name`` is anchored at the attempt directory (rsync semantics).
+        exclude=(
+            *_RSYNC_EXCLUDES,
+            "execution.json",
+            *(f"/{directory.name}" for directory in scratch_dirs()),
+            *(() if job_files else (f"/{JOBS.name}/{MOLQ_JOB_FILES}",)),
+        ),
+    )
+    _pull_values(transport, remote_run, local_run)
+
+
 def stage_out(
     transport: StagingFiles,
     mol_run: Run,
     target: ComputeTarget,
     execution_id: str,
+    *,
+    job_files: bool = False,
 ) -> bool:
     """Pull one attempt's files back and merge the worker's record locally.
 
@@ -367,6 +413,7 @@ def stage_out(
         mol_run: The run the attempt belongs to.
         target: The compute target the attempt ran on.
         execution_id: The attempt to pull back (``e01``).
+        job_files: Also pull molq's files for the job (:func:`mirror`).
 
     Returns:
         Whether the local record now reflects the worker's record: ``True``
@@ -388,22 +435,9 @@ def stage_out(
 
     remote_exec = f"{remote_run}/executions/{execution_id}"
     local_exec = str(Path(local_run) / "executions" / execution_id)
-    Path(local_exec).mkdir(parents=True, exist_ok=True)
     bulk = [directory.name for directory in scratch_dirs()]
     try:
-        transport.download(
-            remote_exec,
-            local_exec,
-            recursive=True,
-            # ``/name`` is anchored at the attempt directory (rsync semantics).
-            exclude=(
-                *_RSYNC_EXCLUDES,
-                "execution.json",
-                *(f"/{name}" for name in bulk),
-                f"/{JOBS.name}/{MOLQ_JOB_FILES}",
-            ),
-        )
-        _pull_values(transport, remote_run, local_run)
+        mirror(transport, mol_run, target, execution_id, job_files=job_files)
         text = transport.read_text(f"{remote_exec}/execution.json")
         if json.loads(text).get("status") == ExecutionStatus.SUCCEEDED.value:
             _pull_bulk(transport, remote_exec, local_exec, bulk)

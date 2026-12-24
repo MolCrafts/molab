@@ -1,6 +1,6 @@
 import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
- * Modal dialog that registers a remote workspace. Mirrors AddTargetDialog
+ * Modal dialog that registers a remote workspace. Mirrors TargetDialog
  * for consistency with the Compute targets flow.
  */
 

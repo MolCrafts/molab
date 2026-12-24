@@ -14,11 +14,9 @@ That object is stored as JSON in the attempt's ``executor["job_id"]``;
 
 from __future__ import annotations
 
-import json
-import re
 import shlex
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -26,12 +24,17 @@ from typing import TYPE_CHECKING, Any, cast
 from mollog import get_logger
 from molq import MolqError
 
-from molab._typing import JSONValue
+from molab.atomicio import FileLockTimeoutError, file_lock
 from molab.workspace.execution_dirs import JOBS
+from molab.workspace.execution_fields import JOB_STARTED
+from molab.workspace.job_request import JobRequest, duration_seconds, memory_bytes
 from molab.workspace.lifecycle_ops import CANCEL_REQUESTED
+from molab.workspace.machine import lock_path
 from molab.workspace.models import ComputeTarget
 
-from .metadata import build_executor_info
+from . import confirm
+from .job_output import keep_job_files, keep_scheduler_output, release_job_files
+from .metadata import build_executor_info, decode_job_ref, encode_job_ref
 
 if TYPE_CHECKING:
     from molq import Resources, Scheduling
@@ -39,165 +42,54 @@ if TYPE_CHECKING:
     from molab.workspace.domain import Execution
     from molab.workspace.execution_repository import ExecutionRepository
     from molab.workspace.experiment import Experiment
-    from molab.workspace.fs import FileSystem
     from molab.workspace.project import Project
     from molab.workspace.run import Run
 
 __all__ = [
     "ReconcileOutcome",
     "SubmitHandler",
-    "decode_job_ref",
-    "encode_job_ref",
+    "job_ref",
     "job_resources",
     "job_scheduling",
-    "make_submit_handler",
+    "observe_jobs",
+    "queued_submission",
     "reconcile_latest",
     "reconcile_submission",
+    "recorded_request",
+    "request_for",
+    "waiting_reason",
 ]
 
 logger = get_logger(__name__)
 
-_REF_KEYS = ("cluster_id", "incarnation", "native_id", "registry_id")
-"""The keys every molq ``JobRef`` carries; ``project_root`` / ``run_id`` are optional."""
-_OPTIONAL_REF_KEYS = ("project_root", "run_id")
 _EXECUTION_ENV = "MOLAB_EXECUTION_ID"
+JOB_REQUEST = "job"
+"""``executor`` key: the :class:`JobRequest` the attempt was submitted with."""
+JOB_OUTCOME = "job_outcome"
+"""``executor`` key: what the scheduler said of the job once it had ended."""
+SNAPSHOT_MAX_AGE = 10.0
+"""Seconds an answer about a job's state stays good enough to use again."""
 
-_MEM_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmgt]i?b?)?$", re.IGNORECASE)
-_MEM_SCALE = {
-    "b": 1,
-    "k": 1000,
-    "kb": 1000,
-    "ki": 1024,
-    "kib": 1024,
-    "m": 1000**2,
-    "mb": 1000**2,
-    "mi": 1024**2,
-    "mib": 1024**2,
-    "g": 1000**3,
-    "gb": 1000**3,
-    "gi": 1024**3,
-    "gib": 1024**3,
-    "t": 1000**4,
-    "tb": 1000**4,
-    "ti": 1024**4,
-    "tib": 1024**4,
-}
-_DUR_RE = re.compile(
-    r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$",
-    re.IGNORECASE,
-)
-_CLOCK_RE = re.compile(r"^(?:(\d+)-)?(\d+):(\d{2}):(\d{2})$")
+RECONCILE_LOCK_STALE = 7200.0
+"""Seconds after which a reconcile lock left by a killed process is broken; one
+transfer may take an hour. Only filesystems without ``flock`` need it."""
+
 _TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "timed_out"})
 
 
-def encode_job_ref(ref: dict[str, Any]) -> str:
-    """Serialize a molq ``JobRef`` for ``executor["job_id"]``, every key it carries.
-
-    A Shell job is found again only through its ``project_root`` and
-    ``run_id``, so nothing molq put in the reference is dropped.
-    """
-    payload = {key: str(ref[key]) for key in (*_REF_KEYS, *_OPTIONAL_REF_KEYS) if key in ref}
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
-
-
-def decode_job_ref(text: str | None) -> dict[str, str] | None:
-    """Parse an ``executor["job_id"]`` back into a molq ``JobRef``."""
-    if not text:
-        return None
-    try:
-        value = json.loads(text)
-    except (TypeError, json.JSONDecodeError):
-        return None
-    if not isinstance(value, dict):
-        return None
-    if any(not isinstance(value.get(key), str) or not value[key] for key in _REF_KEYS):
-        return None
-    optional = [key for key in _OPTIONAL_REF_KEYS if isinstance(value.get(key), str)]
-    return {key: value[key] for key in (*_REF_KEYS, *optional)}
-
-
-def _strip_none(d: dict[str, JSONValue]) -> dict[str, JSONValue]:
-    """Return a copy with ``None`` values removed."""
-    return {k: v for k, v in d.items() if v is not None}
-
-
-def _as_int(value: JSONValue) -> int | None:
-    """Read a ``JSONValue`` cell as ``int | None`` for molq resource fields."""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return int(value)
-    return None
-
-
-def _as_str(value: JSONValue) -> str | None:
-    """Read a ``JSONValue`` cell as ``str | None`` for molq scheduling fields."""
-    if isinstance(value, str):
-        return value
-    return None
-
-
-def _memory_bytes(value: JSONValue) -> str | None:
-    """Parse ``8GB`` / ``1024MB`` / ``8GiB`` into a decimal byte string.
-
-    Raises:
-        ValueError: *value* is given and is not such a size.
-    """
-    if value is None:
-        return None
-    match = _MEM_RE.match(value.strip()) if isinstance(value, str) else None
-    if match is None:
-        raise ValueError(f"cannot read memory {value!r}: write a size such as 8GB, 512MB or 8GiB")
-    return str(int(float(match.group(1)) * _MEM_SCALE[(match.group(2) or "b").lower()]))
-
-
-def _duration_seconds(value: JSONValue) -> int | None:
-    """Parse a time limit into seconds.
-
-    Read are ``90s`` / ``30m`` / ``1h`` / ``2d`` / ``1h30m``, the clock form
-    ``HH:MM:SS`` / ``D-HH:MM:SS``, and bare seconds.
-
-    Raises:
-        ValueError: *value* is given and is none of these. Dropping it would
-            submit the job under the scheduler's default limit.
-    """
-    if value is None:
-        return None
-    stripped = value.strip() if isinstance(value, str) else ""
-    if stripped.isdigit():
-        return int(stripped)
-    match = _CLOCK_RE.match(stripped) or _DUR_RE.match(stripped)
-    if match is None or not any(match.groups()):
-        raise ValueError(
-            f"cannot read time limit {value!r}: write 12:00:00, 1-12:00:00, 12h, 1h30m or 3600"
-        )
-    days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
-    return days * 86400 + hours * 3600 + minutes * 60 + seconds
-
-
-def job_resources(res: dict[str, JSONValue]) -> Resources | None:
-    """The molq ``Resources`` of the CLI's resource flags (``cpus`` / ``mem`` / ``time`` / …).
-
-    Raises:
-        ValueError: A ``mem`` or ``time`` value cannot be read.
-    """
+def job_resources(job: JobRequest) -> Resources | None:
+    """The molq ``Resources`` *job* asks for; ``None`` when it asks for none."""
     from molq import Accelerator, Resources
 
-    gpus = _as_int(res.get("gpus"))
-    accelerators = None
-    if gpus:
-        accelerators = (Accelerator(kind="gpu", quantity=gpus, model=_as_str(res.get("gpu_type"))),)
     built = Resources(
-        cpus_per_task=_as_int(res.get("cpus")),
-        memory_bytes=_memory_bytes(res.get("mem")),
-        time_limit_seconds=_duration_seconds(res.get("time")),
-        accelerators=accelerators,
+        cpus_per_task=job.cpus,
+        memory_bytes=None if job.mem is None else str(memory_bytes(job.mem)),
+        time_limit_seconds=None if job.time is None else duration_seconds(job.time),
+        accelerators=(
+            (Accelerator(kind="gpu", quantity=job.gpus, model=job.gpu_type),) if job.gpus else None
+        ),
     )
-    if not built.to_wire():
-        return None
-    return built
+    return built if built.to_wire() else None
 
 
 SHELL_SCHEDULER = "shell"
@@ -206,26 +98,53 @@ allocation resources and no scheduling (molq refuses a job that carries
 either), and it lists jobs only per project root."""
 
 
-def job_scheduling(
-    sched: dict[str, JSONValue], job_name: str, *, scheduler: str
-) -> Scheduling | None:
-    """The molq ``Scheduling`` of the CLI's ``queue`` / ``account`` / ``qos`` flags.
+def job_scheduling(job: JobRequest, job_name: str, *, scheduler: str) -> Scheduling | None:
+    """The molq ``Scheduling`` *job* asks for.
 
     *job_name* names the job on a scheduler's queue; a Shell destination has
-    no queue, so it gets no name (a flag the user passed still reaches molq,
-    which refuses it).
+    no queue, so it gets no name (a partition the user asked for still reaches
+    molq, which refuses it).
     """
     from molq import Scheduling
 
     built = Scheduling(
         name=None if scheduler == SHELL_SCHEDULER else job_name,
-        partition=_as_str(sched.get("queue")),
-        account=_as_str(sched.get("account")),
-        qos=_as_str(sched.get("qos")),
+        partition=job.partition,
+        account=job.account,
+        qos=job.qos,
     )
-    if not built.to_wire():
-        return None
-    return built
+    return built if built.to_wire() else None
+
+
+def recorded_request(record: Execution) -> JobRequest | None:
+    """The job request an attempt was submitted with; ``None`` when it has none."""
+    raw = record.executor.get(JOB_REQUEST)
+    return JobRequest.model_validate(raw) if isinstance(raw, dict) else None
+
+
+def request_for(
+    mol_run: Run,
+    target: ComputeTarget | None,
+    based_on: str | None,
+    overrides: JobRequest,
+    *,
+    cluster_id: str,
+) -> JobRequest:
+    """What a new attempt asks for: *overrides* on the request it continues from.
+
+    An attempt based on one that ran on the same target and cluster asks for
+    what that one asked for, so a resume after a time limit keeps its account
+    and memory without repeating them. Any other attempt starts from the
+    target's defaults: another cluster has other partitions and accounts.
+    """
+    base = target.job if target is not None else JobRequest()
+    if based_on is not None:
+        predecessor = mol_run.execution(based_on)
+        ran_on = predecessor.executor
+        same_cluster = (ran_on.get("cluster_id") or ran_on.get("cluster_name")) == cluster_id
+        if same_cluster and ran_on.get("target") == (target.name if target is not None else None):
+            base = recorded_request(predecessor) or base
+    return base.overridden_by(overrides)
 
 
 @dataclass(frozen=True)
@@ -258,19 +177,15 @@ class SubmitHandler:
             molq 0.9 reads the scheduler from the registered cluster, not
             from this string.
         cluster: Explicit registered molq destination when no target is supplied.
-        resources: Sparse dict of resource overrides (``None`` values stripped).
-        scheduling: Sparse dict of scheduling overrides (``None`` values stripped).
+        job: The options given for this submission. They override the request
+            the attempt continues from, else the target's defaults
+            (:func:`request_for`); the result is recorded on the attempt.
         target: When provided, the run dir is staged in before submit and
             staged out by :func:`reconcile_submission` once the job has ended.
             When ``None`` the handler submits against the named cluster with
             the local run directory as the working directory.
         env: Environment variables exported into the job. ``None`` values
             stripped. ``MOLAB_EXECUTION_ID`` is always set.
-        preamble: Shell lines run *before* the worker. A ``str`` is one line;
-            a sequence is joined with newlines. When set, the job is an inline
-            script (preamble + ``exec <worker>``) instead of a bare argv.
-        python: The interpreter that runs the worker on the compute node.
-            Defaults to this process's ``sys.executable``.
     """
 
     def __init__(
@@ -278,29 +193,18 @@ class SubmitHandler:
         *,
         scheduler: str,
         cluster: str | None,
-        resources: dict[str, JSONValue],
-        scheduling: dict[str, JSONValue],
-        block: bool = False,
+        job: JobRequest | None = None,
         target: ComputeTarget | None = None,
         env: dict[str, str] | None = None,
-        preamble: str | Sequence[str] | None = None,
-        python: str | None = None,
     ) -> None:
         self._scheduler = scheduler
-        self._python = python or sys.executable
         destination = target.cluster_id if target is not None else cluster
         if not destination:
             raise ValueError("Submission requires an explicit molq destination")
         self._cluster: str = destination
-        self._resources = job_resources(_strip_none(resources))
-        self._sched = _strip_none(scheduling)
-        self._block = block
+        self._overrides = job or JobRequest()
         self._target = target
         self._env = {k: v for k, v in (env or {}).items() if v is not None}
-        if isinstance(preamble, str):
-            self._preamble: list[str] = [preamble]
-        else:
-            self._preamble = list(preamble or [])
         self.submitted_runs: list[Run] = []
 
     def __call__(
@@ -345,8 +249,8 @@ class SubmitHandler:
 
         from molab.workspace.domain import ExecutionMode, ExecutionStatus
         from molab.workspace.execution_repository import ExecutionRepository
+        from molab.workspace.targets import target_definition, target_run_dir, to_filesystem
 
-        sched = self._sched
         target = self._target
 
         job_name = f"{project.name[:20]}-{mol_run.id[:8]}"
@@ -379,9 +283,21 @@ class SubmitHandler:
             fs=project.workspace.fs,
         )
 
-        job = None
+        submitting = False
         cluster_id = self._cluster
         try:
+            if target is not None:
+                definition = target_definition(target)
+                cluster_id = str(definition["id"])
+                target = target.model_copy(update={"cluster_id": cluster_id})
+            request = request_for(
+                mol_run,
+                target,
+                record.based_on_execution_id,
+                self._overrides,
+                cluster_id=cluster_id,
+            )
+            repo.update_operational(attempt_id, executor={JOB_REQUEST: request.written()})
             if target is None:
                 scheduler_name = self._scheduler
                 target_run_dir_ = str(run_dir)
@@ -389,16 +305,12 @@ class SubmitHandler:
                 project_root = local_exec_dir / JOBS.name
                 project_root.mkdir(exist_ok=True)
             else:
-                from molab.workspace.targets import target_definition, target_run_dir, to_filesystem
-
                 from .staging import StagingFiles, stage_in
 
-                definition = target_definition(target)
-                cluster_id = str(definition["id"])
-                target = target.model_copy(update={"cluster_id": cluster_id})
                 repo.update_operational(
                     attempt_id,
                     executor={
+                        "backend": "molq",
                         "target": target.name,
                         "registry_id": target.registry_id,
                         "cluster_id": cluster_id,
@@ -415,7 +327,7 @@ class SubmitHandler:
                 remote_transport.mkdir(project_root, parents=True, exist_ok=True)
 
             worker_argv = [
-                self._python,
+                request.python or sys.executable,
                 "-m",
                 "molab.cli",
                 "execute",
@@ -425,71 +337,202 @@ class SubmitHandler:
             ]
             env = dict(self._env)
             env[_EXECUTION_ENV] = attempt_id
-            if self._preamble:
+            if request.preamble:
                 worker_cmd = " ".join(shlex.quote(a) for a in worker_argv)
-                script_text = "\n".join([*self._preamble, f"exec {worker_cmd}"])
+                script_text = "\n".join([*request.preamble, f"exec {worker_cmd}"])
                 unit = ExecutionUnit.script("main", script_text, cwd=target_exec_dir, env=env)
             else:
                 unit = ExecutionUnit.argv("main", worker_argv, cwd=target_exec_dir, env=env)
             spec = JobSpec(
                 execution=Execution(units=(unit,), cwd=target_exec_dir, env=env),
-                resources=self._resources,
-                scheduling=job_scheduling(sched, job_name, scheduler=scheduler_name),
+                resources=job_resources(request),
+                scheduling=job_scheduling(request, job_name, scheduler=scheduler_name),
             )
             from molab.workspace.connection import get_client
 
             # The attempt's jobs/ owns molq's files for this job (MOLQ_JOB_FILES).
-            job = (
-                get_client(target.registry_id if target is not None else None)
-                .cluster(cluster_id)
-                .submit(spec, project_root=str(project_root))
+            client = get_client(target.registry_id if target is not None else None)
+            # Known before the job is: a submission confirmed later needs both.
+            repo.update_operational(
+                attempt_id, executor={"scheduler": scheduler_name, "cluster_name": cluster_id}
+            )
+            submitting = True
+            job = confirm.submit_once(
+                client,
+                mol_run,
+                attempt_id,
+                cluster=cluster_id,
+                spec=spec,
+                project_root=str(project_root),
             )
         except BaseException as exc:
-            if job is None and isinstance(exc, MolqError) and exc.outcome == "unknown":
-                repo.update_operational(attempt_id, executor={"submission_outcome": "unknown"})
-            elif job is None:
+            if submitting and isinstance(exc, MolqError) and exc.outcome == "unknown":
+                repo.update_operational(
+                    attempt_id, executor={confirm.SUBMISSION_OUTCOME: "unknown"}
+                )
+            else:
                 repo.seal(
                     attempt_id,
                     ExecutionStatus.FAILED,
                     error={"type": type(exc).__name__, "message": str(exc)},
                 )
+                confirm.forget(mol_run, attempt_id)
             raise
 
-        ref = dict(job.ref)
-        native_id = str(ref.get("native_id") or "")
-        executor_info = build_executor_info(
-            scheduler=scheduler_name,
-            cluster_name=cluster_id,
-            job_id=encode_job_ref(ref),
-            scheduler_job_id=native_id or None,
-        )
-        try:
-            repo.update_operational(attempt_id, executor=executor_info)
-        except ValueError:
-            current = repo.get(attempt_id)
-            if current.sealed_at is None:
-                raise
-            print(
-                f"molab: job {native_id or encode_job_ref(ref)} submitted for run {mol_run.id} "
-                f"attempt {attempt_id}, which was already {current.status.value}; "
-                "job id not recorded",
-                file=sys.stderr,
-            )
+        _record_job(repo, mol_run, repo.get(attempt_id), dict(job.ref))
         self.submitted_runs.append(mol_run)
 
 
+def _record_job(
+    repo: ExecutionRepository, mol_run: Run, record: Execution, ref: dict[str, Any]
+) -> None:
+    """Record the job a submission made; a fast worker may have sealed the attempt already."""
+    native_id = str(ref.get("native_id") or "")
+    info = build_executor_info(
+        scheduler=str(record.executor.get("scheduler") or ""),
+        cluster_name=str(record.executor.get("cluster_name") or ""),
+        job_id=encode_job_ref(ref),
+        scheduler_job_id=native_id or None,
+    )
+    try:
+        repo.update_operational(record.id, executor=info)
+    except ValueError:
+        current = repo.get(record.id)
+        if current.sealed_at is None:
+            raise
+        print(
+            f"molab: job {native_id or encode_job_ref(ref)} submitted for run {mol_run.id} "
+            f"attempt {record.id}, which was already {current.status.value}; "
+            "job id not recorded",
+            file=sys.stderr,
+        )
+    confirm.forget(mol_run, record.id)
+
+
+_NOTHING_SAID = frozenset({"RUNTIME_UNAVAILABLE", "REGISTRY_MISMATCH", "CONFLICT"})
+"""molq failures that do not say whether an earlier submission made a job."""
+
+
+def _confirm_submission(repo: ExecutionRepository, mol_run: Run, record: Execution) -> None:
+    """Find the job of a submission whose answer was lost, or learn that there is none.
+
+    One still in progress in another process is left to it.
+
+    Raises:
+        MolqError: molq still cannot say; the attempt stays QUEUED and is asked for again.
+    """
+    from molab.workspace.connection import get_client
+    from molab.workspace.domain import ExecutionStatus
+
+    if not confirm.submission_unconfirmed(record) and not confirm.abandoned(mol_run, record.id):
+        return
+    registry_id = record.executor.get("registry_id")
+    client = get_client(registry_id if isinstance(registry_id, str) else None)
+    try:
+        ref = confirm.ask_again(client, mol_run, record.id)
+    except MolqError as exc:
+        if exc.outcome != "not_applied" or exc.kind in _NOTHING_SAID:
+            raise
+        repo.seal(
+            record.id,
+            ExecutionStatus.FAILED,
+            error={"type": type(exc).__name__, "message": str(exc)},
+        )
+        confirm.forget(mol_run, record.id)
+        return
+    if ref is not None:
+        _record_job(repo, mol_run, record, ref)
+
+
+def job_ref(record: Execution) -> dict[str, str] | None:
+    """The molq ``JobRef`` of an attempt submitted through molq, else ``None``.
+
+    Raises:
+        ValueError: The attempt records a job id that is not a ``JobRef``.
+    """
+    job_id = record.executor.get("job_id")
+    if record.executor.get("backend") != "molq" or not isinstance(job_id, str) or not job_id:
+        return None
+    ref = decode_job_ref(job_id)
+    if ref is None:
+        raise ValueError("executor job_id is not a molq JobRef")
+    return ref
+
+
+def observe_jobs(refs: Sequence[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """What the scheduler says of each job now, by encoded ref.
+
+    One molq call per registry, however many jobs there are, so following
+    fifty queued runs is one query of the queue and not fifty. An answer molq
+    got within the last :data:`SNAPSHOT_MAX_AGE` seconds is used again.
+
+    Raises:
+        MolqError: molq could not be reached.
+    """
+    from molab.workspace.connection import get_client
+
+    by_registry: dict[str, list[dict[str, str]]] = {}
+    for ref in refs:
+        by_registry.setdefault(ref["registry_id"], []).append(ref)
+    seen: dict[str, dict[str, Any]] = {}
+    for registry_id, group in by_registry.items():
+        answer = (
+            get_client(registry_id)
+            .jobs(group)
+            .status(consistency="bounded", max_age=SNAPSHOT_MAX_AGE)
+        )
+        for snapshot in answer.get("snapshots") or []:
+            seen[encode_job_ref(snapshot["ref"])] = snapshot
+    return seen
+
+
+def waiting_reason(snapshot: Mapping[str, Any]) -> str | None:
+    """The scheduler's own word for why a job waits or ended (``Resources``, ``TimeLimit``)."""
+    reason = (snapshot.get("native_diagnostic") or {}).get("reason")
+    return reason if isinstance(reason, str) and reason not in {"", "None"} else None
+
+
+def _job_outcome(snapshot: Mapping[str, Any]) -> dict[str, object]:
+    """What an ended job's record keeps: the scheduler forgets a job, the attempt does not."""
+    kept = {
+        key: snapshot.get(key)
+        for key in (
+            "state",
+            "raw_state",
+            "failure_reason",
+            "exit_code",
+            "submitted_at",
+            "started_at",
+            "ended_at",
+            "partition",
+            "account",
+            "qos",
+        )
+    }
+    return {
+        key: value
+        for key, value in {**kept, "reason": waiting_reason(snapshot)}.items()
+        if value is not None and value != ""
+    }
+
+
 def reconcile_submission(
-    mol_run: Run, execution_id: str, *, cancelled_away: bool = False
+    mol_run: Run, execution_id: str, *, cancelled_away: bool = False, follow: bool = False
 ) -> ReconcileOutcome:
     """Check a QUEUED molq-submitted attempt against its job and seal it if it never started.
 
     Level-triggered: every call asks molq for the job's state now
-    (``Job.status``) instead of waiting for an event. Only a record that is
-    QUEUED here is checked; one a local worker is RUNNING is left to the
-    reaper.
+    (:func:`observe_jobs`) instead of waiting for an event. Only a record that
+    is QUEUED here is checked; one a local worker is RUNNING is left to the
+    reaper. One process checks an attempt at a time: a second caller leaves
+    the record to the first and returns it as it is.
 
-    The stored ``job_id`` is a JSON ``JobRef``. While the snapshot is not
-    terminal nothing changes. Once it is, a remote attempt is staged out
+    The stored ``job_id`` is a JSON ``JobRef``. While the job runs, its start
+    is recorded once (``executor["job_started_at"]``) and, with *follow*, what
+    a remote attempt has written so far comes home
+    (:func:`~molab.plugins.submit_molq.staging.mirror`). Once it has ended,
+    the scheduler's last word is kept (``executor["job_outcome"]``) and a
+    remote attempt is staged out
     first; a record the worker did not seal is then sealed CANCELLED for a
     cancelled job and FAILED otherwise: ``SchedulerJobEndedBeforeStart`` when
     it is still QUEUED, ``SchedulerJobEnded`` when the worker had claimed it
@@ -516,6 +559,7 @@ def reconcile_submission(
         mol_run: The run the attempt belongs to.
         execution_id: The attempt to check (``e01``).
         cancelled_away: Also bring home a sealed CANCELLED remote attempt.
+        follow: Also mirror a running remote attempt's records and logs.
 
     Returns:
         The attempt's record after the check, and the failure, if any (for a
@@ -524,13 +568,8 @@ def reconcile_submission(
     Raises:
         KeyError: No attempt ``execution_id`` exists under *mol_run*.
     """
-    from molq import MolqError
-
-    from molab.workspace import targets
     from molab.workspace.domain import ExecutionStatus
     from molab.workspace.execution_repository import ExecutionRepository
-
-    from . import staging
 
     project = mol_run.experiment.project
     workspace = project.workspace
@@ -547,82 +586,27 @@ def reconcile_submission(
     away = cancelled_away and remote and record.status is ExecutionStatus.CANCELLED
     if record.status is not ExecutionStatus.QUEUED and not away:
         return ReconcileOutcome(record=record)
-    if executor.get("transfer_outcome") == "unknown":
-        return ReconcileOutcome(
-            record=record,
-            error="Previous file transfer outcome is unknown; explicit operator review is required",
-        )
-    job_id = executor.get("job_id")
-    if executor.get("backend") != "molq" or not isinstance(job_id, str) or not job_id:
-        return ReconcileOutcome(record=record)
-    ref = decode_job_ref(job_id)
-    if ref is None:
+    try:
+        ref = job_ref(record)
+        with file_lock(
+            lock_path(workspace.fs, mol_run.run_dir, f"{execution_id}.reconcile.lock"),
+            timeout=0,
+            stale_after=RECONCILE_LOCK_STALE,
+        ):
+            if ref is not None:
+                _check_job(mol_run, repo, record, ref, away=away, follow=follow)
+            elif not away and executor.get("backend") == "molq":
+                _confirm_submission(repo, mol_run, record)
+    except FileLockTimeoutError:
         return ReconcileOutcome(
             record=record,
             error=(
-                f"could not reconcile run {mol_run.id} attempt {execution_id}: "
-                f"ValueError: executor job_id is not a molq JobRef"
+                f"run {mol_run.id} attempt {execution_id} is being brought home by another process"
+                if away
+                else None
             ),
         )
-
-    try:
-        target = staging.staged_target(executor)
-        if target is not None:
-            if target.cluster_id != ref["cluster_id"] or target.registry_id != ref["registry_id"]:
-                raise ValueError("Execution destination differs from its molq job reference")
-            job_fs = targets.to_filesystem(target)
-            transport = cast(staging.StagingFiles, job_fs)
-            attempt_dir = (
-                f"{staging.remote_run_dir(mol_run, target, execution_id)}/executions/{execution_id}"
-            )
-        else:
-            target = None
-            transport = None
-            job_fs = workspace.fs
-            attempt_dir = str(mol_run.execution_dir(execution_id))
-
-        from molab.workspace.connection import get_client
-
-        job = get_client(ref["registry_id"]).job(ref)
-        status = job.status()
-        snapshots = status.get("snapshots") or []
-        if not snapshots:
-            raise MolqError("JOB_NOT_FOUND", f"job {job_id} returned no snapshot")
-        snapshot = snapshots[0]
-        state = str(snapshot.get("state") or "unknown")
-        # molq ``absent`` (not listed, no accounting) ends a cancelled job only.
-        forgotten = snapshot.get("source") == "absent" and (CANCEL_REQUESTED in executor or away)
-        if forgotten:
-            state = "cancelled"
-        elif not snapshot.get("terminal") and state not in _TERMINAL_STATES:
-            if away:
-                raise ValueError(f"its job is still {state}; cancel it before bringing it home")
-            return ReconcileOutcome(record=record)
-        _keep_scheduler_output(job, mol_run, execution_id, ref)
-
-        if target is None or transport is None:
-            authoritative = True
-        else:
-            authoritative = staging.stage_out(transport, mol_run, target, execution_id)
-        if authoritative:
-            _seal_if_open(
-                repo,
-                execution_id,
-                state,
-                observed=(
-                    "the scheduler no longer knows the job after its cancel "
-                    "(not listed, no accounting)"
-                    if forgotten
-                    else f"scheduler reported {state}"
-                ),
-            )
-            _release_job_files(job_fs, f"{attempt_dir}/{JOBS.name}", mol_run, execution_id)
-            if target is not None and repo.get(execution_id).status is ExecutionStatus.SUCCEEDED:
-                # Its files, values and assets are home: the namespace holds only copies.
-                staging.release_staged_run(job_fs, mol_run, target, execution_id)
     except (MolqError, ValueError, OSError, KeyError) as exc:
-        if isinstance(exc, MolqError) and exc.outcome == "unknown":
-            repo.update_operational(execution_id, executor={"transfer_outcome": "unknown"})
         return ReconcileOutcome(
             record=repo.get(execution_id),
             error=(
@@ -633,82 +617,130 @@ def reconcile_submission(
     return ReconcileOutcome(record=repo.get(execution_id))
 
 
-def _release_job_files(fs: FileSystem, jobs_dir: str, mol_run: Run, execution_id: str) -> None:
-    """Remove molq's files for an ended job once what molab keeps from them is home.
-
-    They sit in the attempt's ``jobs/`` on the filesystem the job ran on
-    (:data:`~molab.plugins.submit_molq.staging.MOLQ_JOB_FILES`); the job's
-    stdout / stderr were already kept flat by :func:`_keep_scheduler_output`,
-    and the attempt is sealed, so nothing reads them again. A removal that
-    fails is logged and retried by nothing: the files stay with the attempt.
-    """
-    from .staging import MOLQ_JOB_FILES
-
-    path = f"{jobs_dir}/{MOLQ_JOB_FILES}"
-    if not fs.exists(path):  # released by an earlier reconcile
-        return
-    try:
-        fs.rm(path, recursive=True)
-    except (MolqError, OSError) as exc:
-        logger.warning(
-            f"run {mol_run.id} attempt {execution_id}: molq job files at {path} "
-            f"are not removed: {exc}"
-        )
-
-
-def _keep_scheduler_output(
-    job: Any,  # noqa: ANN401 — a molq ``Job`` handle; molq ships no protocol for it
+def _check_job(
     mol_run: Run,
-    execution_id: str,
+    repo: ExecutionRepository,
+    record: Execution,
     ref: dict[str, str],
+    *,
+    away: bool,
+    follow: bool,
 ) -> None:
-    """Copy an ended job's own stdout / stderr into the attempt's ``jobs/``.
+    """Act on what the scheduler says of one attempt's job now (:func:`reconcile_submission`).
 
-    molq leaves a job's logs in its files under the attempt's ``jobs/`` on
-    the target (``staging.MOLQ_JOB_FILES``), and nothing else holds what the
-    job printed before the worker started (a missing interpreter, a failing
-    preamble) or what the scheduler said when it ended it (a time limit). The
-    attempt keeps them as scheduler evidence, flat as every reader expects:
-    ``jobs/<native id>.out`` and ``.err``, read through molq's ``logs.read``
-    rather than its file layout. An output molq cannot read is logged and
-    left out; it never stops the seal.
+    Every step can be repeated: a transfer that broke off (a dropped SSH
+    session) leaves the record open, and the next check pulls again.
     """
-    from molab.workspace.file_store import FileStore
+    from molab.workspace import targets
+    from molab.workspace.connection import get_client
+    from molab.workspace.domain import ExecutionStatus
 
-    store = FileStore(
-        mol_run.execution_dir(execution_id), fs=mol_run.experiment.project.workspace.fs
-    )
-    name = ref.get("native_id") or "job"
-    for stream, suffix in (("stdout", "out"), ("stderr", "err")):
-        chunks: list[str] = []
-        offset = 0
-        try:
-            while True:
-                chunk = job.logs(stream=stream, offset=offset)
-                if not chunk["bytes_read"]:
-                    break
-                chunks.append(chunk["text"])
-                offset = chunk["next_offset"]
-        except MolqError as exc:
-            logger.warning(
-                f"run {mol_run.id} attempt {execution_id}: scheduler {stream} of job "
-                f"{name} is not kept: {exc}"
+    from . import staging
+
+    execution_id = record.id
+    executor = record.executor
+    target = staging.staged_target(executor)
+    if target is not None and (
+        target.cluster_id != ref["cluster_id"] or target.registry_id != ref["registry_id"]
+    ):
+        raise ValueError("Execution destination differs from its molq job reference")
+
+    snapshot = observe_jobs([ref]).get(encode_job_ref(ref))
+    if snapshot is None:
+        raise MolqError("JOB_NOT_FOUND", f"job {ref['native_id']} returned no snapshot")
+    state = str(snapshot.get("state") or "unknown")
+    # molq ``absent`` (not listed, no accounting) ends a cancelled job only.
+    forgotten = snapshot.get("source") == "absent" and (CANCEL_REQUESTED in executor or away)
+    ended = bool(snapshot.get("terminal")) or state in _TERMINAL_STATES
+    if not ended and not forgotten:
+        failure = snapshot.get("error")
+        if failure:
+            raise MolqError(
+                str(failure.get("kind") or "UNAVAILABLE"),
+                str(failure.get("message") or "the scheduler did not answer"),
             )
-            continue
-        store.put(f"{JOBS.name}/{name}.{suffix}", "".join(chunks).encode())
+        if snapshot.get("source") == "absent":
+            raise MolqError(
+                "JOB_NOT_FOUND", f"the scheduler does not list job {ref['native_id']} any more"
+            )
+        if away:
+            raise ValueError(f"its job is still {state}; cancel it before bringing it home")
+        if state == "running":
+            _record_start(repo, record, snapshot)
+            if follow and target is not None:
+                files = cast(staging.StagingFiles, targets.to_filesystem(target))
+                staging.mirror(files, mol_run, target, execution_id)
+        return
+
+    if forgotten:
+        state = "cancelled"
+    elif not record.sealed:
+        repo.update_operational(execution_id, executor={JOB_OUTCOME: _job_outcome(snapshot)})
+    kept = keep_scheduler_output(
+        get_client(ref["registry_id"]).job(ref), mol_run, execution_id, ref
+    )
+    local_fs = mol_run.experiment.project.workspace.fs
+    local_dir = str(mol_run.execution_dir(execution_id))
+    if target is None:
+        job_fs, attempt_dir = local_fs, local_dir
+    else:
+        job_fs = targets.to_filesystem(target)
+        attempt_dir = (
+            f"{staging.remote_run_dir(mol_run, target, execution_id)}/executions/{execution_id}"
+        )
+        if not staging.stage_out(
+            cast(staging.StagingFiles, job_fs), mol_run, target, execution_id, job_files=not kept
+        ):
+            return
+    if not kept:
+        keep_job_files(local_fs, local_dir, ref)
+    why = snapshot.get("failure_reason") or waiting_reason(snapshot)
+    _seal_if_open(
+        repo,
+        execution_id,
+        state,
+        observed=(
+            "the scheduler no longer knows the job after its cancel (not listed, no accounting)"
+            if forgotten
+            else f"scheduler reported {state}{f' ({why})' if why and why != state else ''}"
+        ),
+    )
+    release_job_files(job_fs, f"{attempt_dir}/{JOBS.name}", mol_run, execution_id)
+    if target is not None:  # the copy mirrored while the job ran
+        release_job_files(local_fs, f"{local_dir}/{JOBS.name}", mol_run, execution_id)
+    if target is not None and repo.get(execution_id).status is ExecutionStatus.SUCCEEDED:
+        # Its files, values and assets are home: the namespace holds only copies.
+        staging.release_staged_run(job_fs, mol_run, target, execution_id)
 
 
-def reconcile_latest(mol_run: Run) -> ReconcileOutcome | None:
+def _record_start(
+    repo: ExecutionRepository, record: Execution, snapshot: Mapping[str, Any]
+) -> None:
+    """Note once that the job left the queue; the worker's own record is still on the target."""
+    if JOB_STARTED in record.executor:
+        return
+    started = snapshot.get("started_at") or snapshot.get("observed_at")
+    repo.update_operational(record.id, executor={JOB_STARTED: started})
+
+
+def reconcile_latest(mol_run: Run, *, follow: bool = False) -> ReconcileOutcome | None:
     """Reconcile *mol_run*'s newest attempt when it is a QUEUED molq submission.
 
-    Every reader of a run's status calls this first (``molab runs list``, the
-    run routes, the monitor), so an attempt whose job ended elsewhere is
-    staged out and sealed the next time anyone looks.
+    A command that reads a run's status calls this first (``molab runs list``,
+    the monitor), and the server's job watch calls it for every attempt a page
+    has shown, so an attempt whose job ended elsewhere is staged out and
+    sealed. *follow* also mirrors a running one (:func:`reconcile_submission`).
 
     Returns:
         ``None`` when the newest attempt is not a QUEUED molq submission;
         otherwise what :func:`reconcile_submission` found.
     """
+    latest = queued_submission(mol_run)
+    return None if latest is None else reconcile_submission(mol_run, latest.id, follow=follow)
+
+
+def queued_submission(mol_run: Run) -> Execution | None:
+    """*mol_run*'s newest attempt when it is a molq submission still QUEUED here."""
     from molab.workspace.domain import ExecutionStatus
 
     executions = mol_run.executions
@@ -717,7 +749,7 @@ def reconcile_latest(mol_run: Run) -> ReconcileOutcome | None:
     latest = executions[-1]
     if latest.status is not ExecutionStatus.QUEUED or latest.executor.get("backend") != "molq":
         return None
-    return reconcile_submission(mol_run, latest.id)
+    return latest
 
 
 def _seal_if_open(
@@ -743,48 +775,4 @@ def _seal_if_open(
         execution_id,
         ExecutionStatus.CANCELLED if state == "cancelled" else ExecutionStatus.FAILED,
         error={"type": kind, "message": f"{observed} {when}"},
-    )
-
-
-def make_submit_handler(
-    *,
-    scheduler: str,
-    cluster: str | None,
-    resources: dict[str, JSONValue],
-    scheduling: dict[str, JSONValue],
-    target: ComputeTarget | None = None,
-    preamble: str | Sequence[str] | None = None,
-    python: str | None = None,
-    env: dict[str, str] | None = None,
-) -> SubmitHandler:
-    """Return a :class:`SubmitHandler` configured for the given scheduler.
-
-    The handler satisfies :class:`molab.cli.workspace.dispatch.RunHandler`: it is
-    called as ``(script, mol_run, experiment, project, *, execution_id=...)``.
-    ``None`` values in *resources* and *scheduling* are stripped.
-
-    Args:
-        scheduler: Scheduler name recorded on the attempt.
-        cluster: Registered molq destination name or ID, required when *target*
-            does not provide a destination.
-        resources: Resource options dict (``None`` values are stripped).
-        scheduling: Scheduling options dict (``None`` values are stripped).
-        target: Optional compute target. When set, the run dir is staged
-            in and out across the target's transport.
-        preamble: Shell lines the job runs before the worker.
-        python: The worker's interpreter on the compute node.
-        env: Extra environment for the worker.
-
-    Returns:
-        Configured :class:`SubmitHandler` instance.
-    """
-    return SubmitHandler(
-        scheduler=scheduler,
-        cluster=cluster,
-        resources=resources,
-        scheduling=scheduling,
-        target=target,
-        preamble=preamble,
-        python=python,
-        env=env,
     )

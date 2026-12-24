@@ -93,6 +93,7 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
     definitionHash: row.definitionHash,
     experimentRevisionId: row.experimentRevisionId,
     inputs: row.inputs,
+    target: row.targetHint,
     statusSummary: row.statusSummary,
     parameters: row.parameters,
     workflowSource: null,

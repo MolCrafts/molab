@@ -3,11 +3,6 @@ import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
 export type {
   DiscoveredFile,
   EntityTabContribution,
-  ExecutionColumnContribution,
-  ExecutionColumnRenderProps,
-  ExecutionDetailContribution,
-  ExecutionDetailRenderProps,
-  ExecutionRowData,
   FileMatchContext,
   FilePreviewContentProps,
   FilePreviewPlugin,

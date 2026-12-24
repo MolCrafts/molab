@@ -57,6 +57,26 @@ def create_target_endpoint(
     return TargetResponse.from_model(target)
 
 
+@router.put("/{name}", response_model=TargetResponse)
+def update_target_endpoint(
+    name: str,
+    payload: TargetCreateRequest,
+    workspace: Workspace = Depends(get_workspace),
+) -> TargetResponse:
+    """Replace a registered target; jobs already submitted keep what they recorded."""
+    if payload.name != name:
+        raise HTTPException(status_code=422, detail="a target keeps its name")
+    try:
+        target = ComputeTarget(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        workspace.update_target(target)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return TargetResponse.from_model(target)
+
+
 @router.delete("/{name}", status_code=204)
 def delete_target_endpoint(
     name: str,

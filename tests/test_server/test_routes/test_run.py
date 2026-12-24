@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import ClassVar
@@ -18,6 +19,7 @@ from molab.workflow import Workflow
 from molab.workspace import Experiment, Run, Workspace
 from molab.workspace.domain import Asset, ExecutionMode, ExecutionStatus
 from molab.workspace.history import AgentRef
+from molab.workspace.job_request import JobRequest
 from molab.workspace.models import ComputeTarget
 from molab.workspace.targets import add_target
 from tests.support.records import read_record, write_record
@@ -63,9 +65,13 @@ class _DispatchRecorder:
 
     def __init__(self, error: Exception | None = None) -> None:
         self.calls: list[tuple[str, str | None, list[tuple[str, str]]]] = []
+        self.jobs: list[JobRequest | None] = []
         self._error = error
 
-    def __call__(self, target: ComputeTarget, run: Run, execution_id: str | None = None) -> None:
+    def __call__(
+        self, target: ComputeTarget, run: Run, execution_id: str, job: JobRequest | None
+    ) -> None:
+        self.jobs = [*self.jobs, job]
         seen = [(e.id, e.status.value) for e in run.executions]
         self.calls.append((target.name, execution_id, seen))
         if self._error is not None:
@@ -435,6 +441,33 @@ class TestCreateExecution:
         assert execution.error["type"] == "RuntimeError"
         assert execution.error["message"] == "scheduler down"
 
+    def test_a_lost_answer_leaves_the_attempt_queued(
+        self, served: ServedFactory, fresh_run: RunFixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The job may exist: failing the attempt would invite a second submission."""
+        from molq import MolqError
+
+        ws, exp, run = fresh_run
+        _add_hpc_target(ws)
+
+        def lost(_target: object, run: Run, execution_id: str, _job: object) -> None:
+            run._execution_repository().update_operational(
+                execution_id, executor={"submission_outcome": "unknown"}
+            )
+            raise MolqError("OUTCOME_UNKNOWN", "Lost response", outcome="unknown")
+
+        monkeypatch.setattr(run_routes, "_dispatch_to_molq", lost)
+        with served(ws) as client:
+            url = f"{_run_url(exp, run)}/executions"
+            first = client.post(url, json={"target": "hpc"})
+            second = client.post(
+                url, json={"target": "hpc", "mode": "rerun", "basedOnExecutionId": "e01"}
+            )
+
+        assert first.status_code == 201, first.text
+        assert second.status_code in (409, 422), second.text
+        assert [(e.id, e.status.value) for e in run.executions] == [("e01", "queued")]
+
     def test_an_unknown_target_creates_nothing(
         self, served: ServedFactory, fresh_run: RunFixture
     ) -> None:
@@ -510,7 +543,7 @@ class TestDispatchToMolq:
         )
 
         with pytest.raises(HTTPException) as excinfo:
-            _REAL_DISPATCH(target, run)
+            _REAL_DISPATCH(target, run, "e01", None)
 
         assert excinfo.value.status_code == 422
         detail = str(excinfo.value.detail)
@@ -894,51 +927,132 @@ class TestLocalAttemptRunsForReal:
         assert "Unknown task_type" in str(body["error"])
 
 
-class TestReadingARunReconcilesItsQueuedSubmission:
-    """A remote attempt stays QUEUED locally until something reconciles it;
-    an agent polling the server is that something."""
+class TestJobOptions:
+    """Scheduler options given with an attempt, as the ``molab run`` flags give them."""
 
     @staticmethod
-    def _queued_on_an_ended_job(monkeypatch: pytest.MonkeyPatch, run: Run) -> None:
-        from molab.plugins.submit_molq.submit import encode_job_ref
+    def _post(client: TestClient, exp: Experiment, run: Run, **body: object) -> int:
+        return client.post(f"{_run_url(exp, run)}/executions", json=body).status_code
+
+    def test_they_reach_the_submission_as_given(
+        self, served: ServedFactory, fresh_run: RunFixture, dispatched: _DispatchRecorder
+    ) -> None:
+        ws, exp, run = fresh_run
+        ws.add_target(
+            ComputeTarget(name="hpc", registry_id="reg", cluster_id="hpc", scratch_root="/scratch")
+        )
+        with served(ws) as client:
+            status = self._post(client, exp, run, target="hpc", job={"time": "12h", "mem": None})
+
+        assert status == 201
+        [job] = dispatched.jobs
+        assert job is not None
+        assert job.model_dump(exclude_unset=True) == {"time": "12h", "mem": None}
+
+    def test_unreadable_or_misplaced_options_create_no_attempt(
+        self, served: ServedFactory, fresh_run: RunFixture
+    ) -> None:
+        ws, exp, run = fresh_run
+        with served(ws) as client:
+            unreadable = self._post(client, exp, run, job={"time": "half a day"})
+            local = self._post(client, exp, run, target="local", job={"time": "12h"})
+
+        assert (unreadable, local) == (422, 422)
+        assert run.executions == []
+
+
+class TestTheJobBehindAnAttempt:
+    """A remote attempt stays QUEUED here until its job has ended and it is home."""
+
+    @staticmethod
+    def _queued_on(monkeypatch: pytest.MonkeyPatch, run: Run, said: dict[str, object]) -> None:
+        """e01, submitted, on a scheduler that says *said* of every job."""
+        from molab.plugins.submit_molq.metadata import encode_job_ref
 
         ref = {"cluster_id": "c", "incarnation": "1", "native_id": "7", "registry_id": "r"}
         run._create_execution(executor={"backend": "molq", "job_id": encode_job_ref(ref)})
 
-        class _EndedJob:
-            def status(self) -> dict[str, object]:
-                return {"snapshots": [{"state": "cancelled", "terminal": True}]}
-
+        class _Job:
             def logs(self, *, stream: str, offset: int) -> dict[str, object]:
+                del stream
                 return {"text": "", "next_offset": offset, "bytes_read": 0}
 
+        class _Jobs:
+            def status(self, **_kw: object) -> dict[str, object]:
+                return {"snapshots": [{"ref": ref, **said}]}
+
         class _Client:
-            def job(self, _ref: object) -> _EndedJob:
-                return _EndedJob()
+            def job(self, _ref: object) -> _Job:
+                return _Job()
+
+            def jobs(self, _refs: object) -> _Jobs:
+                return _Jobs()
 
         monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
 
-    def test_get_run(
+    @pytest.mark.parametrize("path", ["", "/{run}", "flat"])
+    def test_an_attempt_a_page_has_shown_is_brought_home(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        served: ServedFactory,
+        fresh_run: RunFixture,
+        path: str,
+    ) -> None:
+        ws, exp, run = fresh_run
+        self._queued_on(monkeypatch, run, {"state": "cancelled", "terminal": True})
+        runs = f"/api/projects/{exp.project.id}/experiments/{exp.id}/runs"
+        url = "/api/workspace/runs" if path == "flat" else runs + path.format(run=run.id)
+
+        with served(ws) as client:
+            assert client.get(url).status_code == 200
+            deadline = time.monotonic() + 10
+            while run.execution("e01").status.value == "queued" and time.monotonic() < deadline:
+                time.sleep(0.02)
+
+        assert run.execution("e01").status.value == "cancelled"
+
+    def test_a_waiting_job_says_why_and_when(
         self, monkeypatch: pytest.MonkeyPatch, served: ServedFactory, fresh_run: RunFixture
     ) -> None:
         ws, exp, run = fresh_run
-        self._queued_on_an_ended_job(monkeypatch, run)
+        said = {
+            "state": "queued",
+            "terminal": False,
+            "partition": "cpu",
+            "estimated_start_at": "2026-12-24T10:00:00Z",
+            "native_diagnostic": {"reason": "Priority"},
+        }
+        self._queued_on(monkeypatch, run, said)
 
         with served(ws) as client:
-            body = client.get(_run_url(exp, run)).json()
+            body = client.get(f"{_run_url(exp, run)}/executions/e01/job").json()
 
-        assert body["statusSummary"]["byStatus"] == {"cancelled": 1}
+        assert (body["state"], body["reason"], body["partition"]) == ("queued", "Priority", "cpu")
+        assert body["estimatedStartAt"] == "2026-12-24T10:00:00Z"
 
-    def test_list_runs(
+    def test_a_scheduler_out_of_reach_is_said_not_raised(
         self, monkeypatch: pytest.MonkeyPatch, served: ServedFactory, fresh_run: RunFixture
     ) -> None:
         ws, exp, run = fresh_run
-        self._queued_on_an_ended_job(monkeypatch, run)
+        failure = {"code": "AUTH_REQUIRED", "message": "log in to hpc first"}
+        self._queued_on(monkeypatch, run, {"state": "unknown", "terminal": False, "error": failure})
 
         with served(ws) as client:
-            rows = client.get(f"/api/projects/{exp.project.id}/experiments/{exp.id}/runs").json()
+            answer = client.get(f"{_run_url(exp, run)}/executions/e01/job")
 
-        assert [row["statusSummary"]["byStatus"] for row in rows] == [{"cancelled": 1}]
+        assert answer.status_code == 200
+        assert answer.json()["error"] == "log in to hpc first"
+
+    def test_an_attempt_no_scheduler_ran_has_no_job(
+        self, served: ServedFactory, fresh_run: RunFixture
+    ) -> None:
+        ws, exp, run = fresh_run
+        run._create_execution()
+
+        with served(ws) as client:
+            answer = client.get(f"{_run_url(exp, run)}/executions/e01/job")
+
+        assert answer.status_code == 404
 
 
 class TestResolveAndRunStates:

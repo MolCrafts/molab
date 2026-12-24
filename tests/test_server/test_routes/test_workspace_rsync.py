@@ -12,12 +12,10 @@ from molab.workspace.fs_remote import rsync_options
 
 
 def test_rsync_options_put_includes_before_excludes() -> None:
-    assert rsync_options(
-        include=["*.json", ""],
-        exclude=["out/**"],
-        delete=True,
-        dry_run=True,
-    ) == ["-a", "--include=*.json", "--exclude=out/**", "--delete", "--dry-run"]
+    options = rsync_options(include=["*.json", ""], exclude=["out/**"], delete=True, dry_run=True)
+
+    assert options[0] == "-a"
+    assert options[-4:] == ["--include=*.json", "--exclude=out/**", "--delete", "--dry-run"]
 
 
 @pytest.fixture

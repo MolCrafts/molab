@@ -833,9 +833,13 @@ host; it reaches `workspace` only through function-body imports.
   no `plan_run_id`.
 - **A stuck QUEUED attempt.** Submit creates the QUEUED `eNN` before submit and
   stages `executions/<id>/`. A remote attempt stays QUEUED locally until it is
-  reconciled; every status reader (`GET …/runs`, `GET …/runs/{id}`, `molab runs
-  list|info`, `molab workspace monitor`) first calls
-  `submit_molq.reconcile_latest`, which stages out an ended job (its journal,
+  reconciled (`submit_molq.reconcile_latest`): by `molab runs list|info` and
+  `molab workspace monitor` before they print, and in the server by
+  `server/job_watch.py`, never by a GET. The run routes hand it each open Molq
+  attempt they show; every `POLL_SECONDS` it asks for all of them in one queue
+  query. While a job runs, `follow=True` mirrors the attempt's logs, metrics
+  and journal (`staging.mirror`) and notes `executor.job_started_at`, which
+  makes the display status `running`. Reconcile stages out an ended job (its journal,
   `values/`, and the assets it registered, adopted with their ids) and merges
   the worker's record. If the scheduler job ends and the worker did not seal
   the record, reconcile seals it: `SchedulerJobEndedBeforeStart` when the
@@ -852,8 +856,26 @@ host; it reaches `workspace` only through function-body imports.
   (`lifecycle_ops._seal_cancelled`); one `Run.cancel` sealed before it came home is
   brought home by `molab runs reconcile`
   (`reconcile_submission(cancelled_away=True)`). The Python call is
-  `run.cancel("eNN")`. A scheduler RESUME on a remote target recomputes,
-  because the predecessor journal is not staged.
+  `run.cancel("eNN")`. One process reconciles an attempt at a time (a file
+  lock); a transfer that breaks off is pulled again on the next pass. The
+  watch has a molq session of its own (`connection.own_client`), so its
+  transfers hold up no submit or cancel.
+- **A lost answer to a submit.** The request is kept in
+  `jobs/submission.json` with a molq `request_key` until the job's id is
+  recorded (`submit_molq/confirm.py`). When molq cannot say whether the job
+  exists (`executor.submission_outcome == "unknown"`), the attempt stays QUEUED
+  and reconcile sends the same request again: molq answers with the job the
+  first one made, never a second. It is sealed FAILED only once molq says the
+  job was refused.
+- **What a job asks for.** One `workspace.job_request.JobRequest` (cpus, mem,
+  gpus, gpu_type, time, partition, account, qos, python, preamble) for the
+  `molab run` flags, `ComputeTarget.job` (a target's defaults), the `job` of
+  `POST …/executions`, and `executor.job` on the record. The next attempt
+  starts from what the attempt it is based on asked for on the same target and cluster,
+  else from the target's defaults; an option given replaces it, an explicit
+  null clears it (`submit_molq.submit.request_for`). `executor.job_outcome`
+  keeps the scheduler's last word once the job has ended;
+  `GET …/executions/{eNN}/job` answers with it, or asks the scheduler.
 
 **`molab.services`** — application-service layer between CLI/server and the
 domain layers.

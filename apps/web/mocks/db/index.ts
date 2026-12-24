@@ -180,6 +180,7 @@ const mockRun = (
             scheduler: "slurm",
             cluster_name: "hpc-slurm",
             scheduler_job_id: schedulerJobId,
+            job: { time: "02:00:00", partition: "gpu", account: "lab-2026", gpus: 1 },
           }
         : { backend: "local" },
     executionHistory:

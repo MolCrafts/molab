@@ -179,6 +179,8 @@ export interface RunSummary {
   experimentRevisionId: string;
   /** Asset ids this run opens. */
   inputs?: string[];
+  /** The compute target the run was made for, when it was made for one. */
+  target?: string | null;
   statusSummary: RunStatusSummaryResponse;
   parameters: Record<string, unknown>;
   workflowSource: string | null;

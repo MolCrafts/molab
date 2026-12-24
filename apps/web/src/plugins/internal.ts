@@ -60,7 +60,7 @@ export const INTERNAL_PLUGIN_DESCRIPTORS: readonly InternalPluginDescriptor[] = 
   {
     id: "molq",
     name: "Molq",
-    description: "Scheduler run monitor, Molq tab, and execution columns for molq backends.",
+    description: "The scheduler job behind an attempt: its state, request, times and output.",
     userToggleable: true,
     load: () => import("@/plugins/molq/plugin"),
   },

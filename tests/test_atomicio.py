@@ -99,6 +99,14 @@ class TestLockBackends:
         with file_lock(tmp_path / "d.lock", backend="o_excl", timeout=0.1):
             pass  # A crashed holder must not wedge the workspace forever.
 
+    def test_o_excl_does_not_break_a_held_lock_when_it_may_not_wait(self, tmp_path: Path) -> None:
+        with (
+            file_lock(tmp_path / "e.lock", backend="o_excl", timeout=0),
+            pytest.raises(FileLockTimeoutError),
+            file_lock(tmp_path / "e.lock", backend="o_excl", timeout=0),
+        ):
+            pass
+
     def test_unexpected_errno_propagates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

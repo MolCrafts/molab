@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field
 
+from molab.workspace.job_request import JobRequest
+
 from ._wire import ApiModel, HarvestClassName
 
 # ── Workspace ───────────────────────────────────────────────────────────────
@@ -122,6 +124,14 @@ class ExecutionAttemptCreateRequest(ApiModel):
             "Compute target the attempt is submitted to; the built-in ``local`` target "
             "runs it on this machine. Every created attempt is submitted — an attempt "
             "nothing will run is never created."
+        ),
+    )
+    job: JobRequest | None = Field(
+        default=None,
+        description=(
+            "Scheduler options of this attempt. An option given here replaces the one the "
+            "attempt it is based on asked for (same target), else the target's default; "
+            "an explicit null clears it. Refused for a target on this machine."
         ),
     )
     request_key: str | None = Field(

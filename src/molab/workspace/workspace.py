@@ -472,6 +472,11 @@ class Workspace(Folder):
 
         _add(self, target)
 
+    def update_target(self, target: ComputeTarget) -> None:
+        from .targets import update_target as _update
+
+        _update(self, target)
+
     def remove_target(self, name: str) -> None:
         from .targets import remove_target as _remove
 

@@ -155,6 +155,9 @@ const useAttemptText: RunViewHost["useAttemptText"] = (attempt, rootFiles, path)
         Boolean(path && rootFiles.has(path)),
       ),
       enabled: Boolean(path),
+      // A live attempt's logs grow while they are read.
+      refetchInterval: metricsRefetchInterval(attempt.status),
+      refetchIntervalInBackground: false,
     }),
   );
 

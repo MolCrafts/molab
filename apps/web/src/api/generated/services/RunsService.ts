@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { ExecutionAttemptCreateRequest } from '../models/ExecutionAttemptCreateRequest';
 import type { ExecutionCreateRequest } from '../models/ExecutionCreateRequest';
+import type { ExecutionJobResponse } from '../models/ExecutionJobResponse';
 import type { ExecutionOutputsResponse } from '../models/ExecutionOutputsResponse';
 import type { ExecutionResponse } from '../models/ExecutionResponse';
 import type { MessageResponse } from '../models/MessageResponse';
@@ -227,7 +228,8 @@ export class RunsService {
      *
      * The attempt is submitted in the same request, so a QUEUED record always
      * has a job behind it. A submission failure seals the attempt FAILED with
-     * the reason, and the error is returned.
+     * the reason, and the error is returned. When the scheduler's answer was
+     * lost, the attempt stays QUEUED and the job watch finds out.
      * @param projectId
      * @param experimentId
      * @param runId
@@ -317,6 +319,45 @@ export class RunsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/executions/{execution_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'execution_id': executionId,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Get Execution Job
+     * What the scheduler says of the attempt's job.
+     *
+     * Asked now while the attempt is open; a sealed attempt answers from what
+     * its record kept when the job ended. 404 for an attempt no scheduler ran.
+     * A scheduler out of reach is ``error`` in the answer, not a failure.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param executionId
+     * @param molabSession
+     * @returns ExecutionJobResponse Successful Response
+     * @throws ApiError
+     */
+    public static getExecutionJob(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        executionId: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<ExecutionJobResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/executions/{execution_id}/job',
             path: {
                 'project_id': projectId,
                 'experiment_id': experimentId,
@@ -1048,7 +1089,8 @@ export class RunsService {
      *
      * The attempt is submitted in the same request, so a QUEUED record always
      * has a job behind it. A submission failure seals the attempt FAILED with
-     * the reason, and the error is returned.
+     * the reason, and the error is returned. When the scheduler's answer was
+     * lost, the attempt stays QUEUED and the job watch finds out.
      * @param projectId
      * @param experimentId
      * @param runId
@@ -1146,6 +1188,48 @@ export class RunsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/executions/{execution_id}',
+            path: {
+                'project_id': projectId,
+                'experiment_id': experimentId,
+                'run_id': runId,
+                'execution_id': executionId,
+                'ws': ws,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Get Execution Job
+     * What the scheduler says of the attempt's job.
+     *
+     * Asked now while the attempt is open; a sealed attempt answers from what
+     * its record kept when the job ended. 404 for an attempt no scheduler ran.
+     * A scheduler out of reach is ``error`` in the answer, not a failure.
+     * @param projectId
+     * @param experimentId
+     * @param runId
+     * @param executionId
+     * @param ws
+     * @param molabSession
+     * @returns ExecutionJobResponse Successful Response
+     * @throws ApiError
+     */
+    public static getExecutionJobWs(
+        projectId: string,
+        experimentId: string,
+        runId: string,
+        executionId: string,
+        ws: string,
+        molabSession?: (string | null),
+    ): CancelablePromise<ExecutionJobResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/workspaces/{ws}/projects/{project_id}/experiments/{experiment_id}/runs/{run_id}/executions/{execution_id}/job',
             path: {
                 'project_id': projectId,
                 'experiment_id': experimentId,

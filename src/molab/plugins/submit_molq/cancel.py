@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING, Literal
 
 from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution
 
-from .metadata import normalize_executor_info
+from .confirm import submission_unconfirmed
+from .metadata import decode_job_ref, normalize_executor_info
 
 if TYPE_CHECKING:
     from molab.workspace.run import Run
@@ -75,6 +76,12 @@ def classify(run: Run) -> CancelPlan:
     if pid is not None and host == platform.node():
         return CancelPlan(kind="local", detail=str(pid))
 
+    if submission_unconfirmed(active):
+        return CancelPlan(
+            kind="none",
+            detail="its submission was never confirmed; look for its job in the scheduler's queue",
+        )
+
     reason = "no molq job id"
     if pid is not None and host and host != platform.node():
         reason = f"pid on different host ({host!r})"
@@ -114,8 +121,6 @@ def try_cancel(run: Run) -> str | None:
     from molq import MolqError
 
     from molab.workspace.connection import get_client
-
-    from .submit import decode_job_ref
 
     ref = decode_job_ref(plan.job_id) if plan.job_id else None
     if ref is None:

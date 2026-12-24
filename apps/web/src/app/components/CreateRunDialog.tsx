@@ -28,7 +28,7 @@ import {
   SchemaForm,
   schemaDefaults,
 } from "@/app/runs/SchemaForm";
-import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
+import { TargetDialog } from "@/app/settings/TargetDialog";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
 import { ui } from "@/lib/ui-tokens";
 
@@ -241,7 +241,7 @@ export function CreateRunDialog({
                     </option>
                   ))}
                 </Select>
-                <AddTargetDialog
+                <TargetDialog
                   trigger={
                     <Button
                       appearance="subtle"
@@ -251,7 +251,7 @@ export function CreateRunDialog({
                       icon={<AddRegular className={layoutStyles.icon} />}
                     />
                   }
-                  onCreated={(t) => {
+                  onSaved={(t) => {
                     void refreshTargets();
                     setTarget(t.name);
                   }}

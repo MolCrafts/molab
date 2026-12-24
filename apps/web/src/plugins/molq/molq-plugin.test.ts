@@ -1,34 +1,27 @@
 /**
- * Tests for the molq plugin module — its registrations (the run view by
- * scheduler files, the execution columns and detail) and what the run view
- * reads off an attempt's record.
+ * The molq plugin module: which files its run view claims, and what the view
+ * reads off an attempt's record and its scheduler's answer.
  */
 
 import { beforeEach, describe, expect, it } from "@rstest/core";
 
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
-import {
-  listExecutionColumns,
-  listExecutionDetails,
-  registerExecutionColumn,
-  registerExecutionDetail,
-} from "@/app/registry";
 import { applicableRunViews } from "@/app/renderers/run/useRunViews";
 import { listRunViewContributions } from "@/lib/contribution-runtime";
 import { createPluginAPI } from "@/plugins/api/create_api";
 import { resetContributionRuntimeForTests } from "@/plugins/contribution-runtime";
 import {
+  askedFor,
   executorText,
   isMolqExecutor,
   jobFiles,
   jobId,
-  jobSeconds,
+  jobTimes,
   SCHEDULER_FILES,
+  secondsBetween,
   sortSchedulerFiles,
-  waitedSeconds,
 } from "@/plugins/molq/job";
 import molqPlugin from "@/plugins/molq/plugin";
-import type { ExecutionColumnContribution, ExecutionDetailContribution } from "@/plugins/types";
 
 beforeEach(() => {
   resetContributionRuntimeForTests();
@@ -139,77 +132,39 @@ describe("the job, from the execution record", () => {
     expect(isMolqExecutor(executorText(record({ executor: { backend: "local" } })))).toBe(false);
   });
 
-  it("waited from submission to start", () => {
-    expect(waitedSeconds(record())).toBe(3 * 60);
-    expect(waitedSeconds(record({ startedAt: null }))).toBeNull();
+  it("takes its times from the scheduler, else from the record", () => {
+    const scheduler = {
+      state: "running",
+      startedAt: "2026-03-01T14:04:00Z",
+      estimatedStartAt: "2026-03-01T20:00:00Z",
+    };
+    expect(jobTimes(record({ finishedAt: null }), scheduler)).toEqual({
+      submitted: "2026-03-01T14:02:00Z",
+      expected: null,
+      started: "2026-03-01T14:04:00Z",
+      ended: null,
+    });
+    expect(jobTimes(record(), undefined).ended).toBe("2026-03-01T14:58:00Z");
   });
 
-  it("times the job from started to ended only", () => {
-    expect(jobSeconds(record())).toBe(53 * 60);
-    expect(jobSeconds(record({ finishedAt: null }))).toBeNull();
-    expect(jobSeconds(undefined)).toBeNull();
-  });
-});
-
-describe("execution column registry", () => {
-  const Cell = (() => null) as ExecutionColumnContribution["Cell"];
-
-  it("filters by backend so molq columns only appear for molq executions", () => {
-    registerExecutionColumn({
-      id: "molq:column:cluster",
-      backend: "molq",
-      columnId: "cluster",
-      header: "Cluster",
-      Cell,
-    });
-
-    expect(listExecutionColumns("molq").map((c) => c.columnId)).toEqual(["cluster"]);
-    expect(listExecutionColumns("local")).toEqual([]);
-    expect(listExecutionColumns(null)).toEqual([]);
+  it("is expected to start only while it waits", () => {
+    const waiting = { state: "queued", estimatedStartAt: "2026-03-01T20:00:00Z" };
+    const queued = record({ startedAt: null, finishedAt: null });
+    expect(jobTimes(queued, waiting).expected).toBe("2026-03-01T20:00:00Z");
+    expect(jobTimes(record({ startedAt: null }), waiting).expected).toBeNull();
   });
 
-  it("dedupes by id and orders by priority desc", () => {
-    registerExecutionColumn({
-      id: "a",
-      backend: "molq",
-      columnId: "scheduler-job",
-      header: "Job",
-      priority: 10,
-      Cell,
-    });
-    registerExecutionColumn({
-      id: "a",
-      backend: "molq",
-      columnId: "scheduler-job",
-      header: "Duplicate (skipped)",
-      priority: 999,
-      Cell,
-    });
-    registerExecutionColumn({
-      id: "b",
-      backend: "molq",
-      columnId: "cluster",
-      header: "Cluster",
-      priority: 100,
-      Cell,
-    });
-
-    const cols = listExecutionColumns("molq");
-    expect(cols.map((c) => c.id)).toEqual(["b", "a"]);
+  it("measures between two known times only", () => {
+    expect(secondsBetween("2026-03-01T14:05:00Z", "2026-03-01T14:58:00Z")).toBe(53 * 60);
+    expect(secondsBetween("2026-03-01T14:05:00Z", null)).toBeNull();
+    expect(secondsBetween("2026-03-01T14:05:00Z", "2026-03-01T14:00:00Z")).toBeNull();
   });
-});
 
-describe("execution detail registry", () => {
-  it("returns backend-scoped detail contributions", () => {
-    const Component = (() => null) as ExecutionDetailContribution["Component"];
-    registerExecutionDetail({
-      id: "molq:detail:submission",
-      backend: "molq",
-      title: "Molq submission",
-      Component,
-    });
-
-    expect(listExecutionDetails("molq")).toHaveLength(1);
-    expect(listExecutionDetails("local")).toHaveLength(0);
+  it("says what it asked for", () => {
+    expect(askedFor({ cpus: 1, mem: "8GB", gpus: 2, gpu_type: "A100" })).toBe(
+      "1 CPU, 8GB, 2 A100 GPUs",
+    );
+    expect(askedFor({ time: "1h" })).toBeNull();
+    expect(askedFor(null)).toBeNull();
   });
 });

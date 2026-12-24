@@ -300,39 +300,6 @@ export interface FilePreviewContribution {
   Component: React.ComponentType<FilePreviewContentProps>;
 }
 
-export interface ExecutionRowData {
-  executionId: string;
-  runId: string;
-  status: string;
-  startedAt: string;
-  finishedAt: string | null;
-  durationSeconds: number | null;
-  schedulerJobId: string | null;
-  backend: string | null;
-  metadata: Record<string, string>;
-}
-
-export interface ExecutionColumnContribution {
-  id: string;
-  pluginId?: string;
-  backend?: string;
-  columnId: string;
-  header: string;
-  priority?: number;
-  width?: number;
-  align?: "left" | "right" | "center";
-  Cell: React.ComponentType<{ execution: ExecutionRowData }>;
-}
-
-export interface ExecutionDetailContribution {
-  id: string;
-  pluginId?: string;
-  backend?: string;
-  title: string;
-  priority?: number;
-  Component: React.ComponentType<{ execution: ExecutionRowData; runId: string }>;
-}
-
 /**
  * Namespace every *new* workbench contribution id under `plugin.<pluginId>.`.
  * Do not pre-namespace ids yourself. Do not treat dotted ids as already
@@ -359,7 +326,6 @@ export function namespacePluginId(pluginId: string, id: string): string {
  * | `runViews` | views for the selected run attempt |
  * | `fileTypes` | filename tabs of non-run objects |
  * | `entityTabs` | entity tabs of non-run objects |
- * | `execution` | execution table columns / details |
  * | `filePreviews` | editor Preview tab |
  */
 export interface PluginAPI {
@@ -410,11 +376,6 @@ export interface PluginAPI {
 
   entityTabs: {
     register(spec: EntityTabContribution): void;
-  };
-
-  execution: {
-    registerColumn(spec: ExecutionColumnContribution): void;
-    registerDetail(spec: ExecutionDetailContribution): void;
   };
 
   filePreviews: {

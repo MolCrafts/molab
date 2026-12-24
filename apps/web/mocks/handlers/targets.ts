@@ -19,6 +19,7 @@ targets.set("hpc-slurm", {
   isRemote: true,
   registryId: "mock-registry",
   clusterId: "mock-hpc",
+  job: { time: "02:00:00", partition: "gpu", account: "lab-2026", gpus: 1 },
 });
 
 const toResponse = (t: TargetResponse) => t;
@@ -48,10 +49,22 @@ export const targetsHandlers = [
       scratchRoot: body.scratchRoot,
       registryId: body.registryId,
       clusterId: body.clusterId,
+      job: body.job ?? {},
       isRemote: body.clusterId != null,
     };
     targets.set(created.name, created);
     return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.put(`${API_BASE}/targets/:name`, async ({ params, request }) => {
+    const name = String(params.name);
+    const current = targets.get(name);
+    if (!current)
+      return HttpResponse.json({ detail: `no compute target named '${name}'` }, { status: 404 });
+    const body = (await request.json()) as TargetCreateRequest;
+    const changed: TargetResponse = { ...current, ...body, name };
+    targets.set(name, changed);
+    return HttpResponse.json(changed);
   }),
 
   http.delete(`${API_BASE}/targets/:name`, ({ params }) => {

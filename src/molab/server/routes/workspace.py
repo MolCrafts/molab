@@ -35,6 +35,7 @@ from ..deps import (
     set_workspace_path_override,
 )
 from ..deps.auth import get_optional_user
+from ..job_watch import job_watch
 from ..preview import resolve_sidecar
 from ..schemas import (
     FileContentResponse,
@@ -303,6 +304,8 @@ def list_workspace_runs(
             experiment_name=display_name(experiment),
             state=states.get(run.id),
         )
+        if row.executions and row.executions[-1].status == "queued":
+            job_watch.note(run)
         if backend and not any(
             (execution.backend or "").lower() == backend.lower() for execution in row.executions
         ):

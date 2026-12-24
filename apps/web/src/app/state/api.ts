@@ -179,6 +179,7 @@ export const mapRuns = (
       definitionHash: run.definitionHash,
       experimentRevisionId: run.experimentRevisionId,
       inputs: run.inputs ?? [],
+      target: run.target ?? null,
       statusSummary: run.statusSummary,
       parameters: (run.parameters ?? {}) as Record<string, unknown>,
       workflowSource: run.workflowSource ?? run.workflow?.source ?? null,

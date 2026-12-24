@@ -1082,8 +1082,6 @@ class TestSubmitToScheduler:
             selected_target=None,
             selected_scheduler="local",
             cluster="registered-local",
-            resources={},
-            scheduling={},
             block=False,
             fresh=True,
         )
@@ -1101,10 +1099,34 @@ class TestSubmitToScheduler:
         assert sorted(p.name for p in (run_dir / "executions").iterdir()) == ["e01", "e02"]
 
     def test_an_unreadable_time_limit_stops_the_submission(
-        self, scheduler_fixture: SchedulerFixture, capsys: pytest.CaptureFixture[str]
+        self, scheduler_fixture: SchedulerFixture
     ) -> None:
         """A limit that was not understood once ran the job under the scheduler's default."""
         fx = scheduler_fixture
+        command = ["run", str(fx.script), "--scheduler", "local", "--cluster", "registered-local"]
+
+        result = CliRunner().invoke(molab.cli.app, [*command, "--rerun", "--time", "half a day"])
+
+        assert result.exit_code == 1, result.output
+        assert "--time" in result.output
+        assert "half a day" in result.output
+        assert fx.spy.execution_id is None
+        assert sorted(p.name for p in (Path(fx.run.run_dir) / "executions").iterdir()) == ["e01"]
+
+    def test_a_job_the_scheduler_refuses_is_said_in_one_line(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        scheduler_fixture: SchedulerFixture,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        from molq import MolqError
+
+        fx = scheduler_fixture
+
+        def refuse(*_args: object, **_kwargs: object) -> None:
+            raise MolqError("SUBMIT_REJECTED", "Invalid account")
+
+        monkeypatch.setattr("molab.plugins.submit_molq.submit.SubmitHandler", lambda **_kw: refuse)
 
         with pytest.raises(typer.Exit) as stopped:
             _submit_to_scheduler(
@@ -1116,15 +1138,11 @@ class TestSubmitToScheduler:
                 selected_target=None,
                 selected_scheduler="local",
                 cluster="registered-local",
-                resources={"time": "half a day"},
-                scheduling={},
                 block=False,
             )
 
         assert stopped.value.exit_code == 1
-        assert "half a day" in capsys.readouterr().err
-        assert fx.spy.execution_id is None
-        assert sorted(p.name for p in (Path(fx.run.run_dir) / "executions").iterdir()) == ["e01"]
+        assert "Invalid account" in capsys.readouterr().err
 
     def test_a_refused_partial_rerun_submits_and_creates_nothing(
         self, scheduler_fixture: SchedulerFixture, capsys: pytest.CaptureFixture[str]
@@ -1141,8 +1159,6 @@ class TestSubmitToScheduler:
                 selected_target=None,
                 selected_scheduler="local",
                 cluster="registered-local",
-                resources={},
-                scheduling={},
                 block=False,
                 selected_tasks=("nope",),
             )
@@ -1167,8 +1183,6 @@ class TestSubmitToScheduler:
             selected_target=None,
             selected_scheduler="local",
             cluster="registered-local",
-            resources={},
-            scheduling={},
             block=False,
             run_selectors=(fx.run.id,),
         )
@@ -1184,7 +1198,7 @@ class TestSubmitToScheduler:
         fx = scheduler_fixture
         recorder = _SpyHandler()
         monkeypatch.setattr(
-            "molab.plugins.submit_molq.submit.make_submit_handler", lambda **_kw: recorder
+            "molab.plugins.submit_molq.submit.SubmitHandler", lambda **_kw: recorder
         )
         monkeypatch.setattr(
             "molab.plugins.submit_molq.metadata.supported_schedulers", lambda: ["slurm"]
@@ -1199,8 +1213,6 @@ class TestSubmitToScheduler:
             selected_target=None,
             selected_scheduler="slurm",
             cluster="registered-local",
-            resources={},
-            scheduling={},
             block=False,
         )
 

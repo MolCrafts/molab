@@ -160,7 +160,7 @@ class TestRunList:
     def test_an_ended_molq_job_is_reconciled_before_the_status_shows(
         self, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from molab.plugins.submit_molq.submit import encode_job_ref
+        from molab.plugins.submit_molq.metadata import encode_job_ref
 
         ws = Workspace(tmp_path / "ws", name="lab")
         ws.materialize()
@@ -168,16 +168,20 @@ class TestRunList:
         ref = {"cluster_id": "c", "incarnation": "1", "native_id": "7", "registry_id": "r"}
         run._create_execution(executor={"backend": "molq", "job_id": encode_job_ref(ref)})
 
-        class _EndedJob:
-            def status(self) -> dict[str, object]:
-                return {"snapshots": [{"state": "cancelled", "terminal": True}]}
+        class _EndedJobs:
+            def status(self, **_kw: object) -> dict[str, object]:
+                return {"snapshots": [{"ref": ref, "state": "cancelled", "terminal": True}]}
 
+        class _EndedJob:
             def logs(self, *, stream: str, offset: int) -> dict[str, object]:
                 return {"text": "", "next_offset": offset, "bytes_read": 0}
 
         class _Client:
             def job(self, _ref: object) -> _EndedJob:
                 return _EndedJob()
+
+            def jobs(self, _refs: object) -> _EndedJobs:
+                return _EndedJobs()
 
         monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
         _wide_tables(monkeypatch)

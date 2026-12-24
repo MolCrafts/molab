@@ -219,7 +219,7 @@ for (const [state, mode] of [
     }
     if (state === "failed") {
       await expect(dialog.getByText("Not submitted")).toBeVisible();
-      await dialog.getByRole("button", { name: "Show scheduler message" }).click();
+      await dialog.getByRole("button", { name: "Show message" }).click();
       await expect(dialog.getByText(/Invalid account/)).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Try again" })).toBeEnabled();
     }

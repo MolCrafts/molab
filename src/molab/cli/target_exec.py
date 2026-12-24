@@ -66,9 +66,11 @@ def exec_cmd(
 
             from molab.plugins.submit_molq.submit import job_resources, job_scheduling
             from molab.workspace.connection import get_client
+            from molab.workspace.job_request import JobRequest
             from molab.workspace.targets import target_definition, to_filesystem
 
             assert target.cluster_id is not None
+            request = JobRequest(time=time, partition=partition, account=account, qos=qos)
             # molq keeps the job's logs and receipts under its project root; a
             # directory this exec owns, removed once the output is printed. It
             # sits directly in the target root, so removing it leaves nothing.
@@ -77,9 +79,9 @@ def exec_cmd(
             target_fs.mkdir(project_root, parents=True, exist_ok=True)
             spec = JobSpec(
                 execution=Execution((ExecutionUnit.argv("main", cmd),), cwd=remote_cwd),
-                resources=job_resources({"time": time} if time is not None else {}),
+                resources=job_resources(request),
                 scheduling=job_scheduling(
-                    {"queue": partition, "account": account, "qos": qos},
+                    request,
                     "molab-exec",
                     scheduler=str(target_definition(target)["scheduler"]),
                 ),

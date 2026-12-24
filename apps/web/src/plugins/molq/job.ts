@@ -1,10 +1,11 @@
 /**
  * What the Molq run view reads off one attempt (L14): its scheduler files, the
- * job's name, its submission facts and its times. Pure, so the view only
- * paints. Every value comes from the execution record; nothing is invented.
+ * job's name, what it asked for and its times. Pure, so the view only paints.
+ * Every value comes from the record or the scheduler; nothing is invented.
  */
 
 import type { AttemptFile, FileTypeMatcher } from "@molcrafts/molab-plugin";
+import type { ExecutionJobResponse } from "@/api/generated/models/ExecutionJobResponse";
 import type { ExecutionResponse } from "@/api/generated/models/ExecutionResponse";
 import { parseInstant } from "@/lib/format";
 
@@ -80,11 +81,35 @@ export const isMolqExecutor = (executor: Record<string, string>): boolean =>
 export const jobId = (executor: Record<string, string>): string | undefined =>
   executor.scheduler_job_id ?? executor.job_id;
 
-/** Where it ran: the cluster, else the target it was submitted to. */
+/** Where it ran: the target it was submitted to, else the cluster. */
 export const jobPlace = (executor: Record<string, string>): string | undefined =>
-  executor.cluster_name ?? executor.target;
+  executor.target ?? executor.cluster_name;
 
-const secondsBetween = (
+/** The job's own times where the scheduler gave them, else the record's. */
+export interface JobTimes {
+  submitted: string | null;
+  /** When the scheduler expects to start it; null once it started. */
+  expected: string | null;
+  started: string | null;
+  ended: string | null;
+}
+
+export const jobTimes = (
+  record: ExecutionResponse | undefined,
+  job: ExecutionJobResponse | undefined,
+): JobTimes => {
+  const started = job?.startedAt ?? record?.startedAt ?? null;
+  const ended = job?.endedAt ?? record?.finishedAt ?? null;
+  return {
+    submitted: job?.submittedAt ?? record?.createdAt ?? null,
+    expected: started || ended ? null : (job?.estimatedStartAt ?? null),
+    started,
+    ended,
+  };
+};
+
+/** Seconds from one time to another; null unless both are known and in order. */
+export const secondsBetween = (
   from: string | null | undefined,
   to: string | null | undefined,
 ): number | null => {
@@ -92,10 +117,21 @@ const secondsBetween = (
   return start !== null && end !== null && end >= start ? (end - start) / 1000 : null;
 };
 
-/** Seconds in the queue, submitted to started. */
-export const waitedSeconds = (record: ExecutionResponse | undefined): number | null =>
-  secondsBetween(record?.createdAt, record?.startedAt);
+/** A scheduler's word as text: `out_of_memory` reads "Out of memory". */
+export const jobWords = (word: string): string => {
+  const text = word.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
-/** Seconds from started to ended; null unless the record holds both. */
-export const jobSeconds = (record: ExecutionResponse | undefined): number | null =>
-  secondsBetween(record?.startedAt, record?.finishedAt);
+/** A number of things a job asked for, or null when it did not ask. */
+const asked = (value: unknown, one: string, many = `${one}s`): string | null =>
+  typeof value === "number" ? `${value} ${value === 1 ? one : many}` : null;
+
+/** What the job asked for, in one line: "4 CPUs, 8GB, 1 A100 GPU". */
+export const askedFor = (job: Readonly<Record<string, unknown>> | null): string | null => {
+  if (!job) return null;
+  const model = typeof job.gpu_type === "string" ? `${job.gpu_type} ` : "";
+  const memory = typeof job.mem === "string" ? job.mem : null;
+  const parts = [asked(job.cpus, "CPU"), memory, asked(job.gpus, `${model}GPU`)];
+  return parts.filter(Boolean).join(", ") || null;
+};

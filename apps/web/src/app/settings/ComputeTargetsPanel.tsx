@@ -2,7 +2,7 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 /**
  * Settings › Compute targets (L11): each target is a setting — its name,
  * "Local / cluster · scratch path · last test" as the description, and Test
- * connection / Remove under it; a test lists its checks right there. Adding
+ * connection / Edit / Remove under it; a test lists its checks right there. Adding
  * is the last setting.
  */
 
@@ -13,31 +13,31 @@ import { useState } from "react";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
 import { TargetsService } from "@/api/generated/services/TargetsService";
 import { usePermissions } from "@/app/auth";
+import { destinationsQueryOptions, targetsQueryOptions } from "@/app/state/targets";
 import { SettingActions, SettingItem } from "@/components/settings";
-import { AddTargetDialog } from "./AddTargetDialog";
 import { TestChecks, type TestOutcome, TestStatus } from "./ConnectionTest";
-import { settingsKeys } from "./settingsKeys";
 import type { SettingEntry } from "./settingsModel";
+import { TargetDialog } from "./TargetDialog";
 
 const message = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback;
 
-export const useComputeTargets = () =>
-  useQuery({
-    queryKey: settingsKeys.computeTargets(),
-    queryFn: async () => (await TargetsService.listTargetsEndpoint()).targets,
-  });
+export const useComputeTargets = () => useQuery(targetsQueryOptions());
 
 export const useComputeTargetEntries = (): SettingEntry[] => {
   const { writeDeniedReason } = usePermissions();
   const queryClient = useQueryClient();
   const list = useComputeTargets();
+  const destinations = useQuery({
+    ...destinationsQueryOptions(),
+    enabled: Boolean(list.data?.some((target) => target.isRemote)),
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, TestOutcome>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const invalidate = (): Promise<void> =>
-    queryClient.invalidateQueries({ queryKey: settingsKeys.computeTargets() });
+    queryClient.invalidateQueries({ queryKey: targetsQueryOptions().queryKey });
   const remove = useMutation({
     mutationFn: (name: string) => TargetsService.deleteTargetEndpoint(name),
     onSuccess: invalidate,
@@ -62,7 +62,8 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
   const targetEntry = (target: TargetResponse): SettingEntry => {
     const outcome = outcomes[target.name] ?? null;
     const disabled = busy === target.name || Boolean(writeDeniedReason);
-    const where = target.isRemote ? (target.clusterId ?? "Remote") : "Local";
+    const cluster = destinations.data?.destinations.find(({ id }) => id === target.clusterId);
+    const where = target.isRemote ? (cluster?.name ?? "Remote") : "Local";
     return {
       id: `target:${target.name}`,
       title: target.name,
@@ -99,6 +100,9 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
             >
               Test connection
             </Button>
+            {target.isRemote && !writeDeniedReason ? (
+              <TargetDialog target={target} trigger={<Button disabled={disabled}>Edit</Button>} />
+            ) : null}
             <Tooltip content="Remove" relationship="label">
               <Button
                 icon={<DeleteRegular />}
@@ -143,10 +147,7 @@ export const useComputeTargetEntries = (): SettingEntry[] => {
               Add compute target
             </Button>
           ) : (
-            <AddTargetDialog
-              trigger={<Button>Add compute target</Button>}
-              onCreated={() => void invalidate()}
-            />
+            <TargetDialog trigger={<Button>Add compute target</Button>} />
           )}
         </SettingActions>
       </SettingItem>

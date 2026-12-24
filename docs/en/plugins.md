@@ -359,8 +359,8 @@ The bundle must be a valid native ESM module. Default-export
 
 **Do not import ``@/app/registry``.** Contribute through ``PluginAPI``
 domains (``commands``, ``views``, ``editors``, ``inspectors``,
-``panels``, ``statusBar``, ``settings``, ``fileTypes``, ``entityTabs``,
-``execution``, ``filePreviews``).
+``panels``, ``statusBar``, ``settings``, ``runViews``, ``fileTypes``,
+``entityTabs``, ``filePreviews``).
 
 **Externalize host modules** with ``pluginExternals`` from
 ``@molcrafts/molab-plugin/externals`` (``react``, ``react-dom``, jsx

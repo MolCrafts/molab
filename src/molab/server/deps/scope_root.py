@@ -197,6 +197,9 @@ class ScopeRoot:
         """Register a compute target. Targets belong to a workspace, not to a node."""
         self._require_workspace("register a compute target").add_target(target)
 
+    def update_target(self, target: ComputeTarget) -> None:
+        self._require_workspace("change a compute target").update_target(target)
+
     def remove_target(self, name: str) -> None:
         self._require_workspace("remove a compute target").remove_target(name)
 

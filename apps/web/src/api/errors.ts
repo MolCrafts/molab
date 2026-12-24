@@ -51,11 +51,21 @@ export const activeNeedsAuth = (
   return Boolean(active?.needsAuth);
 };
 
+/** What a refused field says, from FastAPI's list of them ("job.time: …"). */
+const fieldErrors = (detail: unknown): string =>
+  (Array.isArray(detail) ? detail : [])
+    .flatMap((item: { loc?: unknown[]; msg?: unknown }) =>
+      typeof item?.msg === "string" ? [`${(item.loc ?? []).slice(1).join(".")}: ${item.msg}`] : [],
+    )
+    .join("\n");
+
 /** FastAPI `{ detail }` body, or the generated client's status text. */
 export const apiErrorMessage = (err: unknown, fallback: string): string => {
   if (err instanceof ApiError) {
     const detail = (err.body as { detail?: unknown } | null)?.detail;
     if (typeof detail === "string" && detail) return detail;
+    const fields = fieldErrors(detail);
+    if (fields) return fields;
     if (typeof err.body === "string" && err.body.length > 0 && err.body.length < 500) {
       return err.body.trim();
     }
