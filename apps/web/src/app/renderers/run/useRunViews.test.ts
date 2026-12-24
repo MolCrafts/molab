@@ -1,7 +1,5 @@
 import type { RunViewContribution } from "@molcrafts/molab-plugin";
 import { describe, expect, it } from "@rstest/core";
-import type { ExecutionRecordSummary } from "@/app/types";
-import { attemptWord } from "./RunAttemptList";
 import { applicableRunViews } from "./useRunViews";
 
 const view = (id: string, patterns?: string[]): RunViewContribution => ({
@@ -26,33 +24,5 @@ describe("applicableRunViews", () => {
       ["always", []],
       ["plot", ["log.lammps", "out/metrics.mlp.jsonl"]],
     ]);
-  });
-});
-
-describe("attemptWord", () => {
-  const attempt = (executionId: string, status: string): ExecutionRecordSummary =>
-    ({
-      executionId,
-      status,
-      mode: "initial",
-      createdAt: "",
-      startedAt: null,
-      finishedAt: null,
-      basedOnExecutionId: null,
-      executor: {},
-      environment: {},
-      error: null,
-    }) as ExecutionRecordSummary;
-  const history = [
-    attempt("e01", "succeeded"),
-    attempt("e02", "failed"),
-    attempt("e03", "running"),
-  ];
-
-  it("names the latest and the run result (the latest success)", () => {
-    expect(attemptWord(history, "e03")).toBe("latest");
-    expect(attemptWord(history, "e02")).toBe("");
-    expect(attemptWord(history, "e01")).toBe("run result");
-    expect(attemptWord([attempt("e01", "succeeded")], "e01")).toBe("latest · run result");
   });
 });

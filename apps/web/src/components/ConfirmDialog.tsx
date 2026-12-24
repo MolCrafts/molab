@@ -37,28 +37,29 @@ export interface UseConfirmReturn {
 
 export const useConfirm = (): UseConfirmReturn => {
   const { captureFocus, onMotionFinish } = useDialogReturnFocus();
+  // The question outlives its answer: the closing dialog still shows it.
   const [state, setState] = useState<InternalState | null>(null);
+  const [open, setOpen] = useState(false);
 
   const confirm = useCallback(
     (options: ConfirmOptions): Promise<boolean> =>
       new Promise<boolean>((resolve) => {
         captureFocus();
         setState({ ...options, resolve });
+        setOpen(true);
       }),
     [captureFocus],
   );
 
   const close = (value: boolean): void => {
-    if (state) {
-      state.resolve(value);
-      setState(null);
-    }
+    state?.resolve(value);
+    setOpen(false);
   };
 
   const dialog = (
     <Dialog
       surfaceMotion={{ onMotionFinish }}
-      open={state !== null}
+      open={open}
       modalType={state?.destructive ? "alert" : "modal"}
       onOpenChange={(_, data) => {
         if (!data.open) close(false);

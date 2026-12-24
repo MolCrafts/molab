@@ -9,6 +9,8 @@ export interface MolvisCore {
   representations: ReturnType<Stage["listRepresentations"]>;
   findRepresentation: Stage["findRepresentation"];
   ColorByPropertyModifier: Stage["ColorByPropertyModifier"];
+  fitCameraView: Stage["fitCameraView"];
+  setCameraProjection: Stage["setCameraProjection"];
 }
 
 export const loadMolvisCore = async (): Promise<MolvisCore> => {
@@ -23,5 +25,7 @@ export const loadMolvisCore = async (): Promise<MolvisCore> => {
     representations: stage.listRepresentations(),
     findRepresentation: stage.findRepresentation,
     ColorByPropertyModifier: stage.ColorByPropertyModifier,
+    fitCameraView: stage.fitCameraView,
+    setCameraProjection: stage.setCameraProjection,
   };
 };

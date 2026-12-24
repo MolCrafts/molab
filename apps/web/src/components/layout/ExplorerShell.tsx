@@ -19,8 +19,6 @@ import { ui } from "@/lib/ui-tokens";
 const useStyles = makeStyles({
   current: { boxShadow: `inset ${ui.marker.accent} 0 ${tokens.colorBrandStroke1}` },
   destination: { display: "grid", justifyItems: "center" },
-  // A section kept on the rail but not open yet (Dashboard during the redesign): 38 % ink.
-  unavailable: { opacity: ui.opacity.disabled },
   rail: {
     width: ui.row.touch,
     boxSizing: "border-box",
@@ -59,8 +57,6 @@ export interface LeftIconRailItem {
   separatorBefore?: boolean;
   /** Hover / focus intent: start loading this section before click. */
   onIntent?: () => void;
-  /** Shown but not selectable; the tooltip says why. */
-  disabledReason?: string;
 }
 
 export interface LeftIconRailProps {
@@ -88,28 +84,17 @@ export function LeftIconRail({
   className,
 }: LeftIconRailProps) {
   const styles = useStyles();
-  const itemButton = ({ id, label, icon: Icon, onIntent, disabledReason }: LeftIconRailItem) => (
-    <div
-      className={mergeClasses(
-        styles.destination,
-        id === activeId && !disabledReason && styles.current,
-        disabledReason && styles.unavailable,
-      )}
-    >
-      <Tooltip
-        content={disabledReason ? `${label}: ${disabledReason}` : label}
-        relationship="label"
-        positioning="after"
-      >
+  const itemButton = ({ id, label, icon: Icon, onIntent }: LeftIconRailItem) => (
+    <div className={mergeClasses(styles.destination, id === activeId && styles.current)}>
+      <Tooltip content={label} relationship="label" positioning="after">
         <Button
           appearance="subtle"
-          aria-pressed={id === activeId && !disabledReason}
+          aria-pressed={id === activeId}
           aria-label={label}
-          disabledFocusable={Boolean(disabledReason)}
           icon={<Icon width={ui.icon.large} height={ui.icon.large} />}
           onClick={() => onSelect(id)}
-          onPointerEnter={disabledReason ? undefined : onIntent}
-          onFocus={disabledReason ? undefined : onIntent}
+          onPointerEnter={onIntent}
+          onFocus={onIntent}
         />
       </Tooltip>
     </div>

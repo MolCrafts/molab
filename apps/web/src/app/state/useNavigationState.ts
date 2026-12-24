@@ -6,7 +6,6 @@ import type {
   ExperimentView,
   LeftPanelView,
   ObjectView,
-  ProjectView,
   RendererSnapshot,
   Selection,
 } from "@/app/types";
@@ -72,29 +71,10 @@ const parseExperimentView = (raw: string | undefined): ExperimentView | undefine
   return undefined;
 };
 
-const parseProjectView = (raw: string | undefined): ProjectView | undefined => {
-  if (raw === "metrics" || raw === "experiments" || raw === "knowledge" || raw === "assets")
-    return raw;
-  // attention / timeline / settings left the project in L02: their links open the Overview.
-  return undefined;
-};
-
 export const buildSelectionFromLocation = (
   pathname: string,
   searchParams: URLSearchParams,
 ): Selection | null => {
-  const pluginView = parseObjectView(searchParams.get("plugin"));
-  const projectId = searchParams.get("project");
-  if (pluginView && projectId && ["/knowledge", "/workspace", "/projects"].includes(pathname)) {
-    return {
-      objectType: "project",
-      objectId: projectId,
-      pluginView,
-      ...(searchParams.get("focus") ? { pluginFocus: searchParams.get("focus") ?? undefined } : {}),
-      pluginExplorer:
-        pathname === "/workspace" ? "files" : pathname === "/knowledge" ? "knowledge" : "projects",
-    };
-  }
   const objectView = parseObjectView(searchParams.get("tab"));
   const runFocus = parseRunFocus(searchParams);
 
@@ -200,14 +180,14 @@ export const buildSelectionFromLocation = (
     };
   }
 
-  const projectViewMatch = pathname.match(
-    /^\/projects\/([^/]+)\/(metrics|experiments|knowledge|assets|attention|timeline|settings)$/,
-  );
+  const projectViewMatch = pathname.match(/^\/projects\/([^/]+)\/([^/]+)$/);
   if (projectViewMatch) {
+    const focus = searchParams.get("focus");
     return {
       objectType: "project",
       objectId: decodeURIComponent(projectViewMatch[1]),
-      projectView: parseProjectView(projectViewMatch[2]),
+      projectView: parseObjectView(projectViewMatch[2]),
+      ...(focus ? { focus } : {}),
     };
   }
 
@@ -256,21 +236,7 @@ export const getSelectionPath = (
 
   switch (selection.objectType) {
     case "project":
-      if (selection.pluginView) {
-        const root =
-          selection.pluginExplorer === "files"
-            ? "/workspace"
-            : selection.pluginExplorer === "projects"
-              ? "/projects"
-              : "/knowledge";
-        const params = new URLSearchParams({
-          project: selection.objectId,
-          plugin: selection.pluginView,
-        });
-        if (selection.pluginFocus) params.set("focus", selection.pluginFocus);
-        return `${root}?${params}`;
-      }
-      return projectPath(selection.objectId, selection.projectView ?? "overview");
+      return projectPath(selection.objectId, selection.projectView, selection.focus);
     case "experiment": {
       const experiment = snapshot.experiments.find((item) => item.id === selection.objectId);
       if (!experiment) {

@@ -20,13 +20,12 @@ import { resetContributionRuntimeForTests } from "@/plugins/contribution-runtime
 import {
   executorText,
   isMolqExecutor,
-  jobLabel,
+  jobFiles,
+  jobId,
   jobSeconds,
-  jobVerdict,
-  lifetime,
   SCHEDULER_FILES,
   sortSchedulerFiles,
-  submissionFacts,
+  waitedSeconds,
 } from "@/plugins/molq/job";
 import molqPlugin from "@/plugins/molq/plugin";
 import type { ExecutionColumnContribution, ExecutionDetailContribution } from "@/plugins/types";
@@ -68,7 +67,7 @@ describe("molq run view registration", () => {
     expect(view?.files).toBe(SCHEDULER_FILES);
   });
 
-  it("applies to an attempt with flat jobs/ scheduler files, not to one without", () => {
+  it("claims the scheduler files of an attempt, molq's own and the flat copies", () => {
     const view = { id: "molq", label: "Molq", files: SCHEDULER_FILES, Component: () => null };
     const molq = applicableRunViews(
       [view],
@@ -76,6 +75,10 @@ describe("molq run view registration", () => {
         file("jobs/train.sh"),
         file("jobs/train.out"),
         file("jobs/train.err"),
+        file("jobs/.molq/jobs/304f/stdout"),
+        file("jobs/.molq/jobs/304f/stderr"),
+        file("jobs/.molq/jobs/304f/launch"),
+        file("jobs/.molq/jobs/304f/exit"),
         file("jobs/sub/train.err"),
         file("jobs/train.log"),
         file("run.log"),
@@ -83,7 +86,14 @@ describe("molq run view registration", () => {
       ],
     );
     expect(molq.map((v) => v.files.map((f) => f.relPath))).toEqual([
-      ["jobs/train.sh", "jobs/train.out", "jobs/train.err"],
+      [
+        "jobs/train.sh",
+        "jobs/train.out",
+        "jobs/train.err",
+        "jobs/.molq/jobs/304f/stdout",
+        "jobs/.molq/jobs/304f/stderr",
+        "jobs/.molq/jobs/304f/launch",
+      ],
     ]);
     expect(applicableRunViews([view], [file("run.log"), file("out/train.sh")])).toEqual([]);
   });
@@ -104,56 +114,34 @@ describe("molq run view registration", () => {
       "jobs/train.err",
     ]);
   });
+
+  it("reads the recorded job's files, else the last job's", () => {
+    const files = ["a1", "b2"].flatMap((job) =>
+      ["stderr", "stdout", "launch"].map((name) => file(`jobs/.molq/jobs/${job}/${name}`)),
+    );
+    const of = (job: string) => ({
+      launch: `jobs/.molq/jobs/${job}/launch`,
+      output: `jobs/.molq/jobs/${job}/stdout`,
+      errors: `jobs/.molq/jobs/${job}/stderr`,
+    });
+    expect(jobFiles(files, "a1")).toEqual(of("a1"));
+    expect(jobFiles(files, undefined)).toEqual(of("b2"));
+    expect(jobFiles([], "a1")).toEqual({});
+  });
 });
 
 describe("the job, from the execution record", () => {
-  it("names the job by the scheduler's id and where it ran", () => {
+  it("is named by the scheduler's id, else molq's own", () => {
     const executor = executorText(record());
     expect(isMolqExecutor(executor)).toBe(true);
-    expect(jobLabel(executor)).toBe("Job 421337");
-    expect(jobVerdict(executor)).toBe("Job 421337 on hpc-slurm");
-    expect(jobVerdict({ backend: "molq", job_id: "a1b2" })).toBe("Job a1b2");
-    expect(jobLabel({})).toBe("Job");
+    expect(jobId(executor)).toBe("421337");
+    expect(jobId({ backend: "molq", job_id: "a1b2" })).toBe("a1b2");
     expect(isMolqExecutor(executorText(record({ executor: { backend: "local" } })))).toBe(false);
   });
 
-  it("lists submission facts in sentence case, known keys first", () => {
-    const executor = executorText(
-      record({ executor: { ...record().executor, partition: "gpu", job_id: "j-9", empty: null } }),
-    );
-    expect(submissionFacts(executor)).toEqual([
-      ["Backend", "molq"],
-      ["Cluster", "hpc-slurm"],
-      ["Scheduler", "slurm"],
-      ["Job id", "421337"],
-      ["Molq job id", "j-9"],
-      ["Target", "hpc-slurm"],
-      ["Partition", "gpu"],
-    ]);
-  });
-
-  it("draws the lifetime from submitted, started and ended", () => {
-    const value = lifetime(record());
-    expect(value.points.map((p) => [p.key, Number(p.fraction.toFixed(3))])).toEqual([
-      ["submitted", 0],
-      ["started", 0.054],
-      ["ended", 1],
-    ]);
-    expect(value.segments.map((s) => s.kind)).toEqual(["wait", "run"]);
-    // submitted and started are too close to print apart: one label.
-    expect(value.labels).toHaveLength(2);
-    expect(value.labels[0]?.text).toMatch(/^submitted \d\d:\d\d · started \d\d:\d\d$/);
-    expect(value.labels[1]?.text).toMatch(/^ended \d\d:\d\d$/);
-  });
-
-  it("omits the times the record does not hold", () => {
-    const running = lifetime(record({ status: "running", finishedAt: null }));
-    expect(running.points.map((p) => p.key)).toEqual(["submitted", "started"]);
-    expect(running.segments.map((s) => s.kind)).toEqual(["wait"]);
-    const queued = lifetime(record({ status: "queued", startedAt: null, finishedAt: null }));
-    expect(queued.points.map((p) => [p.key, p.fraction])).toEqual([["submitted", 0]]);
-    expect(queued.segments).toEqual([]);
-    expect(lifetime(undefined).points).toEqual([]);
+  it("waited from submission to start", () => {
+    expect(waitedSeconds(record())).toBe(3 * 60);
+    expect(waitedSeconds(record({ startedAt: null }))).toBeNull();
   });
 
   it("times the job from started to ended only", () => {

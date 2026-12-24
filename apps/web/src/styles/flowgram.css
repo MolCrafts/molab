@@ -7,6 +7,10 @@
   --g-playground-selectBox-background: var(--colorBrandBackground2);
   --g-playground-selectBox-outline: var(--colorBrandStroke1);
   --g-selection-background: var(--colorBrandBackground2);
+  --g-workflow-port-color-background: var(--colorNeutralBackground1);
+  --g-workflow-port-color-primary: var(--colorBrandStroke1);
+  --g-workflow-port-color-secondary: var(--colorNeutralStroke1);
+  --g-workflow-port-color-error: var(--colorStatusDangerForeground1);
 }
 /* Edge ink: the same Fluent tokens as statusTokens in lib/status-ink.ts. */
 .molab-edge-running stop {

@@ -5,6 +5,7 @@ import {
   EditorRenderer,
   FreeLayoutEditorProvider,
   type FreeLayoutProps,
+  LineType,
   useClientContext,
   useNodeRender,
   usePlaygroundTools,
@@ -25,26 +26,22 @@ import {
 } from "@fluentui/react-components";
 import "@flowgram.ai/free-layout-editor/index.css";
 
-import {
-  AddRegular,
-  ArrowRedoRegular,
-  ArrowUndoRegular,
-  FullScreenMaximizeRegular,
-  LayerRegular,
-  SubtractRegular,
-} from "@fluentui/react-icons";
+import { LayerRegular } from "@fluentui/react-icons";
 import { createContext, type JSX, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ZoomTools } from "@/app/components/entity/ZoomTools";
 import { normalizeStatus, type StatusTone, statusSpec } from "@/app/status/vocabulary";
 import { type WorkflowNodeProps as NodeChromeProps, WorkflowNode } from "@/components/workbench";
-import {
-  buildFlowgramDocument,
-  type FlowgramDocument,
-  type FlowgramNodeData,
-} from "@/components/workflow/flowgram-document";
-import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { fitGraphToPane } from "@/lib/fit-graph-to-pane";
 import { useWorkbenchTheme } from "@/lib/ui-theme";
+import {
+  type FlowgramDocument,
+  type FlowgramNodeData,
+  LOOP_PORT,
+  loopPortsOf,
+  readingDocument,
+} from "./flowgram-document";
+import type { TaskGraphJson } from "./task-graph-ir";
 
 const useLayoutStyles = makeStyles({
   content: {
@@ -59,39 +56,6 @@ const useLayoutStyles = makeStyles({
   icon: {
     height: ui.glyph.tiny,
     width: ui.glyph.tiny,
-  },
-  overlay: {
-    position: "absolute",
-    right: tokens.spacingHorizontalM,
-    bottom: tokens.spacingVerticalM,
-    zIndex: ui.layer.sticky,
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXS,
-    borderRadius: tokens.borderRadiusMedium,
-    ...shorthands.borderStyle("solid"),
-    ...shorthands.borderWidth(ui.marker.hairline),
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    backgroundColor: tokens.colorNeutralBackground1,
-    padding: tokens.spacingHorizontalXS,
-  },
-  flowgramCanvasControlsIcon: {
-    width: ui.glyph.small,
-    height: ui.glyph.small,
-  },
-  detail: {
-    marginInline: tokens.spacingHorizontalXS,
-    height: ui.glyph.regular,
-    width: ui.marker.hairline,
-    backgroundColor: tokens.colorNeutralStroke2,
-  },
-  caption: {
-    minWidth: ui.prose.number,
-    textAlign: "center",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
   },
   flowgramCanvasContent: {
     position: "relative",
@@ -147,8 +111,8 @@ const useLayoutStyles = makeStyles({
  */
 const NodeDataContext = createContext<Map<string, Partial<FlowgramNodeData>>>(new Map());
 
-/** What a live canvas says about a node: its title, status, execution readout, selection. */
-export type NodeReadout = Pick<NodeChromeProps, "title" | "status" | "execution" | "selected">;
+/** What a live canvas says about a node: its title, status, detail line, selection. */
+export type NodeReadout = Pick<NodeChromeProps, "title" | "status" | "note" | "selected">;
 
 /**
  * Live readouts keyed by task id. Updating them re-renders the node bodies and
@@ -170,19 +134,6 @@ export interface FlowgramCanvasProps {
   nodeReadouts?: ReadonlyMap<string, NodeReadout>;
   /** Called with a task id when its node is clicked. */
   onNodeClick?: (taskId: string) => void;
-  /**
-   * A task to keep in view, such as the one running now. When the whole graph
-   * fits only below a readable zoom, the canvas shows this node at 100%,
-   * centred, and centres it again each time `focus` changes; a graph that fits
-   * readably is left fitted.
-   */
-  focus?: string | null;
-  /**
-   * Auto-layout settings: `rankdir` "TB" lays the graph out top to bottom
-   * (default "LR"); `ranksep` and `nodesep` set the gaps between ranks and
-   * between nodes of a rank, in pixels.
-   */
-  layout?: { rankdir?: "LR" | "TB"; ranksep?: number; nodesep?: number };
   /** When true the canvas is editable (drag / connect / add / remove). */
   editable?: boolean;
   /**
@@ -197,11 +148,7 @@ export interface FlowgramCanvasProps {
    * outline ports. A run's canvas leaves this off and keeps its colours.
    */
   definition?: boolean;
-  /**
-   * Hands the canvas tools to a host toolbar (L06) instead of drawing the
-   * floating overlay; called again whenever the zoom changes. The provider does
-   * not re-render its children with the host, so the host draws the toolbar.
-   */
+  /** Hands the canvas tools to the host's toolbar, and again whenever the zoom changes. */
   onTools?: (tools: CanvasTools) => void;
   className?: string;
 }
@@ -215,7 +162,12 @@ export interface CanvasTools {
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
+  /** Centre one task at full size. */
+  reveal: (taskId: string) => void;
 }
+
+/** Gaps between ranks and between the nodes of a rank, in px. */
+const LAYOUT = { rankdir: "LR" as const, ranksep: 26, nodesep: 16 };
 
 const DefinitionContext = createContext(false);
 
@@ -233,28 +185,22 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
   const data = nodeDataById.get(render.id) ?? {};
   const taskId = data.taskId ?? render.id;
   const readout = useContext(ReadoutContext)?.get(taskId);
-  const role = (data.role ?? "task") as "input" | "output" | "task";
   // A definition has no status; a run's canvas shows each task's.
   const status = definition ? null : (readout?.status ?? data.status ?? "pending");
-  const parallel = data.parallel ?? false;
   const subworkflow = data.subworkflow;
   const failed = status !== null && normalizeStatus(status) === "failed";
   const error = failed ? data.error : undefined;
-  const displayStatus = status === null ? null : statusSpec(status).word;
-  const titleTip = `${taskId} · ${role}${parallel ? " · parallel ×N" : ""}${subworkflow ? " · subworkflow" : ""}${displayStatus ? ` · ${displayStatus}` : ""}${error ? `\n${error}` : ""}`;
+  const word = status === null ? null : statusSpec(status).word;
+  const tip = [taskId, word].filter(Boolean).join(" · ") + (error ? `\n${error}` : "");
 
   return (
-    <div className={layoutStyles.content} title={titleTip}>
+    <div className={layoutStyles.content} title={tip}>
       <WorkflowNode
         title={readout?.title ?? data.title ?? taskId}
-        execution={readout?.execution}
+        note={readout?.note}
         selected={readout?.selected}
-        taskType={data.taskType ?? data.subtitle ?? null}
         status={status}
-        canvasRole={role}
         subworkflow={Boolean(subworkflow)}
-        error={error}
-        density="compact"
         onActivate={onNodeClick ? () => onNodeClick(taskId) : undefined}
       />
       {subworkflow && expandSubworkflow && (
@@ -272,79 +218,6 @@ const NodeCard = ({ onNodeClick }: { onNodeClick?: (taskId: string) => void }): 
           />
         </Tooltip>
       )}
-    </div>
-  );
-};
-
-/**
- * Canvas controls overlay — zoom out / level / zoom in / fit, plus undo-redo in
- * editable mode. Rendered INSIDE the provider so it can reach the playground
- * tools and history service. Motion respects `prefers-reduced-motion`.
- */
-const FlowgramCanvasControls = ({ editable }: { editable: boolean }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const tools = usePlaygroundTools();
-  const ctx = useClientContext();
-  const reducedMotion = useReducedMotion();
-  const easing = !reducedMotion;
-  const zoomPct = Math.round((tools.zoom ?? 1) * 100);
-
-  return (
-    <div className={layoutStyles.overlay}>
-      {editable && (
-        <>
-          <Tooltip content="Undo" relationship="label">
-            <Button
-              onClick={() => ctx.history.undo()}
-              appearance="subtle"
-              size="small"
-              aria-label="Undo"
-              icon={<ArrowUndoRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
-            />
-          </Tooltip>
-          <Tooltip content="Redo" relationship="label">
-            <Button
-              onClick={() => ctx.history.redo()}
-              appearance="subtle"
-              size="small"
-              aria-label="Redo"
-              icon={<ArrowRedoRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
-            />
-          </Tooltip>
-          <span aria-hidden="true" className={layoutStyles.detail} />
-        </>
-      )}
-      <Tooltip content="Zoom out" relationship="label">
-        <Button
-          onClick={() => tools.zoomout(easing)}
-          appearance="subtle"
-          size="small"
-          aria-label="Zoom out"
-          icon={<SubtractRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
-        />
-      </Tooltip>
-      <span aria-live="polite" className={layoutStyles.caption}>
-        {zoomPct}%
-      </span>
-      <Tooltip content="Zoom in" relationship="label">
-        <Button
-          onClick={() => tools.zoomin(easing)}
-          appearance="subtle"
-          size="small"
-          aria-label="Zoom in"
-          icon={<AddRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
-        />
-      </Tooltip>
-      <Tooltip content="Fit to view" relationship="label">
-        <Button
-          onClick={() => tools.fitView(easing)}
-          appearance="subtle"
-          size="small"
-          aria-label="Fit to view"
-          icon={<FullScreenMaximizeRegular className={layoutStyles.flowgramCanvasControlsIcon} />}
-        />
-      </Tooltip>
     </div>
   );
 };
@@ -372,30 +245,6 @@ const withOwnData = (edited: FlowgramDocument, source: FlowgramDocument): Flowgr
   };
 };
 
-/** Below this zoom a node's readout (status, progress, elapsed) cannot be read. */
-const READABLE_ZOOM = ui.graph.readableZoom;
-
-/** Keeps `focus` in view at a readable zoom once the layout has settled (inside the provider). */
-const FocusBridge = ({ focus, ready }: { focus: string; ready: boolean }): null => {
-  const ctx = useClientContext();
-  const easing = !useReducedMotion();
-  // Decided once, from the fitted layout: whether the whole graph is readable as fitted.
-  const fitsRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!ready) return;
-    fitsRef.current ??= ctx.playground.config.zoom >= READABLE_ZOOM;
-    const node = ctx.document.getNode(focus);
-    if (fitsRef.current || !node) return;
-    void ctx.playground.config.scrollToView({
-      entities: [node],
-      zoom: 1,
-      scrollToCenter: true,
-      easing,
-    });
-  }, [ctx, focus, ready, easing]);
-  return null;
-};
-
 /** Publishes the live playground tools to the host (inside the provider). */
 const CanvasToolsBridge = ({
   editable,
@@ -409,8 +258,8 @@ const CanvasToolsBridge = ({
   const easing = !useReducedMotion();
   const toolsRef = useRef(tools);
   toolsRef.current = tools;
-  const historyRef = useRef(ctx.history);
-  historyRef.current = ctx.history;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   const onToolsRef = useRef(onTools);
   onToolsRef.current = onTools;
   const zoomPercent = Math.round((tools.zoom ?? 1) * 100);
@@ -418,13 +267,34 @@ const CanvasToolsBridge = ({
     onToolsRef.current({
       editable,
       zoomPercent,
-      undo: () => historyRef.current.undo(),
-      redo: () => historyRef.current.redo(),
+      undo: () => ctxRef.current.history.undo(),
+      redo: () => ctxRef.current.history.redo(),
       zoomIn: () => toolsRef.current.zoomin(easing),
       zoomOut: () => toolsRef.current.zoomout(easing),
       fit: () => toolsRef.current.fitView(easing),
+      reveal: (taskId) => {
+        const node = ctxRef.current.document.getNode(taskId);
+        if (!node) return;
+        void ctxRef.current.playground.config.scrollToView({
+          entities: [node],
+          zoom: 1,
+          scrollToCenter: true,
+          easing,
+        });
+      },
     });
   }, [editable, zoomPercent, easing]);
+  return null;
+};
+
+/** Lines take their colour from the readouts: redraw them when those change. */
+const LinesBridge = (): null => {
+  const { document } = useClientContext();
+  const readouts = useContext(ReadoutContext);
+  useEffect(() => {
+    if (!readouts || document.disposed) return;
+    for (const line of document.linesManager.getAllLines()) line.fireRender();
+  }, [document, readouts]);
   return null;
 };
 
@@ -432,8 +302,6 @@ export const FlowgramCanvas = ({
   document,
   nodeReadouts,
   onNodeClick,
-  focus,
-  layout,
   editable = false,
   onChange,
   definition = false,
@@ -449,11 +317,11 @@ export const FlowgramCanvas = ({
   // (document, editable).
   const onNodeClickRef = useRef(onNodeClick);
   onNodeClickRef.current = onNodeClick;
-  // Read when the layout runs, like the callbacks: a new object does not reload the document.
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  // Read when a line draws; `LinesBridge` redraws them when the readouts change.
+  const readoutsRef = useRef(nodeReadouts);
+  readoutsRef.current = nodeReadouts;
   // Layout also moves nodes. Start recording user edits after it completes.
   const layoutSettledRef = useRef(false);
   // The document the canvas was built from, for `withOwnData`.
@@ -468,8 +336,8 @@ export const FlowgramCanvas = ({
 
   const editorProps = useMemo<FreeLayoutProps>(() => {
     // Resolve each edge's status so its colour/animation tracks the run. An edge
-    // feeds its target, so it takes the target node's status unless the link
-    // itself carries a more specific one. `running` target → flowing animation.
+    // feeds its target, so it takes the target's live readout, else what the
+    // document says. `running` target → flowing animation.
     const nodeStatusById = new Map(document.nodes.map((n) => [n.id, n.data.status ?? "pending"]));
     // An edge is coloured by its status's tone; it flows while that status runs.
     const edgeStatusByKey = new Map<string, { tone: StatusTone; flowing: boolean }>();
@@ -491,6 +359,11 @@ export const FlowgramCanvas = ({
     }): { tone: StatusTone; flowing: boolean } => {
       const from = line.from?.id ?? line.info?.from;
       const to = line.to?.id ?? line.info?.to;
+      const live = definition ? null : readoutsRef.current?.get(to ?? "")?.status;
+      if (live) {
+        const spec = statusSpec(live);
+        return { tone: spec.tone, flowing: spec.key === "running" };
+      }
       return edgeStatusByKey.get(`${from}->${to}`) ?? { tone: "none", flowing: false };
     };
 
@@ -511,18 +384,24 @@ export const FlowgramCanvas = ({
         error: "var(--colorStatusDangerForeground1)",
         flowing: "var(--colorBrandForeground1)",
       },
+      // A loop's link runs under the nodes, from port to port, with square corners.
+      setLineRenderType: (_ctx, line) =>
+        line.info?.fromPort === LOOP_PORT ? LineType.LINE_CHART : undefined,
       isFlowingLine: (_ctx, line) => lineStatus(line).flowing,
       setLineClassName: (_ctx, line) => `molab-edge-${lineStatus(line).tone}`,
       // Generic nodes: one input and one output port, so links connect without
-      // a custom registry. Top to bottom, they sit on the top and bottom edges.
+      // a custom registry; the ends of a loop get a second one underneath.
       getNodeDefaultRegistry(type) {
-        if (layoutRef.current?.rankdir !== "TB") return { type, meta: {} };
+        const loop = loopPortsOf(String(type));
+        const under = { location: "bottom" as const, portID: LOOP_PORT };
         return {
           type,
           meta: {
             defaultPorts: [
-              { type: "input", location: "top" },
-              { type: "output", location: "bottom" },
+              { type: "input" as const, location: "left" as const },
+              { type: "output" as const, location: "right" as const },
+              ...(loop.out ? [{ type: "output" as const, ...under }] : []),
+              ...(loop.in ? [{ type: "input" as const, ...under }] : []),
             ],
           },
         };
@@ -558,9 +437,9 @@ export const FlowgramCanvas = ({
           }
         : {}),
       async onAllLayersRendered(ctx) {
-        await ctx.tools.autoLayout(
-          layoutRef.current ? { layoutConfig: layoutRef.current } : undefined,
-        );
+        for (const line of ctx.document.linesManager.getAllLines())
+          line.updateUIState({ shrink: 0 });
+        await ctx.tools.autoLayout({ layoutConfig: LAYOUT });
         if (ctx.document.disposed) return;
         await fitGraphToPane(ctx);
         if (ctx.document.disposed) return;
@@ -582,8 +461,9 @@ export const FlowgramCanvas = ({
   // graph in a dialog. The nested canvas is always read-only, regardless of the
   // outer `editable` (you view inner topology, you don't edit it here).
   const [expanded, setExpanded] = useState<{ taskId: string; inner: TaskGraphJson } | null>(null);
+  const [innerTools, setInnerTools] = useState<CanvasTools | null>(null);
   const innerDocument = useMemo(
-    () => (expanded ? buildFlowgramDocument(expanded.inner) : null),
+    () => (expanded ? readingDocument(expanded.inner) : null),
     [expanded],
   );
 
@@ -602,7 +482,7 @@ export const FlowgramCanvas = ({
             >
               <FreeLayoutEditorProvider {...editorProps}>
                 {onTools ? <CanvasToolsBridge editable={editable} onTools={onTools} /> : null}
-                {focus ? <FocusBridge focus={focus} ready={layoutReady} /> : null}
+                <LinesBridge />
                 <div
                   className={mergeClasses(
                     layoutStyles.flowgramCanvasContent2,
@@ -612,7 +492,6 @@ export const FlowgramCanvas = ({
                 >
                   <EditorRenderer />
                 </div>
-                {onTools ? null : <FlowgramCanvasControls editable={editable} />}
                 {!layoutReady && (
                   <div
                     role="status"
@@ -637,9 +516,16 @@ export const FlowgramCanvas = ({
               {expanded?.inner.name && (
                 <span className={layoutStyles.text}>({expanded.inner.name})</span>
               )}
+              <ZoomTools tools={innerTools} />
             </DialogTitle>
             <div className={layoutStyles.flowgramCanvasContent4}>
-              {innerDocument && <FlowgramCanvas document={innerDocument} definition={definition} />}
+              {innerDocument && (
+                <FlowgramCanvas
+                  document={innerDocument}
+                  definition={definition}
+                  onTools={setInnerTools}
+                />
+              )}
             </div>
           </DialogBody>
         </DialogSurface>

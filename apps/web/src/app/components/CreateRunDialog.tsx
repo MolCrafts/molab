@@ -86,7 +86,13 @@ interface CreateRunDialogProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: ReactNode;
+  /** The values the form starts from (another run's), read when the dialog mounts. */
+  initialParameters?: Record<string, unknown>;
+  /** Asset ids the run is given, separated by spaces, read when the dialog mounts. */
+  initialInputs?: string;
 }
+
+const NO_PARAMETERS: Record<string, unknown> = {};
 
 export function CreateRunDialog({
   projectId,
@@ -96,12 +102,15 @@ export function CreateRunDialog({
   open: controlledOpen,
   onOpenChange,
   trigger,
+  initialParameters = NO_PARAMETERS,
+  initialInputs = "",
 }: CreateRunDialogProps) {
   const layoutStyles = useLayoutStyles();
 
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const [parameters, setParameters] = useState<Record<string, unknown>>({});
-  const [assetInputs, setAssetInputs] = useState("");
+  const [startFrom] = useState(initialParameters);
+  const [parameters, setParameters] = useState(startFrom);
+  const [assetInputs, setAssetInputs] = useState(initialInputs);
   const [inputSchema, setInputSchema] = useState<InputField[] | null>(null);
   const [target, setTarget] = useState<string>(NO_TARGET_VALUE);
   const [targets, setTargets] = useState<TargetResponse[]>([]);
@@ -127,12 +136,12 @@ export function CreateRunDialog({
         if (exp.defaultTarget) setTarget(exp.defaultTarget);
         const schema = parseInputSchema(exp.workflow);
         setInputSchema(schema);
-        if (schema) setParameters(schemaDefaults(schema));
+        if (schema) setParameters({ ...schemaDefaults(schema), ...startFrom });
       })
       .catch(() => {
         // experiment may not yet be readable; ignore
       });
-  }, [open, projectId, experimentId, refreshTargets]);
+  }, [open, projectId, experimentId, refreshTargets, startFrom]);
 
   const handleSubmit = async () => {
     setIsLoading(true);
@@ -146,7 +155,7 @@ export function CreateRunDialog({
       });
 
       setOpen(false);
-      setParameters({});
+      setParameters(startFrom);
       setAssetInputs("");
       setTarget(NO_TARGET_VALUE);
       onRunCreated(created.id);

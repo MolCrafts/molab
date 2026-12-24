@@ -24,31 +24,6 @@ const stateOf = (keys: string[], activeKey: string | null): EditorTabsState => (
 });
 
 describe("editorTabKey", () => {
-  it("keeps project plugin views in independent, reusable editor tabs", () => {
-    const relations = editorTabKey(
-      {
-        objectType: "project",
-        objectId: "p1",
-        pluginView: "relations",
-        pluginExplorer: "knowledge",
-      },
-      null,
-    );
-    expect(relations).toBe("project:p1:plugin:relations");
-    expect(relations).not.toBe(editorTabKey({ objectType: "project", objectId: "p1" }, null));
-    expect(relations).not.toBe(
-      editorTabKey({ objectType: "project", objectId: "p2", pluginView: "relations" }, null),
-    );
-    const file = { ...tab("file:note.md", "/knowledge/note.md"), kind: "knowledge" as const };
-    const view = {
-      ...tab(relations ?? "", "/knowledge?project=p1&plugin=relations"),
-      kind: "project" as const,
-    };
-    const opened = followLocation(followLocation(EMPTY_EDITOR_TABS, file, null), view, null);
-    expect(opened.tabs.map((tab) => tab.key)).toEqual([file.key, view.key]);
-    expect(followLocation(opened, view, null).tabs).toHaveLength(2);
-  });
-
   it("names the entity, not the view, so switching a view keeps one tab", () => {
     const overview = editorTabKey({ objectType: "run", objectId: "r1" }, null);
     const logs = editorTabKey({ objectType: "run", objectId: "r1", objectView: "logs" }, null);

@@ -5,9 +5,9 @@
 
 import type { FluentIcon } from "@fluentui/react-icons";
 import { type ComponentType, createContext, useContext } from "react";
-import type { EntityCard } from "@/api/generated/models/EntityCard";
 import type { RendererSnapshot } from "@/app/types";
 import type { MolabRefTarget } from "@/lib/molab-ref";
+import type { DocumentLink } from "../documentLinks";
 import type { KnowledgeClass } from "../knowledgeClass";
 
 export interface DocContextValue {
@@ -16,8 +16,8 @@ export interface DocContextValue {
   cls: KnowledgeClass;
   /** Workspace-relative host directory ("" = workspace root). */
   hostPath: string;
-  /** Entities the document links to, resolved by the server. */
-  cards: readonly EntityCard[];
+  /** What the document links to, each with its role. */
+  links: readonly DocumentLink[];
   snapshot: RendererSnapshot;
   refIndex: ReadonlyMap<string, MolabRefTarget>;
   /**

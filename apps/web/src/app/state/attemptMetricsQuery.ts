@@ -20,7 +20,7 @@ import {
 } from "@/lib/contribution-runtime";
 import { isPluginEnabled } from "@/lib/plugin-preferences";
 import { type ExecutionCoords, readExecutionMetrics } from "@/plugins/molplot/read-metrics";
-import { STEP_INTERVAL } from "@/plugins/molplot/resolution";
+import { POINTS_PER_SERIES } from "@/plugins/molplot/resolution";
 import { ensureInternalPlugin } from "@/plugins/runtime";
 import { metricsRefetchInterval, runKeys } from "./entityQueries";
 
@@ -44,7 +44,7 @@ export const attemptMetricsQueryOptions = (
     ],
     queryFn: async () => {
       if (isPluginEnabled("molrs")) await ensureInternalPlugin("molrs");
-      return readExecutionMetrics(coords, { stepInterval: STEP_INTERVAL });
+      return readExecutionMetrics(coords, { maxPoints: POINTS_PER_SERIES });
     },
     refetchInterval: metricsRefetchInterval(status ?? undefined),
     refetchIntervalInBackground: false,

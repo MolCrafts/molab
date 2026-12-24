@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@flowgram.ai/free-layout-editor": "1.0.16",
+    "@fluentui/react-charts": "9.3.30",
     "@fluentui/react-components": "9.75.3",
     "@fluentui/react-icons": "2.0.348",
     "@milkdown/crepe": "^7.25.0",
@@ -55,6 +56,7 @@
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "texlyre-busytex": "1.4.1",
+    "vega": "^6.4.3",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

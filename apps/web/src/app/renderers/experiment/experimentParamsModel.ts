@@ -1,159 +1,192 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// The experiment Parameters tab as data, derived without React. Every key the
-// runs set falls in one of three sections:
-//
-// - Parameters: set on more than one run. Each value is a tag with its run
-//   count and its runs by status; a key with many one-off values (job ids)
-//   says "7 values across 8 runs" and names any value two runs share.
-// - Identifier: a job id key that is unique to each run, so not compared.
-// - Set on one run: the value, and the run that set it.
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * The parameters of an experiment's runs, as data. Runs need not agree on
+ * their keys: each key knows the runs that set it, its distinct values and how
+ * the runs of each value ended. Dotted keys fall in groups by their first
+ * segment. The experiment's and the run's Parameters tabs both read this. Pure.
+ */
 
-import {
-  type OutcomeSegment,
-  outcomeSegments,
-} from "@/app/renderers/experiment/experimentOverviewModel";
 import { naturalCompare, type RunFacts } from "@/app/renderers/experiment/runFacts";
-import { formatStepShort } from "@/lib/format";
+import type { StatusKey } from "@/app/status/vocabulary";
+import { JOB_KEYS } from "@/lib/format";
 
-/** Keys that name a scheduler job: identifiers, not parameters, when unique to each run. */
-const JOB_KEYS = new Set(["job", "jobs", "job_id", "job_ids"]);
-/** Beyond this many distinct values a key is summarised rather than listed. */
-const MAX_TAGS = 6;
-
+/** A value exactly as it was set: two different values never read alike. */
 export const parameterText = (value: unknown): string => {
   if (value === null || value === undefined) return "";
-  if (typeof value === "number") {
-    return Number.isInteger(value) && Math.abs(value) >= 1000
-      ? formatStepShort(value)
-      : String(value);
-  }
-  if (typeof value === "string") return value.includes(",") ? value.split(",").join(", ") : value;
-  if (Array.isArray(value)) return value.map(parameterText).join(", ");
+  if (typeof value === "string") return value;
   return JSON.stringify(value);
 };
 
-export interface ValueTag {
-  /** The raw value as a filter token would name it. */
-  raw: string;
+export const isSet = (value: unknown): boolean =>
+  value !== null && value !== undefined && value !== "";
+
+/** A key that names a scheduler job says nothing about what was computed. */
+export const isJobKey = (key: string): boolean => (JOB_KEYS as readonly string[]).includes(key);
+
+export interface ParameterRun {
+  id: string;
+  parameters: Readonly<Record<string, unknown>>;
+  status: StatusKey;
+}
+
+export const parameterRuns = (facts: readonly RunFacts[]): ParameterRun[] =>
+  facts.map((fact) => ({
+    id: fact.id,
+    parameters: fact.run.parameters ?? {},
+    status: fact.status,
+  }));
+
+export interface ParameterValue {
+  value: unknown;
   text: string;
-  count: number;
-  statuses: OutcomeSegment[];
+  runs: ParameterRun[];
+  /** Every run with this value ended with an error. */
+  failed: boolean;
 }
 
-export interface ParameterRow {
+/** `one`: set on a single run, so there is nothing to compare it with. */
+export type ParameterSpread = "varies" | "same" | "one";
+
+export interface ParameterKey {
   key: string;
-  varies: boolean;
-  /** Listed values; empty when `summary` is set. */
-  tags: ValueTag[];
-  /** "7 values across 8 runs", for a key with many one-off values. */
-  summary: string | null;
-  /** A value more than one run shares, when the rest are one-off: "6852172 is set on 2 runs". */
-  shared: { raw: string; count: number } | null;
-  /** "14 runs", "12 runs, not set on 2", "7 train-monitor runs". */
-  scope: string;
+  /** First segment of a dotted key ("barostat" of "barostat.tau"); the key itself otherwise. */
+  head: string;
+  tail: string;
+  runs: ParameterRun[];
+  values: ParameterValue[];
+  spread: ParameterSpread;
 }
 
-export interface SingleRow {
-  key: string;
-  text: string;
-  run: RunFacts;
-}
+const compareValues = (a: ParameterValue, b: ParameterValue): number =>
+  typeof a.value === "number" && typeof b.value === "number"
+    ? a.value - b.value
+    : naturalCompare(a.text, b.text);
 
-export interface ParametersModel {
-  parameters: ParameterRow[];
-  identifiers: ParameterRow[];
-  single: SingleRow[];
-}
-
-const rawOf = (value: unknown): string =>
-  typeof value === "string"
-    ? value
-    : value === null || value === undefined
-      ? ""
-      : JSON.stringify(value);
-
-const isSet = (value: unknown): boolean => value !== null && value !== undefined && value !== "";
-
-const plural = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
-
-export const parametersModel = (facts: readonly RunFacts[]): ParametersModel => {
-  const keys = [...new Set(facts.flatMap((fact) => Object.keys(fact.run.parameters ?? {})))];
-  const parameters: ParameterRow[] = [];
-  const identifiers: ParameterRow[] = [];
-  const single: SingleRow[] = [];
-  for (const key of keys) {
-    const setOn = facts.filter((fact) => isSet(fact.run.parameters?.[key]));
-    if (setOn.length === 0) continue;
-    if (setOn.length === 1) {
-      const run = setOn[0] as RunFacts;
-      single.push({ key, text: parameterText(run.run.parameters?.[key]), run });
-      continue;
-    }
-    const byValue = new Map<string, { value: unknown; runs: RunFacts[] }>();
-    for (const fact of setOn) {
-      const value = fact.run.parameters?.[key];
-      const raw = rawOf(value);
-      const entry = byValue.get(raw) ?? { value, runs: [] };
-      entry.runs.push(fact);
-      byValue.set(raw, entry);
-    }
-    const numeric = [...byValue.values()].every((entry) => typeof entry.value === "number");
-    const tags = [...byValue]
-      .map(([raw, entry]) => ({
-        raw,
-        text: parameterText(entry.value),
-        count: entry.runs.length,
-        statuses: outcomeSegments(entry.runs),
-        value: entry.value,
-      }))
-      .sort((a, b) =>
-        numeric
-          ? (a.value as number) - (b.value as number)
-          : b.count - a.count || naturalCompare(a.text, b.text),
-      )
-      .map(({ value: _value, ...tag }) => tag);
-    const kinds = [...new Set(setOn.map((fact) => fact.kind ?? ""))];
-    const oneKind = kinds.length === 1 && kinds[0] ? kinds[0] : null;
-    const missing = facts.length - setOn.length;
-    const varies = byValue.size > 1;
-    const unique = byValue.size === setOn.length;
-    const summarised = byValue.size > MAX_TAGS;
-    const sharedTag = summarised ? tags.find((tag) => tag.count > 1) : undefined;
-    const row: ParameterRow = {
-      key,
-      varies,
-      tags: summarised ? [] : tags,
-      summary: summarised ? `${byValue.size} values across ${plural(setOn.length, "run")}` : null,
-      shared: sharedTag ? { raw: sharedTag.raw, count: sharedTag.count } : null,
-      scope:
-        varies && !(unique && JOB_KEYS.has(key))
-          ? `${plural(setOn.length, "run")}${missing > 0 && missing < setOn.length / 2 ? `, not set on ${missing}` : ""}`
-          : oneKind
-            ? `${setOn.length} ${oneKind} runs`
-            : plural(setOn.length, "run"),
-    };
-    if (unique && JOB_KEYS.has(key)) {
-      identifiers.push({
-        ...row,
-        tags: [],
-        summary: `${byValue.size} values across ${plural(setOn.length, "run")}`,
-        shared: null,
-      });
-    } else {
-      parameters.push(row);
-    }
+const valuesOf = (key: string, runs: readonly ParameterRun[]): ParameterValue[] => {
+  const byValue = new Map<string, ParameterRun[]>();
+  for (const run of runs) {
+    const raw = JSON.stringify(run.parameters[key]);
+    byValue.set(raw, [...(byValue.get(raw) ?? []), run]);
   }
-  // kind first; then listed varying keys by how many runs set them; then
-  // summarised ones; then constants.
-  const setCount = (row: ParameterRow): number =>
-    facts.filter((fact) => isSet(fact.run.parameters?.[row.key])).length;
-  const rank = (row: ParameterRow): number =>
-    row.key === "kind" ? 0 : !row.varies ? 3 : row.summary ? 2 : 1;
-  parameters.sort(
-    (a, b) => rank(a) - rank(b) || setCount(b) - setCount(a) || naturalCompare(a.key, b.key),
-  );
-  identifiers.sort((a, b) => naturalCompare(a.key, b.key));
-  single.sort((a, b) => naturalCompare(a.key, b.key));
-  return { parameters, identifiers, single };
+  return [...byValue.values()]
+    .map((members) => {
+      const value = members[0]?.parameters[key];
+      return {
+        value,
+        text: parameterText(value),
+        runs: members,
+        failed: members.every((run) => run.status === "failed"),
+      };
+    })
+    .sort(compareValues);
+};
+
+export const parameterKeys = (runs: readonly ParameterRun[]): ParameterKey[] =>
+  [...new Set(runs.flatMap((run) => Object.keys(run.parameters)))]
+    .sort(naturalCompare)
+    .flatMap((key): ParameterKey[] => {
+      const setOn = runs.filter((run) => isSet(run.parameters[key]));
+      if (setOn.length === 0) return [];
+      const values = valuesOf(key, setOn);
+      const [head = key, ...rest] = key.split(".");
+      return [
+        {
+          key,
+          head,
+          tail: rest.join(".") || key,
+          runs: setOn,
+          values,
+          spread: setOn.length === 1 ? "one" : values.length > 1 ? "varies" : "same",
+        },
+      ];
+    });
+
+export type ParameterSort = "failing" | "runs" | "values" | "name";
+
+export interface ParameterGroup {
+  head: string;
+  keys: ParameterKey[];
+  /** Runs that set any key of the group. */
+  runCount: number;
+}
+
+const failingRuns = (entry: ParameterKey): number =>
+  entry.values.reduce((sum, value) => sum + (value.failed ? value.runs.length : 0), 0);
+
+const weightOf: Record<ParameterSort, (entry: ParameterKey) => number> = {
+  failing: failingRuns,
+  runs: (entry) => entry.runs.length,
+  values: (entry) => entry.values.length,
+  name: () => 0,
+};
+
+/** Keys by first segment, heaviest first; then what varies, then by name. */
+export const parameterGroups = (
+  keys: readonly ParameterKey[],
+  sort: ParameterSort,
+): ParameterGroup[] => {
+  const weight = weightOf[sort];
+  const varies = (entry: ParameterKey): number => (entry.spread === "varies" ? 1 : 0);
+  const byWeight = (a: ParameterKey, b: ParameterKey): number =>
+    weight(b) - weight(a) ||
+    (sort === "name" ? 0 : varies(b) - varies(a)) ||
+    naturalCompare(a.key, b.key);
+  const heads = new Map<string, ParameterKey[]>();
+  for (const entry of [...keys].sort(byWeight))
+    heads.set(entry.head, [...(heads.get(entry.head) ?? []), entry]);
+  // A Map keeps insertion order, so a group stands where its heaviest key does.
+  return [...heads].map(([head, members]) => ({
+    head,
+    keys: members,
+    runCount: new Set(members.flatMap((entry) => entry.runs.map((run) => run.id))).size,
+  }));
+};
+
+/** Keys set on every run that sets `entry`, leaving out those nearly every run sets. */
+export const alwaysSetWith = (
+  entry: ParameterKey,
+  keys: readonly ParameterKey[],
+  total: number,
+): ParameterKey[] =>
+  keys.filter((other) => {
+    if (other.key === entry.key || other.runs.length >= total / 2) return false;
+    const setOn = new Set(other.runs.map((run) => run.id));
+    return entry.runs.every((run) => setOn.has(run.id));
+  });
+
+/** What the experiment declares a parameter means. */
+export const parameterMeaning = (
+  space: Readonly<Record<string, unknown>> | null | undefined,
+  key: string,
+): string | null => {
+  const entry = space?.[key];
+  if (!entry || typeof entry !== "object" || !("description" in entry)) return null;
+  return typeof entry.description === "string" ? entry.description.trim() || null : null;
+};
+
+export interface CloseRun<Run extends ParameterRun> {
+  run: Run;
+  /** Keys whose value is not the same in both runs, job ids left out. */
+  differs: string[];
+}
+
+/** The runs nearest to `self` by parameters, one that succeeded first among equals. */
+export const closestRuns = <Run extends ParameterRun>(
+  self: ParameterRun,
+  others: readonly Run[],
+  limit: number,
+): CloseRun<Run>[] => {
+  const distance = (run: Run): string[] =>
+    [...new Set([...Object.keys(self.parameters), ...Object.keys(run.parameters)])]
+      .filter(
+        (key) =>
+          !isJobKey(key) &&
+          JSON.stringify(self.parameters[key]) !== JSON.stringify(run.parameters[key]),
+      )
+      .sort(naturalCompare);
+  const ended = (run: Run): number => (run.status === "succeeded" ? 0 : 1);
+  return others
+    .filter((run) => run.id !== self.id)
+    .map((run) => ({ run, differs: distance(run) }))
+    .sort((a, b) => a.differs.length - b.differs.length || ended(a.run) - ended(b.run))
+    .slice(0, limit);
 };

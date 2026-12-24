@@ -1,7 +1,7 @@
 /**
- * The Workflow view's Source (Figma L06-4, L06-5, decision 4): the bound file
- * in the editor. A document workflow is its IR JSON, editable — the view saves
- * it like a graph edit; a code workflow is its `.py`, read only.
+ * The Workflow view's Source, in the editor: the `.py` a code workflow was
+ * written in when the workspace records its path, else the compiled workflow
+ * as JSON. Only a document workflow's JSON is edited, and only by its host.
  */
 
 import { ErrorBar } from "@molcrafts/ui/react-error";
@@ -17,14 +17,13 @@ const EDITOR_OPTIONS = {
   lineNumbers: "on",
 } as const;
 
-export const DocumentSource = ({
+const DocumentSource = ({
   text,
   onChange,
-  readOnly,
 }: {
   text: string;
-  onChange: (next: string) => void;
-  readOnly: boolean;
+  /** Absent: the text is only read. */
+  onChange?: (next: string) => void;
 }): JSX.Element => {
   return (
     <Suspense fallback={<WorkbenchOperationState kind="loading" title="Loading source editor…" />}>
@@ -32,24 +31,18 @@ export const DocumentSource = ({
         height="100%"
         language="json"
         value={text}
-        onChange={(next) => onChange(next ?? "")}
-        options={{ ...EDITOR_OPTIONS, readOnly }}
+        // Loading a saved text flushes the editor; only typing is an edit.
+        onChange={(next, event) => {
+          if (!event.isFlush) onChange?.(next ?? "");
+        }}
+        options={{ ...EDITOR_OPTIONS, readOnly: !onChange }}
       />
     </Suspense>
   );
 };
 
-export const CodeSource = ({ path }: { path: string }): JSX.Element => {
-  const query = useQuery({ ...workspaceFileTextQueryOptions(path), enabled: Boolean(path) });
-  if (!path) {
-    return (
-      <WorkbenchOperationState
-        kind="disabled"
-        title="No source file"
-        detail="This workflow records no file to show."
-      />
-    );
-  }
+const CodeSource = ({ path }: { path: string }): JSX.Element => {
+  const query = useQuery(workspaceFileTextQueryOptions(path));
   if (query.isPending) {
     return <WorkbenchOperationState kind="loading" title="Loading workflow source…" />;
   }
@@ -71,4 +64,31 @@ export const CodeSource = ({ path }: { path: string }): JSX.Element => {
       />
     </Suspense>
   );
+};
+
+/** Pretty-printed when it is JSON; anything else is shown as it is. */
+export const prettySource = (text: string): string => {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+};
+
+export const WorkflowSource = ({
+  kind,
+  file,
+  text,
+  onChange,
+}: {
+  kind?: string | null;
+  /** What the experiment records as its workflow file; a display name is not a path. */
+  file?: string | null;
+  /** The compiled workflow as JSON. */
+  text: string | null;
+  onChange?: (next: string) => void;
+}): JSX.Element => {
+  if (kind === "code" && file?.endsWith(".py")) return <CodeSource path={file} />;
+  if (!text) return <WorkbenchOperationState kind="empty" title="No source recorded" />;
+  return <DocumentSource text={text} onChange={onChange} />;
 };

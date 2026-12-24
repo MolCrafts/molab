@@ -63,6 +63,17 @@ const useLayoutStyles = makeStyles({
     gap: tokens.spacingHorizontalXS,
     overflowY: "auto",
   },
+  /** One row in a toolbar or beside a title, in place of a strip. */
+  inline: {
+    display: "flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    minWidth: 0,
+    margin: 0,
+    padding: 0,
+    listStyle: "none",
+    overflow: "hidden",
+  },
   li: {
     display: "flex",
     minWidth: "0",
@@ -150,9 +161,9 @@ export const legendEntries = (
 /**
  * `right` needs a row-direction parent; `overlay` needs a positioned one
  * (the plot's own box), and covers the corner of the plot rather than
- * taking width from it.
+ * taking width from it. `inline` is one row, for a toolbar or a chart's title.
  */
-export type ChartLegendPlacement = "right" | "overlay";
+export type ChartLegendPlacement = "right" | "overlay" | "inline";
 
 export interface ChartLegendProps {
   series: readonly LegendSeries[];
@@ -215,12 +226,10 @@ export const ChartLegend = ({
 
   const entries = legendEntries(series);
   if (entries.length < minEntries) return null;
+  const spread = placement === "inline" ? undefined : layoutStyles.series;
 
   return (
-    <ul
-      aria-label="Series"
-      className={mergeClasses(layoutStyles.series, layoutStyles[placement], className)}
-    >
+    <ul aria-label="Series" className={mergeClasses(spread, layoutStyles[placement], className)}>
       {entries.map((entry) => (
         <li key={entry.label} className={layoutStyles.li}>
           <Swatch entry={entry} className={layoutStyles.swatch} />

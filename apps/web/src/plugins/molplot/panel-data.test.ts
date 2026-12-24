@@ -31,6 +31,7 @@ const panel = (normalised: boolean, timed = false): PanelModel => ({
         id: "f\u0000temperature",
         file: "f",
         key: "temperature",
+        address: { group: "", quantity: "temperature", line: null },
         unit: "K",
         points: [
           { step: 0, wall: 1000, y: 10 },
@@ -67,6 +68,17 @@ describe("panelRows", () => {
     expect(rows.map((row) => row.x)).toEqual([0, 10, 20]);
     expect(rows[0].tip).toBe("temperature · step 0 · 10");
     expect(rows[0].dash).toBe("1");
+  });
+
+  it("draws a table as written: no smoothing, no clock, x under its own name", () => {
+    const table = { ...panel(false), x: "r" };
+    const rows = panelRows(table, style({ smoothing: 0.9, x: "time" }));
+    expect(rows.map((row) => [row.x, row.y])).toEqual([
+      [0, 10],
+      [10, 20],
+      [20, 30],
+    ]);
+    expect(rows[1]?.tip).toContain("r 10");
   });
 
   it("drops a line with no wall clock from a Time axis", () => {

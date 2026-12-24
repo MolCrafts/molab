@@ -14,9 +14,11 @@ import {
   applyAxes,
   applyGround,
   applyPipelineStyle,
-  applyProjection,
   atomColumns,
+  atomCount,
   SCENE_CONFIG,
+  type SceneActions,
+  sceneActions,
 } from "./sceneControls";
 import { useSceneGround } from "./sceneGround";
 import type { MolvisStyle } from "./sceneStyle";
@@ -62,6 +64,8 @@ export type SceneSource =
 export interface SceneInfo {
   representations: readonly { id: string; name: string }[];
   columns: readonly string[];
+  atoms: number;
+  actions: SceneActions;
 }
 
 interface TrajectoryViewerProps {
@@ -129,6 +133,8 @@ export const TrajectoryViewer = ({
         callbacks.current.onLoaded({
           representations: core.representations.map(({ id, name }) => ({ id, name })),
           columns: atomColumns(app),
+          atoms: atomCount(app),
+          actions: sceneActions(app, core),
         });
       } catch (reason) {
         if (!cancelled) callbacks.current.onFailed(message(reason));
@@ -161,7 +167,7 @@ export const TrajectoryViewer = ({
   }, [stage, model, bonds, cell, colourBy]);
 
   useEffect(() => {
-    if (stage) applyProjection(stage.app, projection);
+    if (stage) stage.core.setCameraProjection(stage.app, projection);
   }, [stage, projection]);
 
   useEffect(() => {
@@ -179,7 +185,7 @@ export const TrajectoryViewer = ({
           </div>
         )}
       </div>
-      {stage ? <FramePlayer app={stage.app} speed={style.speed} /> : null}
+      {stage ? <FramePlayer app={stage.app} speed={style.speed} loop={style.loop} /> : null}
     </div>
   );
 };

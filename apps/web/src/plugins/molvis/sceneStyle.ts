@@ -22,6 +22,8 @@ export interface MolvisStyle {
   axes: boolean;
   /** Playback rate, a multiple of {@link BASE_FRAME_MS}. */
   speed: number;
+  /** Play from the first frame again after the last. */
+  loop: boolean;
 }
 
 export const DEFAULT_STYLE: MolvisStyle = {
@@ -32,6 +34,7 @@ export const DEFAULT_STYLE: MolvisStyle = {
   cell: true,
   axes: true,
   speed: 1,
+  loop: true,
 };
 
 /** One frame per 100 ms at 1×: the stage's own player rate. */
@@ -43,15 +46,9 @@ export const frameIntervalMs = (speed: number): number => BASE_FRAME_MS / (speed
 
 export const formatSpeed = (speed: number): string => `${speed}×`;
 
-/** The index of *speed* on {@link PLAYBACK_SPEEDS} (1× when it is not one). */
-export const speedStep = (speed: number): number => {
-  const index = PLAYBACK_SPEEDS.indexOf(speed as (typeof PLAYBACK_SPEEDS)[number]);
-  return index < 0 ? PLAYBACK_SPEEDS.indexOf(1) : index;
-};
-
 export const PROJECTION_OPTIONS: readonly { value: Projection; label: string }[] = [
-  { value: "perspective", label: "Persp" },
-  { value: "orthographic", label: "Ortho" },
+  { value: "perspective", label: "Perspective" },
+  { value: "orthographic", label: "Orthographic" },
 ];
 
 const COLOUR_BY_LABEL: Record<ColourBy, string> = { element: "Element", type: "Type" };
@@ -69,6 +66,10 @@ export const colourByOptions = (
     : []),
 ];
 
-/** The next frame of a looping player. */
-export const nextFrame = (index: number, length: number): number =>
-  length <= 0 ? 0 : index >= length - 1 ? 0 : index + 1;
+/** The frame *by* steps away, going round at the ends. */
+export const stepFrame = (index: number, length: number, by: number): number =>
+  length <= 0 ? 0 : (((index + by) % length) + length) % length;
+
+/** The frame a player shows next; null when it has played to the end. */
+export const playedFrame = (index: number, length: number, loop: boolean): number | null =>
+  index >= length - 1 && !loop ? null : stepFrame(index, length, 1);

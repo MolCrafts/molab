@@ -38,21 +38,17 @@ export interface RunViewTab {
 export const applicableRunViews = (
   contributions: readonly RunViewContribution[],
   files: readonly AttemptFile[],
-  includeEmpty?: string,
 ): { contribution: RunViewContribution; files: AttemptFile[] }[] =>
   contributions.flatMap((contribution) => {
     if (!contribution.files) return [{ contribution, files: [] }];
     const matcher = contribution.files;
     const matched = files.filter((file) => matchesMatcher(matcher, file));
-    return matched.length > 0 || contribution.id === includeEmpty
-      ? [{ contribution, files: matched }]
-      : [];
+    return matched.length > 0 ? [{ contribution, files: matched }] : [];
   });
 
 export const useRunViews = (
   attempt: RunAttempt | null,
   runPath: string | undefined,
-  includeEmpty?: string,
 ): {
   rootFiles: ReadonlySet<string>;
   tabs: RunViewTab[];
@@ -91,8 +87,8 @@ export const useRunViews = (
     const shared = (root.data?.children ?? [])
       .filter((f) => rootFiles.has(f.path))
       .map((f) => ({ name: f.name, size: f.size, relPath: f.path, type: "file" as const }));
-    return applicableRunViews(listRunViewContributions(), [...files, ...shared], includeEmpty);
-  }, [listing.data, root.data, rootFiles, prefs, generation, includeEmpty]);
+    return applicableRunViews(listRunViewContributions(), [...files, ...shared]);
+  }, [listing.data, root.data, rootFiles, prefs, generation]);
   const counts = useQueries({
     queries: applicable.map(({ contribution, files }) => ({
       queryKey: [

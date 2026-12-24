@@ -1,10 +1,10 @@
+import { webLightTheme } from "@fluentui/react-components";
 import { plot } from "@/lib/chart-tokens";
 // ─────────────────────────────────────────────────────────────────────────────
 // One interaction grammar for every overview chart, so a reader learns it once:
 //  · hover — the mark (or the row it belongs to) stays full, the rest recede,
 //    and a one-sentence tooltip names it;
-//  · click — `pick` reports the mark's `key`; the page decides what it opens;
-//  · drag — charts on a time axis report a `brush` window.
+//  · click — reports the mark's `key`; the page decides what it opens.
 // Every row a chart reads carries `key` (identity) and `tip` (the sentence).
 // Colours arrive resolved: Vega cannot paint `var(--status-*)`.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,7 +13,8 @@ import type { ChartGroupId } from "@/app/status/vocabulary";
 import type { VegaLiteSpec } from "@/plugins/molplot";
 import type { ChartTheme } from "@/plugins/molplot/MolplotSpecChart";
 
-import { INSTRUMENT_MONO } from "../../instruments";
+/** Fluent's `fontFamilyMonospace`, resolved: a canvas cannot read the CSS variable. */
+const INSTRUMENT_MONO = webLightTheme.fontFamilyMonospace;
 
 export interface OverviewPalette {
   status: Record<ChartGroupId, string>;
@@ -51,15 +52,6 @@ export const emphasis = {
   value: plot.emphasis.receded,
 } as const;
 
-/** Emphasis plus a held choice: a row marked `faded` stays receded until the choice is cleared. */
-export const heldEmphasis = {
-  condition: [
-    { test: "datum.faded", value: plot.emphasis.faded },
-    { param: "hover", value: 1 },
-  ],
-  value: plot.emphasis.receded,
-} as const;
-
 export const tooltip = { field: "tip", type: "nominal", title: "tooltip" } as const;
 
 export const baseConfig = (p: OverviewPalette) => ({
@@ -74,7 +66,6 @@ export const baseConfig = (p: OverviewPalette) => ({
     gridColor: p.rule,
     title: null,
   },
-  // The brush is a quiet wash in the accent, never a grey box.
   mark: { cursor: "pointer" },
 });
 
@@ -82,17 +73,6 @@ export const baseConfig = (p: OverviewPalette) => ({
 export const clickedKey = (item: unknown): string | null => {
   const datum = (item as { datum?: { key?: unknown } } | null | undefined)?.datum;
   return datum?.key == null ? null : String(datum.key);
-};
-
-/** Interval value → [from, to] in epoch ms. Vega reports `{ <field>: [a, b] }`, or `{}`. */
-export const brushedWindow = (value: unknown, field: string): [number, number] | null => {
-  if (!value || typeof value !== "object") return null;
-  const range = (value as Record<string, unknown>)[field];
-  if (!Array.isArray(range) || range.length < 2) return null;
-  const from = Number(new Date(range[0] as string | number));
-  const to = Number(new Date(range[1] as string | number));
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return null;
-  return from < to ? [from, to] : [to, from];
 };
 
 /** Typed escape hatch: specs are authored as plain objects and checked by compiling them in tests. */

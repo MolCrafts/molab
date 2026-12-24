@@ -1,4 +1,4 @@
-import type { BadgeProps } from "@fluentui/react-components";
+import { type BadgeProps, tokens } from "@fluentui/react-components";
 /**
  * The one status vocabulary (Foundations · Status: one glyph, one word, one
  * meaning). Every place that draws, colours, words, groups, counts or filters
@@ -13,7 +13,7 @@ import type { BadgeProps } from "@fluentui/react-components";
  */
 
 import {
-  CheckmarkCircle16Filled,
+  CheckmarkCircle16Regular,
   CircleHint16Regular,
   Clock16Regular,
   DismissCircle16Filled,
@@ -120,7 +120,7 @@ export const STATUS: Record<StatusKey, StatusSpec> = {
     "succeeded",
     "Succeeded",
     "Finished and met its goal.",
-    CheckmarkCircle16Filled,
+    CheckmarkCircle16Regular,
     "succeeded",
   ),
   none: spec("none", "No runs", "Nothing has run here yet.", CircleHint16Regular, null),
@@ -135,7 +135,12 @@ export const STATUS: Record<StatusKey, StatusSpec> = {
 
 export { STATUS_INK };
 
+/** The colour of a status as an area or a mark: a chart segment, a bar, an edge. */
 export const statusColor = (key: StatusKey): string => statusTokens[key];
+
+/** The colour of a status glyph: success is quiet, so what needs a look stands out. */
+export const statusGlyphColor = (key: StatusKey): string =>
+  key === "succeeded" ? tokens.colorNeutralForeground3 : statusColor(key);
 
 // ── Wire words → the vocabulary ──────────────────────────────────────────────
 
@@ -266,11 +271,9 @@ export const isReused = (raw: string | null | undefined): boolean => {
 /** The attempt finished its tasks and is sealing results (shown as Running). */
 export const isFinalizing = (raw: string | null | undefined): boolean => wire(raw) === "finalizing";
 
-/** Queued or running in the vocabulary: in flight. */
-export const isInFlight = (raw: string | null | undefined): boolean => {
-  const key = normalizeStatus(raw);
-  return key === "running" || key === "queued";
-};
+/** What a container shows beside its name: Running or Queued while work is in flight, else nothing. */
+export const liveStatus = (statuses: readonly StatusKey[]): StatusKey | null =>
+  (["running", "queued"] as const).find((key) => statuses.includes(key)) ?? null;
 
 // ── Attempts and runs ────────────────────────────────────────────────────────
 
@@ -323,9 +326,6 @@ export const CHART_GROUPS: readonly ChartGroupSpec[] = RUN_STATUSES.map((id) => 
   color: statusColor(id),
   outline: id === "queued",
 }));
-
-export const chartGroup = (id: ChartGroupId): ChartGroupSpec =>
-  CHART_GROUPS.find((item) => item.id === id) as ChartGroupSpec;
 
 /** Outcomes a finished attempt can have — the basis of every success share. */
 export const FINISHED_GROUPS: readonly ChartGroupId[] = [
@@ -419,16 +419,6 @@ export const SEVERITY_ORDER: readonly StatusKey[] = [
   "problem",
   "none",
 ];
-
-/** A status's place in `SEVERITY_ORDER` (0 = most severe). */
-export const statusRank = (raw: string | null | undefined): number =>
-  SEVERITY_ORDER.indexOf(normalizeStatus(raw));
-
-/** Finished with products to show: Succeeded, or Stopped (it ran, it did not converge). */
-export const hasResult = (raw: string | null | undefined): boolean => {
-  const key = normalizeStatus(raw);
-  return key === "succeeded" || key === "stopped";
-};
 
 const TREE_ROLLUP: readonly StatusKey[] = ["failed", "interrupted", "running", "queued"];
 

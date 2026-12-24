@@ -1,6 +1,7 @@
 /**
- * The project Metrics tab's reads: saved views (`config.metrics_views`), the
- * series of each run a view draws (the shared attempt-metrics read, so a run
+ * The project Metrics tab's reads: saved views (`config.metrics_views`, where the
+ * pinned metrics live), the
+ * series of each run it draws (the shared attempt-metrics read, so a run
  * drawn here and on its own Metrics tab is read once), and the metric readers
  * ingest uses.
  */
@@ -8,9 +9,12 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type MetricReaderTestResponse, type MetricsView, projectsApi } from "@/api/projects";
-import { type AttemptRef, useAttemptSeries } from "@/app/state/useAttemptSeries";
+import {
+  type AttemptRef,
+  type AttemptSeries,
+  useAttemptSeries,
+} from "@/app/state/useAttemptSeries";
 import { getWorkspaceQueryScope } from "@/app/state/workspaceSwitchEvents";
-import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
 import type { MetricsRun } from "./projectMetricsModel";
 
 export const projectMetricsKeys = {
@@ -40,33 +44,32 @@ export const useMetricsViews = (projectId: string) => {
 export const useRunsSeries = (
   items: readonly MetricsRun[],
 ): {
-  byRun: ReadonlyMap<string, ScalarSeries[]>;
+  byRun: ReadonlyMap<string, AttemptSeries>;
   pending: ReadonlySet<string>;
   failed: ReadonlySet<string>;
 } => {
   const refs = useMemo(
     () =>
-      items.map((item): AttemptRef => {
-        const attempt = item.run.executions.find((entry) => entry.executionId === item.executionId);
-        return {
-          projectId: item.run.projectId,
-          experimentId: item.run.experimentId,
-          runId: item.run.id,
-          executionId: item.executionId,
-          status: attempt?.status ?? item.status,
-          finishedAt: attempt?.finishedAt,
-        };
-      }),
+      items.map(
+        ({ run, attempt }): AttemptRef => ({
+          projectId: run.projectId,
+          experimentId: run.experimentId,
+          runId: run.id,
+          executionId: attempt.executionId,
+          status: attempt.status,
+          finishedAt: attempt.finishedAt,
+        }),
+      ),
     [items],
   );
   const read = useAttemptSeries(refs);
   return useMemo(() => {
-    const byRun = new Map<string, ScalarSeries[]>();
+    const byRun = new Map<string, AttemptSeries>();
     const out = new Set<string>();
     const bad = new Set<string>();
     items.forEach((item, index) => {
       const series = read.series[index];
-      if (series) byRun.set(item.run.id, series.series);
+      if (series) byRun.set(item.run.id, series);
       if (read.pending[index]) out.add(item.run.id);
       if (read.failed[index] || read.unreadable[index]) bad.add(item.run.id);
     });

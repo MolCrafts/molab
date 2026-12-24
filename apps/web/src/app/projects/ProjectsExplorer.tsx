@@ -26,6 +26,7 @@ import { EmptyState } from "@/app/components/entity/EmptyState";
 import { buildRunListActions } from "@/app/entities/runListActions";
 import type { NavigationExplorerProps } from "@/app/navigation/sections";
 import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
+import { naturalCompare } from "@/app/renderers/experiment/runFacts";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
 import { defaultExecutionId } from "@/app/renderers/useRunViewer";
 import { runPresentationStatus } from "@/app/runs/projections";
@@ -138,8 +139,6 @@ const kindOf = (run: RunSummary): string =>
   typeof run.parameters?.kind === "string" ? run.parameters.kind : "";
 const systemOf = (run: RunSummary): string | null =>
   typeof run.parameters?.system === "string" ? run.parameters.system : null;
-const NATURAL = new Intl.Collator(undefined, { numeric: true });
-
 /**
  * An experiment's runs as tree rows: grouped under one header per kind
  * ("teacher-md 4"), each row its system and step limit with the shared system
@@ -154,11 +153,11 @@ const runChildren = (
   const prefix = sharedSystemPrefix(runs.map(systemOf));
   const ordered = [...runs].sort(
     (left, right) =>
-      NATURAL.compare(systemOf(left) ?? "", systemOf(right) ?? "") ||
-      NATURAL.compare(runLabel(left), runLabel(right)) ||
-      NATURAL.compare(runJobId(left.parameters), runJobId(right.parameters)),
+      naturalCompare(systemOf(left) ?? "", systemOf(right) ?? "") ||
+      naturalCompare(runLabel(left), runLabel(right)) ||
+      naturalCompare(runJobId(left.parameters), runJobId(right.parameters)),
   );
-  const kinds = [...new Set(ordered.map(kindOf).filter(Boolean))].sort(NATURAL.compare);
+  const kinds = [...new Set(ordered.map(kindOf).filter(Boolean))].sort(naturalCompare);
   if (kinds.length === 0) return ordered.map((run) => rowOf(run, prefix));
   return [
     ...kinds.map((kind): TreeNode => {

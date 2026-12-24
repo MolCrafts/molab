@@ -11,6 +11,9 @@
 /** U+2009, the digit-group separator of every exact number. */
 export const THIN_SPACE = "\u2009";
 
+/** U+2212: the sign the chart axes print too. */
+const MINUS = "\u2212";
+
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -20,7 +23,7 @@ const groupDigits = (text: string): string => {
   const body = negative ? text.slice(1) : text;
   const [whole = "", fraction] = body.split(".");
   const grouped = whole.length > 3 ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, THIN_SPACE) : whole;
-  return `${negative ? "-" : ""}${grouped}${fraction === undefined ? "" : `.${fraction}`}`;
+  return `${negative ? MINUS : ""}${grouped}${fraction === undefined ? "" : `.${fraction}`}`;
 };
 
 /** An integer in a sentence: "75 001", "500 000". Missing prints as "". */
@@ -45,7 +48,7 @@ const trimmed = (value: number, digits = 3): string => String(Number(value.toPre
  */
 export const formatStepShort = (value: number | null | undefined): string => {
   if (!isNumber(value)) return "";
-  const sign = value < 0 ? "-" : "";
+  const sign = value < 0 ? MINUS : "";
   const abs = Math.abs(value);
   for (let index = 0; index < SHORT_UNITS.length; index += 1) {
     const { at, suffix } = SHORT_UNITS[index];
@@ -83,7 +86,8 @@ export const formatSignificant = (value: number | null | undefined, digits = 3):
     return value
       .toExponential(Math.max(0, digits - 1))
       .replace(/\.?0+e/, "e")
-      .replace("e+", "e");
+      .replace("e+", "e")
+      .replace(/^-/, MINUS);
   }
   return groupDigits(
     Number(value.toPrecision(digits))
@@ -128,10 +132,6 @@ export const formatSpread = (
   return withUnit(`${fixed(mean)} ± ${fixed(Math.abs(spread))}`, unit);
 };
 
-/** A share in percent with three significant figures: 0.439 → "43.9 %". */
-export const formatPercent = (fraction: number | null | undefined): string =>
-  isNumber(fraction) ? `${formatSignificant(fraction * 100)} %` : "";
-
 /**
  * Any number a table or a parameter prints, without a unit: integers exact and
  * grouped ("500 000", "42"), others to three significant figures ("0.5", "1.5e-5").
@@ -165,21 +165,4 @@ export const shortHash = (hash: string | null | undefined): string => {
   const body = digest ?? "";
   const short = body.length > 12 ? `${body.slice(0, 4)}…${body.slice(-4)}` : body;
   return scheme ? `${scheme}:${short}` : short;
-};
-
-const SIZE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
-
-/**
- * A file size in decimal units at three significant figures: 879 → "879 B",
- * 1547 → "1.55 kB", 62 265 → "62.3 kB", 622 820 → "623 kB". Missing prints as "".
- */
-export const formatSize = (bytes: number | null | undefined): string => {
-  if (!isNumber(bytes) || bytes < 0) return "";
-  let value = bytes;
-  let unit = 0;
-  while (unit < SIZE_UNITS.length - 1 && Number(value.toPrecision(3)) >= 1000) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${unit === 0 ? Math.round(value) : trimmed(value)} ${SIZE_UNITS[unit]}`;
 };

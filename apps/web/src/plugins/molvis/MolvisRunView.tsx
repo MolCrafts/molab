@@ -1,19 +1,33 @@
-import { ui } from "@/lib/ui-tokens";
 /**
- * MolVis on the run page (L14): the attempt's structure files | the scene |
- * style. One view, no tabs, no toolbar row, no summary line. `RunOutputView`
- * lays the files and style out for a phone itself.
+ * MolVis on the run page: one structure or trajectory of the attempt, its
+ * toolbar above, its settings at the right, its player below.
  */
 
-import { MoleculeRegular } from "@fluentui/react-icons";
+import { makeStyles, ToggleButton, Tooltip, tokens } from "@fluentui/react-components";
+import {
+  ArrowResetRegular,
+  CameraRegular,
+  FullScreenMaximizeRegular,
+  RulerRegular,
+} from "@fluentui/react-icons";
 import type { AttemptFile, RunAttempt, RunViewProps } from "@molcrafts/molab-plugin";
 import { useAttemptText } from "@molcrafts/molab-plugin";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type RefObject, useContext, useMemo, useRef, useState } from "react";
+import {
+  BarGroup,
+  BarPick,
+  IconAction,
+  Muted,
+  ViewBar,
+  WorkFrame,
+} from "@/app/components/entity/view";
 import { runFileBytesQueryOptions } from "@/app/state/entityQueries";
-import type { RunViewStateSpec } from "@/components/run/RunOutputView";
-import { RunOutputFiles, RunOutputView } from "@/components/run/RunOutputView";
-import { formatBytes } from "@/lib/format-bytes";
+import { AttemptControl, CompactRun } from "@/components/run/RunOutputView";
+import { RunViewState, type RunViewStateSpec } from "@/components/run/RunViewState";
+import { toast } from "@/components/ui/toast";
+import { downloadUrl } from "@/lib/download";
+import { formatInteger } from "@/lib/format";
 import { isBinaryTrajectoryName } from "@/lib/structure-files";
 import { MolvisErrorBoundary } from "./MolvisErrorBoundary";
 import { defaultMolvisFile, isMolvisZarr, uniqueMolvisFiles, zarrStoreRoot } from "./openable";
@@ -21,7 +35,14 @@ import { StylePanel } from "./StylePanel";
 import { DEFAULT_STYLE, type MolvisStyle } from "./sceneStyle";
 import { type SceneInfo, type SceneSource, TrajectoryViewer } from "./TrajectoryViewer";
 
-const fileIcon = <MoleculeRegular aria-hidden fontSize={ui.icon.small} />;
+const useStyles = makeStyles({
+  // Its own ground: full screen shows this element alone.
+  stage: {
+    flexGrow: 1,
+    minHeight: 0,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
+});
 
 const readError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -117,7 +138,88 @@ const useSceneSource = (
   return { source, state: null };
 };
 
+const baseOf = (name: string): string => name.replace(/\.[^.]+$/, "") || name;
+
+/** What the toolbar does with the scene; disabled until one is loaded. */
+const SceneBar = ({
+  info,
+  name,
+  stage,
+}: {
+  info: SceneInfo | null;
+  name: string;
+  /** The element Full screen enlarges. */
+  stage: RefObject<HTMLDivElement | null>;
+}): JSX.Element => {
+  const [measuring, setMeasuring] = useState(false);
+  const actions = info?.actions;
+  const failed = (what: string) => (reason: unknown) => {
+    toast.error(`Could not ${what}.`, readError(reason));
+  };
+  // A scene that loads starts out of Measure, whatever the last one was in.
+  const [seen, setSeen] = useState(actions);
+  if (seen !== actions) {
+    setSeen(actions);
+    setMeasuring(false);
+  }
+  return (
+    <>
+      {info ? <Muted>{formatInteger(info.atoms)} atoms</Muted> : null}
+      <BarGroup>
+        <IconAction
+          label="Reset view"
+          icon={ArrowResetRegular}
+          disabled={!actions}
+          onClick={actions?.resetView}
+        />
+        <Tooltip content="Measure" relationship="label">
+          <ToggleButton
+            size="small"
+            appearance="subtle"
+            icon={<RulerRegular />}
+            checked={measuring}
+            disabled={!actions}
+            onClick={() => {
+              actions?.setMeasuring(!measuring);
+              setMeasuring(!measuring);
+            }}
+          />
+        </Tooltip>
+        <IconAction
+          label="Save picture"
+          icon={CameraRegular}
+          disabled={!actions}
+          onClick={() => {
+            actions
+              ?.picture()
+              .then((url) => downloadUrl(url, `${baseOf(name)}.png`), failed("save the picture"));
+          }}
+        />
+        <IconAction
+          label="Full screen"
+          icon={FullScreenMaximizeRegular}
+          disabled={!actions || !document.fullscreenEnabled}
+          onClick={() => {
+            stage.current?.requestFullscreen().catch(failed("fill the screen"));
+          }}
+        />
+      </BarGroup>
+    </>
+  );
+};
+
+/** Labels for the Structure pick: names, or paths when two files share one. */
+const structureOptions = (files: readonly AttemptFile[]) =>
+  files.map((file) => ({
+    value: file.relPath,
+    label: files.filter((other) => other.name === file.name).length > 1 ? file.relPath : file.name,
+  }));
+
 export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => {
+  const styles = useStyles();
+  const compact = useContext(CompactRun);
+  const picker = useContext(AttemptControl);
+  const stage = useRef<HTMLDivElement | null>(null);
   const openable = useMemo(() => uniqueMolvisFiles(files), [files]);
   const [picked, setPicked] = useState<string | null>(null);
   const [style, setStyle] = useState<MolvisStyle>(DEFAULT_STYLE);
@@ -138,37 +240,56 @@ export const MolvisRunView = ({ attempt, files }: RunViewProps): JSX.Element => 
     setFailure(null);
     setAttemptKey((key) => key + 1);
   };
-
   const failedState: RunViewStateSpec | null =
     failure && file
       ? { kind: "error", sentence: `Cannot open ${file.name}.`, detail: failure, onRetry: retry }
       : null;
-
-  const items = openable.map((candidate) => ({
-    id: candidate.relPath,
-    label: candidate.name,
-    meta: isMolvisZarr(candidate) ? undefined : formatBytes(candidate.size),
-    icon: fileIcon,
-    selected: candidate.relPath === file?.relPath,
-  }));
+  const shownState = failedState ?? state;
 
   return (
-    <RunOutputView
-      files={<RunOutputFiles mode="pick" items={items} onSelect={pick} />}
-      style={<StylePanel style={style} info={info} onChange={setStyle} />}
-      state={failedState ?? state}
+    <WorkFrame
+      stacked={compact}
+      bar={
+        compact ? null : (
+          <ViewBar
+            label="MolVis"
+            end={
+              file ? (
+                <SceneBar info={shownState ? null : info} name={file.name} stage={stage} />
+              ) : undefined
+            }
+          >
+            {picker}
+            {file ? (
+              <BarPick
+                label="Structure"
+                value={file.relPath}
+                options={structureOptions(openable)}
+                onChange={pick}
+              />
+            ) : null}
+          </ViewBar>
+        )
+      }
+      right={
+        file && !compact ? <StylePanel style={style} info={info} onChange={setStyle} /> : undefined
+      }
     >
-      {source ? (
-        <MolvisErrorBoundary key={`${source.name}:${attemptKey}`}>
-          <TrajectoryViewer
-            key={attemptKey}
-            source={source}
-            style={style}
-            onLoaded={setInfo}
-            onFailed={setFailure}
-          />
-        </MolvisErrorBoundary>
-      ) : null}
-    </RunOutputView>
+      <div ref={stage} className={styles.stage}>
+        {shownState ? (
+          <RunViewState state={shownState} />
+        ) : source ? (
+          <MolvisErrorBoundary key={`${source.name}:${attemptKey}`}>
+            <TrajectoryViewer
+              key={attemptKey}
+              source={source}
+              style={style}
+              onLoaded={setInfo}
+              onFailed={setFailure}
+            />
+          </MolvisErrorBoundary>
+        ) : null}
+      </div>
+    </WorkFrame>
   );
 };

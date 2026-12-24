@@ -19,7 +19,6 @@ import {
   STATUS_INK,
   STATUS_ORDER,
   statusColor,
-  statusRank,
   treeRollup,
 } from "./vocabulary";
 
@@ -172,6 +171,5 @@ describe("counts, rollups and attention", () => {
     expect(rollupStatus(["succeeded", "stopped"])).toBe("stopped");
     expect(rollupStatus(["succeeded", "cancelled"])).toBe("succeeded");
     expect(rollupStatus([])).toBe("none");
-    expect(statusRank("failed")).toBeLessThan(statusRank("succeeded"));
   });
 });

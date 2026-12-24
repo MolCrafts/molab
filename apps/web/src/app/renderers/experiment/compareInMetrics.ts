@@ -9,8 +9,6 @@
  * selection bar shows beside the disabled button and as its tooltip.
  */
 
-import { useCallback } from "react";
-import { type NavigateFunction, useNavigate } from "react-router-dom";
 import { experimentPath } from "@/app/entities/paths";
 import { buildRunLabel } from "@/lib/format";
 
@@ -41,30 +39,6 @@ export const comparedRunIds = (search: URLSearchParams): string[] => [
       .filter(Boolean),
   ),
 ];
-
-/** Open `ref`'s Metrics tab comparing `runIds`, with a router `navigate`. */
-export const openCompareInMetrics = (
-  navigate: NavigateFunction,
-  ref: ExperimentRef,
-  runIds: readonly string[],
-): void => {
-  void navigate(compareInMetricsPath(ref, runIds));
-};
-
-/**
- * `openCompareInMetrics(experimentRef, runIds)` bound to the router: what a
- * Runs table's "Compare N in Metrics" calls.
- */
-export const useOpenCompareInMetrics = (): ((
-  ref: ExperimentRef,
-  runIds: readonly string[],
-) => void) => {
-  const navigate = useNavigate();
-  return useCallback(
-    (ref: ExperimentRef, runIds: readonly string[]) => openCompareInMetrics(navigate, ref, runIds),
-    [navigate],
-  );
-};
 
 /** As much of a selected run as the check needs. */
 export interface ComparableRun {

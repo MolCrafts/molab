@@ -8,32 +8,6 @@ const panelInset = {
 
 /** Shared by every document-style entity tab. Full-bleed editors own their inner panes. */
 export const workbenchLayout = {
-  readouts: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: tokens.spacingHorizontalL,
-    margin: 0,
-    padding: tokens.spacingHorizontalL,
-    backgroundColor: tokens.colorNeutralBackground2,
-    borderRadius: tokens.borderRadiusLarge,
-  },
-  readout: {
-    display: "flex",
-    flexDirection: "column",
-    flex: `1 1 ${ui.column.readout}`,
-    minWidth: 0,
-    gap: tokens.spacingVerticalXS,
-    overflowWrap: "anywhere",
-  },
-  readoutValue: {
-    ...typographyStyles.subtitle1,
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    margin: 0,
-    fontVariantNumeric: "tabular-nums",
-  },
   sectionTitle: {
     margin: 0,
     ...typographyStyles.subtitle2,

@@ -325,15 +325,18 @@ export interface WorkspaceSnapshot {
   consoleEntries: ConsoleEntry[];
 }
 
-export type CoreObjectView = "overview" | "metrics" | "parameters" | "files" | "attempts";
+export type CoreObjectView =
+  "overview" | "metrics" | "workflow" | "parameters" | "files" | "attempts";
 /** Core views plus stable tab values contributed by independently loaded plugins. */
 export type ObjectView = CoreObjectView | (string & {});
 
-/** An experiment's tabs, in order: Overview · Metrics · Runs · Parameters · Workflow · Knowledge · Assets. */
+/** An experiment's tabs, in order. */
 export type ExperimentView =
-  "overview" | "metrics" | "runs" | "parameters" | "workflow" | "knowledge" | "assets";
-/** A project's views. Attention, Timeline and Settings left in L02; their old URLs open the Overview. */
-export type ProjectView = "overview" | "metrics" | "experiments" | "knowledge" | "assets";
+  "overview" | "runs" | "metrics" | "workflow" | "parameters" | "knowledge" | "assets";
+/** A project's own views, in order. */
+export type CoreProjectView = "overview" | "experiments" | "metrics" | "knowledge" | "assets";
+/** Core views plus the tab values plugins contribute (Knowledge Map). */
+export type ProjectView = CoreProjectView | (string & {});
 
 export interface ObjectSelection {
   objectType: BaseObjectType;
@@ -347,12 +350,8 @@ export interface ObjectSelection {
   experimentView?: ExperimentView;
   /** Route-backed view within a project. Only meaningful for project selections. */
   projectView?: ProjectView;
-  /** A contributed project view opened as its own workbench editor tab. */
-  pluginView?: string;
-  /** Document to select when opening a knowledge relation view. */
-  pluginFocus?: string;
-  /** Keep the explorer that launched a project plugin. */
-  pluginExplorer?: "knowledge" | "files" | "projects";
+  /** Project only: what a view opens on (`?focus=`), such as a document of the map. */
+  focus?: string;
 }
 
 export interface WorkflowSelection {
@@ -447,7 +446,7 @@ export type ScopedRendererProps<K extends keyof RendererSnapshot> = Omit<
 
 export interface BreadcrumbItem {
   /** What the segment names; the breadcrumb row draws the kind's icon. */
-  kind: SemanticObjectType | "section" | "attempt";
+  kind: SemanticObjectType | "section";
   label: string;
   to?: string;
 }

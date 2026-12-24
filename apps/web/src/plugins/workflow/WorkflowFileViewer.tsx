@@ -1,64 +1,23 @@
 /**
  * WorkflowFileViewer — preview of a workspace `workflow.json` on the read-only
  * flowgram canvas. Loads the file text, validates it carries per-node /
- * per-link status, then lowers the IR via {@link buildFlowgramDocument}.
+ * per-link status, then lowers the IR via {@link readingDocument}.
  */
-import { makeStyles, shorthands, tokens } from "@fluentui/react-components";
+import { Body1Strong, makeStyles } from "@fluentui/react-components";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
+import { type JSX, useState } from "react";
+import { Muted, View, ViewBar } from "@/app/components/entity/view";
+import { ZoomTools } from "@/app/components/entity/ZoomTools";
 import { workspaceFileTextQueryOptions } from "@/app/state/entityQueries";
 import type { RendererProps, SemanticStatus } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
-import { FlowgramCanvas } from "@/components/workflow/flowgram-canvas";
-import { buildFlowgramDocument, normalizeTaskGraph } from "@/components/workflow/flowgram-document";
 import { ui } from "@/lib/ui-tokens";
+import { type CanvasTools, FlowgramCanvas } from "./flowgram-canvas";
+import { normalizeTaskGraph, readingDocument } from "./flowgram-document";
 
-const useLayoutStyles = makeStyles({
-  column: {
-    display: "flex",
-    height: "100%",
-    minHeight: "0",
-    flexDirection: "column",
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
-  header: {
-    display: "flex",
-    height: ui.row.large,
-    flex: "none",
-    flexDirection: "column",
-    justifyContent: "center",
-    gap: tokens.spacingHorizontalXS,
-    borderBottomStyle: "solid",
-    borderBottomWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingInline: tokens.spacingHorizontalM,
-  },
-  label: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightMedium,
-    color: tokens.colorNeutralForeground1,
-  },
-  identifier: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-    fontVariantNumeric: "tabular-nums",
-  },
-  content: {
-    minHeight: "0",
-    flex: "1",
-  },
-  flowgramCanvas: {
-    height: "100%",
-  },
+const useStyles = makeStyles({
+  canvas: { flexGrow: 1, minHeight: 0, minWidth: 0, position: "relative" },
 });
 
 interface WorkflowFileNode {
@@ -116,14 +75,15 @@ function parsePreview(content: string) {
   if (missingTaskStatus || missingLinkStatus) {
     throw new Error("workflow.json is missing status fields for nodes or links");
   }
-  const nextDocument = buildFlowgramDocument(
-    normalizeTaskGraph(parsed as unknown as Record<string, unknown>),
-  );
-  return { name: parsed.name, document: nextDocument };
+  return {
+    name: parsed.name,
+    document: readingDocument(normalizeTaskGraph(parsed as unknown as Record<string, unknown>)),
+  };
 }
 
 export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+  const styles = useStyles();
+  const [tools, setTools] = useState<CanvasTools | null>(null);
   const enabled = selection.objectType === "workspace-file";
   const { data, isPending, error } = useQuery({
     ...workspaceFileTextQueryOptions(selection.objectId),
@@ -133,26 +93,26 @@ export const WorkflowFileViewer = ({ selection }: RendererProps): JSX.Element =>
   const requestPending = enabled && isPending;
   const document = data?.document;
   return (
-    <div className={layoutStyles.column} aria-busy={requestPending}>
-      <header className={layoutStyles.header}>
-        <p className={layoutStyles.label}>{data?.name ?? "Workflow preview"}</p>
-        <p className={layoutStyles.identifier}>{selection.objectId}</p>
-      </header>
-      <div className={layoutStyles.content}>
-        {requestPending ? (
-          <WorkbenchOperationState
-            kind="loading"
-            title="Loading workflow preview…"
-            skeletonRows={ui.skeleton.short}
-          />
-        ) : error ? (
-          <ErrorBar sentence="Could not load workflow preview." detail={error.message} />
-        ) : document && document.nodes.length > 0 ? (
-          <FlowgramCanvas document={document} className={layoutStyles.flowgramCanvas} />
-        ) : (
-          <WorkbenchOperationState kind="empty" title="No workflow nodes" />
-        )}
-      </div>
-    </div>
+    <View>
+      <ViewBar label="Workflow" end={<ZoomTools tools={tools} />}>
+        <Body1Strong>{data?.name ?? "Workflow"}</Body1Strong>
+        <Muted>{selection.objectId}</Muted>
+      </ViewBar>
+      {requestPending ? (
+        <WorkbenchOperationState
+          kind="loading"
+          title="Loading workflow preview…"
+          skeletonRows={ui.skeleton.short}
+        />
+      ) : error ? (
+        <ErrorBar sentence="Could not load workflow preview." detail={error.message} />
+      ) : document && document.nodes.length > 0 ? (
+        <div className={styles.canvas}>
+          <FlowgramCanvas document={document} onTools={setTools} />
+        </div>
+      ) : (
+        <WorkbenchOperationState kind="empty" title="No workflow nodes" />
+      )}
+    </View>
   );
 };

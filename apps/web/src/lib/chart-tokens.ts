@@ -87,6 +87,19 @@ export const temperatureColor = (kelvin: number, mode: ChartMode = "light"): str
   return `#${a.map((value, i) => hex(value + ((b[i] as number) - value) * t)).join("")}`.toUpperCase();
 };
 
+/** Ends of the ramp of an ordered parameter: low is nearest the background in both themes. */
+const SEQUENTIAL_RAMP: Record<ChartMode, readonly [string, string]> = {
+  light: ["#86B6DD", "#062F55"],
+  dark: ["#1F4466", "#B5DBFF"],
+};
+
+/** An ordered parameter's colour, `t` from 0 (its lowest value) to 1 (its highest). */
+export const sequentialColor = (t: number, mode: ChartMode = "light"): string => {
+  const [low, high] = [channels(SEQUENTIAL_RAMP[mode][0]), channels(SEQUENTIAL_RAMP[mode][1])];
+  const at = Math.min(1, Math.max(0, t));
+  return `#${low.map((value, i) => hex(value + ((high[i] as number) - value) * at)).join("")}`.toUpperCase();
+};
+
 /**
  * Line style by rank within a chart (solid, long dash, short dash), so
  * neighbouring temperatures stay apart while each keeps its colour.
@@ -204,13 +217,15 @@ export const plot = {
     outer: 0.12,
     single: 1.15,
   },
+  /** One panel of an exported figure. */
+  figure: { width: 640, height: 300 },
   frame: {
     compact: 320,
     regular: 360,
+    large: 420,
     short: 128,
     medium: 160,
     vertical: 180,
-    activity: 200,
     sweep: 168,
     sparkline: 56,
     axis: 24,

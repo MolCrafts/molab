@@ -1,117 +1,88 @@
-import { ui } from "@/lib/ui-tokens";
 /**
- * Run Overview (owner decision 2: operational, no charts, no hero number).
- * A readout strip — status, duration, started, ended, attempts, last heard,
- * steps per second — then one verdict: the stopped attempt's reason, a
- * running attempt's progress, a queued attempt's wait, or for a failed or
- * interrupted one its cause and the rerun that superseded it. The actions the
- * status offers follow (secondary buttons; a dialog holds the one primary),
- * then the attempts, newest first, and for a failure the log's last lines.
+ * Run · Overview of one attempt: its tasks as one whole (donut, counts, times),
+ * why it needs a person if it does, then the tasks, the attempts and the end
+ * of the log.
  */
 
-import { Button, Link, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { useQuery } from "@tanstack/react-query";
-import { type JSX, useEffect, useMemo, useState } from "react";
+import { Body1, Button, Link, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { CheckmarkRegular, OpenRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo } from "react";
 import { EmptyState } from "@/app/components/entity/EmptyState";
-import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import {
+  AttentionLine,
+  type BandFact,
+  BarGroup,
+  countsOf,
+  IconAction,
+  Muted,
+  StatusBand,
+  ViewScroll,
+  ViewSection,
+} from "@/app/components/entity/view";
 import { resolvedByLine, useResolveRuns } from "@/app/runs/useResolveRuns";
-import { runFileTextQueryOptions } from "@/app/state/entityQueries";
-import { attemptStatus, type StatusKey, statusMeaning } from "@/app/status/vocabulary";
+import { journalRefetchInterval } from "@/app/state/entityQueries";
+import { useExecutionLog } from "@/app/state/executionLog";
+import { attemptStatus, statusMeaning } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { formatStep } from "@/lib/format";
-import { AttemptRows, useAttemptFacts } from "./RunAttemptList";
+import { formatDuration } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
+import { logTail } from "./logTail";
 import {
+  attemptHost,
+  attemptOrigin,
   causeSentence,
-  errorMessage,
   metricFacts,
-  type OverviewAction,
-  type OverviewInput,
-  overviewActions,
-  progressSentence,
-  queuedSentence,
-  type Readout,
-  readouts,
   rerunJobLabel,
   supersededSentence,
 } from "./runOps";
+import { attemptSeconds } from "./runStory";
+import { reusedSeconds, type TaskRow, taskRows } from "./runTasks";
+import { percentText, taskProgress } from "./taskProgress";
+import { useAttemptJournals, useNow } from "./useAttemptJournals";
 import { useAttemptMetrics } from "./useAttemptMetrics";
 
+const LOG_LINES = 8;
+
 const useStyles = makeStyles({
-  root: workbenchLayout.entityTab,
-  strip: workbenchLayout.readouts,
-  cell: workbenchLayout.readout,
-  label: workbenchLayout.metadata,
-  value: workbenchLayout.readoutValue,
-  sub: workbenchLayout.metadata,
-  verdict: { margin: 0, maxWidth: ui.measure.document },
-  banner: {
+  columns: {
     display: "grid",
-    gap: tokens.spacingVerticalXS,
-    margin: 0,
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${ui.measure.sidebar}), 1fr))`,
+    alignItems: "start",
   },
-  tinted: {
-    paddingInline: tokens.spacingHorizontalL,
-    paddingBlock: tokens.spacingVerticalM,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorStatusWarningBackground1,
-  },
-  bannerHead: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
-  bannerWord: { fontWeight: tokens.fontWeightSemibold },
-  bannerAttempt: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
-  line: { margin: 0 },
-  muted: { margin: 0, color: tokens.colorNeutralForeground2 },
-  resolved: {
+  row: {
     display: "flex",
-    fontSize: tokens.fontSizeBase200,
-    alignItems: "baseline",
-    gap: tokens.spacingHorizontalS,
-    margin: 0,
-    color: tokens.colorNeutralForeground2,
-  },
-  actions: {
-    display: "flex",
-    flexWrap: "wrap",
     alignItems: "center",
-    gap: tokens.spacingHorizontalS,
+    columnGap: tokens.spacingHorizontalMNudge,
+    minHeight: ui.row.regular,
+    minWidth: 0,
   },
-  links: {
-    marginInlineStart: tokens.spacingHorizontalS,
-    display: "flex",
-    gap: tokens.spacingHorizontalL,
+  part: { paddingInlineStart: ui.glyph.large },
+  name: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
-  small: { fontSize: tokens.fontSizeBase200 },
-  message: {
+  waiting: { color: tokens.colorNeutralForeground3 },
+  number: {
+    minWidth: ui.column.short,
+    textAlign: "end",
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  },
+  log: {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
     margin: 0,
-    padding: tokens.spacingHorizontalM,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "anywhere",
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    backgroundColor: tokens.colorNeutralBackground3,
-    borderRadius: tokens.borderRadiusMedium,
+    lineHeight: tokens.lineHeightBase300,
   },
-  section: { display: "grid", gap: tokens.spacingVerticalS, minWidth: 0 },
-  sectionHead: {
-    display: "flex",
-    alignItems: "baseline",
-    gap: tokens.spacingHorizontalS,
-    margin: 0,
-  },
-  sectionTitle: workbenchLayout.sectionTitle,
-  sectionNote: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3 },
-  tail: {
-    margin: 0,
-    padding: tokens.spacingHorizontalM,
-    overflowX: "auto",
-    whiteSpace: "pre",
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    backgroundColor: tokens.colorNeutralBackground3,
-    borderRadius: tokens.borderRadiusMedium,
-  },
+  // Without an instant on any line the column takes no room.
+  clock: { color: tokens.colorNeutralForeground3, marginInlineEnd: tokens.spacingHorizontalS },
+  logText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
 });
 
 export interface RunOverviewProps {
@@ -120,291 +91,279 @@ export interface RunOverviewProps {
   attempt: ExecutionRecordSummary | null;
   /** Every run the page knows: the rerun that superseded this one is among them. */
   runs: readonly RunSummary[];
-  onOpenTab: (tab: "metrics" | "files" | "attempts") => void;
+  onOpenAttempt: (executionId: string) => void;
+  onOpenAttempts: () => void;
   onOpenLog: (executionId: string) => void;
   onOpenRun: (runId: string) => void;
-  onCancel: (attempt: ExecutionRecordSummary) => void;
-  /** Open the Resume / Continue training dialog for the page's attempt. */
-  onResume: () => void;
   onStart: () => void;
   /** Re-read the workspace after a change (resolve, undo). */
   onChanged: () => void;
 }
 
-/** A clock that ticks while the attempt is live, so "3 s ago" stays true. */
-const useNow = (live: boolean): number => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!live) return;
-    const timer = window.setInterval(() => setNow(Date.now()), ui.timing.liveRefresh);
-    return () => window.clearInterval(timer);
-  }, [live]);
-  return now;
-};
-
-const ReadoutStrip = ({ items, status }: { items: Readout[]; status: StatusKey }): JSX.Element => {
-  const styles = useStyles();
+/** Why a failed, interrupted or stopped attempt ended, and what became of it. */
+const Attention = ({
+  run,
+  attempt,
+  runs,
+  now,
+  onOpenRun,
+  onChanged,
+}: Pick<RunOverviewProps, "run" | "runs" | "onOpenRun" | "onChanged"> & {
+  attempt: ExecutionRecordSummary;
+  now: number;
+}): JSX.Element | null => {
+  const metrics = useAttemptMetrics(run, attempt);
+  const resolve = useResolveRuns(onChanged);
+  const status = attemptStatus(attempt);
+  const broken = status === "failed" || status === "interrupted";
+  if (!broken && status !== "stopped") return null;
+  const resolved = run.attention === "resolved";
+  const { supersededBy } = run;
+  const rerun = supersededBy ? runs.find((item) => item.id === supersededBy.runId) : undefined;
   return (
-    <dl className={styles.strip} aria-label="Run readouts">
-      {items.map((item) => (
-        <div key={item.key} className={styles.cell}>
-          <dt className={styles.label}>{item.label}</dt>
-          <dd className={styles.value}>
-            {item.key === "status" ? <StatusIcon status={status} /> : null}
-            {item.value}
-          </dd>
-          <dd className={styles.sub}>{item.sub}</dd>
-        </div>
-      ))}
-    </dl>
+    <ViewSection title={resolved ? "Resolved" : "Needs attention"}>
+      <AttentionLine
+        status={status}
+        what={
+          broken
+            ? causeSentence(attempt, metricFacts(metrics.data?.records))
+            : (attempt.outcomeReason ?? statusMeaning(status))
+        }
+        where={resolved && run.resolution ? resolvedByLine(run.resolution, now) : undefined}
+        action={
+          resolved ? (
+            <Link
+              as="button"
+              disabled={resolve.isPending}
+              onClick={() => resolve.mutate({ runs: [run], undo: true })}
+            >
+              Undo
+            </Link>
+          ) : (
+            broken && (
+              <IconAction
+                label="Mark resolved"
+                icon={CheckmarkRegular}
+                disabled={resolve.isPending}
+                onClick={() => resolve.mutate({ runs: [run] })}
+              />
+            )
+          )
+        }
+      />
+      {supersededBy && (
+        <BarGroup>
+          <Muted>{supersededSentence(supersededBy, rerun ?? null, now)}</Muted>
+          <Link as="button" onClick={() => onOpenRun(supersededBy.runId)}>
+            Open rerun {rerunJobLabel(supersededBy)}
+          </Link>
+        </BarGroup>
+      )}
+    </ViewSection>
   );
 };
 
-/** The last lines of the attempt's stdout and run logs: what a failure left. */
-const LogTail = ({
+const Tasks = ({ rows }: { rows: readonly TaskRow[] }): JSX.Element => {
+  const styles = useStyles();
+  return (
+    <ViewSection title="Tasks">
+      {rows.map((row) => (
+        <div key={row.id}>
+          <div className={styles.row}>
+            <StatusIcon status={row.status} />
+            <Body1 className={mergeClasses(styles.name, row.status === "none" && styles.waiting)}>
+              {row.label}
+            </Body1>
+            {row.from && <Muted>from {row.from}</Muted>}
+            {row.progress && row.progress.parts.length === 0 && (
+              <Body1 className={styles.number}>{percentText(row.progress.fraction)}</Body1>
+            )}
+            <Body1 className={styles.number}>{formatDuration(row.seconds)}</Body1>
+          </div>
+          {row.progress?.parts.map((part) => (
+            <div key={part.label} className={mergeClasses(styles.row, styles.part)}>
+              <StatusIcon status={part.fraction < 1 ? "running" : "succeeded"} />
+              <Body1 className={styles.name}>{part.label}</Body1>
+              <Body1 className={styles.number}>{percentText(part.fraction)}</Body1>
+            </div>
+          ))}
+        </div>
+      ))}
+    </ViewSection>
+  );
+};
+
+const Attempts = ({
+  history,
+  now,
+  onOpenAttempt,
+  onOpenAttempts,
+}: {
+  history: readonly ExecutionRecordSummary[];
+  now: number;
+  onOpenAttempt: (executionId: string) => void;
+  onOpenAttempts: () => void;
+}): JSX.Element => {
+  const styles = useStyles();
+  const shown = [...history].reverse().slice(0, ui.list.short);
+  return (
+    <ViewSection
+      title="Attempts"
+      controls={
+        history.length > shown.length && (
+          <Link as="button" onClick={onOpenAttempts}>
+            All {history.length}
+          </Link>
+        )
+      }
+    >
+      {shown.map((item) => (
+        <div key={item.executionId} className={styles.row}>
+          <StatusIcon status={attemptStatus(item)} />
+          <Link as="button" onClick={() => onOpenAttempt(item.executionId)}>
+            {item.executionId}
+          </Link>
+          <Muted className={styles.name}>
+            {item.basedOnExecutionId ? attemptOrigin(item) : ""}
+          </Muted>
+          <Body1 className={styles.number}>
+            {item.startedAt ? formatDuration(attemptSeconds(item, now)) : ""}
+          </Body1>
+        </div>
+      ))}
+    </ViewSection>
+  );
+};
+
+/** The end of the log that says most: a failure's stderr, else stdout, else the run log. */
+const Log = ({
   run,
   attempt,
+  onOpenLog,
 }: {
   run: RunSummary;
   attempt: ExecutionRecordSummary;
+  onOpenLog: (executionId: string) => void;
 }): JSX.Element | null => {
   const styles = useStyles();
+  const failed = attemptStatus(attempt) === "failed";
   const coords = [run.projectId, run.experimentId, run.id, attempt.executionId] as const;
-  const stdout = useQuery({ ...runFileTextQueryOptions(...coords, "stdout.log"), retry: false });
-  const runLog = useQuery({ ...runFileTextQueryOptions(...coords, "run.log"), retry: false });
-  const lines = [stdout.data, runLog.data]
-    .filter((text): text is string => Boolean(text))
-    .flatMap((text) => text.replace(/\n+$/, "").split("\n").slice(-6));
-  if (lines.length === 0) return null;
-  const names = [stdout.data ? "stdout.log" : "", runLog.data ? "run.log" : ""].filter(Boolean);
+  const live = journalRefetchInterval(attempt.status) !== false;
+  const stderr = useExecutionLog(...coords, "stderr", { live, enabled: failed });
+  const stdout = useExecutionLog(...coords, "stdout", { live });
+  const runLog = useExecutionLog(...coords, "run", { live });
+  const text = [failed ? stderr.data?.text : "", stdout.data?.text, runLog.data?.text].find(
+    (item) => item?.trim(),
+  );
+  if (!text) return null;
   return (
-    <section className={styles.section} aria-label="Log tail">
-      <p className={styles.sectionHead}>
-        <span className={styles.sectionTitle}>Log tail</span>
-        <span className={styles.sectionNote}>{names.join(" and ")}, last lines</span>
-      </p>
-      <pre className={styles.tail}>{lines.join("\n")}</pre>
-    </section>
+    <ViewSection
+      title="Log"
+      controls={
+        <IconAction
+          label="Open log"
+          icon={OpenRegular}
+          onClick={() => onOpenLog(attempt.executionId)}
+        />
+      }
+    >
+      <div className={styles.log}>
+        {logTail(text, LOG_LINES).map((line) => (
+          <LogRow key={line.number} clock={line.clock} text={line.text} />
+        ))}
+      </div>
+    </ViewSection>
   );
 };
 
+const LogRow = ({ clock, text }: { clock: string; text: string }): JSX.Element => {
+  const styles = useStyles();
+  return (
+    <>
+      {clock ? <span className={styles.clock}>{clock}</span> : <span />}
+      <span className={styles.logText} title={text}>
+        {text}
+      </span>
+    </>
+  );
+};
+
+const factsOf = (
+  run: RunSummary,
+  attempt: ExecutionRecordSummary,
+  reused: number | null,
+  now: number,
+): BandFact[] => {
+  const host = attemptHost(attempt);
+  return [
+    ...(attempt.startedAt
+      ? [{ label: "Elapsed", value: formatDuration(attemptSeconds(attempt, now)) }]
+      : []),
+    ...(reused !== null ? [{ label: "Reused", value: formatDuration(reused) }] : []),
+    { label: "Attempt", value: run.executionHistory.indexOf(attempt) + 1 },
+    ...(host ? [{ label: "Host", value: host }] : []),
+  ];
+};
+
 export const RunOverview = ({
-  run: given,
+  run,
   attempt,
   runs,
-  onOpenTab,
+  onOpenAttempt,
+  onOpenAttempts,
   onOpenLog,
   onOpenRun,
-  onCancel,
-  onResume,
   onStart,
   onChanged,
 }: RunOverviewProps): JSX.Element => {
   const styles = useStyles();
-  // A resolve answers with the run; it shows at once, until the workspace's next read replaces it.
-  const [answered, setAnswered] = useState<{
-    of: RunSummary;
-    value: Pick<RunSummary, "attention" | "resolution">;
-  } | null>(null);
-  const run = answered?.of === given ? { ...given, ...answered.value } : given;
-  const key = attemptStatus(attempt);
-  const live = key === "running" || key === "queued";
-  const now = useNow(live);
+  const status = attemptStatus(attempt);
+  const now = useNow(status === "running" || status === "queued");
+  const { graphs } = useAttemptJournals(run, attempt);
   const metrics = useAttemptMetrics(run, attempt);
-  const facts = useMemo(() => metricFacts(metrics.data?.records), [metrics.data]);
-  const history = run.executionHistory;
-  const newestFirst = useMemo(() => [...history].reverse(), [history]);
-  const attemptFacts = useAttemptFacts(run, newestFirst);
-  const [message, setMessage] = useState(false);
+  const progress = useMemo(() => taskProgress(metrics.data?.records), [metrics.data]);
 
-  const resolveRuns = useResolveRuns(onChanged);
-  const resolve = {
-    isPending: resolveRuns.isPending,
-    mutate: (undo: boolean) =>
-      resolveRuns.mutate(
-        { runs: [run], undo },
-        {
-          onSuccess: ({ answers: [response] }) => {
-            if (!response) return;
-            setAnswered({
-              of: given,
-              value: {
-                attention: response.attention ?? null,
-                resolution: response.resolution ?? null,
-              },
-            });
-          },
-        },
-      ),
-  };
-
-  if (!attempt) {
+  if (!attempt)
     return (
-      <div className={styles.root}>
-        <EmptyState
-          title="No attempts yet"
-          action={
-            <Button size="small" appearance="primary" onClick={onStart}>
-              Start run
-            </Button>
-          }
-        />
-      </div>
+      <EmptyState
+        title="No attempts yet"
+        action={
+          <Button size="small" appearance="primary" onClick={onStart}>
+            Start run
+          </Button>
+        }
+      />
     );
-  }
 
-  const input: OverviewInput = { run, attempt, facts, now };
-  const rerun = run.supersededBy
-    ? (runs.find((candidate) => candidate.id === run.supersededBy?.runId) ?? null)
-    : null;
-  const rawMessage = errorMessage(attempt);
-  const actions = overviewActions(key, run, {
-    metrics: (metrics.data?.records.length ?? 0) > 0,
-    message: Boolean(rawMessage),
-  });
-  const attention = key === "failed" || key === "interrupted";
-  const checkpoint = facts.lastEvalStep ?? facts.lastStep;
-  const rerunLabel = rerunJobLabel(run.supersededBy);
-
-  const button = (action: OverviewAction): JSX.Element | null => {
-    switch (action) {
-      case "continue":
-        return (
-          <Button size="small" key={action} onClick={onResume}>
-            Continue training…
-          </Button>
-        );
-      case "resume":
-        return (
-          <Button size="small" key={action} onClick={onResume}>
-            {checkpoint !== null ? `Resume from step ${formatStep(checkpoint)}…` : "Resume…"}
-          </Button>
-        );
-      case "cancel":
-        return (
-          <Button size="small" key={action} onClick={() => onCancel(attempt)}>
-            Cancel run…
-          </Button>
-        );
-      case "resolve":
-        return (
-          <Button
-            size="small"
-            key={action}
-            disabled={resolve.isPending}
-            onClick={() => resolve.mutate(false)}
-          >
-            Mark resolved
-          </Button>
-        );
-      case "openLog":
-        return (
-          <Button size="small" key={action} onClick={() => onOpenLog(attempt.executionId)}>
-            Open log
-          </Button>
-        );
-      default:
-        return null;
-    }
-  };
-  const link = (action: OverviewAction): JSX.Element | null => {
-    switch (action) {
-      case "openRerun":
-        return run.supersededBy ? (
-          <Link
-            key={action}
-            className={styles.small}
-            onClick={() => run.supersededBy && onOpenRun(run.supersededBy.runId)}
-          >
-            Open rerun{rerunLabel ? ` ${rerunLabel}` : ""}
-          </Link>
-        ) : null;
-      case "schedulerMessage":
-        return (
-          <Link
-            key={action}
-            className={styles.small}
-            aria-expanded={message}
-            onClick={() => setMessage((shown) => !shown)}
-          >
-            {message ? "Hide scheduler message" : "Show scheduler message"}
-          </Link>
-        );
-      case "openMetrics":
-        return (
-          <Link key={action} className={styles.small} onClick={() => onOpenTab("metrics")}>
-            Open Metrics
-          </Link>
-        );
-      default:
-        return null;
-    }
-  };
-
+  const rows = taskRows(attempt.executionId, graphs, progress, now);
+  const done = rows.filter((row) => row.status === "succeeded").length;
   return (
-    <div className={styles.root}>
-      <ReadoutStrip items={readouts(input)} status={key} />
-
-      {attention ? (
-        <section
-          aria-label={`${key === "failed" ? "Failed" : "Interrupted"}, attempt ${attempt.executionId}`}
-          className={mergeClasses(styles.banner, key === "interrupted" && styles.tinted)}
-        >
-          <p className={styles.bannerHead}>
-            <StatusIcon status={key} />
-            <span className={styles.bannerWord}>{key === "failed" ? "Failed" : "Interrupted"}</span>
-            <span className={styles.bannerAttempt}>attempt {attempt.executionId}</span>
-          </p>
-          <p className={styles.line}>{causeSentence(input)}</p>
-          {run.supersededBy ? (
-            <p className={styles.muted}>{supersededSentence(run.supersededBy, rerun, now)}</p>
-          ) : null}
-          {run.attention === "resolved" && run.resolution ? (
-            <p className={styles.resolved}>
-              {resolvedByLine(run.resolution, now)}
-              <Link
-                className={styles.small}
-                disabled={resolve.isPending}
-                onClick={() => resolve.mutate(true)}
-              >
-                Undo
-              </Link>
-            </p>
-          ) : null}
-        </section>
-      ) : (
-        <p className={styles.verdict}>
-          {key === "running"
-            ? progressSentence(input)
-            : key === "queued"
-              ? queuedSentence(input)
-              : (attempt.outcomeReason ?? statusMeaning(key))}
-        </p>
-      )}
-
-      <div className={styles.actions}>
-        {actions.map(button)}
-        <span className={styles.links}>{actions.map(link)}</span>
+    <ViewScroll>
+      <StatusBand
+        counts={countsOf(rows.map((row) => row.status))}
+        total={String(done === rows.length ? done : `${done}/${rows.length}`)}
+        facts={factsOf(run, attempt, reusedSeconds(rows), now)}
+      />
+      <Attention
+        run={run}
+        attempt={attempt}
+        runs={runs}
+        now={now}
+        onOpenRun={onOpenRun}
+        onChanged={onChanged}
+      />
+      <div className={styles.columns}>
+        {rows.length > 0 && <Tasks rows={rows} />}
+        <div>
+          <Attempts
+            history={run.executionHistory}
+            now={now}
+            onOpenAttempt={onOpenAttempt}
+            onOpenAttempts={onOpenAttempts}
+          />
+          <Log run={run} attempt={attempt} onOpenLog={onOpenLog} />
+        </div>
       </div>
-      {message && rawMessage ? <pre className={styles.message}>{rawMessage}</pre> : null}
-
-      {key === "failed" ? <LogTail run={run} attempt={attempt} /> : null}
-
-      <section className={styles.section} aria-label="Attempts">
-        <p className={styles.sectionHead}>
-          <span className={styles.sectionTitle}>Attempts</span>
-          <span className={styles.sectionNote}>
-            {history.length > 1 ? `${history.length} · newest first` : String(history.length)}
-          </span>
-        </p>
-        <AttemptRows
-          run={run}
-          attempts={newestFirst}
-          facts={attemptFacts}
-          now={now}
-          onOpenLog={onOpenLog}
-        />
-      </section>
-    </div>
+    </ViewScroll>
   );
 };

@@ -15,7 +15,7 @@ import {
   TargetRegular,
   TaskListSquareLtrRegular,
 } from "@fluentui/react-icons";
-import { type KnowledgeClass, knowledgeClassOf } from "./knowledgeClass";
+import type { KnowledgeClass } from "./knowledgeClass";
 
 export const KNOWLEDGE_CLASS_ICON: Record<KnowledgeClass, FluentIcon> = {
   Note: DocumentTextRegular,
@@ -36,6 +36,3 @@ export const KNOWLEDGE_CLASS_ICON: Record<KnowledgeClass, FluentIcon> = {
 /** The class's icon; a row with no knowledge class is a plain file. */
 export const knowledgeClassIcon = (cls: KnowledgeClass | null): FluentIcon =>
   cls === null ? DocumentTextRegular : KNOWLEDGE_CLASS_ICON[cls];
-
-import { MAP_CLASS_COLORS } from "./graph-colors";
-export const mapClassColor = (cls: string) => MAP_CLASS_COLORS[knowledgeClassOf({ cls }) ?? "Note"];

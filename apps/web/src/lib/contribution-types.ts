@@ -225,19 +225,15 @@ export interface MetricRecordSample {
  */
 export interface MetricReadRequest {
   /**
-   * Emit at most one sample per this many simulation steps, per series.
-   *
-   * The viewer states resolution in the data's own units — "a point every
-   * 10 000 steps" — not in rows. It cannot state rows: it does not know how
-   * many a file has, and a solver's output frequency changes between restart
-   * blocks, so every Nth *row* would sample one stretch of the run more
-   * densely than another. Every Nth *step* is uniform in simulation time
-   * whatever the writing frequency was.
+   * About how many samples of each series the viewer can use; a longer series
+   * is thinned to one sample per equal interval of its own steps, so a stretch
+   * the solver wrote more often is not drawn denser. Not an interval in steps:
+   * a run may be a thousand steps long or a billion.
    *
    * A record with no step is not a time series (a one-off scalar like an atom
    * count) and is always kept.
    */
-  stepInterval?: number;
+  maxPoints?: number;
   /** Stop after this many records. */
   limit?: number;
   /** Keep only these series keys. Empty or absent means every series. */
