@@ -20,11 +20,13 @@ import {
 } from "@fluentui/react-icons";
 import { type JSX, useState } from "react";
 import { Muted } from "@/app/components/entity/view";
+import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { formatBytes } from "@/lib/format-bytes";
 import { isStructurePreviewName } from "@/lib/structure-files";
 import { type FileBranch, fileName, type ListedFile, viewOf } from "./filesModel";
 
 const useStyles = makeStyles({
+  folder: workbenchLayout.truncatedLabel,
   selected: { backgroundColor: tokens.colorNeutralBackground1Selected },
 });
 
@@ -91,7 +93,11 @@ export const FileTree = ({
           <Tree>
             {branch.folders.map((folder) => (
               <TreeItem key={folder.name} itemType="branch" value={`${branch.key}/${folder.name}`}>
-                <TreeItemLayout iconBefore={<FolderRegular />} title={folder.name}>
+                <TreeItemLayout
+                  main={{ className: styles.folder }}
+                  iconBefore={<FolderRegular />}
+                  title={folder.name}
+                >
                   {folder.name}
                 </TreeItemLayout>
                 <Tree>{folder.files.map(leaf)}</Tree>

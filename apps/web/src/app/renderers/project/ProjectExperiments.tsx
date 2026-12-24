@@ -226,7 +226,7 @@ export const ProjectExperiments = ({
                     </span>
                   </TableCell>
                   <TableCell className={parts.cell}>
-                    <Muted>{variesText(row.varies)}</Muted>
+                    <Muted className={parts.phrase}>{variesText(row.varies)}</Muted>
                   </TableCell>
                   <TableCell className={parts.number}>
                     {row.rows.length > 0 && `${row.ended} of ${row.rows.length}`}

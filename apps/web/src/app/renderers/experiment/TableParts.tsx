@@ -44,6 +44,14 @@ export const useTableParts = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  /** Words of any length in a column between others: one line, cut at a field's width. */
+  phrase: {
+    display: "block",
+    maxWidth: ui.measure.field,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   row: {
     cursor: "pointer",
     "&:focus-visible": {
