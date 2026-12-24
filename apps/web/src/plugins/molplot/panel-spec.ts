@@ -121,7 +121,8 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
   };
   const colour = { field: "color", type: "nominal", scale: null, legend: null };
   return asSpec({
-    autosize: { type: "fit", contains: "padding" },
+    // `resize`: new rows can bring wider tick labels, and the axis must make room for them.
+    autosize: { type: "fit", contains: "padding", resize: true },
     padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: plot.inset.xs },
     data: { name: "rows" },
     layer: [
