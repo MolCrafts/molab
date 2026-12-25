@@ -1,0 +1,66 @@
+# The checks of this repository: MolCrafts/molcrafts-ci/docs/ci.md.
+# Windows is not a target (termios, process groups).
+[env]
+MATURIN_PEP517_ARGS = "--locked"
+
+[tools]
+python = "3.12"
+node = "22"
+
+# [tool.uv.sources] and apps/web take these from the sibling checkouts: full
+# commits, never a branch.
+[partners]
+molpy = "MolCrafts/molpy@7048044e83404dfd653c4db8b847ba56a68d9241"
+mollog = "MolCrafts/mollog@011ca6c511cbbd862364e1580249d77a27d1c81b"
+molcfg = "MolCrafts/molcfg@70b7377eb3d8046675a9cf1d58900873ba96fe1c"
+molvis = "MolCrafts/molvis@5129694f8c334b4ee72fabee5215b900eafbbe9a"
+molq = "MolCrafts/molq@250c9a3a0db26af19bd528098c2f7a36a63eb68f"
+
+# These run in the .venv and node_modules as they are; the setup scripts make them.
+[check.python]
+paths = ["src/*", "tests/*", "examples/*", "docs/*", "scripts/*", "setup.py", "pyproject.toml"]
+os = ["linux", "macos"]
+rust = true
+timeout = 60
+setup = "scripts/ci-setup.sh python"
+run = [
+  "uv run --no-sync ty check src/",
+  "uv run --no-sync --with pytest-xdist pytest tests/ -q -m 'not integration' -n 4",
+]
+
+[check.web]
+paths = ["apps/*", "vendor/molcrafts-ui/*", "scripts/check-ui*", "package*.json"]
+rust = true
+timeout = 60
+setup = "scripts/ci-setup.sh web"
+run = [
+  "npm run lint",
+  "npm run typecheck",
+  "npm run test:web",
+]
+
+[check.integration]
+stage = "master"
+os = ["linux", "macos"]
+rust = true
+timeout = 60
+setup = "scripts/ci-setup.sh python"
+run = "scripts/ci-integration.sh"
+
+[check.browser]
+stage = "master"
+rust = true
+timeout = 60
+setup = "scripts/ci-setup.sh web && cd apps/web && npx playwright install --with-deps --only-shell chromium"
+run = "npm run test:browser"
+
+[check.docs]
+stage = "master"
+run = [
+  "uv run --only-group docs zensical build --strict -f zensical.toml",
+  "uv run --only-group docs zensical build --strict -f zensical.zh.toml",
+]
+
+[check.lint]
+stage = "master"
+run = "uvx pre-commit run --all-files --show-diff-on-failure"

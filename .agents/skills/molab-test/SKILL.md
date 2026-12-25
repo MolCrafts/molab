@@ -21,15 +21,9 @@ that lock the architecture; `## Build and gates` owns the commands.
    AGENTS.md `## Testing` to make a change pass; change the code instead.
 3. **Run one file while iterating.** In the environment from
    `uv sync --extra dev`, run `pytest {path} -v`.
-4. **Run the full Python suite.** `pytest tests/ -q` mirrors CI's
-   `test / python` job and the pre-push hook. The hook runs it against the
-   partners pinned in `.github/partners.env`:
-
-   ```bash
-   scripts/hook-run.sh python3 scripts/partners.py run -- \
-     env MATURIN_PEP517_ARGS=--locked uv run --extra dev pytest tests/ -q
-   ```
-
+4. **Run the unit suite.** `molci check python` runs ty and the unit tests
+   as the push hook and CI do, in the `.venv` as it is;
+   `scripts/ci-setup.sh python` makes one from the partner checkouts.
 5. **Check coverage when it matters.**
    `pytest tests/ --cov=src/molab --cov-report=term-missing`.
 6. **Run the web tests for UI changes.** `npm run test:web` from the repo
