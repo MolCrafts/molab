@@ -1,17 +1,13 @@
-"""Tests for the dataflow-by-name :class:`molexp.workflow.context.TaskContext`.
+"""Tests for the dataflow-by-name :class:`molab.workflow.context.TaskContext`.
 
-After the dataflow-by-name refactor, ``ctx.inputs`` / ``ctx.config`` and the old
-workspace-plumbing surface are GONE: a task body receives its inputs as typed
-parameters bound by name, and the only data surface left on ``ctx`` is
-``workdir``. ``ctx.state`` is in staged removal — it emits a
-``DeprecationWarning`` and returns a READ-ONLY :class:`ReadOnlyStateView`.
+``ctx.inputs`` / ``ctx.config`` / ``ctx.state`` and the old workspace-plumbing
+surface are gone: a task body receives its inputs as typed parameters bound
+by name, and the only data surface left on ``ctx`` is ``workdir``.
 """
 
 from __future__ import annotations
 
-import pytest
-
-from molexp.workflow.context import TaskContext
+from molab.workflow.context import TaskContext
 
 
 class TestTaskContext:
@@ -21,54 +17,46 @@ class TestTaskContext:
         for name in (
             "inputs",
             "config",
+            "state",
             "artifact",
             "log",
             "find_asset",
             "checkpoint",
             "set_result",
             "get_result",
+            # The engine drives the run through a private channel; a task body
+            # never sees the run context (the engine builds this same class).
+            "run_context",
         ):
             assert not hasattr(ctx, name), (
                 f"TaskContext.{name} must be absent; inputs bind to parameters and "
                 f"capabilities flow via the engine's materialization layer."
             )
 
-    def test_state_access_emits_deprecation_warning_with_migration_message(self):
-        ctx = TaskContext(inputs=None, state={"x": 1})
-        with pytest.warns(DeprecationWarning) as record:
-            _ = ctx.state
-        msg = str(record[0].message)
-        assert "values now bind to named task parameters" in msg
-        assert "ctx.state will be removed" in msg
 
+class TestMarkStopped:
+    """A task body ends its attempt as ``stopped`` through ``ctx.mark_stopped``."""
 
-class TestReadOnlyStateView:
-    """``ctx.state`` returns a frozen, read-only snapshot of engine state:
-    legacy reads still resolve, mutation is impossible, and the underlying
-    engine state is never touched."""
+    async def test_the_attempt_seals_stopped_with_the_reason(self, tmp_path):
+        from molab.workflow import Workflow, WorkflowRuntime
+        from molab.workspace import Workspace
+        from molab.workspace.domain import ExecutionStatus
 
-    def test_reads_legacy_values_and_blocks_mutation(self):
-        from molexp.workflow._engine.state import WorkflowState
+        wf = Workflow(name="monitor")
 
-        state = WorkflowState()
-        state.record("tick", 41)
-        ctx = TaskContext(inputs=None, state=state)
-        with pytest.warns(DeprecationWarning):
-            view = ctx.state
-        # Legacy read patterns still return correct values.
-        assert view.results.get("tick") == 41
-        assert view.results["tick"] == 41
-        assert view.results.get("missing") is None
-        assert "tick" in view.completed
-        assert view.failed is False
-        assert view.error is None
-        # Mutation through the view is impossible.
-        with pytest.raises(TypeError):
-            view.results["tick"] = 99  # type: ignore[index]
-        with pytest.raises(AttributeError):
-            view.results = {}  # type: ignore[misc]
-        with pytest.raises(AttributeError):
-            view.failed = True  # type: ignore[misc]
-        # Engine state was untouched.
-        assert state.results["tick"] == 41
-        assert state.failed is False
+        @wf.task
+        def watch(ctx: TaskContext) -> int:
+            ctx.mark_stopped("step limit 100000 reached before the stop rule")
+            return 1
+
+        run = Workspace(tmp_path / "lab").add_project("p").add_experiment("e").add_run(params={})
+        with run.start() as ctx:
+            result = await WorkflowRuntime().execute(wf.compile(), run_context=ctx)
+
+        assert result.status == "succeeded"
+        last = run.executions[-1]
+        assert last.status is ExecutionStatus.STOPPED
+        assert last.outcome_reason == "step limit 100000 reached before the stop rule"
+
+    def test_outside_molab_it_does_nothing(self):
+        TaskContext(inputs=None).mark_stopped("step limit")

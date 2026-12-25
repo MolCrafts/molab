@@ -2,9 +2,10 @@
 
 ``Caching`` identity is unit-tested in ``test_cache_contract``; this file proves
 the runtime actually *calls* it — one orthogonal wiring behaviour per test:
-hit serves the cached output, hit re-registers the artifact, config discriminates
-the key, ``cache=None`` disables caching, actors are never cached, and a failing
-backend degrades gracefully but visibly.
+the auto cache lives under the run's machine dir, config discriminates the key,
+``cache=None`` disables caching, actors are never cached, and a failing backend
+degrades gracefully but visibly. A hit serving the output is pinned in
+``test_cache_contract``; a hit returning an asset ref in ``test_register_outputs``.
 """
 
 from __future__ import annotations
@@ -13,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from molexp.workflow import (
+from molab.workflow import (
     Caching,
     Task,
     TaskContext,
-    WorkflowCompiler,
+    Workflow,
     WorkflowRuntime,
 )
-from molexp.workspace import Workspace
+from molab.workspace import Workspace
 
 # ── module-level per-task execution counters (bodies increment these) ───────
 _COUNTERS: dict[str, int] = {}
@@ -79,70 +80,30 @@ class _FailingPutStore:
 
 @pytest.mark.asyncio
 class TestRuntimeCaching:
-    async def test_second_run_hits_cache_and_serves_output_without_recompute(
-        self, workspace: Workspace
-    ) -> None:
-        wf = WorkflowCompiler(name="counted")
+    async def test_auto_cache_writes_under_run_machine_dir(self, workspace: Workspace) -> None:
+        wf = Workflow(name="auto-cache")
 
         @wf.task
         async def step(ctx: TaskContext) -> int:
-            _bump("step")
-            return 42
+            _bump("auto")
+            return 7
 
-        compiled = wf.compile()
-        cache = Caching(store=workspace.cache.as_cache_store())
+        compiled = (wf).compile()
+        run = _new_run(workspace, "auto")
+        with run.start() as ctx:
+            result = await WorkflowRuntime().execute(compiled, run_context=ctx)
+        assert result.outputs["step"] == 7
+        # The run's own machine state: it moves with the run's directory.
+        root = Path(workspace.root)
+        assert run.machine_dir() == Path(run.run_dir) / ".molab"
+        assert list((run.machine_dir() / "cache").glob("*.json"))
+        assert not (root / ".molab" / "runs").exists()
+        assert not (Path(run.run_dir) / ".cache").exists()
+        assert not (root / "cache").exists()
 
-        run1 = _new_run(workspace, "run1")
-        with run1.start() as ctx1:
-            r1 = await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert r1.outputs["step"] == 42
-        assert _COUNTERS["step"] == 1
-
-        run2 = _new_run(workspace, "run2")
-        with run2.start() as ctx2:
-            r2 = await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-        # Body must NOT have run again — the cached output is served verbatim.
-        assert r2.outputs["step"] == 42
-        assert _COUNTERS["step"] == 1
-
-    async def test_artifact_reregistered_on_hit_without_recompute(
-        self, workspace: Workspace
-    ) -> None:
-        wf = WorkflowCompiler(name="artifact-producer")
-
-        @wf.task
-        async def produce(ctx: TaskContext) -> str:
-            # Pure contract: the task RETURNS its product; the engine's
-            # materialization layer persists it as a content-hashed artifact.
-            _bump("produce")
-            return "produced"
-
-        compiled = wf.compile()
-        cache = Caching(store=workspace.cache.as_cache_store())
-
-        run1 = _new_run(workspace, "art1")
-        with run1.start() as ctx1:
-            await WorkflowRuntime().execute(compiled, run_context=ctx1, cache=cache)
-        assert _COUNTERS["produce"] == 1
-        art1 = run1.assets.query(producer_task="produce", kind="artifact")
-        assert len(art1) == 1
-        hash1 = art1[0].content_hash
-        assert hash1
-
-        # Second run — cache HIT. The producer body must not run, yet the artifact
-        # must be resolvable in run2's scope with a byte-identical content_hash.
-        run2 = _new_run(workspace, "art2")
-        with run2.start() as ctx2:
-            await WorkflowRuntime().execute(compiled, run_context=ctx2, cache=cache)
-        assert _COUNTERS["produce"] == 1  # no recompute
-
-        art2 = run2.assets.query(producer_task="produce", kind="artifact")
-        assert len(art2) == 1
-        assert art2[0].content_hash == hash1
-
-    async def test_config_change_forces_miss(self, workspace: Workspace) -> None:
+    async def test_config_change_forces_miss(self, workspace: Workspace, tmp_path: Path) -> None:
         """The runtime threads the compiled snapshot's config identity into the
-        cache key: same config → HIT, different config → MISS (body reruns)."""
+        cache key: different build-time config → MISS (body reruns)."""
 
         class Compute(Task):
             def __init__(self, factor: int = 0) -> None:
@@ -152,54 +113,48 @@ class TestRuntimeCaching:
                 _bump("compute")
                 return self.factor * 10
 
-        cache = Caching(store=workspace.cache.as_cache_store())
+        cache = Caching(store_dir=tmp_path / "shared-cache")
 
         def _compiled(factor: int):
-            return WorkflowCompiler(name="cfg").add(Compute(factor), name="compute").compile()
+            return (Workflow(name="cfg").add(Compute(factor), name="compute")).compile()
 
         run1 = _new_run(workspace, "cfg1")
         with run1.start() as ctx1:
             await WorkflowRuntime().execute(_compiled(2), run_context=ctx1, cache=cache)
         assert _COUNTERS["compute"] == 1
 
-        # Same identity + inputs → HIT (no second body run).
+        # Different config → different snapshot key → MISS (body runs again).
         run2 = _new_run(workspace, "cfg2")
         with run2.start() as ctx2:
-            await WorkflowRuntime().execute(_compiled(2), run_context=ctx2, cache=cache)
-        assert _COUNTERS["compute"] == 1
-
-        # Different config → different snapshot key → MISS (body runs again).
-        run3 = _new_run(workspace, "cfg3")
-        with run3.start() as ctx3:
-            await WorkflowRuntime().execute(_compiled(3), run_context=ctx3, cache=cache)
+            await WorkflowRuntime().execute(_compiled(3), run_context=ctx2, cache=cache)
         assert _COUNTERS["compute"] == 2
 
     async def test_cache_none_disables_caching(self, tmp_path: Path) -> None:
         # No workspace run_context → nothing to auto-derive a cache from, and
         # cache=None (default) → caching off, identical to pre-spec behaviour.
-        wf = WorkflowCompiler(name="no-cache")
+        wf = Workflow(name="no-cache")
 
         @wf.task
         async def step(ctx: TaskContext) -> int:
             _bump("step")
             return 1
 
-        compiled = wf.compile()
+        compiled = (wf).compile()
 
-        await WorkflowRuntime().execute(compiled, run_dir=tmp_path / "nc1")
-        await WorkflowRuntime().execute(compiled, run_dir=tmp_path / "nc2")
+        await WorkflowRuntime().execute(compiled)
+        await WorkflowRuntime().execute(compiled)
         assert _COUNTERS["step"] == 2
 
-    async def test_actor_is_never_cached(self, workspace: Workspace) -> None:
-        wf = WorkflowCompiler(name="actor-wf")
+    async def test_actor_is_never_cached(self, workspace: Workspace, tmp_path: Path) -> None:
+        wf = Workflow(name="actor-wf")
 
         @wf.actor
         async def streamer(ctx: TaskContext):
             _bump("streamer")
             yield "chunk"
 
-        compiled = wf.compile()
-        cache = Caching(store=workspace.cache.as_cache_store())
+        compiled = (wf).compile()
+        cache = Caching(store_dir=tmp_path / "shared-cache")
 
         run1 = _new_run(workspace, "act1")
         with run1.start() as ctx1:
@@ -216,12 +171,12 @@ class TestRuntimeCaching:
         """A permanently failing cache backend must be VISIBLE: the first put
         failure per (execution, task) logs a WARNING (not debug), while the run
         itself degrades gracefully and completes uncached."""
-        from molexp.workflow._engine import node_cache
+        from molab.workflow._engine import node_cache
 
         warned: list[str] = []
         monkeypatch.setattr(node_cache.logger, "warning", lambda msg: warned.append(str(msg)))
 
-        wf = WorkflowCompiler(name="degraded-cache")
+        wf = Workflow(name="degraded-cache")
 
         @wf.task
         async def first(ctx: TaskContext) -> int:
@@ -233,7 +188,7 @@ class TestRuntimeCaching:
             _bump("second")
             return first + 1
 
-        compiled = wf.compile()
+        compiled = (wf).compile()
         cache = Caching(store=_FailingPutStore())
 
         result = await WorkflowRuntime().execute(compiled, cache=cache)

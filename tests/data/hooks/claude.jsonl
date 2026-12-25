@@ -1,0 +1,5 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"failed","name":"Write","input":{"file_path":"debt.py"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"failed","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"content":[{"type":"tool_use","id":"w","name":"Write","input":{"file_path":"new.py","content":"x"}}]}}
+{"type":"assistant","timestamp":"2026-01-01T00:00:01Z","message":{"content":[{"type":"tool_use","id":"e","name":"Edit","input":{"file_path":"edited.py","old_string":"a","new_string":"b"}}]}}
+{"type":"assistant","timestamp":"2026-01-01T00:00:02Z","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"touch shell.py"}}]}}

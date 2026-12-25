@@ -1,42 +1,109 @@
-"""Heartbeat refresh on running runs (``RunLifecycle.refresh_heartbeat``).
+"""The owner heartbeat is the attempt directory's mtime (``molab.workspace.run_heartbeat``).
 
-The ownership stamp (``owner_pid`` / ``owner_host`` / ``heartbeat_at`` on the
-OKF ``_ops/run.json`` sidecar) is written once at claim time; a background
-daemon thread keeps ``heartbeat_at`` fresh while the run executes so cross-host
-reapers can tell a live remote run from a zombie.
+There is no heartbeat file. The owner touches ``executions/eNN/`` itself; only a
+claimed attempt (running / finalizing) is judged, and refreshing the
+heartbeat never rewrites the run's ``index.md``.
 """
 
 from __future__ import annotations
 
-import json
+import os
+import time
 from pathlib import Path
 
+from molab.workspace.domain import ExecutionMode
+from molab.workspace.execution_repository import ExecutionRepository
+from molab.workspace.history import AgentRef
+from molab.workspace.run_heartbeat import (
+    HEARTBEAT_STALE_SECONDS,
+    heartbeat_age,
+    is_stale,
+    touch_attempt,
+)
 
-def _read_ops(run) -> dict:
-    return json.loads(Path(str(run.run_dir / "_ops" / "run.json")).read_text())
+_TEST_AGENT = AgentRef(id="test", type="person", name="test")
 
 
-class TestRefreshHeartbeat:
-    def test_refresh_updates_only_the_heartbeat(self, run) -> None:
-        ctx = run.start()
-        with ctx:
-            before = _read_ops(run)
-            ctx._lifecycle.refresh_heartbeat()
-            after = _read_ops(run)
+def _repo(run) -> ExecutionRepository:
+    ws = run.experiment.project.workspace
+    return ExecutionRepository(
+        ws.root,
+        run.run_dir,
+        run_id=run.id,
+        project_id=run.experiment.project.id,
+        fs=ws.fs,
+    )
 
-            assert after["heartbeat_at"] >= before["heartbeat_at"]
-            # Ownership + status preserved verbatim.
-            assert after["owner_pid"] == before["owner_pid"]
-            assert after["owner_host"] == before["owner_host"]
-            assert after["status"] == before["status"]
 
-    def test_refresh_is_noop_before_first_ops_write(self, run, experiment) -> None:
-        # A run whose _ops/run.json does not exist yet (no ownership claim)
-        # must not be resurrected by a stray heartbeat tick.
+def _queued(run) -> str:
+    return _repo(run).create(mode=ExecutionMode.INITIAL, created_by=_TEST_AGENT).id
+
+
+def _claimed(run) -> str:
+    execution_id = _queued(run)
+    _repo(run).start(execution_id)
+    return execution_id
+
+
+def _attempt(run, execution_id: str) -> Path:
+    return Path(str(run.run_dir)) / "executions" / execution_id
+
+
+def _age(path: Path, seconds: float) -> None:
+    old = time.time() - seconds
+    os.utime(path, (old, old))
+
+
+class TestTouch:
+    def test_touch_refreshes_the_directory_and_writes_nothing_else(self, run) -> None:
+        run.materialize()
+        execution_id = _queued(run)
+        attempt = _attempt(run, execution_id)
+        record = Path(str(run.run_dir)) / "index.md"
+        before = sorted(p.name for p in attempt.iterdir())
+        record_before = record.read_bytes()
+        _age(attempt, 10.0)
+
+        touch_attempt(run, execution_id)
+
+        assert heartbeat_age(run, execution_id) < 5.0
+        assert sorted(p.name for p in attempt.iterdir()) == before
+        assert record.read_bytes() == record_before
+
+    def test_a_gone_directory_has_no_age(self, run) -> None:
+        run.materialize()
+        assert heartbeat_age(run, "e99") is None
+
+
+class TestIsStale:
+    def test_a_fresh_claimed_attempt_is_not_stale(self, run) -> None:
+        run.materialize()
+        execution_id = _claimed(run)
+        assert is_stale(run, run.execution(execution_id)) is False
+
+    def test_an_old_claimed_attempt_is_stale(self, run) -> None:
+        assert HEARTBEAT_STALE_SECONDS == 600.0
+        run.materialize()
+        execution_id = _claimed(run)
+        _age(_attempt(run, execution_id), 601.0)
+        assert is_stale(run, run.execution(execution_id)) is True
+
+    def test_a_queued_attempt_is_never_stale(self, run) -> None:
+        """An HPC job may wait in its queue for hours before it claims."""
+        run.materialize()
+        execution_id = _queued(run)
+        _age(_attempt(run, execution_id), 86_400.0)
+        assert is_stale(run, run.execution(execution_id)) is False
+
+    def test_a_sealed_attempt_is_never_stale(self, run) -> None:
+        with run.start() as ctx:
+            execution_id = ctx.id
+        _age(_attempt(run, execution_id), 86_400.0)
+        assert is_stale(run, run.execution(execution_id)) is False
+
+
+class TestOwnerHeartbeat:
+    def test_nothing_is_written_before_the_context_is_entered(self, experiment) -> None:
         fresh = experiment.add_run(params={"lr": 9e-9})
-        ctx = fresh.start()
-        ops_json = Path(str(fresh.run_dir / "_ops" / "run.json"))
-        if ops_json.exists():
-            ops_json.unlink()
-        ctx._lifecycle.refresh_heartbeat()
-        assert not ops_json.exists()
+        fresh.start()  # constructed but not entered: no attempt
+        assert not (Path(str(fresh.run_dir)) / "executions").exists()
