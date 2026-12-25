@@ -316,15 +316,16 @@ UI. These tests lock the architectural rules described below:
 ```bash
 uv sync --extra dev                                    # install
 ruff format --check src/ tests/ && ruff check src/ tests/ && ty check src/   # check
-pytest tests/ -q                                       # test (mirrors CI + the pre-push hook)
+pytest tests/ -q                                       # test (as the pre-push hook and CI)
 pytest {path} -v                                       # one test file
 pytest tests/ --cov=src/molab --cov-report=term-missing   # coverage
 npm run generate:api                                   # regenerate the web API client (repo root)
 npm run dev:web                                        # dev server, http://localhost:5173 (MSW mock)
 ```
 
-CI is `.github/workflows/test.yml`; `pytest tests/ -q` mirrors its `test /
-python (ubuntu-latest)` job and the pre-push pytest hook.
+The checks are listed in `.github/ci.toml`: the quick ones run on push, all of
+them on `master` (`docs/en/development/index.md`, "CI and release"). `molci check`
+runs them by hand.
 
 ## Architecture
 
