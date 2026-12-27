@@ -10,9 +10,17 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from molq import MolqError
 
 from molab.fs.window import iter_file_chunks
-from molab.plugins.submit_molq.submit import SubmitHandler, reconcile_latest
+from molab.plugins.submit_molq.confirm import submission_unconfirmed
+from molab.plugins.submit_molq.metadata import encode_job_ref
+from molab.plugins.submit_molq.submit import (
+    JOB_OUTCOME,
+    SubmitHandler,
+    job_ref,
+    observe_jobs,
+)
 from molab.services.auth import AuthUser
 from molab.workflow import RunNotExecutableError, read_journal
 from molab.workspace import (
@@ -32,13 +40,19 @@ from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.fs_cached import CachedRemoteFS
 from molab.workspace.fs_tree import list_tree_children, tree_to_run_file_dicts
 from molab.workspace.history import AgentRef
+from molab.workspace.job_request import JobRequest
 from molab.workspace.models import ComputeTarget
-from molab.workspace.run_attention import execution_display_status, run_states
+from molab.workspace.run_attention import (
+    execution_display_status,
+    execution_started_at,
+    run_states,
+)
 from molab.workspace.targets import resolve_compute_target
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..deps.auth import get_optional_user
 from ..exceptions import RunNotFoundError
+from ..job_watch import job_watch
 from ..schemas import (
     ExecutionAttemptCreateRequest,
     ExecutionEvidenceResponse,
@@ -57,6 +71,7 @@ from ..schemas import (
     RunResponse,
 )
 from ..schemas._wire import ApiModel
+from ..schemas.jobs import ExecutionJobResponse
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +203,7 @@ def _execution_response(state) -> ExecutionResponse:  # noqa: ANN001
         status=state.status.value,
         displayStatus=execution_display_status(state),
         createdAt=state.created_at.isoformat(),
-        startedAt=state.started_at.isoformat() if state.started_at else None,
+        startedAt=execution_started_at(state),
         finishedAt=state.finished_at.isoformat() if state.finished_at else None,
         basedOnExecutionId=state.based_on_execution_id,
         executor=state.executor,
@@ -220,24 +235,14 @@ def _require_recoverable(run) -> None:  # noqa: ANN001
         )
 
 
-def _dispatch_to_molq(target, run, execution_id: str | None = None) -> None:  # noqa: ANN001
-    """Submit *run* through molq onto *target*.
+def _dispatch_to_molq(target, run, execution_id: str, job: JobRequest | None) -> None:  # noqa: ANN001
+    """Submit the QUEUED attempt *execution_id* of *run* through molq onto *target*.
 
-    Resources and scheduling come from the target's defaults — the API
-    has no per-run CLI overrides like ``molab run --cpus``. When
-    *execution_id* is given the worker starts that record (a RESUME record
-    is the new Execution; rerun runs the freshly-derived id) instead of
-    deriving its own.
+    *job* overrides what the attempt it continues from asked for, else the
+    target's defaults, as the ``molab run`` flags do.
     """
     _require_recoverable(run)
-
-    handler = SubmitHandler(
-        scheduler="",
-        cluster=target.cluster_id,
-        resources={},
-        scheduling={},
-        target=target,
-    )
+    handler = SubmitHandler(scheduler="", cluster=target.cluster_id, job=job, target=target)
     handler(None, run, run.experiment, run.experiment.project, execution_id=execution_id)
 
 
@@ -280,13 +285,6 @@ def _invalidate_run_nav_cache(workspace, run_or_exp_path: str) -> None:  # noqa:
         fs.invalidate(run_or_exp_path)
 
 
-def _reconcile(run) -> None:  # noqa: ANN001
-    """Bring a finished remote submission home before its status is read."""
-    outcome = reconcile_latest(run)
-    if outcome is not None and outcome.error is not None:
-        logger.warning(outcome.error)
-
-
 @router.get("", response_model=list[RunResponse])
 def list_runs(
     project_id: str,
@@ -304,7 +302,7 @@ def list_runs(
         fs.invalidate_dir_listing(fs.join(str(experiment.experiment_dir), "runs"))
     runs = experiment.list_runs()
     for run in runs:
-        _reconcile(run)
+        job_watch.note(run)
     document = experiment.workflow_document
     kind = experiment.workflow_kind
     states = run_states(experiment, runs)
@@ -330,7 +328,7 @@ def get_run(
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
         raise RunNotFoundError(project_id, experiment_id, run_id)
-    _reconcile(run)
+    job_watch.note(run)
     return RunResponse.from_model(run)
 
 
@@ -349,7 +347,7 @@ def _resolve(
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if run is None:
         raise RunNotFoundError(project_id, experiment_id, run_id)
-    _reconcile(run)
+    job_watch.note(run)
     agent = (
         AgentRef(id=user.username, type="person", name=user.username)
         if user is not None
@@ -440,7 +438,8 @@ def create_execution(
 
     The attempt is submitted in the same request, so a QUEUED record always
     has a job behind it. A submission failure seals the attempt FAILED with
-    the reason, and the error is returned.
+    the reason, and the error is returned. When the scheduler's answer was
+    lost, the attempt stays QUEUED and the job watch finds out.
     """
     run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
     if not run:
@@ -449,6 +448,11 @@ def create_execution(
         target = resolve_compute_target(workspace, body.target)
     except KeyError as exc:
         raise HTTPException(status_code=422, detail=f"unknown target {body.target!r}") from exc
+    if body.job is not None and target.cluster_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"target {target.name!r} runs on this machine and takes no job options",
+        )
     if body.request_key is None:
         state = _create_attempt(run, body, target)
     else:
@@ -464,15 +468,18 @@ def create_execution(
         if target.cluster_id is None:
             _start_locally(run, state.id)
         else:
-            _dispatch_to_molq(target, run, execution_id=state.id)
+            _dispatch_to_molq(target, run, state.id, body.job)
     except Exception as exc:
-        _execution_repository(workspace, run).seal(
-            state.id,
-            ExecutionStatus.FAILED,
-            error={"type": type(exc).__name__, "message": str(exc)},
-        )
-        raise
-    return _execution_response(state)
+        # A lost answer is not a refusal: the job may exist, and the watch asks for it.
+        if not (isinstance(exc, MolqError) and submission_unconfirmed(run.execution(state.id))):
+            _execution_repository(workspace, run).seal(
+                state.id,
+                ExecutionStatus.FAILED,
+                error={"type": type(exc).__name__, "message": str(exc)},
+            )
+            raise
+    job_watch.note(run)
+    return _execution_response(run.execution(state.id))
 
 
 @router.get(
@@ -515,6 +522,45 @@ def get_execution_record(
         return _execution_response(_execution_repository(workspace, run).get(execution_id))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{run_id}/executions/{execution_id}/job",
+    response_model=ExecutionJobResponse,
+)
+def get_execution_job(
+    project_id: str,
+    experiment_id: str,
+    run_id: str,
+    execution_id: str,
+    workspace=Depends(get_workspace),  # noqa: ANN001
+) -> ExecutionJobResponse:
+    """What the scheduler says of the attempt's job.
+
+    Asked now while the attempt is open; a sealed attempt answers from what
+    its record kept when the job ended. 404 for an attempt no scheduler ran.
+    A scheduler out of reach is ``error`` in the answer, not a failure.
+    """
+    run = _get_scoped_run(workspace, project_id, experiment_id, run_id)
+    if run is None:
+        raise RunNotFoundError(project_id, experiment_id, run_id)
+    try:
+        state = _execution_repository(workspace, run).get(execution_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    kept = state.executor.get(JOB_OUTCOME)
+    if isinstance(kept, dict):
+        return ExecutionJobResponse.from_snapshot(kept)
+    try:
+        ref = job_ref(state)
+        if ref is None or state.sealed:
+            raise HTTPException(
+                status_code=404, detail=f"nothing is known of a job of {execution_id}"
+            )
+        snapshot = observe_jobs([ref]).get(encode_job_ref(ref))
+    except (MolqError, ValueError) as exc:
+        return ExecutionJobResponse(state="unknown", error=str(exc))
+    return ExecutionJobResponse.from_snapshot(snapshot or {"state": "unknown"})
 
 
 @router.get(
@@ -951,8 +997,8 @@ def cancel_execution(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    # A remote attempt is sealed when it comes home; bring it now if its job has ended.
-    _reconcile(run)
+    # A remote attempt is sealed when it comes home, which the watch brings about.
+    job_watch.note(run)
     return _execution_response(run.execution(execution_id))
 
 

@@ -33,6 +33,14 @@ export const knowledgePath = (relPath: string): string => {
 /** An ancestor id the serve root does not have. The URL omits that segment. */
 const omittedId = (id: string | null | undefined): boolean => !id || id === "-";
 
+/** The workspace Runs page, narrowed by facets of its URL. */
+export const runsPath = (
+  facets: Partial<Record<"projectId" | "status" | "target", string>> = {},
+): string => {
+  const query = new URLSearchParams(facets).toString();
+  return query ? `/runs?${query}` : "/runs";
+};
+
 /** Canonical run URL, built from ids the caller already holds. This is the one
  *  place the run route shape is defined — both ``entityPath`` (snapshot lookup)
  *  and callers that already have the parent ids (e.g. the runs dashboard, whose
@@ -80,9 +88,17 @@ export const experimentPath = (
   return view === "overview" ? base : `${base}/${view}`;
 };
 
-export const projectPath = (projectId: string, view: ProjectView = "overview"): string => {
+/** The project view the knowledge plugin contributes. */
+export const KNOWLEDGE_MAP_VIEW = "map";
+
+export const projectPath = (
+  projectId: string,
+  view: ProjectView = "overview",
+  focus?: string,
+): string => {
   const base = `/projects/${enc(projectId)}`;
-  return view === "overview" ? base : `${base}/${view}`;
+  if (view === "overview") return base;
+  return focus ? `${base}/${view}?${new URLSearchParams({ focus })}` : `${base}/${view}`;
 };
 
 /** Build the canonical URL for an entity ref, or ``null`` if it cannot be

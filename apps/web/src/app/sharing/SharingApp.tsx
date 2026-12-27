@@ -14,7 +14,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { sharingApi } from "@/api/sharing";
 import type { Principal, PublishedRun, SharedProject } from "@/api/sharing-generated";
-import { MetricGrid } from "@/app/components/entity/templates/MetricsTemplate";
+import { MetricGrid } from "@/app/components/entity/MetricGrid";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
 import { ProductMark } from "@/app/shell/ProductMark";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -436,7 +436,7 @@ function SharedProjects({ principal }: { principal: Principal }): JSX.Element {
   });
   return (
     <>
-      <PageHeader icon={ShareRegular} title="Shared projects" />
+      <PageHeader title="Shared projects" />
       <p className={layoutStyles.text}>
         Review experiments and published results from your collaborators.
       </p>
@@ -556,8 +556,7 @@ function SharedProjectPage({
       </Link>
       <PageHeader
         title={data.project?.name ?? "Unpublished project"}
-        icon={FolderRegular}
-        actions={
+        primary={
           data.role === "viewer" ? (
             <Button
               disabled={leave.isPending}

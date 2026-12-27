@@ -1,6 +1,6 @@
 import type { KnowledgeGraphResponse } from "@/api/generated/models/KnowledgeGraphResponse";
 import { displayArrow, roleStyles } from "./graph-view";
-import { layoutKnowledgeMap } from "./map-layout";
+import { type Lane, lanesBetween, layoutKnowledgeMap } from "./map-layout";
 import { buildResearchMap, type ResearchMap } from "./research-map";
 
 /** Project-scoped servers express project and experiment documents relative to the project itself. */
@@ -71,25 +71,31 @@ export const projectKnowledgeMap = (
   return { nodes, edges };
 };
 
-/** The research map of one project, with the own fields of its stateful documents.
+/** The research map of one project.
  * References leaving this project stay with their document, never disappear. */
 export const projectResearchMap = (
   graph: KnowledgeGraphResponse,
   projectPath: string | undefined,
-  fields: Readonly<Record<string, Record<string, unknown>>>,
 ): ResearchMap => {
   const scope = projectKnowledgeMap(graph, projectPath);
   const ids = new Set(scope.nodes.map((node) => node.id));
   return buildResearchMap(
     { nodes: scope.nodes, edges: graph.edges.filter((edge) => ids.has(edge.source)) },
-    fields,
     new Set(scope.nodes.map((node) => node.cls)),
   );
 };
 
+/** What the canvas keeps on a line: which edge it is, its role, and the gaps it runs through. */
+export interface MapLineData {
+  index: number;
+  role: string;
+  lanes: Lane[];
+}
+
 /** Distinct ports let two roles between the same nodes be drawn and hidden independently. */
 export const toResearchGraph = (map: ResearchMap) => {
-  const placed = new Map(layoutKnowledgeMap(map).map((node) => [node.id, node]));
+  const layout = layoutKnowledgeMap(map);
+  const placed = new Map(layout.map((node) => [node.id, node]));
   type Port = {
     type: "input" | "output";
     location: "left" | "right";
@@ -119,7 +125,11 @@ export const toResearchGraph = (map: ResearchMap) => {
           relation.role,
         ),
         targetPortID: addPort(to, "input", target.x <= source.x ? "right" : "left", relation.role),
-        data: { index, role: relation.role },
+        data: {
+          index,
+          role: relation.role,
+          lanes: lanesBetween(layout, source, target),
+        } satisfies MapLineData,
       },
     ];
   });
@@ -130,9 +140,10 @@ export const toResearchGraph = (map: ResearchMap) => {
         ? [
             {
               id: node.id,
-              type: at.shape,
+              type: "document",
               meta: {
-                position: { x: at.x, y: at.y },
+                // The engine places a node by the middle of its top edge.
+                position: { x: at.x + at.width / 2, y: at.y },
                 defaultPorts: [...(ports.get(node.id)?.values() ?? [])],
               },
               data: node,

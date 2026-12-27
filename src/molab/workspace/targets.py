@@ -83,6 +83,23 @@ def add_target(ws: Workspace, target: ComputeTarget) -> None:
     ws.save()
 
 
+def update_target(ws: Workspace, target: ComputeTarget) -> None:
+    """Replace the registered target of the same name.
+
+    Attempts already submitted keep the destination and the job request they
+    recorded; only later submissions read the new target.
+
+    Raises:
+        KeyError: if no target with this name is registered.
+    """
+    if not has_target(ws, target.name):
+        raise KeyError(f"no compute target named {target.name!r}")
+    ws.metadata = ws.metadata.model_copy(
+        update={"targets": [target if t.name == target.name else t for t in ws.metadata.targets]}
+    )
+    ws.save()
+
+
 def remove_target(ws: Workspace, name: str) -> None:
     """Remove the named target from the workspace registry.
 

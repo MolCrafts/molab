@@ -86,14 +86,12 @@ Architecture`.
   which file is plottable, what the numbers mean — is decided in the browser by
   a `MetricReaderContribution` (`format` / `patterns` / `claims(text)` /
   `read(source, request)`) contributed by `plugins/molrs` (in `apps/web/src/`),
-  which parses via **molrs-wasm**. A chart therefore comes straight from
+  which parses via **`@molcrafts/molwasm`**, built from the pinned molpy. A chart therefore comes straight from
   `log.lammps` with no server-side parsing, and adding a format needs no server
   change. There is no `/molplot` read route and no format endpoint;
   `molplot/ingest` (persist to the WAL) is the only server-side format path
-  that remains. `@molcrafts/molrs` is imported **only** through `lib/molrs.ts`
-  (one WASM instance; no plugin depends on another) and every export is
-  feature-detected, so a binding that predates an export disables that format
-  instead of crashing. Nothing is privileged — molab's own `*.mlp.jsonl` is
+  that remains. `@molcrafts/molwasm` is imported **only** through `lib/molrs.ts`
+  (one WASM instance; no plugin depends on another). Nothing is privileged — molab's own `*.mlp.jsonl` is
   contributed like any other format. **The viewer sets the resolution, in
   simulation steps**: molplot passes `MetricReadRequest.stepInterval` ("a point
   every 10 000 steps") and each reader thins **per series** on the step axis.
@@ -103,8 +101,8 @@ Architecture`.
   count it cannot know. A record with no step is a one-off scalar and is always
   kept. Readers cache parsed tables by `path@revision` so a re-read re-slices
   instead of re-parsing. Server-side, the same formats reach `ingest_run`
-  through the `molcrafts.metric_readers` entry-point group (molpy →
-  molrs-python) — one Rust parser, two bindings, never two implementations.
+  through the `molcrafts.metric_readers` entry-point group (molpy's
+  Python binding) — one Rust parser, two bindings, never two implementations.
   **A project's own readers run at ingest, never at view time** (owner
   decision 5, redesign v2): a format nobody packages (a training script's
   text log) gets a Python class following the same `MetricReader` protocol in
@@ -118,7 +116,7 @@ Architecture`.
   and writes their records into the attempt's `metrics.mlp.jsonl`. A reader
   that does not load is a per-reader error (a skip at ingest, an `error` in
   the list), never a crash. The browser still reads only `*.mlp.jsonl` and
-  molrs-wasm formats and never asks Python about a format when it draws.
+  molwasm formats and never asks Python about a format when it draws.
   `molab project readers add|ls|test|remove` and `GET|POST
   /projects/{p}/readers`, `POST …/readers/{name}/test`, `POST
   …/readers/test` (a dry run of a spec not registered yet), `DELETE
@@ -836,9 +834,13 @@ host; it reaches `workspace` only through function-body imports.
   no `plan_run_id`.
 - **A stuck QUEUED attempt.** Submit creates the QUEUED `eNN` before submit and
   stages `executions/<id>/`. A remote attempt stays QUEUED locally until it is
-  reconciled; every status reader (`GET …/runs`, `GET …/runs/{id}`, `molab runs
-  list|info`, `molab workspace monitor`) first calls
-  `submit_molq.reconcile_latest`, which stages out an ended job (its journal,
+  reconciled (`submit_molq.reconcile_latest`): by `molab runs list|info` and
+  `molab workspace monitor` before they print, and in the server by
+  `server/job_watch.py`, never by a GET. The run routes hand it each open Molq
+  attempt they show; every `POLL_SECONDS` it asks for all of them in one queue
+  query. While a job runs, `follow=True` mirrors the attempt's logs, metrics
+  and journal (`staging.mirror`) and notes `executor.job_started_at`, which
+  makes the display status `running`. Reconcile stages out an ended job (its journal,
   `values/`, and the assets it registered, adopted with their ids) and merges
   the worker's record. If the scheduler job ends and the worker did not seal
   the record, reconcile seals it: `SchedulerJobEndedBeforeStart` when the
@@ -852,11 +854,29 @@ host; it reaches `workspace` only through function-body imports.
   / `--experiment` with `--all` / `--status`), which cancels each run's active
   attempt, QUEUED included; a remote attempt whose job the scheduler accepted
   the cancel for is sealed CANCELLED by that reconcile, once it is home
-  (`lifecycle_ops._seal_cancelled`); one an older molab sealed at the cancel is
+  (`lifecycle_ops._seal_cancelled`); one `Run.cancel` sealed before it came home is
   brought home by `molab runs reconcile`
   (`reconcile_submission(cancelled_away=True)`). The Python call is
-  `run.cancel("eNN")`. A scheduler RESUME on a remote target recomputes,
-  because the predecessor journal is not staged.
+  `run.cancel("eNN")`. One process reconciles an attempt at a time (a file
+  lock); a transfer that breaks off is pulled again on the next pass. The
+  watch has a molq session of its own (`connection.own_client`), so its
+  transfers hold up no submit or cancel.
+- **A lost answer to a submit.** The request is kept in
+  `jobs/submission.json` with a molq `request_key` until the job's id is
+  recorded (`submit_molq/confirm.py`). When molq cannot say whether the job
+  exists (`executor.submission_outcome == "unknown"`), the attempt stays QUEUED
+  and reconcile sends the same request again: molq answers with the job the
+  first one made, never a second. It is sealed FAILED only once molq says the
+  job was refused.
+- **What a job asks for.** One `workspace.job_request.JobRequest` (cpus, mem,
+  gpus, gpu_type, time, partition, account, qos, python, preamble) for the
+  `molab run` flags, `ComputeTarget.job` (a target's defaults), the `job` of
+  `POST …/executions`, and `executor.job` on the record. The next attempt
+  starts from what the attempt it is based on asked for on the same target and cluster,
+  else from the target's defaults; an option given replaces it, an explicit
+  null clears it (`submit_molq.submit.request_for`). `executor.job_outcome`
+  keeps the scheduler's last word once the job has ended;
+  `GET …/executions/{eNN}/job` answers with it, or asks the scheduler.
 
 **`molab.services`** — application-service layer between CLI/server and the
 domain layers.

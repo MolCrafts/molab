@@ -73,7 +73,7 @@ def test_source_preview_works_when_a_project_is_served(fresh_run) -> None:
     from fastapi.testclient import TestClient
 
     from molab.server.app import create_app
-    from molab.server.dependencies import set_workspace_path_override
+    from molab.server.deps import set_workspace_path_override
 
     ws, experiment, _run = fresh_run
     workflow = Workflow(name="preview")

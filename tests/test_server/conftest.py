@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from molab.server.app import create_app
-from molab.server.dependencies import set_workspace_path_override
+from molab.server.deps import set_workspace_path_override
 from molab.workspace import Experiment, Run, Workspace
 
 ServedFactory = Callable[..., TestClient]

@@ -33,7 +33,12 @@ from molab.workspace.domain import (
 from molab.workspace.execution_dirs import ExecutionDir, list_execution_dirs
 from molab.workspace.experiment import WORKFLOW_DOC_FILENAME
 from molab.workspace.models import RunStatus
-from molab.workspace.run_attention import RunState, execution_display_status, run_state
+from molab.workspace.run_attention import (
+    RunState,
+    execution_display_status,
+    execution_started_at,
+    run_state,
+)
 
 from ._wire import ApiModel
 
@@ -487,7 +492,7 @@ class RunResponse(RunAttentionFields):
                 status=rec.status.value,
                 displayStatus=execution_display_status(rec),
                 createdAt=rec.created_at.isoformat(),
-                startedAt=rec.started_at.isoformat() if rec.started_at else None,
+                startedAt=execution_started_at(rec),
                 finishedAt=rec.finished_at.isoformat() if rec.finished_at else None,
                 basedOnExecutionId=rec.based_on_execution_id,
                 executor=rec.executor,

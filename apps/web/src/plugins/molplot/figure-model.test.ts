@@ -1,19 +1,9 @@
 import { describe, expect, it } from "@rstest/core";
 import type { MetricRecordSample as MetricRecord } from "@/lib/contribution-types";
-import {
-  coloursBySeries,
-  curvePanels,
-  figureSeries,
-  fileColors,
-  fileLabels,
-  groupPanels,
-  legendOf,
-  splitOf,
-  splitPanels,
-  writtenKeys,
-} from "./figure-model";
+import { compareLines, figureSeries, fileColors, fileLabels, groupPanels } from "./figure-model";
 import type { SourceRead } from "./read-metrics";
 import { PALETTE } from "./scalar-series";
+import { tableSeries } from "./table-series";
 
 const scalar = (k: string, s: number, v: number, unit?: string): MetricRecord => ({
   t: "scalar",
@@ -112,26 +102,6 @@ describe("groupPanels", () => {
   });
 });
 
-describe("legendOf", () => {
-  const files = [{ id: "out/log.lammps", label: "log.lammps", color: PALETTE[0] }];
-
-  it("lists files when colours are per file", () => {
-    const panels = groupPanels(figureSeries([LOG], null), "quantity", COLORS);
-    expect(coloursBySeries("quantity")).toBe(false);
-    expect(legendOf("quantity", panels, files)).toEqual(files);
-  });
-
-  it("lists every series when colours are per series", () => {
-    const panels = groupPanels(figureSeries([LOG], null), "none", COLORS);
-    expect(legendOf("none", panels, files).map((entry) => entry.label)).toEqual([
-      "ke",
-      "pe",
-      "press",
-      "temperature",
-    ]);
-  });
-});
-
 describe("spreads and marks", () => {
   it("folds a <key>_sd series into its base, and marks eval series as dots", async () => {
     const { foldSpreads, markOf } = await import("./figure-model");
@@ -139,6 +109,7 @@ describe("spreads and marks", () => {
       id: `f\u0000${key}`,
       file: "f",
       key,
+      address: { group: "", quantity: key, line: null },
       unit: null,
       points: [{ step: 0, wall: 0, y: 1 }],
       latest: 1,
@@ -162,64 +133,30 @@ describe("spreads and marks", () => {
   });
 });
 
-describe("split panels (a run's Metrics tab)", () => {
-  const read = source("metrics.mlp.jsonl", [
-    scalar("train/F_RMSE", 1, 1378, "meV/Å"),
-    scalar("train/F_RMSE_sd", 1, 200, "meV/Å"),
-    scalar("eval/F_RMSE", 50000, 450, "meV/Å"),
-    scalar("eval/F_RMSE_sd", 50000, 3.8, "meV/Å"),
-    scalar("speed/steps_per_s_per_seed", 1, 10.9, "steps/s"),
-  ]);
-  const colors = fileColors(["metrics.mlp.jsonl"]);
-
-  it("reads a key's split and quantity", () => {
-    expect(splitOf("eval/F_RMSE")).toEqual(["eval", "F_RMSE"]);
-    expect(splitOf("speed/steps_per_s_per_seed")).toEqual([null, "speed/steps_per_s_per_seed"]);
-  });
-
-  it("overlays train and eval of one quantity, each with its ± sd, in the ink", () => {
-    const panels = splitPanels(figureSeries([read], null), colors);
-    expect(panels.map((panel) => [panel.title, panel.unit])).toEqual([
-      ["F_RMSE", "meV/Å"],
-      ["speed/steps_per_s_per_seed", "steps/s"],
+describe("lines of one metric", () => {
+  it("overlays splits and replicas, each in its own colour, and keeps tables apart", () => {
+    const read = source("metrics.mlp.jsonl", [
+      scalar("train/F_RMSE", 1, 1378, "meV/Å"),
+      scalar("train/F_RMSE_sd", 1, 200, "meV/Å"),
+      scalar("eval/F_RMSE", 50000, 450, "meV/Å"),
+    ]);
+    const table = tableSeries("rdf.csv", "r,F_RMSE\n0,1\n1,2\n");
+    const panels = groupPanels(
+      [...figureSeries([read], null), ...table],
+      "quantity",
+      fileColors(["metrics.mlp.jsonl", "rdf.csv"]),
+    );
+    expect(panels.map((panel) => [panel.title, panel.x, panel.lines.length])).toEqual([
+      ["F_RMSE", undefined, 2],
+      ["F_RMSE", "r", 1],
     ]);
     const lines = panels[0]?.lines ?? [];
-    expect(lines.map((line) => [line.label, line.mark, line.color])).toEqual([
-      ["train", "line", PALETTE[0]],
-      ["eval", "errdot", PALETTE[0]],
-    ]);
-    expect(lines.every((line) => (line.series.spread?.length ?? 0) === 1)).toBe(true);
+    expect(new Set(lines.map((line) => line.color)).size).toBe(2);
+    expect(lines.find((line) => line.label === "train")?.series.spread).toHaveLength(1);
   });
 
-  it("orders panels as the file first wrote their keys", () => {
-    const later = source("metrics.mlp.jsonl", [
-      scalar("train/F_RMSE", 1, 1378),
-      scalar("train/E_RMSE_per_atom", 1, 19),
-      scalar("eval/E_RMSE_per_atom", 50000, 3),
-    ]);
-    const panels = splitPanels(
-      figureSeries([later], null),
-      colors,
-      undefined,
-      writtenKeys([later]),
-    );
-    expect(panels.map((panel) => panel.title)).toEqual(["F_RMSE", "E_RMSE_per_atom"]);
-  });
-
-  it("drops a one-point summary beside curves, keeps single values when that is all", async () => {
-    const { panelTitleOf } = await import("./MolplotPanels");
-    const monitor = source("metrics.mlp.jsonl", [
-      scalar("train/F_RMSE", 1, 1378, "meV/Å"),
-      scalar("train/F_RMSE", 5001, 1006, "meV/Å"),
-      scalar("eval/F_RMSE_drop_over_window", 500000, 0.44),
-      scalar("speed/steps_per_s_per_seed", 1, 10.9, "steps/s"),
-      scalar("speed/steps_per_s_per_seed", 5001, 10.8, "steps/s"),
-    ]);
-    const panels = curvePanels(
-      splitPanels(figureSeries([monitor], null), colors, undefined, writtenKeys([monitor])),
-    );
-    expect(panels.map(panelTitleOf)).toEqual(["F RMSE (meV/Å)", "train speed (steps/s per seed)"]);
-    const once = source("metrics.mlp.jsonl", [scalar("test/F_RMSE", 0, 132, "meV/Å")]);
-    expect(curvePanels(splitPanels(figureSeries([once], null), colors))).toHaveLength(1);
+  it("puts training before evaluation and counts replicas as numbers", () => {
+    const names = ["replica_10", "eval", "replica_2", "train"];
+    expect([...names].sort(compareLines)).toEqual(["train", "eval", "replica_2", "replica_10"]);
   });
 });

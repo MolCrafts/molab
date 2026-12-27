@@ -1,19 +1,21 @@
-import { afterEach, describe, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { renderWorkbench } from "@/__fixtures__/renderWorkbench";
+import { runsApi } from "@/api";
 import type { NoteSummary } from "@/api/generated/models/NoteSummary";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { attemptMetricsQueryOptions } from "@/app/state/attemptMetricsQuery";
 import type { ExperimentSummary } from "@/app/types";
-import { listMetricReaderContributions } from "@/lib/contribution-runtime";
 import { ProjectExperiments } from "./ProjectExperiments";
 import { ProjectKnowledge } from "./ProjectKnowledge";
-import { ProjectOverview } from "./ProjectOverview";
+import { ProjectOverview, type ProjectOverviewProps } from "./ProjectOverview";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  rs.restoreAllMocks();
+});
 
 const wrap = (
   node: ReactNode,
@@ -94,28 +96,20 @@ const rows = [
   }),
 ];
 
-const overview = (overrides: Partial<Parameters<typeof ProjectOverview>[0]> = {}) => {
-  const calls = { resolved: [] as string[][], reopened: [] as string[], runs: [] as string[] };
+const overview = (overrides: Partial<ProjectOverviewProps> = {}) => {
+  const calls: string[] = [];
   wrap(
     <ProjectOverview
       projectName="distil"
       experiments={experiments}
-      rows={rows}
+      runs={rows}
+      docs={[]}
       loading={false}
-      goal={{ title: "A potential that reproduces the teacher", relPath: "knowledges/goal.md" }}
-      now={NOW}
-      onOpenGoal={() => undefined}
-      onOpenRun={(run) => calls.runs.push(run.id)}
-      onOpenRunById={(id) => calls.runs.push(id)}
-      onOpenRuns={() => undefined}
-      onOpenExperiment={() => undefined}
-      onNewExperiment={() => undefined}
-      onResolve={async (items) => {
-        calls.resolved.push(items.map((item) => item.run.id));
-      }}
-      onReopen={async (item) => {
-        calls.reopened.push(item.run.id);
-      }}
+      onOpenRuns={(status) => calls.push(`runs:${status}`)}
+      onResume={(fact) => calls.push(`resume:${fact.id}`)}
+      onOpenExperiment={(id) => calls.push(`experiment:${id}`)}
+      onNewExperiment={() => calls.push("new")}
+      onChanged={() => calls.push("changed")}
       {...overrides}
     />,
   );
@@ -123,123 +117,59 @@ const overview = (overrides: Partial<Parameters<typeof ProjectOverview>[0]> = {}
 };
 
 describe("ProjectOverview", () => {
-  it("reads the project: goal, readouts, the open set and one lane per run", () => {
-    overview();
-    expect(screen.getByRole("heading", { level: 1, name: "distil" })).toBeTruthy();
-    expect(screen.getByText("A potential that reproduces the teacher")).toBeTruthy();
-    expect(screen.getByLabelText("Project readouts").textContent).toContain(
-      "3 experiments, 1 without runs",
-    );
-    const attention = screen.getByRole("region", { name: "Needs attention" });
-    // A superseded failure stays open (owner decision 4); the resolved one is apart.
-    expect(attention.textContent).toContain("1 open · 1 resolved");
-    expect(within(attention).getByRole("list", { name: /superseded by a rerun/ })).toBeTruthy();
-    expect(within(attention).getByText(/Rerun 7001/)).toBeTruthy();
-    const timeline = screen.getByRole("region", { name: /Timeline/ });
-    expect(
-      within(timeline).getAllByRole("img", { name: /^teacher-md · peo_r\d .*: / }),
-    ).toHaveLength(3);
-    expect(within(timeline).getByText("No runs")).toBeTruthy();
-  });
-
-  it("lists a running run in flight with its step and steps/s from its latest metrics", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const running = row(
-      "r9",
-      "a",
-      "running",
-      {
-        parameters: {
-          kind: "train-monitor",
-          system: "peo_dp25_n25",
-          min_step: 100000,
-          job: 6843335,
-        },
-      },
-      { finishedAt: null, lastActivityAt: "2026-11-02T23:00:00Z" },
-    );
-    const coords = { projectId: "p", experimentId: "a", runId: "r9", executionId: "e01" };
-    // The key the hook reads: the readers registered so far (an earlier test may load molrs).
-    const readerIds = listMetricReaderContributions().map((reader) => reader.id);
-    client.setQueryData(attemptMetricsQueryOptions(coords, readerIds).queryKey, {
-      sources: [],
-      records: [
-        { t: "scalar", k: "train/F_RMSE", s: 70_001, v: 420 },
-        { t: "scalar", k: "speed/steps_per_s_per_seed", s: 70_001, v: 2.5 },
-        { t: "scalar", k: "train/F_RMSE", s: 75_001, v: 400 },
-        { t: "scalar", k: "speed/steps_per_s_per_seed", s: 75_001, v: 2.4417 },
-      ],
-    });
-    wrap(
-      <ProjectOverview
-        projectName="distil"
-        experiments={experiments}
-        rows={[...rows, running]}
-        loading={false}
-        goal={null}
-        now={NOW}
-        onOpenGoal={() => undefined}
-        onOpenRun={() => undefined}
-        onOpenRunById={() => undefined}
-        onOpenRuns={() => undefined}
-        onOpenExperiment={() => undefined}
-        onNewExperiment={() => undefined}
-        onResolve={async () => undefined}
-        onReopen={async () => undefined}
-      />,
-      client,
-    );
-    const flight = screen.getByRole("region", { name: "In flight" });
-    const headers = within(flight)
-      .getAllByRole("columnheader")
-      .map((cell) => cell.textContent);
-    expect(headers).toEqual(["Run", "Step", "steps/s", "Last heard"]);
-    const cells = within(flight)
-      .getAllByRole("cell")
-      .map((cell) => cell.textContent);
-    expect(cells.slice(1)).toEqual(["75\u2009001", "2.44", "1 h ago"]);
-  });
-
-  it("resolves a group and undoes a resolution", async () => {
+  it("says which experiments have open trouble and marks it resolved", async () => {
+    const resolve = rs.spyOn(runsApi, "resolveRun").mockResolvedValue({} as never);
     const calls = overview();
     const attention = screen.getByRole("region", { name: "Needs attention" });
-    fireEvent.click(within(attention).getByRole("button", { name: "Mark 1 resolved" }));
-    await waitFor(() => expect(calls.resolved).toEqual([["r2"]]));
-    fireEvent.click(within(attention).getByRole("button", { name: "Show resolved" }));
-    fireEvent.click(within(attention).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(calls.reopened).toEqual(["r3"]));
+    expect(attention.textContent).toContain("Beta");
+    fireEvent.click(within(attention).getByRole("button", { name: "Mark resolved" }));
+    await waitFor(() => expect(calls).toContain("changed"));
+    // r3 failed too, but someone resolved it already.
+    expect(resolve.mock.calls).toEqual([["p", "b", "r2"]]);
+  });
+
+  it("opens an experiment from its row", () => {
+    const calls = overview();
+    const table = screen.getByRole("region", { name: "Experiments" });
+    fireEvent.click(within(table).getByRole("button", { name: "Alpha" }));
+    expect(calls).toEqual(["experiment:a"]);
   });
 
   it("says how to start when the project has no experiment", () => {
-    overview({ experiments: [], rows: [] });
+    overview({ experiments: [], runs: [] });
     expect(screen.getByRole("heading", { name: "No experiments yet" })).toBeTruthy();
     expect(screen.getByText("molab experiment create NAME -p distil")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
   });
 });
 
 describe("ProjectExperiments", () => {
-  it("groups experiments by whether they ran, filters and opens one", () => {
+  it("filters by name and by run status, and opens an experiment by its name", () => {
     const opened: string[] = [];
     wrap(
       <ProjectExperiments
         experiments={experiments}
         rows={rows}
+        docs={[]}
         loading={false}
         now={NOW}
         onOpenExperiment={(id) => opened.push(id)}
-        onNewExperiment={() => undefined}
+        onNewRun={() => undefined}
+        onOpenRun={() => undefined}
+        onResumeRun={() => undefined}
+        onOpenDoc={() => undefined}
       />,
     );
-    const table = screen.getByRole("table", { name: "Experiments" });
-    expect(table.textContent).toContain("With runs");
-    expect(table.textContent).toContain("No runs");
+    const listed = (): (string | null)[] =>
+      screen.getAllByRole("row", { name: /^Experiment \w+$/ }).map((row) => row.ariaLabel);
+    fireEvent.click(screen.getByRole("button", { name: "Failed, 1" }));
+    expect(listed()).toEqual(["Experiment Beta"]);
+    fireEvent.click(screen.getByRole("button", { name: "Failed, 1" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Filter experiments" }), {
-      target: { value: "Beta" },
+      target: { value: "alp" },
     });
-    expect(within(table).queryByText("Alpha")).toBeNull();
-    fireEvent.click(screen.getByRole("row", { name: "Experiment Beta" }));
-    expect(opened).toEqual(["b"]);
+    expect(listed()).toEqual(["Experiment Alpha"]);
+    fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
+    expect(opened).toEqual(["a"]);
   });
 });
 

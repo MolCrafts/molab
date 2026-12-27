@@ -27,7 +27,7 @@ from molab.workspace.sync_rules import (
     upsert_rule,
 )
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 
 router = APIRouter(tags=["workspace"])
 

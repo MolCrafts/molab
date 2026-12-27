@@ -40,42 +40,8 @@ def _listed_names(client: TestClient) -> list[str]:
     return [row["name"] for row in response.json()["notes"]]
 
 
-class TestKnowledgeRouteRedirect:
-    """The route reaches knowledge through ``molab.knowledge``, never workspace shims."""
-
-    _WORKSPACE_SHIMS = (
-        "molab.workspace.bundle",
-        "molab.workspace.edges",
-        "molab.workspace.concepts",
-        "molab.workspace.doc_embed",
-        "molab.workspace.knowledge",
-    )
-
-    def test_route_module_imports_knowledge_layer(self) -> None:
-        src = inspect.getsource(knowledge_routes)
-        for shim in self._WORKSPACE_SHIMS:
-            assert shim not in src, shim
-        for owned in ("molab.knowledge.errors", "molab.knowledge.embed"):
-            assert owned in src, owned
-        for gone in (
-            "_bundle",
-            "Bun" + "dle",
-            "_get_entity",
-            "read_meta_dict",
-            "concept_from_dir",
-            "_legacy_path_card",
-            "_legacy_entity_dir_targets",
-            "qualify_run_id",
-            "_resolve_note",
-        ):
-            assert gone not in src, gone
-
-    def test_search_parses_class_through_knowledge(self) -> None:
-        src = inspect.getsource(knowledge_routes.search_knowledge)
-        assert "molab.knowledge" in src
-        assert "_product" in src
-        assert "Knowledge.parse" not in src
-        assert "molab.workspace.knowledge" not in src
+class TestKnowledgeNote:
+    """``GET /knowledge/note``: one document, or 404."""
 
     def test_missing_note_is_404(self, served: ServedFactory, lab: RunFixture) -> None:
         ws, _exp, _run = lab

@@ -32,6 +32,8 @@ export const runsApi = {
   ) => RunsService.createExecution(projectId, experimentId, runId, data),
   getExecution: (projectId: string, experimentId: string, runId: string, executionId: string) =>
     RunsService.getExecutionRecord(projectId, experimentId, runId, executionId),
+  getExecutionJob: (projectId: string, experimentId: string, runId: string, executionId: string) =>
+    RunsService.getExecutionJob(projectId, experimentId, runId, executionId),
   getExecutionOutputs: (
     projectId: string,
     experimentId: string,

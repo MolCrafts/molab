@@ -8,10 +8,6 @@ both cite without depending on each other.
 
 This module must not import any molab business layer; only stdlib and the
 root-level ``mollog`` logger are permitted.
-
-``molab.workspace.base`` / ``molab.workspace._file_lock`` re-export these
-symbols as back-compat aliases (same function objects), so existing call
-sites keep working unchanged.
 """
 
 from __future__ import annotations
@@ -188,15 +184,15 @@ class FileLockTimeoutError(TimeoutError):
 
 
 @contextlib.contextmanager
-def _o_excl_lock(lock_path: Path, timeout: float) -> Generator[None]:
+def _o_excl_lock(lock_path: Path, timeout: float, stale_after: float) -> Generator[None]:
     """Lock by exclusive file *creation* — the portable fallback.
 
     ``O_CREAT | O_EXCL`` is atomic even on NFS, which is why it is the
     fallback where ``flock`` is unavailable or lies. The cost is that a
     process killed mid-section leaves the file behind, so a lock older than
-    ``3 x timeout`` is treated as abandoned and broken — long enough that a
-    live holder is never evicted, short enough that a crash does not wedge the
-    workspace forever.
+    *stale_after* seconds is treated as abandoned and broken — long enough that
+    a live holder is never evicted, short enough that a crash does not wedge
+    the workspace forever.
     """
     marker = lock_path.with_suffix(lock_path.suffix + ".excl")
     deadline = time.monotonic() + timeout
@@ -211,7 +207,7 @@ def _o_excl_lock(lock_path: Path, timeout: float) -> Generator[None]:
                 age = time.time() - marker.stat().st_mtime
             except OSError:
                 age = 0.0
-            if age > 3 * timeout:
+            if age > stale_after:
                 logger.warning(f"file_lock: breaking stale lock {marker} (age {age:.0f}s)")
                 with contextlib.suppress(OSError):
                     marker.unlink()
@@ -241,6 +237,7 @@ def file_lock(
     lock_path: Path,
     *,
     timeout: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
+    stale_after: float = 3 * DEFAULT_LOCK_TIMEOUT_SECONDS,
     backend: LockBackend = "flock",
 ) -> Generator[None]:
     """Hold an exclusive advisory lock on *lock_path* for the ``with`` body.
@@ -273,6 +270,8 @@ def file_lock(
     Args:
         lock_path: Sidecar lock-file path (e.g. ``<run>/.molab/run.lock``).
         timeout: Seconds to wait for a contended lock.
+        stale_after: Age in seconds at which an exclusive-create lock counts as
+            abandoned; longer than the body can take. ``flock`` needs none.
         backend: Lock mechanism; see above.
 
     Raises:
@@ -284,7 +283,7 @@ def file_lock(
         yield
         return
     if backend == "o_excl":
-        with _o_excl_lock(lock_path, timeout):
+        with _o_excl_lock(lock_path, timeout, stale_after):
             yield
         return
     if not _HAS_FCNTL:
@@ -336,7 +335,7 @@ def file_lock(
 
     if unsupported:
         os.close(fd)
-        with _o_excl_lock(lock_path, timeout):
+        with _o_excl_lock(lock_path, timeout, stale_after):
             yield
         return
 

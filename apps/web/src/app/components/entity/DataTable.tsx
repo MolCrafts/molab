@@ -5,7 +5,6 @@ import {
   MenuTrigger,
   makeStyles,
   mergeClasses,
-  shorthands,
   Table,
   TableBody,
   TableCell,
@@ -23,6 +22,7 @@ import { ui } from "@/lib/ui-tokens";
 
 const useLayoutStyles = makeStyles({
   tableRow: {
+    height: ui.row.table,
     transitionTimingFunction: tokens.curveEasyEase,
     transitionDuration: tokens.durationNormal,
     "&:hover": {
@@ -46,6 +46,7 @@ const useLayoutStyles = makeStyles({
   numericHeading: resultTableLayout.numericHeading,
   description: resultTableLayout.description,
   compact: resultTableLayout.compact,
+  afterNumeric: resultTableLayout.afterNumeric,
   tableCell: {
     paddingInline: tokens.spacingHorizontalS,
   },
@@ -72,17 +73,14 @@ const useLayoutStyles = makeStyles({
   tableHeader: {
     position: "sticky",
     top: "0",
-    borderBottomStyle: "solid",
-    borderBottomWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
     backgroundColor: tokens.colorNeutralBackground1,
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground3,
   },
   dataTableTableHeader: {
     zIndex: ui.layer.sticky,
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightSemibold,
+    fontWeight: tokens.fontWeightRegular,
   },
   dataTableTableRow3: {
     "&:hover": {
@@ -90,17 +88,11 @@ const useLayoutStyles = makeStyles({
     },
   },
   tableHeaderCell: {
+    height: ui.row.regular,
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
     paddingInline: tokens.spacingHorizontalS,
-    fontWeight: tokens.fontWeightSemibold,
-  },
-  tableBody: {
-    "& > :not(:last-child)": {
-      borderBottomStyle: "solid",
-      borderTopStyle: "solid",
-      borderTopWidth: ui.marker.hairline,
-      borderBottomWidth: ui.marker.hairline,
-      ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    },
+    fontWeight: tokens.fontWeightRegular,
   },
   dataTableTableCell2: {
     paddingBlock: tokens.spacingVerticalXXXL,
@@ -139,6 +131,10 @@ export interface DataTableProps<T> {
   rowClassName?: (row: T) => string;
   rowActions?: (row: T) => DataTableRowAction<T>[];
 }
+
+/** Left-aligned text would touch the numbers of a right-aligned column before it. */
+const startsApart = <T,>(columns: readonly DataTableColumn<T>[], index: number): boolean =>
+  columns[index]?.align !== "right" && columns[index - 1]?.align === "right";
 
 export const DataTable = <T,>({
   columns,
@@ -227,13 +223,14 @@ export const DataTable = <T,>({
             : undefined
         }
       >
-        {columns.map((col) => (
+        {columns.map((col, index) => (
           <TableCell
             key={col.key}
             className={mergeClasses(
               layoutStyles.tableCell,
               col.flexible ? layoutStyles.description : layoutStyles.compact,
               col.align === "right" ? layoutStyles.dataTableTableCell : "",
+              startsApart(columns, index) && layoutStyles.afterNumeric,
             )}
           >
             {col.cell(row)}
@@ -270,7 +267,7 @@ export const DataTable = <T,>({
           className={mergeClasses(layoutStyles.tableHeader, layoutStyles.dataTableTableHeader)}
         >
           <TableRow className={layoutStyles.dataTableTableRow3}>
-            {columns.map((col) => (
+            {columns.map((col, index) => (
               <TableHeaderCell
                 button={{
                   className: col.align === "right" ? layoutStyles.numericHeading : undefined,
@@ -280,6 +277,7 @@ export const DataTable = <T,>({
                   layoutStyles.tableHeaderCell,
                   col.flexible ? layoutStyles.description : layoutStyles.compact,
                   col.align === "right" ? layoutStyles.dataTableTableCell : "",
+                  startsApart(columns, index) && layoutStyles.afterNumeric,
                 )}
               >
                 {col.header}
@@ -287,7 +285,7 @@ export const DataTable = <T,>({
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody className={layoutStyles.tableBody}>
+        <TableBody>
           {data.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} className={layoutStyles.dataTableTableCell2}>

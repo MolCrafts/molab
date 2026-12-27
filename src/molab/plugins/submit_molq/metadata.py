@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 #: Schedulers molq 0.9 registers on a cluster. ``shell`` is the local backend.
@@ -62,3 +63,34 @@ def normalize_executor_info(
         info["backend"] = "molq"
 
     return info
+
+
+_REF_KEYS = ("cluster_id", "incarnation", "native_id", "registry_id")
+"""The keys every molq ``JobRef`` carries; ``project_root`` / ``run_id`` are optional."""
+_OPTIONAL_REF_KEYS = ("project_root", "run_id")
+
+
+def encode_job_ref(ref: dict[str, Any]) -> str:
+    """Serialize a molq ``JobRef`` for ``executor["job_id"]``, every key it carries.
+
+    A Shell job is found again only through its ``project_root`` and
+    ``run_id``, so nothing molq put in the reference is dropped.
+    """
+    payload = {key: str(ref[key]) for key in (*_REF_KEYS, *_OPTIONAL_REF_KEYS) if key in ref}
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def decode_job_ref(text: str | None) -> dict[str, str] | None:
+    """Parse an ``executor["job_id"]`` back into a molq ``JobRef``."""
+    if not text:
+        return None
+    try:
+        value = json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(value, dict):
+        return None
+    if any(not isinstance(value.get(key), str) or not value[key] for key in _REF_KEYS):
+        return None
+    optional = [key for key in _OPTIONAL_REF_KEYS if isinstance(value.get(key), str)]
+    return {key: value[key] for key in (*_REF_KEYS, *optional)}

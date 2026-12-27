@@ -1,4 +1,5 @@
 import type { ExperimentSummary, ProjectSummary, RunSummary } from "@/app/types";
+import { isIdentifierKey } from "@/lib/format";
 
 export interface ProjectSnapshotCompleteness {
   /** Authoritative server total, or null when the shallow summary did not report it. */
@@ -107,12 +108,26 @@ export const buildParameterAxes = (
 };
 
 /**
- * Parameters whose value differs between the runs, in first-seen order — the
- * axes a grouping can split on and a run's coordinates in its sweep. A
- * parameter every run shares is not an axis; a run that never set one is filed
- * apart, not counted as a value.
+ * Reading order of the parameters that differ: the one with the most values
+ * first, for it tells the runs apart where a name is cut short; a seed or an id
+ * after what was studied.
+ */
+export const byTellingApart = (
+  a: { key: string; count: number },
+  b: { key: string; count: number },
+): number =>
+  Number(isIdentifierKey(a.key)) - Number(isIdentifierKey(b.key)) ||
+  b.count - a.count ||
+  a.key.localeCompare(b.key);
+
+/**
+ * Parameters whose value differs between the runs, in reading order — the axes
+ * a grouping can split on and a run's coordinates in its sweep. A parameter
+ * every run shares is not an axis; a run that never set one is filed apart, not
+ * counted as a value.
  */
 export const varyingParameterKeys = (runs: readonly Pick<RunSummary, "parameters">[]): string[] =>
   buildParameterAxes({ parameterSpace: {} }, [...runs])
     .filter((axis) => axis.count > 1)
+    .sort(byTellingApart)
     .map((axis) => axis.key);

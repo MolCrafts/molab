@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { projectsWsApi, workspaceApi } from "@/api";
 import { workspacesApi } from "@/api/workspaces";
 import { workspaceRunsQueryOptions } from "@/app/runs/useWorkspaceRuns";
-import { workspaceRunKey } from "@/app/runs/WorkspaceRunsTable";
+import { workspaceRunKey } from "@/app/runs/workspaceFacts";
 import { buildEmptySnapshot } from "../api";
 import { runKeys } from "../entityQueries";
 import {

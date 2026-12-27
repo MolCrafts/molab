@@ -1,205 +1,221 @@
 /**
- * Experiment · Parameters (Figma 214:6466): every key the runs set, in three
- * sections. Parameters (set on more than one run): a "varies" tag, each value
- * as a tag with its run count and its runs by status (the glyph's tooltip says
- * "Stopped · 5 runs" and what that means), the runs it covers, and "Group Runs
- * by X". Identifier: a job id unique to each run, so not compared. Set on one
- * run: the value and the run. A declared space with combinations no run has
- * covered offers to sweep them.
+ * Experiment · Parameters: every key the runs set, whether all of them do or
+ * one. Dotted keys fall under their first segment; a value whose runs all
+ * failed is marked, and such keys come first. A key opens in a pane.
  */
+
+import { Button, SearchBox, ToggleButton } from "@fluentui/react-components";
+import { ArrowDownloadRegular, GridDotsRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo, useState } from "react";
+import { EmptyState } from "@/app/components/entity";
+import { BarGroup, BarPick, IconAction, Muted, View, ViewBar } from "@/app/components/entity/view";
 import {
-  Button,
-  Link,
-  makeStyles,
-  mergeClasses,
-  shorthands,
-  tokens,
-} from "@fluentui/react-components";
-import { type JSX, useMemo } from "react";
-import { EmptyState } from "@/app/components/entity/EmptyState";
-import { useExperimentLayout } from "@/app/renderers/experiment/experimentLayout";
-import {
-  type ParameterRow,
-  parametersModel,
+  type ParameterSort,
+  type ParameterSpread,
+  parameterGroups,
+  parameterKeys,
+  parameterMeaning,
+  parameterRuns,
 } from "@/app/renderers/experiment/experimentParamsModel";
 import { missingCellCount } from "@/app/renderers/experiment/experimentStory";
+import { ParameterPane } from "@/app/renderers/experiment/ParameterPane";
+import { ParameterTable, ParameterValues } from "@/app/renderers/experiment/ParameterTable";
 import type { RunFacts } from "@/app/renderers/experiment/runFacts";
-import { StatusCounts } from "@/app/renderers/experiment/StatusCounts";
 import type { ExperimentSummary, RunSummary } from "@/app/types";
-import { ui } from "@/lib/ui-tokens";
+import { downloadCsv } from "@/lib/csv";
 
-const useStyles = makeStyles({
-  row: {
-    display: "grid",
-    gridTemplateColumns: `${ui.column.name} ${ui.column.short} minmax(0, 1fr) ${ui.column.identity} ${ui.column.name}`,
-    columnGap: tokens.spacingHorizontalM,
-    alignItems: "center",
-    minHeight: ui.row.medium,
-    paddingBlock: tokens.spacingVerticalXS,
-    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
-    fontSize: tokens.fontSizeBase300,
-  },
-  oneRow: {
-    display: "grid",
-    gridTemplateColumns: `${ui.measure.narrow} minmax(0, 1fr) auto`,
-    columnGap: tokens.spacingHorizontalM,
-    alignItems: "center",
-    minHeight: ui.row.regular,
-    ...shorthands.borderBottom(ui.marker.hairline, "solid", tokens.colorNeutralStroke2),
-  },
-  key: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
-  varies: {
-    justifySelf: "start",
-    paddingInline: tokens.spacingHorizontalS,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorBrandBackground2,
-    color: tokens.colorBrandForeground1,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: ui.glyph.large,
-  },
-  tags: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: tokens.spacingHorizontalS,
-    paddingBlock: tokens.spacingVerticalXXS,
-  },
-  tag: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    height: ui.row.small,
-    paddingInline: tokens.spacingHorizontalS,
-    ...shorthands.border(ui.marker.hairline, "solid", tokens.colorNeutralStroke1),
-    borderRadius: tokens.borderRadiusMedium,
-    fontSize: tokens.fontSizeBase200,
-  },
-  value: { fontFamily: tokens.fontFamilyMonospace, fontSize: tokens.fontSizeBase300 },
-  link: { justifySelf: "end", textAlign: "end" },
-  summary: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalM },
-});
+const SPREADS: readonly { spread: ParameterSpread; label: string }[] = [
+  { spread: "varies", label: "Varies" },
+  { spread: "same", label: "One value" },
+  { spread: "one", label: "Set on one run" },
+];
+
+const SORTS: readonly { value: ParameterSort; label: string }[] = [
+  { value: "failing", label: "Failing values" },
+  { value: "runs", label: "Runs" },
+  { value: "values", label: "Number of values" },
+  { value: "name", label: "Name" },
+];
+
+/** With more keys than this, only the first groups start open. */
+const MAX_OPEN_KEYS = 24;
 
 export interface ExperimentParamsProps {
-  experiment: ExperimentSummary;
+  experiment: Pick<ExperimentSummary, "name" | "parameterSpace">;
   runs: readonly RunSummary[];
   facts: readonly RunFacts[];
+  writeDeniedReason?: string | null;
   onGroupRuns: (key: string) => void;
   onFilterRuns: (filter: string) => void;
   onOpenRun: (runId: string) => void;
   onSweep: () => void;
 }
 
-/** How many keys the Parameters section lists: the tab's count. */
-export const parameterCount = (facts: readonly RunFacts[]): number =>
-  parametersModel(facts).parameters.length;
-
 export const ExperimentParams = ({
   experiment,
   runs,
   facts,
+  writeDeniedReason,
   onGroupRuns,
   onFilterRuns,
   onOpenRun,
   onSweep,
 }: ExperimentParamsProps): JSX.Element => {
-  const layout = useExperimentLayout();
-  const styles = useStyles();
-  const model = useMemo(() => parametersModel(facts), [facts]);
-  const missing = missingCellCount(experiment.parameterSpace, [...runs]);
+  const [query, setQuery] = useState("");
+  const [spreads, setSpreads] = useState<readonly ParameterSpread[]>([]);
+  const [sort, setSort] = useState<ParameterSort>("failing");
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
 
-  if (facts.length === 0) {
-    return (
-      <div className={layout.page}>
-        <EmptyState title="No runs, so no parameters yet" density="compact" />
-      </div>
-    );
-  }
-
-  const row = (entry: ParameterRow, identifier = false): JSX.Element => (
-    <div key={entry.key} className={styles.row}>
-      <span className={styles.key}>{entry.key}</span>
-      {entry.varies && !identifier ? <span className={styles.varies}>varies</span> : <span />}
-      {entry.summary ? (
-        <span className={styles.summary}>
-          {entry.summary}
-          {entry.shared ? (
-            <Link as="button" onClick={() => onFilterRuns(`${entry.key}:${entry.shared?.raw}`)}>
-              {entry.shared.raw} is set on {entry.shared.count} runs
-            </Link>
-          ) : null}
-        </span>
-      ) : entry.varies ? (
-        <span className={styles.tags}>
-          {entry.tags.map((tag) => (
-            <span key={tag.raw} className={styles.tag}>
-              <span className={layout.mono}>{tag.text}</span>
-              <span className={layout.caption}>{tag.count}</span>
-              <StatusCounts segments={tag.statuses} />
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className={styles.value}>{entry.tags[0]?.text}</span>
-      )}
-      <span className={layout.caption}>{entry.scope}</span>
-      {entry.varies && !identifier ? (
-        <Link as="button" className={styles.link} onClick={() => onGroupRuns(entry.key)}>
-          Group Runs by {entry.key}
-        </Link>
-      ) : (
-        <span />
-      )}
-    </div>
+  const members = useMemo(() => parameterRuns(facts), [facts]);
+  const keys = useMemo(() => parameterKeys(members), [members]);
+  const needle = query.trim().toLowerCase();
+  const groups = useMemo(
+    () =>
+      parameterGroups(
+        keys.filter(
+          (entry) =>
+            (!needle || entry.key.toLowerCase().includes(needle)) &&
+            (spreads.length === 0 || spreads.includes(entry.spread)),
+        ),
+        sort,
+      ),
+    [keys, needle, spreads, sort],
   );
+  // The groups on the first screen start open; a filter opens what it finds.
+  const openAtFirst = useMemo(() => {
+    let listed = 0;
+    return new Set(
+      groups.flatMap((group) => {
+        listed += group.keys.length;
+        return needle || listed <= MAX_OPEN_KEYS ? [group.head] : [];
+      }),
+    );
+  }, [groups, needle]);
+  const isOpen = (head: string): boolean => openAtFirst.has(head) !== toggled.has(head);
+  const missing = missingCellCount(experiment.parameterSpace, [...runs]);
+  const entry = keys.find(({ key }) => key === selected);
+
+  if (keys.length === 0) return <EmptyState title="No run sets a parameter" density="compact" />;
+
+  const exportRows = (): void =>
+    downloadCsv(`${experiment.name} parameters`, [
+      ["Parameter", "Value", "Runs", "Failed"],
+      ...groups.flatMap((group) =>
+        group.keys.flatMap((item) =>
+          item.values.map((value) => [
+            item.key,
+            value.text,
+            value.runs.length,
+            value.runs.filter((run) => run.status === "failed").length,
+          ]),
+        ),
+      ),
+    ]);
 
   return (
-    <div className={layout.page}>
-      <div className={layout.stack}>
-        <section className={layout.section} aria-label="Parameters">
-          <h2 className={layout.heading}>
-            Parameters
-            <span className={layout.caption}>
-              {model.parameters.length}, set on more than one run
-            </span>
-          </h2>
-          <div className={layout.list}>{model.parameters.map((entry) => row(entry))}</div>
-        </section>
-        {model.identifiers.length > 0 ? (
-          <section className={layout.section} aria-label="Identifier">
-            <h2 className={layout.heading}>
-              Identifier
-              <span className={layout.caption}>unique to each run, so not compared</span>
-            </h2>
-            <div className={layout.list}>{model.identifiers.map((entry) => row(entry, true))}</div>
-          </section>
-        ) : null}
-        {model.single.length > 0 ? (
-          <section className={layout.section} aria-label="Set on one run">
-            <h2 className={layout.heading}>
-              Set on one run
-              <span className={layout.caption}>{model.single.length}</span>
-            </h2>
-            <div className={layout.list}>
-              {model.single.map((entry) => (
-                <div key={entry.key} className={styles.oneRow}>
-                  <span className={styles.key}>{entry.key}</span>
-                  <span className={styles.value}>{entry.text}</span>
-                  <span className={mergeClasses(styles.link, layout.label)}>
-                    <Link as="button" onClick={() => onOpenRun(entry.run.id)}>
-                      {entry.run.label}
-                    </Link>{" "}
-                    {entry.run.jobId ? <span className={layout.job}>{entry.run.jobId}</span> : null}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
-        {missing > 0 ? (
-          <div>
-            <Button onClick={onSweep}>Sweep the {missing} not run…</Button>
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <View>
+      <ViewBar
+        label="Parameters"
+        end={
+          <>
+            {missing > 0 && (
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<GridDotsRegular />}
+                disabled={Boolean(writeDeniedReason)}
+                title={writeDeniedReason ?? undefined}
+                onClick={onSweep}
+              >
+                Sweep the {missing} not run
+              </Button>
+            )}
+            <BarPick label="Sort by" value={sort} options={SORTS} onChange={setSort} />
+            <IconAction label="Export" icon={ArrowDownloadRegular} onClick={exportRows} />
+          </>
+        }
+      >
+        <SearchBox
+          size="small"
+          appearance="underline"
+          placeholder="Filter parameters"
+          aria-label="Filter parameters"
+          value={query}
+          onChange={(_, data) => setQuery(data.value)}
+        />
+        <BarGroup>
+          {SPREADS.map(({ spread, label }) => {
+            const count = keys.filter((item) => item.spread === spread).length;
+            const checked = spreads.includes(spread);
+            return count === 0 ? null : (
+              <ToggleButton
+                key={spread}
+                size="small"
+                appearance="subtle"
+                checked={checked}
+                onClick={() =>
+                  setSpreads(
+                    checked ? spreads.filter((item) => item !== spread) : [...spreads, spread],
+                  )
+                }
+              >
+                {`${label} ${count}`}
+              </ToggleButton>
+            );
+          })}
+        </BarGroup>
+      </ViewBar>
+      {groups.length === 0 ? (
+        <EmptyState title="No parameter matches these filters" density="compact" />
+      ) : (
+        <ParameterTable
+          groups={groups}
+          isOpen={isOpen}
+          onToggleGroup={(head) =>
+            setToggled(
+              new Set(
+                toggled.has(head)
+                  ? [...toggled].filter((item) => item !== head)
+                  : [...toggled, head],
+              ),
+            )
+          }
+          selected={selected}
+          onSelect={setSelected}
+          meaningOf={(key) => parameterMeaning(experiment.parameterSpace, key)}
+          columns={[
+            {
+              id: "values",
+              label: "Values",
+              cell: (item) => <ParameterValues values={item.values} />,
+              group: (group, open) =>
+                open ? null : <Muted>{group.keys.map((item) => item.tail).join(", ")}</Muted>,
+            },
+            {
+              id: "runs",
+              label: `Runs, of ${facts.length}`,
+              numeric: true,
+              cell: (item) => item.runs.length,
+              group: (group, open) => (open ? null : group.runCount),
+            },
+          ]}
+        />
+      )}
+      {entry && (
+        <ParameterPane
+          key={entry.key}
+          entry={entry}
+          keys={keys}
+          runs={runs}
+          parameterRuns={members}
+          onSelect={setSelected}
+          onGroupRuns={onGroupRuns}
+          onFilterRuns={onFilterRuns}
+          onOpenRun={onOpenRun}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </View>
   );
 };

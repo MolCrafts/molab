@@ -5,8 +5,6 @@ import { ContributionRegistry } from "@/lib/contribution-registry";
 import {
   buildRendererRegistryKey,
   type EntityTabContribution,
-  type ExecutionColumnContribution,
-  type ExecutionDetailContribution,
   type FilePreviewPlugin,
   type FileTypeContribution,
   type MetricReaderContribution,
@@ -23,12 +21,6 @@ const entityTabRegistry = new ContributionRegistry<EntityTabContribution>(
 );
 const fileTypeRegistry = new ContributionRegistry<FileTypeContribution>("File type contribution");
 const runViewRegistry = new ContributionRegistry<RunViewContribution>("Run view contribution");
-const executionColumnRegistry = new ContributionRegistry<ExecutionColumnContribution>(
-  "Execution column contribution",
-);
-const executionDetailRegistry = new ContributionRegistry<ExecutionDetailContribution>(
-  "Execution detail contribution",
-);
 
 let contributionGeneration = 0;
 const contributionSubscribers = new Set<() => void>();
@@ -84,7 +76,7 @@ const stampPluginId = <T extends { pluginId?: string }>(item: T): T => {
   return { ...item, pluginId: activePluginId };
 };
 
-/** Contributions without a pluginId are always enabled (legacy / host). */
+/** Contributions without a pluginId are the host's own and always enabled. */
 const contributionEnabled = (pluginId: string | undefined): boolean => {
   if (!pluginId) {
     return true;
@@ -209,60 +201,12 @@ export const listFileTypeContributions = (
     .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
 };
 
-export const registerExecutionColumnContribution = (
-  contribution: ExecutionColumnContribution,
-): void => {
-  executionColumnRegistry.register(stampPluginId(contribution), { onDuplicate: "skip" });
-  notifyContributionChange();
-};
-
-export const unregisterExecutionColumnContribution = (contributionId: string): boolean => {
-  const removed = executionColumnRegistry.unregister(contributionId);
-  if (removed) notifyContributionChange();
-  return removed;
-};
-
-export const listExecutionColumnContributions = (
-  backend?: string | null,
-): ExecutionColumnContribution[] => {
-  return executionColumnRegistry
-    .getAll()
-    .filter((c) => contributionEnabled(c.pluginId))
-    .filter((c) => !c.backend || (backend && c.backend.toLowerCase() === backend.toLowerCase()))
-    .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
-};
-
-export const registerExecutionDetailContribution = (
-  contribution: ExecutionDetailContribution,
-): void => {
-  executionDetailRegistry.register(stampPluginId(contribution), { onDuplicate: "skip" });
-  notifyContributionChange();
-};
-
-export const unregisterExecutionDetailContribution = (contributionId: string): boolean => {
-  const removed = executionDetailRegistry.unregister(contributionId);
-  if (removed) notifyContributionChange();
-  return removed;
-};
-
-export const listExecutionDetailContributions = (
-  backend?: string | null,
-): ExecutionDetailContribution[] => {
-  return executionDetailRegistry
-    .getAll()
-    .filter((c) => contributionEnabled(c.pluginId))
-    .filter((c) => !c.backend || (backend && c.backend.toLowerCase() === backend.toLowerCase()))
-    .sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0));
-};
-
 export const resetContributionRuntimeForTests = (): void => {
   rendererRegistry.clear();
   filePreviewRegistry.clear();
   entityTabRegistry.clear();
   fileTypeRegistry.clear();
   runViewRegistry.clear();
-  executionColumnRegistry.clear();
-  executionDetailRegistry.clear();
   activePluginId = null;
   notifyContributionChange();
 };
@@ -364,8 +308,6 @@ export const describePluginContributions = (pluginId: string): string[] => {
     [owned(rendererRegistry.getAll()), "a page", "pages"],
     [owned(entityTabRegistry.getAll()), "a tab", "tabs"],
     [owned(fileTypeRegistry.getAll()), "a file type", "file types"],
-    [owned(executionColumnRegistry.getAll()), "an execution column", "execution columns"],
-    [owned(executionDetailRegistry.getAll()), "execution details", "execution details"],
     [owned(metricReaderRegistry.getAll()), "a metric reader", "metric readers"],
   ];
   return kinds.flatMap(([count, one, many]) => (count === 0 ? [] : [count === 1 ? one : many]));

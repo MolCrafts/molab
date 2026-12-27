@@ -1,40 +1,46 @@
 import { Button, Link, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
 import {
+  ArrowClockwiseRegular,
   ArrowExpandRegular,
   DismissRegular,
   OpenRegular,
-  PlayCircleRegular,
+  PlayRegular,
+  StopFilled,
 } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQueryClient } from "@tanstack/react-query";
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { usePermissions } from "@/app/auth";
 import { EntityPage } from "@/app/components/entity";
-import { Breadcrumb } from "@/app/entities/Breadcrumb";
 import { buildTrail } from "@/app/entities/breadcrumbTrail";
 import { experimentPath } from "@/app/entities/paths";
 import { ResumeDialog } from "@/app/renderers/run/ResumeDialog";
 import { AttemptPicker } from "@/app/renderers/run/RunAttemptList";
 import { RunAttempts } from "@/app/renderers/run/RunAttempts";
-import { type FilesFocus, RunFiles, useFilesCount } from "@/app/renderers/run/RunFiles";
+import { type FilesFocus, RunFiles } from "@/app/renderers/run/RunFiles";
 import { RunMetrics } from "@/app/renderers/run/RunMetrics";
 import { RunOverview } from "@/app/renderers/run/RunOverview";
 import { RunParams } from "@/app/renderers/run/RunParams";
+import { RunPluginView } from "@/app/renderers/run/RunPluginView";
+import { RunWorkflow } from "@/app/renderers/run/RunWorkflow";
 import { metricFacts, rerunNote } from "@/app/renderers/run/runOps";
 import { runTabOf } from "@/app/renderers/run/runTabs";
 import { useAttemptMetrics } from "@/app/renderers/run/useAttemptMetrics";
 import { type RunRendererProps, useRunViewer } from "@/app/renderers/useRunViewer";
 import { RunEditorActions } from "@/app/runs/RunEditorActions";
+import { canCancel, canResume } from "@/app/runs/runLifecycle";
 import { runLabel } from "@/app/runs/runTitle";
 import { confirmAndStopExecution } from "@/app/runs/stopExecution";
 import { SETTINGS_ROOT } from "@/app/settings/settingsModel";
 import { attemptStatus } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { CompactRun } from "@/components/run/RunOutputView";
-import { StatusIcon } from "@/components/workbench/StatusBadge";
-import { listRunViewContributions } from "@/lib/contribution-runtime";
+import { AttemptControl, CompactRun } from "@/components/run/RunOutputView";
+import { StatusBadge, StatusIcon } from "@/components/workbench/StatusBadge";
+import { listRunViewContributions, useContributionGeneration } from "@/lib/contribution-runtime";
 import { embedded, workbenchUrl } from "@/lib/mount";
+import { usePluginPreferencesGeneration } from "@/lib/plugin-preferences";
 import { ui } from "@/lib/ui-tokens";
 import { knowledgeKeys } from "@/plugins/knowledge/queries";
 
@@ -173,17 +179,6 @@ export const RunViewer = (props: RunRendererProps): JSX.Element => {
   );
 };
 
-/** The scheduler view (Molq) an attempt row offers, when one is contributed. */
-const SCHEDULER_VIEW = "molq";
-
-/** The attempt went to a scheduler (Slurm, PBS…), not the local runner. */
-const onScheduler = (attempt: ExecutionRecordSummary): boolean => {
-  const { kind, target, backend, scheduler } = attempt.executor as Record<string, unknown>;
-  return [kind, target, backend, scheduler].some(
-    (value) => typeof value === "string" && value !== "" && value !== "local",
-  );
-};
-
 function RunPage(props: RunRendererProps & { compact: boolean }) {
   const { compact } = props;
   const {
@@ -191,11 +186,9 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
     experiment,
     activeTab,
     setActiveTab,
-    outputs,
     selectedExecutionId,
     setSelectedExecutionId,
     logLine,
-    attemptCount,
     setSelection,
   } = useRunViewer(props);
   useEffect(() => {
@@ -205,6 +198,8 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
         window.location.origin,
       );
   }, [run, experiment]);
+  const { writeDeniedReason } = usePermissions();
+  const canWrite = !writeDeniedReason;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -212,7 +207,7 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
   // `?new=resume` (a Preview's Resume) opens Resume; `?new=initial` opens New attempt.
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get("new");
-  const createRequest = mode === "initial" ? ({ mode } as const) : null;
+  const createRequest = mode === "initial" || mode === "rerun" ? ({ mode } as const) : null;
   const [resuming, setResuming] = useState(false);
   const clearCreateRequest = useCallback(() => {
     setSearchParams(
@@ -229,12 +224,16 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
     clearCreateRequest();
     setResuming(true);
   }, [mode, clearCreateRequest]);
-  const startRun = () =>
+  const create = (next: "initial" | "rerun") =>
     setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.set("new", "initial");
-      return next;
+      const params = new URLSearchParams(previous);
+      params.set("new", next);
+      return params;
     });
+  const startRun = () => create("initial");
+  useContributionGeneration();
+  usePluginPreferencesGeneration();
+  const contributed = listRunViewContributions();
 
   const history = run?.executionHistory ?? [];
   const attempt = history.find((item) => item.executionId === selectedExecutionId) ?? null;
@@ -243,11 +242,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
     run ? attempt : null,
   );
   const facts = useMemo(() => metricFacts(metrics.data?.records), [metrics.data]);
-  const filesCount = useFilesCount(
-    run ?? { projectId: "", experimentId: "", id: "" },
-    run ? attempt : null,
-    outputs?.assets?.length ?? 0,
-  );
   // Where Files opens: the URL's attempt and log line, or an Open log / plugin action.
   const [focus, setFocus] = useState<FilesFocus | null>(null);
   const urlFocus = useMemo(
@@ -280,16 +274,20 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
   };
   const openLog = (executionId: string): void => {
     setFocus({ executionId, path: null });
+    openView("files", { attemptId: executionId });
+  };
+  const openFile = (path: string): void => {
+    if (selectedExecutionId) setFocus({ executionId: selectedExecutionId, path });
     openView("files");
   };
   const cancel = (execution: ExecutionRecordSummary): void =>
     void confirmAndStopExecution({ run, execution, confirm, onStopped: props.onRefresh });
   const openRun = (runId: string): void => setSelection({ objectType: "run", objectId: runId });
-  const scheduler = listRunViewContributions().find((item) => item.id === SCHEDULER_VIEW) ?? null;
   const rerun = run.supersededBy
     ? (props.snapshot.runs.find((candidate) => candidate.id === run.supersededBy?.runId) ?? null)
     : null;
-  const key = attemptStatus(attempt);
+  const latest = history.at(-1) ?? null;
+  const key = attemptStatus(latest);
 
   const picker = (
     <AttemptPicker
@@ -298,7 +296,25 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
       onSelect={setSelectedExecutionId}
     />
   );
-  const shownTab = runTabOf(activeTab);
+  const shownTab = runTabOf(activeTab, contributed);
+  const status = latest?.status ?? "";
+  const primary = !latest ? (
+    <Button appearance="primary" disabled={!canWrite} onClick={startRun}>
+      Start run
+    </Button>
+  ) : canCancel(status) ? (
+    <Button icon={<StopFilled />} disabled={!canWrite} onClick={() => cancel(latest)}>
+      Cancel
+    </Button>
+  ) : canResume(status) ? (
+    <Button icon={<PlayRegular />} disabled={!canWrite} onClick={() => setResuming(true)}>
+      Resume
+    </Button>
+  ) : (
+    <Button icon={<ArrowClockwiseRegular />} disabled={!canWrite} onClick={() => create("rerun")}>
+      Rerun
+    </Button>
+  );
   const tabs = [
     {
       value: "overview",
@@ -308,11 +324,10 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
           run={run}
           attempt={attempt}
           runs={props.snapshot.runs}
-          onOpenTab={(tab) => openView(tab)}
+          onOpenAttempt={setSelectedExecutionId}
+          onOpenAttempts={() => openView("attempts")}
           onOpenLog={openLog}
           onOpenRun={openRun}
-          onCancel={cancel}
-          onResume={() => setResuming(true)}
           onStart={startRun}
           onChanged={props.onRefresh}
         />
@@ -323,10 +338,24 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
       label: "Metrics",
       content: (
         <RunMetrics
+          writeDeniedReason={writeDeniedReason}
           run={run}
           attempt={attempt}
           onAddReader={() => navigate(`${SETTINGS_ROOT}/ui-plugins`)}
           onOpenFiles={() => openView("files")}
+        />
+      ),
+    },
+    {
+      value: "workflow",
+      label: "Workflow",
+      content: (
+        <RunWorkflow
+          run={run}
+          attempt={attempt}
+          snapshot={props.snapshot}
+          onSelectAttempt={setSelectedExecutionId}
+          onOpenTab={openView}
         />
       ),
     },
@@ -340,18 +369,20 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
           assets={props.snapshot.assets}
           onOpenRun={openRun}
           onOpenAsset={(assetId) => setSelection({ objectType: "asset", objectId: assetId })}
+          writeDeniedReason={writeDeniedReason}
+          onChanged={props.onRefresh}
         />
       ),
     },
     {
       value: "files",
       label: "Files",
-      count: filesCount,
       content: (
         <RunFiles
           run={run}
           attempt={attempt}
           focus={focus ?? urlFocus}
+          onOpenTab={openView}
           onReveal={(path) =>
             setSelection({
               objectType: "workspace-file",
@@ -366,39 +397,34 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
     {
       value: "attempts",
       label: "Attempts",
-      count: attemptCount,
       content: (
         <RunAttempts
           run={run}
-          onResume={() => setResuming(true)}
-          onCancel={cancel}
+          attempt={attempt}
           onStart={startRun}
+          onOpenTab={openView}
           onOpenLog={openLog}
-          actionsOf={
-            scheduler
-              ? (row) =>
-                  onScheduler(row)
-                    ? [
-                        {
-                          label: "Scheduler job",
-                          onClick: () => {
-                            setFocus({ executionId: row.executionId, view: SCHEDULER_VIEW });
-                            openView("files");
-                          },
-                        },
-                      ]
-                    : []
-              : undefined
-          }
         />
       ),
     },
+    ...contributed.map((contribution) => ({
+      value: contribution.id,
+      label: contribution.label,
+      content: (
+        <RunPluginView
+          run={run}
+          attempt={attempt}
+          contribution={contribution}
+          onOpenFile={openFile}
+        />
+      ),
+    })),
   ];
 
   return (
-    <>
+    <AttemptControl.Provider value={compact ? null : picker}>
       <EntityPage
-        afterTitle={
+        header={
           compact ? (
             <CompactHeader
               run={run}
@@ -406,12 +432,12 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
               experiment={experiment?.name}
               picker={picker}
             />
-          ) : embedded ? (
-            <Breadcrumb items={buildTrail(props.selection, "projects", props.snapshot)} />
-          ) : null
+          ) : undefined
         }
-        icon={PlayCircleRegular}
         title={runLabel(run)}
+        trail={buildTrail(props.selection, "projects", props.snapshot).slice(0, -1)}
+        status={<StatusBadge status={key} />}
+        primary={embedded ? undefined : primary}
         actions={
           !embedded && (
             <RunEditorActions
@@ -439,7 +465,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
           openView(value);
         }}
         tabs={tabs}
-        tabsTrailing={compact ? undefined : picker}
       />
       {attempt ? (
         <ResumeDialog
@@ -458,6 +483,6 @@ function RunPage(props: RunRendererProps & { compact: boolean }) {
         />
       ) : null}
       {confirmDialog}
-    </>
+    </AttemptControl.Provider>
   );
 }

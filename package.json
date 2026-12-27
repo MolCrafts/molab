@@ -14,7 +14,7 @@
     "dev:api": "npm run dev:api -w molab-web --",
     "dev:vsc-ext": "npm run dev -w molab-workflow-preview --",
     "build:web": "npm run build -w molab-web --",
-    "build:molwasm": "npm run build:molwasm -w molab-web --",
+    "build:molwasm": "npm --prefix ../molvis run build:molwasm",
     "build:rsdoctor": "npm run build:rsdoctor -w molab-web --",
     "build:vsc-ext": "npm run build -w molab-workflow-preview --",
     "build": "npm run build:web && npm run build:vsc-ext",
@@ -39,9 +39,6 @@
     "@rsbuild/core": "^2.3.10"
   },
   "packageManager": "npm@12.2.3",
-  "overrides": {
-    "@molcrafts/molwasm": "^0.20.0"
-  },
   "allowScripts": {
     "esbuild@0.28.2": true,
     "msw@2.15.0": true

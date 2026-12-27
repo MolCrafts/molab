@@ -20,6 +20,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type JSX, useState } from "react";
 import { knowledgeApi } from "@/api";
+import { KNOWLEDGE_MAP_VIEW } from "@/app/entities/paths";
 import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererSnapshot } from "@/app/types";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -172,9 +173,8 @@ export const DocActions = ({
               nav.setSelection({
                 objectType: "project",
                 objectId: project.id,
-                pluginView: "relations",
-                pluginExplorer: "knowledge",
-                pluginFocus: relPath,
+                projectView: KNOWLEDGE_MAP_VIEW,
+                focus: relPath,
               })
             }
             appearance="subtle"

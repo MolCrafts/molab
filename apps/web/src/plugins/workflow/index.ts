@@ -12,7 +12,6 @@ import "./side-effects";
 export { FlowgramCanvas, type FlowgramCanvasProps } from "./flowgram-canvas";
 export {
   buildFlowgramDocument,
-  buildWorkflowDocument,
   type FlowgramDocument,
   parseTaskGraphIr,
 } from "./flowgram-document";

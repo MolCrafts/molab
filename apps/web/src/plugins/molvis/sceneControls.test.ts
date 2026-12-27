@@ -1,13 +1,7 @@
 import type { Molvis } from "@molcrafts/molvis-stage";
 import { describe, expect, it } from "@rstest/core";
 
-import {
-  applyAxes,
-  applyPipelineStyle,
-  applyProjection,
-  atomColumns,
-  COLOUR_BY_ENTRY,
-} from "./sceneControls";
+import { applyAxes, applyPipelineStyle, atomColumns, COLOUR_BY_ENTRY } from "./sceneControls";
 
 interface Fake {
   app: Molvis;
@@ -133,19 +127,6 @@ describe("applyPipelineStyle", () => {
     await applyPipelineStyle(fake.app, core, style);
     expect(fake.calls).toEqual([]);
     expect(atomColumns(fake.app)).toEqual([]);
-  });
-});
-
-describe("applyProjection", () => {
-  it("frames orthographic like the perspective view and clears it again", () => {
-    const fake = fakeApp(null);
-    applyProjection(fake.app, "orthographic");
-    expect(fake.world.perspective).toBe(false);
-    expect(fake.camera.orthoTop).toBeCloseTo(10);
-    expect(fake.camera.orthoRight).toBeCloseTo(20);
-    applyProjection(fake.app, "perspective");
-    expect(fake.world.perspective).toBe(true);
-    expect(fake.camera.orthoTop).toBeNull();
   });
 });
 

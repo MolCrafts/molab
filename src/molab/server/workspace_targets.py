@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from molab.atomicio import atomic_write_json
 from molab.paths import user_dir
-from molab.workspace.base import atomic_write_json
 from molab.workspace.fs import FileSystem
 
 if TYPE_CHECKING:  # pragma: no cover - typing only

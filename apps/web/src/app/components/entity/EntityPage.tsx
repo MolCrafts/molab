@@ -1,40 +1,12 @@
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { WorkspaceDocumentActions } from "@molcrafts/ui/workspace";
-import type { ComponentType, JSX, ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
 import { workbenchLayout } from "@/app/layout/workbenchLayoutStyles";
+import type { BreadcrumbItem } from "@/app/types";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { ui } from "@/lib/ui-tokens";
 import { EntityTabBar, EntityTabContent, type EntityTabItem, EntityTabs } from "./EntityTabs";
 
 const useLayoutStyles = makeStyles({
-  dl: {
-    display: "grid",
-    columnGap: tokens.spacingHorizontalXXL,
-    rowGap: tokens.spacingVerticalM,
-    [ui.media.medium]: {
-      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    },
-  },
-  column: {
-    display: "flex",
-    minWidth: "0",
-    flexDirection: "column",
-  },
-  dt: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  dd: {
-    marginTop: tokens.spacingVerticalXS,
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase400,
-    lineHeight: tokens.lineHeightBase400,
-    color: tokens.colorNeutralForeground1,
-  },
   propertyListDl: {
     ...workbenchLayout.propertyGrid,
     columnGap: tokens.spacingHorizontalXXL,
@@ -74,20 +46,6 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
     backgroundColor: tokens.colorNeutralBackground1,
   },
-  row: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalL,
-    rowGap: tokens.spacingVerticalXS,
-    paddingInline: tokens.spacingHorizontalXXL,
-    paddingBlock: tokens.spacingVerticalXS,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontVariantNumeric: "tabular-nums",
-    color: tokens.colorNeutralForeground2,
-  },
   entityPageColumn2: {
     display: "flex",
     minHeight: "0",
@@ -96,59 +54,6 @@ const useLayoutStyles = makeStyles({
     overflow: "hidden",
   },
 });
-
-interface EntityHeaderProps {
-  icon: ComponentType<{ className?: string }>;
-  title: string;
-  /** Hover tooltip on the title, e.g. the untruncated source text. */
-  titleTooltip?: string;
-  /** Sits immediately after the title (tags, a badge). */
-  afterTitle?: ReactNode;
-  /** Primary / secondary controls — prefer one primary icon + a More menu. */
-  actions?: ReactNode;
-}
-
-export const EntityHeader = ({
-  icon: Icon,
-  title,
-  titleTooltip,
-  afterTitle,
-  actions,
-}: EntityHeaderProps): JSX.Element => {
-  return (
-    <PageHeader
-      icon={Icon}
-      title={title}
-      titleTooltip={titleTooltip}
-      afterTitle={afterTitle}
-      actions={actions}
-    />
-  );
-};
-
-interface KeyValueItem {
-  label: string;
-  value: ReactNode;
-}
-
-interface KeyValueGridProps {
-  items: KeyValueItem[];
-}
-
-export const KeyValueGrid = ({ items }: KeyValueGridProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  return (
-    <dl className={layoutStyles.dl}>
-      {items.map((item) => (
-        <div key={item.label} className={layoutStyles.column}>
-          <dt className={layoutStyles.dt}>{item.label}</dt>
-          <dd className={layoutStyles.dd}>{item.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-};
 
 export interface PropertyEntry {
   label: string;
@@ -205,74 +110,60 @@ export interface EntityPageTab extends EntityTabItem {
 }
 
 interface EntityPageProps {
-  /** Right end of the view row (the run's attempt, L14). */
-  tabsTrailing?: ReactNode;
-  // Header — forwarded verbatim to :class:`EntityHeader`.
-  icon: ComponentType<{ className?: string }>;
   title: string;
+  /** Hover text and region name when the title is shortened. */
   titleTooltip?: string;
-  afterTitle?: ReactNode;
+  /** Where the page sits: the ancestors, before the title. */
+  trail?: readonly BreadcrumbItem[];
+  /** After the title: the entity's status. */
+  status?: ReactNode;
+  /** The page's one main action, at the right of the title. */
+  primary?: ReactNode;
+  /** The editor tab row's actions (a More menu). */
   actions?: ReactNode;
-  /** Facts under the title. One home for counts that used to be a subtitle sentence. */
-  meta?: ReactNode;
-
-  // Tabs — controlled (pass ``activeTab`` + ``onActiveTabChange``) or
-  // uncontrolled (pass ``defaultTab``). Omit ``tabs`` entirely for a
-  // header-only page (``children`` then renders directly under the header).
+  /** Another header in place of the title row (a narrow host). */
+  header?: ReactNode;
   tabs?: EntityPageTab[];
   activeTab?: string;
-  defaultTab?: string;
   onActiveTabChange?: (value: string) => void;
-
   /** Body rendered when ``tabs`` is omitted. */
   children?: ReactNode;
-  /**
-   * No title row: the breadcrumb already names the page (workspace pages such
-   * as Runs). The title still names the region for assistive technology.
-   */
-  headerless?: boolean;
 }
 
+/** The one template of an entity page: title row, views, the active view. */
 export const EntityPage = ({
-  icon,
   title,
   titleTooltip,
-  afterTitle,
+  trail,
+  status,
+  primary,
   actions,
-  meta,
+  header,
   tabs,
   activeTab,
-  defaultTab,
   onActiveTabChange,
-  tabsTrailing,
   children,
-  headerless = false,
 }: EntityPageProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
-
-  // One heading for the page. Actions stay on the editor tab row.
   return (
     <section aria-label={titleTooltip ?? title} className={layoutStyles.entityPageColumn}>
       <WorkspaceDocumentActions>{actions}</WorkspaceDocumentActions>
-      {tabs?.length || headerless ? (
-        afterTitle
-      ) : (
-        <EntityHeader
-          icon={icon}
+      {header ?? (
+        <PageHeader
           title={title}
           titleTooltip={titleTooltip}
-          afterTitle={afterTitle}
+          trail={trail}
+          status={status}
+          primary={primary}
         />
       )}
-      {meta ? <div className={layoutStyles.row}>{meta}</div> : null}
-
       {tabs && tabs.length > 0 ? (
         <EntityTabs
           value={activeTab}
-          defaultValue={defaultTab ?? tabs[0]?.value}
+          defaultValue={tabs[0]?.value}
           onValueChange={onActiveTabChange}
         >
-          <EntityTabBar trailing={tabsTrailing} tabs={tabs} />
+          <EntityTabBar tabs={tabs} />
           {tabs.map((tab) => (
             <EntityTabContent key={tab.value} value={tab.value}>
               {tab.content}

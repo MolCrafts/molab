@@ -17,7 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import molab.paths
 from molab.ids import compute_definition_hash
-from molab.server.dependencies import set_served_workspaces, set_workspace_path_override
+from molab.server.deps import set_served_workspaces, set_workspace_path_override
 from molab.server.sharing import create_sharing_app
 from molab.server.sharing_worker import create_managed_app
 from molab.sharing.models import PublicationSelection

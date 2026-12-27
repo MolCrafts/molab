@@ -23,9 +23,11 @@ import { ErrorBar } from "@molcrafts/ui/react-error";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useMemo, useState } from "react";
 import { runsApi } from "@/api";
+import { apiErrorMessage } from "@/api/errors";
 import type { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
-import { TargetsService } from "@/api/generated/services/TargetsService";
 import { attemptTarget, clockOf } from "@/app/renderers/run/runStory";
+import { JobFields } from "@/app/runs/JobFields";
+import { type ResourceOptions, startingOptions, submittedJob } from "@/app/runs/jobOptions";
 import {
   bypassCacheFor,
   canCancel,
@@ -34,6 +36,7 @@ import {
   isTerminalStatus,
 } from "@/app/runs/runLifecycle";
 import { executionJournalQueryOptions } from "@/app/state/entityQueries";
+import { targetsQueryOptions, useJobTarget } from "@/app/state/targets";
 import { normalizeStatus, statusWord } from "@/app/status/vocabulary";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { handleDialogFormKey } from "@/components/dialog/dialogKeys";
@@ -116,12 +119,6 @@ export interface NewAttemptRequest {
   mode: ExecutionModeValue;
   bypassCache?: boolean;
 }
-
-export const targetsQueryOptions = () => ({
-  queryKey: ["targets", "list"] as const,
-  queryFn: async () => (await TargetsService.listTargetsEndpoint()).targets,
-  staleTime: 60_000,
-});
 
 const MODE_LABEL: Record<ExecutionModeValue, string> = {
   initial: "Start",
@@ -215,7 +212,8 @@ export function NewAttemptDialog({
 
   const targets = useQuery({ ...targetsQueryOptions(), enabled: open });
   const targetNames = (targets.data ?? []).map((target) => target.name);
-  const baseTarget = attemptTarget(base ?? undefined);
+  // Where it last ran, else where the run was made for.
+  const baseTarget = attemptTarget(base ?? undefined) ?? run.target ?? null;
   const target =
     targetChosen ??
     (baseTarget && targetNames.includes(baseTarget)
@@ -223,6 +221,9 @@ export function NewAttemptDialog({
       : targetNames.includes("local")
         ? "local"
         : (targetNames[0] ?? "local"));
+  const { target: jobTarget, takesResources } = useJobTarget(target, open);
+  const [optionsChosen, setOptionsChosen] = useState<ResourceOptions | null>(null);
+  const jobOptions = optionsChosen ?? startingOptions(jobTarget, base);
 
   const journal = useQuery({
     ...executionJournalQueryOptions(
@@ -246,6 +247,7 @@ export function NewAttemptDialog({
     setChosen(null);
     setBypassChosen(null);
     setTargetChosen(null);
+    setOptionsChosen(null);
     setError(null);
   };
 
@@ -259,12 +261,13 @@ export function NewAttemptDialog({
         ...(base ? { basedOnExecutionId: base.executionId } : {}),
         bypassCache: bypassCacheFor(mode, bypass),
         target,
+        ...submittedJob(jobTarget, takesResources, jobOptions),
       });
       onOpenChange(false);
       reset();
       onCreated({ id: execution.id, target });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(apiErrorMessage(reason, "The server refused."));
     } finally {
       setBusy(false);
     }
@@ -340,6 +343,7 @@ export function NewAttemptDialog({
                         if (!value) return;
                         setBaseId(value);
                         setChosen(null);
+                        setOptionsChosen(null);
                       }}
                     >
                       {finished.map((execution) => (
@@ -373,7 +377,11 @@ export function NewAttemptDialog({
                     appearance="underline"
                     value={target}
                     id="attempt-target"
-                    onChange={(_, { value }) => value && setTargetChosen(value)}
+                    onChange={(_, { value }) => {
+                      if (!value) return;
+                      setTargetChosen(value);
+                      setOptionsChosen(null);
+                    }}
                   >
                     {targetNames.length === 0 ? <option value="local">local</option> : null}
                     {targetNames.map((name) => (
@@ -383,6 +391,9 @@ export function NewAttemptDialog({
                     ))}
                   </Select>
                 </div>
+                {takesResources ? (
+                  <JobFields value={jobOptions} disabled={busy} onChange={setOptionsChosen} />
+                ) : null}
                 <div className={layoutStyles.row}>
                   <Checkbox
                     id="attempt-bypass-cache"

@@ -25,10 +25,13 @@ import { ErrorCircle16Filled, InfoRegular } from "@fluentui/react-icons";
 import { useMutation } from "@tanstack/react-query";
 import { type JSX, useState } from "react";
 import { runsApi } from "@/api";
-import { ApiError } from "@/api/generated";
+import { apiErrorMessage } from "@/api/errors";
 import { ExecutionAttemptCreateRequest } from "@/api/generated/models/ExecutionAttemptCreateRequest";
 import { attemptTarget } from "@/app/renderers/run/runStory";
+import { JobFields } from "@/app/runs/JobFields";
+import { type ResourceOptions, startingOptions, submittedJob } from "@/app/runs/jobOptions";
 import { runLabel } from "@/app/runs/runTitle";
+import { useJobTarget } from "@/app/state/targets";
 import type { ExecutionRecordSummary, RunSummary } from "@/app/types";
 import { buildRunLabel, formatStep } from "@/lib/format";
 import { attemptHost, type MetricFacts, stepLimit } from "./runOps";
@@ -112,15 +115,6 @@ export interface ResumeDialogProps {
   onSubmitted: (executionId: string) => void;
 }
 
-/** What the server said when it refused: its detail (sbatch's words), else the error. */
-const schedulerMessage = (error: unknown): string => {
-  if (error instanceof ApiError) {
-    const detail = (error.body as { detail?: unknown } | null)?.detail;
-    if (typeof detail === "string" && detail) return detail;
-  }
-  return error instanceof Error ? error.message : String(error);
-};
-
 const nextAttemptId = (history: readonly { executionId: string }[]): string =>
   `e${String(history.length + 1).padStart(2, "0")}`;
 
@@ -137,8 +131,9 @@ export const ResumeDialog = ({
   const styles = useStyles();
   const [message, setMessage] = useState(false);
   const target = attemptTarget(base) ?? "local";
-  // A scheduler is named as one ("Slurm"); the local runner is a target.
-  const scheduler = /slurm/i.test(target) ? "Slurm" : /pbs|torque/i.test(target) ? "PBS" : null;
+  const { target: jobTarget, takesResources } = useJobTarget(target, open);
+  const [chosen, setChosen] = useState<ResourceOptions | null>(null);
+  const jobOptions = chosen ?? startingOptions(jobTarget, base);
   const next = nextAttemptId(run.executionHistory);
   const checkpoint = facts.lastEvalStep ?? facts.lastStep;
   const limit = stepLimit(run.parameters);
@@ -150,6 +145,7 @@ export const ResumeDialog = ({
         mode: ExecutionAttemptCreateRequest.mode.RESUME,
         basedOnExecutionId: base.executionId,
         target,
+        ...submittedJob(jobTarget, takesResources, jobOptions),
       }),
     onSuccess: (execution) => {
       onOpenChange(false);
@@ -161,7 +157,7 @@ export const ResumeDialog = ({
     checkpoint !== null
       ? `${verb} from step ${formatStep(checkpoint)}?`
       : `${verb} ${base.executionId}?`;
-  const failure = submit.error ? schedulerMessage(submit.error) : null;
+  const failure = submit.error ? apiErrorMessage(submit.error, "The server refused.") : null;
 
   return (
     <Dialog
@@ -172,6 +168,7 @@ export const ResumeDialog = ({
         if (!data.open) {
           submit.reset();
           setMessage(false);
+          setChosen(null);
         }
         onOpenChange(data.open);
       }}
@@ -197,11 +194,12 @@ export const ResumeDialog = ({
                 that checkpoint{limit ? ` to step ${formatStep(limit.step)}` : ""} with the same
                 parameters
               </dd>
-              <dt className={styles.term}>{scheduler ? "Scheduler" : "Target"}</dt>
-              <dd className={styles.detail}>
-                {scheduler ?? target}, same resources as {base.executionId}
-              </dd>
+              <dt className={styles.term}>Target</dt>
+              <dd className={styles.detail}>{target}</dd>
             </dl>
+            {takesResources ? (
+              <JobFields value={jobOptions} disabled={submit.isPending} onChange={setChosen} />
+            ) : null}
             {rerunNote ? (
               <p className={styles.note}>
                 <InfoRegular aria-hidden className={styles.noteIcon} />
@@ -211,7 +209,7 @@ export const ResumeDialog = ({
             {submit.isPending ? (
               <p className={styles.submitting} role="status">
                 <Spinner size="extra-tiny" />
-                {scheduler ? `Submitting to ${scheduler}…` : `Submitting to ${target}…`}
+                Submitting to {target}…
               </p>
             ) : null}
             {failure ? (
@@ -219,14 +217,12 @@ export const ResumeDialog = ({
                 <ErrorCircle16Filled aria-hidden color={tokens.colorStatusDangerForeground1} />
                 <span className={styles.failedTitle}>Not submitted</span>
                 <p className={styles.failedText}>
-                  {scheduler
-                    ? `${scheduler} did not accept the job`
-                    : `${target} did not accept the attempt`}
-                  . Nothing was submitted and {base.executionId} is unchanged.
+                  {target} did not accept the attempt. Nothing was submitted and {base.executionId}{" "}
+                  is unchanged.
                 </p>
                 {message ? <pre className={styles.message}>{failure}</pre> : null}
                 <Link className={styles.link} onClick={() => setMessage((shown) => !shown)}>
-                  {message ? "Hide scheduler message" : "Show scheduler message"}
+                  {message ? "Hide message" : "Show message"}
                 </Link>
               </div>
             ) : null}

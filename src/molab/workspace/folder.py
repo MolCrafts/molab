@@ -40,6 +40,7 @@ from .fs import DirEntry, FileSystem, PathArg
 from .fs_local import LocalFS
 from .models import FolderMetadata
 from .naming import SCRATCH_CONTAINER
+from .targets import LOCAL_TARGET_NAME
 from .timestamps import utc_now
 
 if TYPE_CHECKING:
@@ -174,18 +175,14 @@ def _registered_targets(node: object) -> tuple[object, ...]:
 
 
 def _validate_target_registered(workspace: object, target: str | None) -> None:
-    """Reject a *target* that is not in the workspace's compute-target registry.
+    """Reject a *target* the workspace's compute-target registry does not name.
 
-    No-op when *target* is ``None`` or the registry is empty (a registry-less
-    workspace keeps accepting free-form target strings — back-compat). Once a
-    workspace registers any target, references must name a registered one
-    (models.py: ``RunMetadata.target`` is "validated against
-    WorkspaceMetadata.targets at write time").
+    ``None`` and the built-in ``local`` need no registration.
     """
-    if target is None:
+    if target is None or target == LOCAL_TARGET_NAME:
         return
     registered = _registered_targets(workspace)
-    if registered and not any(getattr(t, "name", None) == target for t in registered):
+    if not any(getattr(t, "name", None) == target for t in registered):
         names = sorted(str(getattr(t, "name", "?")) for t in registered)
         raise ValueError(
             f"unknown compute target {target!r}: not in the workspace target "

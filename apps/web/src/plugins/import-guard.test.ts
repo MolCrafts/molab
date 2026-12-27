@@ -56,7 +56,6 @@ describe("vendor firewall", () => {
     expect(SHELL_SCAN_SEGMENTS).toEqual(["app", "components/ui", "components/workbench"]);
     const hits = scanShellVendorFirewall(srcRoot);
     expect(hits.every((hit) => !hit.file.startsWith("plugins/"))).toBe(true);
-    expect(hits.every((hit) => !hit.file.startsWith("components/workflow/"))).toBe(true);
   });
 
   it("reports zero shell vendor offenders", () => {

@@ -28,9 +28,6 @@ export interface NavigationRailProps {
   account?: ReactNode;
 }
 
-/** Why the Dashboard is on the rail but cannot be opened. */
-export const DASHBOARD_UNAVAILABLE = "not available in this version";
-
 const DOCS_URL = "https://github.com/MolCrafts/molab/tree/master/docs/en";
 const ISSUES_URL = "https://github.com/MolCrafts/molab/issues";
 
@@ -66,11 +63,7 @@ const HelpMenu = (): JSX.Element => {
   );
 };
 
-/**
- * The activity bar: product section metadata on the shared icon rail. The
- * Dashboard stays on the rail but is not open during the redesign (38 % ink,
- * frames 211:6742 ff.); Help closes the foot of the rail.
- */
+/** The activity bar: product section metadata on the shared icon rail, Help at its foot. */
 export const NavigationRail = ({
   activeId,
   scopeKind,
@@ -91,12 +84,9 @@ export const NavigationRail = ({
         separatorBefore:
           contribution.placement === "secondary" && all[index - 1]?.placement !== "secondary",
         onIntent: () => prefetchNavigationView(contribution.id),
-        disabledReason: contribution.id === "dashboard" ? DASHBOARD_UNAVAILABLE : undefined,
       }))}
       activeId={activeId}
-      onSelect={(id) => {
-        if (id !== "dashboard") onSelect(id as LeftPanelView);
-      }}
+      onSelect={(id) => onSelect(id as LeftPanelView)}
       footer={footer ? { ...footer, onIntent: () => prefetchNavigationView(footer.id) } : null}
       footerSlot={account}
       tailSlot={<HelpMenu />}

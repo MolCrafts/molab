@@ -59,6 +59,36 @@ export class TargetsService {
         });
     }
     /**
+     * Update Target Endpoint
+     * Replace a registered target; jobs already submitted keep what they recorded.
+     * @param name
+     * @param requestBody
+     * @param molabSession
+     * @returns TargetResponse Successful Response
+     * @throws ApiError
+     */
+    public static updateTargetEndpoint(
+        name: string,
+        requestBody: TargetCreateRequest,
+        molabSession?: (string | null),
+    ): CancelablePromise<TargetResponse> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/api/targets/{name}',
+            path: {
+                'name': name,
+            },
+            cookies: {
+                'molab_session': molabSession,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
      * Delete Target Endpoint
      * Remove the named compute target from the workspace registry.
      * @param name

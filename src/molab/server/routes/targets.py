@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from molab.workspace import ComputeTarget, Workspace
 from molab.workspace.targets import effective_targets, to_filesystem
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..schemas import (
     TargetCreateRequest,
     TargetListResponse,
@@ -54,6 +54,26 @@ def create_target_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    return TargetResponse.from_model(target)
+
+
+@router.put("/{name}", response_model=TargetResponse)
+def update_target_endpoint(
+    name: str,
+    payload: TargetCreateRequest,
+    workspace: Workspace = Depends(get_workspace),
+) -> TargetResponse:
+    """Replace a registered target; jobs already submitted keep what they recorded."""
+    if payload.name != name:
+        raise HTTPException(status_code=422, detail="a target keeps its name")
+    try:
+        target = ComputeTarget(**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        workspace.update_target(target)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return TargetResponse.from_model(target)
 
 

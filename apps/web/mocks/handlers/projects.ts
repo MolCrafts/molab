@@ -4,7 +4,8 @@
 
 import { HttpResponse, http } from "msw";
 import type { ProjectCreateRequest } from "../../src/api/generated/models/ProjectCreateRequest";
-import type { ApiAssetResponse, ApiProjectResponse } from "../../src/app/types";
+import type { ProjectResponse } from "../../src/api/generated/models/ProjectResponse";
+import type { ApiAssetResponse } from "../../src/app/types";
 import {
   deleteProject,
   getAllProjects,
@@ -126,7 +127,7 @@ export const projectHandlers = [
     const body = (await request.json()) as ProjectCreateRequest;
 
     const id = body.name?.toLowerCase().replace(/\s+/g, "-") || `project-${Date.now()}`;
-    const newProject: ApiProjectResponse = {
+    const newProject: ProjectResponse = {
       id,
       name: body.name || "New Project",
       path: `projects/${slugify(body.name || "New Project")}`,

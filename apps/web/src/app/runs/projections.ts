@@ -93,12 +93,13 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
     definitionHash: row.definitionHash,
     experimentRevisionId: row.experimentRevisionId,
     inputs: row.inputs,
+    target: row.targetHint,
     statusSummary: row.statusSummary,
     parameters: row.parameters,
     workflowSource: null,
     workflowSnapshot: null,
-    startedAt: null,
-    finishedAt: null,
+    startedAt: runStartedAt(row),
+    finishedAt: runLatestFinishedAt(row),
     executionHistory: row.executions.map((execution) => ({
       executionId: execution.executionId,
       mode: execution.mode,
@@ -106,6 +107,7 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
       startedAt: execution.startedAt,
       finishedAt: execution.finishedAt,
       status: execution.status,
+      displayStatus: execution.displayStatus ?? null,
       basedOnExecutionId: execution.basedOnExecutionId,
       executor: {
         ...execution.backendMetadata,
@@ -116,5 +118,8 @@ export const runSummaryFromRow = (row: WorkspaceRunRow): RunSummary =>
       lastActivityAt: execution.lastActivityAt ?? null,
     })),
     errorMessage: runFailureReason(row),
+    attention: row.attention ?? null,
+    resolution: row.resolution ?? null,
+    supersededBy: row.supersededBy ?? null,
     workspaceKey: row.workspaceKey,
   }) as unknown as RunSummary;

@@ -48,6 +48,10 @@ export interface TaskNodeJson {
    * when the IR was produced without per-task source capture.
    */
   source?: string;
+  /** The attempt whose result this one reused instead of running the task. */
+  reusedFrom?: string;
+  /** The start of what the task returned, as text. */
+  outputPreview?: string;
   /** Runtime parameters (if any). */
   params?: Record<string, unknown>;
   /** Free-form per-node metadata. */
@@ -71,10 +75,33 @@ export interface EdgeJson {
   status?: string;
 }
 
+/** Tasks repeated until the `until` task leaves the loop, `maxRounds` at most. */
+export interface LoopJson {
+  until: string;
+  body: string[];
+  onExit: string;
+  maxRounds: number;
+  /** One entry per round the attempt started; empty on a definition. */
+  rounds: { status: string; startedAt?: string; finishedAt?: string }[];
+}
+
+/** A task run once per element of what `mapOver` returned. */
+export interface ParallelJson {
+  mapOver: string;
+  body: string;
+  join: string;
+  maxConcurrency: number;
+  /** How many elements the attempt runs, and how many are in each state. */
+  width: number | null;
+  elements: { status: string; count: number }[];
+}
+
 export interface TaskGraphJson {
   name?: string;
   task_configs: TaskNodeJson[];
   links: EdgeJson[];
-  targets?: string[];
+  loops?: LoopJson[];
+  parallels?: ParallelJson[];
+  entries?: string[];
   metadata?: Record<string, unknown>;
 }

@@ -103,7 +103,7 @@ def _served_kind_label(entry: object) -> str:
 
 def _local_served(resolved: Path, used_keys: set[str]) -> ServedWorkspace:
     """Build a local :class:`ServedWorkspace` for an existing-or-created dir."""
-    from molab.server.dependencies import ServedWorkspace
+    from molab.server.deps import ServedWorkspace
 
     if resolved.exists() and not resolved.is_dir():
         err_console.print(f"[red]Error:[/red] not a directory: {resolved}")
@@ -124,7 +124,7 @@ def _remote_served(
     remote_target: WorkspaceTarget,
 ) -> ServedWorkspace:
     """Build a remote :class:`ServedWorkspace` with an inline target descriptor."""
-    from molab.server.dependencies import ServedWorkspace
+    from molab.server.deps import ServedWorkspace
 
     key = _unique_key(_slug(f"remote-{name}"), used_keys)
     return ServedWorkspace(
@@ -620,7 +620,7 @@ def serve(
     With ``--tunnel``, punches a public HTTPS hole and prints the URL.
     """
     from molab.cli.workspace._serve_auth import configure_serve_auth
-    from molab.server.dependencies import (
+    from molab.server.deps import (
         set_active_workspace_descriptor,
         set_served_workspaces,
         set_workspace_path_override,

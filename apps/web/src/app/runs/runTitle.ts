@@ -97,7 +97,7 @@ export const titleOf = (run: TitledRun, varying: readonly string[]): string => {
   return parts.length > 0 ? parts.join(SEPARATOR) : run.name || run.id;
 };
 
-/** Titles for a set of runs, keyed by run id: each experiment's varying keys, in key order. */
+/** Titles for a set of runs, keyed by run id: each experiment's varying keys, in reading order. */
 export const runTitles = (runs: readonly TitledRun[]): Map<string, string> => {
   const byExperiment = new Map<string, TitledRun[]>();
   for (const run of runs) {
@@ -108,7 +108,7 @@ export const runTitles = (runs: readonly TitledRun[]): Map<string, string> => {
   for (const group of byExperiment.values()) {
     const varying = varyingParameterKeys(
       group.map((run) => ({ parameters: run.parameters ?? {} })),
-    ).sort((left, right) => left.localeCompare(right));
+    );
     for (const run of group) titles.set(run.id, titleOf(run, varying));
   }
   return titles;

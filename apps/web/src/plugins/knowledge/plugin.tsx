@@ -1,5 +1,6 @@
 import { OrganizationRegular } from "@fluentui/react-icons";
 import type { MolabPluginModule, PluginAPI } from "@molcrafts/molab-plugin";
+import { KNOWLEDGE_MAP_VIEW } from "@/app/entities/paths";
 import { lazyWithPrefetch } from "@/lib/lazy-with-prefetch";
 import { registerKnowledgeNavigation } from "./navigation";
 
@@ -21,7 +22,7 @@ const knowledgePlugin: MolabPluginModule = {
     api.entityTabs.register({
       id: "knowledge:relations",
       objectType: "project",
-      value: "relations",
+      value: KNOWLEDGE_MAP_VIEW,
       label: "Knowledge Map",
       Icon: OrganizationRegular,
       Component: KnowledgeRelations,

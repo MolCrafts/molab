@@ -8,8 +8,8 @@
 
 import { describe, expect, it } from "@rstest/core";
 import { getResponse } from "msw";
+import type { ExperimentResponse } from "../../../src/api/generated/models/ExperimentResponse";
 
-import type { ApiExperimentResponse } from "../../../src/app/types";
 import { getExperiment, setExperiment } from "../../db";
 import { experimentHandlers } from "../experiments";
 
@@ -19,8 +19,8 @@ Reflect.set(globalThis, "location", new URL("http://localhost/"));
 
 const EMPTY_IR = { task_configs: [], links: [] };
 
-const seedExperiment = (id: string, projectId: string): ApiExperimentResponse => {
-  const experiment: ApiExperimentResponse = {
+const seedExperiment = (id: string, projectId: string): ExperimentResponse => {
+  const experiment: ExperimentResponse = {
     id,
     projectId,
     path: `projects/${projectId}/experiments/${id}`,

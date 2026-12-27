@@ -459,14 +459,6 @@ class Run(Folder):
         return self._entity_metadata.target
 
     @property
-    def status(self) -> str:
-        """Deprecated scalar spelling; use :attr:`status_summary`."""
-        raise AttributeError(
-            "Run has no scalar status in schema v2; use run.status_summary or "
-            "inspect run.executions"
-        )
-
-    @property
     def status_summary(self) -> RunStatusSummary:
         """Derived counts across every Execution realizing this Run."""
         return self._execution_repository().summary()

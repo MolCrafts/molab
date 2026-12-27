@@ -1,17 +1,12 @@
-import { experimentPath, projectPath, runPath } from "@/app/entities/paths";
-import { runActivityAt, runPresentationStatus } from "@/app/runs/projections";
-import { runLabel } from "@/app/runs/runTitle";
+/** Whether the workspace's run inventory can be read, and what to say when it cannot. Pure. */
+
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import { attentionMark, chartGroupOf, isInFlight, needsAttention } from "@/app/status/vocabulary";
 import type { WorkspaceSnapshot } from "@/app/types";
 
-const MAX_ATTENTION_ITEMS = 5;
-const MAX_ACTIVE_RUNS = 10;
-const MAX_RECENT_ITEMS = 5;
+const MAX_PROBLEMS = 5;
 
-export interface DashboardAttentionItem {
+export interface WorkspaceProblem {
   id: string;
-  kind: "data" | "failed-run" | "workspace";
   title: string;
   detail: string;
   href?: string;
@@ -19,71 +14,27 @@ export interface DashboardAttentionItem {
   tone: "critical" | "warning";
 }
 
-export interface DashboardAttentionOverflow {
-  label: string;
-  href: string | null;
+export interface WorkspaceProblems {
+  shown: WorkspaceProblem[];
+  /** Problems past the ones shown. */
+  hidden: number;
 }
 
-export interface DashboardRecentItem {
-  id: string;
-  type: "Project" | "Experiment" | "Run";
-  title: string;
-  detail: string;
-  href: string;
-  timestamp: string;
-  /** Presentation status for a run. Projects and experiments have none. */
-  status: string | null;
-}
-
-export interface DashboardModel {
-  attention: DashboardAttentionItem[];
-  hiddenAttentionCount: number;
-  attentionOverflow: DashboardAttentionOverflow | null;
-  /** Auth, reachability, and a failed poll. Not capped by failed-run rows. */
-  operational: DashboardAttentionItem[];
-  operationalOverflow: DashboardAttentionOverflow | null;
-  /** Failed runs only. Operational rows do not consume this cap. */
-  failed: DashboardAttentionItem[];
-  failedOverflow: DashboardAttentionOverflow | null;
-  activeRuns: WorkspaceRunRow[];
-  hiddenActiveCount: number;
-  recentItems: DashboardRecentItem[];
-}
-
-const timestampValue = (value: string | null | undefined): number => {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
-};
-
-export const runActivityTimestamp = (run: WorkspaceRunRow): string => {
-  return runActivityAt(run);
-};
-
-const newestRunsFirst = (left: WorkspaceRunRow, right: WorkspaceRunRow): number =>
-  timestampValue(runActivityTimestamp(right)) - timestampValue(runActivityTimestamp(left));
-
-export interface DashboardInventoryOptions {
+export interface InventoryOptions {
   runsError?: string | null;
   truncated?: boolean;
   /** Workspace keys whose run page failed this poll, even if the snapshot still looks reachable. */
   unreachableKeys?: readonly string[];
 }
 
-/** True when a chart must not claim the lab is quiet. Truncation alone is still usable data. */
+/** True when the overview must not claim the lab is quiet. Truncation alone is still usable data. */
 export const isInventoryBlocked = (
   snapshot: WorkspaceSnapshot,
-  options: DashboardInventoryOptions = {},
+  options: InventoryOptions = {},
 ): boolean =>
   Boolean(options.runsError) ||
   (options.unreachableKeys?.length ?? 0) > 0 ||
   snapshot.workspaces.some((workspace) => workspace.unreachable || workspace.needsAuth);
-
-/** Placeholder for a widget that has nothing to draw because the inventory is incomplete. */
-export const WIDGET_HOLD_COPY = "Not shown while the run list is incomplete.";
-
-export const widgetEmptyCopy = (blocked: boolean, ready: string): string =>
-  blocked ? WIDGET_HOLD_COPY : ready;
 
 /** Skeleton until the first successful poll, unless a known blocker should stay visible. */
 export const showDashboardSkeleton = ({
@@ -98,11 +49,7 @@ export const showDashboardSkeleton = ({
   blocked: boolean;
 }): boolean => rowCount === 0 && !blocked && (loading || !synced);
 
-/** Charts of an empty, blocked inventory would only repeat the all-clear. */
-export const showDashboardGrid = (blocked: boolean, rowCount: number): boolean =>
-  !blocked || rowCount > 0;
-
-/** An execution exists, so the instruments have something to measure. */
+/** An execution exists, so the overview has something to measure. */
 export const hasMeasurableExecutions = (rows: readonly WorkspaceRunRow[]): boolean =>
   rows.some((run) => run.statusSummary.total > 0 || run.executions.length > 0);
 
@@ -125,206 +72,59 @@ export const showWorkspaceTab = ({
   return measurable;
 };
 
-/** The truncation strip supplements a partial but readable inventory. A failed poll hides it. */
-export const showTruncationStrip = (truncated: boolean, runsError: string | null): boolean =>
-  truncated && !runsError;
-
-const overflowFor = (
-  hidden: ReadonlyArray<{ overflowHref: string }>,
-): DashboardAttentionOverflow | null => {
-  if (hidden.length === 0) return null;
-  const destinations = new Set(hidden.map(({ overflowHref }) => overflowHref));
-  return {
-    label: `View ${hidden.length} more`,
-    href: destinations.size === 1 ? ([...destinations][0] ?? null) : null,
-  };
-};
-
-const isOperational = (item: DashboardAttentionItem): boolean =>
-  item.kind === "workspace" || item.id === "runs-unavailable";
-
-export const buildDashboardModel = (
+/** A failed poll first, then workspaces that are down, then those that sent no runs. */
+export const workspaceProblems = (
   snapshot: WorkspaceSnapshot,
-  runs: WorkspaceRunRow[],
-  options: DashboardInventoryOptions = {},
-): DashboardModel => {
-  const rankedAttention: Array<{
-    item: DashboardAttentionItem;
-    overflowHref: string;
-    priority: number;
-    timestamp: number;
-  }> = [];
-
-  const addAttention = (
-    item: DashboardAttentionItem,
-    priority: number,
-    overflowHref: string,
-    timestamp = 0,
-  ): void => {
-    rankedAttention.push({ item, overflowHref, priority, timestamp });
-  };
-
-  if (options.runsError) {
-    addAttention(
-      {
-        id: "runs-unavailable",
-        kind: "data",
-        title: "Runs are unavailable.",
-        detail: options.runsError,
-        tone: "critical",
-      },
-      500,
-      "/runs",
-    );
-  }
-
-  for (const workspace of snapshot.workspaces) {
-    // A verification-code wait is the connect dialog, not a failed workspace.
-    if (workspace.needsAuth || !workspace.unreachable) continue;
-    addAttention(
-      {
-        id: `workspace-${workspace.key}`,
-        kind: "workspace",
-        title: `${workspace.label} is unreachable.`,
-        detail: "Check the connection in Settings.",
-        tone: "critical",
-      },
-      450,
-      "/settings",
-    );
-  }
-
-  const flaggedKeys = new Set(
-    snapshot.workspaces
-      .filter((workspace) => workspace.unreachable || workspace.needsAuth)
-      .map((workspace) => workspace.key),
+  options: InventoryOptions = {},
+): WorkspaceProblems => {
+  // A verification-code wait is the connect dialog, not a failed workspace.
+  const flagged = snapshot.workspaces.filter(
+    (workspace) => workspace.unreachable || workspace.needsAuth,
   );
-  for (const key of options.unreachableKeys ?? []) {
-    if (flaggedKeys.has(key)) continue;
-    const known = snapshot.workspaces.find((workspace) => workspace.key === key);
-    const label = known?.label || key || "This workspace";
-    addAttention(
-      {
-        id: `runs-unreachable-${key || "active"}`,
-        kind: "workspace",
-        title: `${label} did not return runs.`,
-        detail: "This workspace was left out of the run list.",
-        tone: "critical",
-      },
-      440,
-      "/runs",
-    );
-  }
-
-  if (options.truncated) {
-    addAttention(
-      {
-        id: "runs-truncated",
-        kind: "data",
-        title: "Run inventory is truncated",
-        detail: "The run list is incomplete. Narrow the filters in Runs to see the rest.",
-        href: "/runs",
-        actionLabel: "Open runs",
-        tone: "warning",
-      },
-      350,
-      "/runs",
-    );
-  }
-
-  const failedRuns = runs
-    .filter((run) => chartGroupOf(runPresentationStatus(run)) === "failed")
-    .sort(newestRunsFirst);
-  for (const run of failedRuns) {
-    addAttention(
-      {
-        id: `failed-run-${run.workspaceKey}:${run.id}`,
-        kind: "failed-run",
-        title: runLabel(run),
-        detail: `${run.projectName} · ${run.experimentName}`,
-        href: runPath(run.projectId, run.experimentId, run.id),
-        actionLabel: "Inspect",
-        tone: "critical",
-      },
-      300,
-      "/runs",
-      timestampValue(runActivityTimestamp(run)),
-    );
-  }
-
-  rankedAttention.sort(
-    (left, right) =>
-      right.priority - left.priority ||
-      right.timestamp - left.timestamp ||
-      left.item.id.localeCompare(right.item.id),
+  const down = flagged.filter((workspace) => !workspace.needsAuth);
+  const silent = (options.unreachableKeys ?? []).filter(
+    (key) => !flagged.some((workspace) => workspace.key === key),
   );
-  const operationalRanked = rankedAttention.filter(({ item }) => isOperational(item));
-  const visibleAttention = rankedAttention.slice(0, MAX_ATTENTION_ITEMS).map(({ item }) => item);
-  const hiddenAttention = rankedAttention.slice(MAX_ATTENTION_ITEMS);
-  const attentionOverflow = overflowFor(hiddenAttention);
-  const operational = operationalRanked.slice(0, MAX_ATTENTION_ITEMS).map(({ item }) => item);
-  const operationalOverflow = overflowFor(operationalRanked.slice(MAX_ATTENTION_ITEMS));
-  const failedRanked = rankedAttention.filter(({ item }) => item.kind === "failed-run");
-  const failed = failedRanked.slice(0, MAX_ATTENTION_ITEMS).map(({ item }) => item);
-  const failedOverflow = overflowFor(failedRanked.slice(MAX_ATTENTION_ITEMS));
-  const activeSorted = runs
-    .filter((run) => {
-      return run.statusSummary.active > 0;
-    })
-    .sort(newestRunsFirst);
-  const activeRuns = activeSorted.slice(0, MAX_ACTIVE_RUNS);
-  const hiddenActiveCount = activeSorted.length - activeRuns.length;
-
-  const recentItems: DashboardRecentItem[] = [
-    ...snapshot.projects.map((project) => ({
-      id: `project-${project.id}`,
-      type: "Project" as const,
-      title: project.name,
-      detail: project.summary || "Project",
-      href: projectPath(project.id),
-      timestamp: project.updatedAt,
-      status: null,
+  const labelOf = (key: string): string =>
+    snapshot.workspaces.find((workspace) => workspace.key === key)?.label || key;
+  const problems: WorkspaceProblem[] = [
+    ...(options.runsError
+      ? [
+          {
+            id: "runs-unavailable",
+            title: "Runs are unavailable.",
+            detail: options.runsError,
+            tone: "critical" as const,
+          },
+        ]
+      : []),
+    ...down.map((workspace) => ({
+      id: `workspace-${workspace.key}`,
+      title: `${workspace.label} is unreachable.`,
+      detail: "Check the connection in Settings.",
+      tone: "critical" as const,
     })),
-    ...snapshot.experiments.map((experiment) => ({
-      id: `experiment-${experiment.id}`,
-      type: "Experiment" as const,
-      title: experiment.name,
-      detail:
-        snapshot.projects.find((project) => project.id === experiment.projectId)?.name ??
-        "Experiment",
-      href: experimentPath(experiment.projectId, experiment.id),
-      timestamp: experiment.updatedAt,
-      status: null,
+    ...silent.map((key) => ({
+      id: `runs-unreachable-${key || "active"}`,
+      title: `${labelOf(key) || "This workspace"} did not return runs.`,
+      detail: "This workspace was left out of the run list.",
+      tone: "critical" as const,
     })),
-    ...runs
-      // Recent settled work: in-flight and open-attention runs have their own lists.
-      .filter((run) => {
-        const status = runPresentationStatus(run);
-        return !isInFlight(status) && !needsAttention(status, attentionMark(run));
-      })
-      .map((run) => ({
-        id: `run-${run.workspaceKey}:${run.id}`,
-        type: "Run" as const,
-        title: runLabel(run),
-        detail: `${run.projectName} · ${run.experimentName}`,
-        href: runPath(run.projectId, run.experimentId, run.id),
-        timestamp: runActivityTimestamp(run),
-        status: runPresentationStatus(run),
-      })),
-  ]
-    .sort((left, right) => timestampValue(right.timestamp) - timestampValue(left.timestamp))
-    .slice(0, MAX_RECENT_ITEMS);
-
+    ...(options.truncated && !options.runsError
+      ? [
+          {
+            id: "runs-truncated",
+            title: "Some runs are not counted.",
+            detail: "The workspace has more runs than the server returns at once.",
+            href: "/runs",
+            actionLabel: "Open runs",
+            tone: "warning" as const,
+          },
+        ]
+      : []),
+  ];
   return {
-    attention: visibleAttention,
-    hiddenAttentionCount: hiddenAttention.length,
-    attentionOverflow,
-    operational,
-    operationalOverflow,
-    failed,
-    failedOverflow,
-    activeRuns,
-    hiddenActiveCount,
-    recentItems,
+    shown: problems.slice(0, MAX_PROBLEMS),
+    hidden: Math.max(0, problems.length - MAX_PROBLEMS),
   };
 };

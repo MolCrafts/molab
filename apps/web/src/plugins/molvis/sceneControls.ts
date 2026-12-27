@@ -8,7 +8,7 @@
 
 import type { Molvis } from "@molcrafts/molvis-stage";
 import type { MolvisCore } from "./loadMolvisCore";
-import type { MolvisStyle, Projection } from "./sceneStyle";
+import type { MolvisStyle } from "./sceneStyle";
 
 /** The stage's chrome stays off: the run view owns every control on screen. */
 export const SCENE_CONFIG = { showUI: false } as const;
@@ -49,24 +49,10 @@ export const applyPipelineStyle = async (
   if (app.frame) await app.applyPipeline({ fullRebuild: true });
 };
 
-/** Orthographic keeps the perspective view's framing at the target distance. */
-export const applyProjection = (app: Molvis, projection: Projection): void => {
-  const { camera } = app.world;
-  if (projection === "orthographic") {
-    const height = 2 * camera.radius * Math.tan(camera.fov / 2);
-    const width = height * app.world.scene.getEngine().getAspectRatio(camera);
-    camera.orthoTop = height / 2;
-    camera.orthoBottom = -height / 2;
-    camera.orthoLeft = -width / 2;
-    camera.orthoRight = width / 2;
-  } else {
-    camera.orthoTop = null;
-    camera.orthoBottom = null;
-    camera.orthoLeft = null;
-    camera.orthoRight = null;
-  }
-  app.world.viewportSettings.setPerspective(projection === "perspective");
-  app.world.renderOnce();
+/** Atoms in the frame shown. */
+export const atomCount = (app: Molvis): number => {
+  const frame = app.frame as unknown as { get(name: string): { nRows: number } } | null;
+  return frame && atomColumns(app).length > 0 ? frame.get("atoms").nRows : 0;
 };
 
 type AxisHelper = NonNullable<Molvis["world"]["axisHelper"]>;
@@ -93,3 +79,25 @@ export const applyAxes = (app: Molvis, show: boolean): void => {
 export const applyGround = (app: Molvis, ground: string | null): void => {
   if (ground) app.setBackgroundColor(ground);
 };
+
+/** What the view's toolbar does to the scene. */
+export interface SceneActions {
+  /** Fit the structure to the view again. */
+  resetView: () => void;
+  /** Click atoms to measure distances and angles; off clears what was measured. */
+  setMeasuring: (on: boolean) => void;
+  /** The view as a PNG data URL. */
+  picture: () => Promise<string>;
+}
+
+export const sceneActions = (
+  app: Molvis,
+  core: Pick<MolvisCore, "fitCameraView">,
+): SceneActions => ({
+  resetView: () => void core.fitCameraView(app),
+  setMeasuring: (on) => {
+    if (!on) app.measurements.clear();
+    app.setMode(on ? "measure" : "view");
+  },
+  picture: () => app.screenshot({ format: "png" }),
+});

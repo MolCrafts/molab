@@ -28,6 +28,13 @@ from .domain import (
 )
 from .execution_dirs import execution_dir_names
 
+JOB_STARTED = "job_started_at"
+"""``executor`` key: when the attempt's scheduler job left the queue.
+
+The worker of a remote attempt writes its record on the target, so the record
+here stays QUEUED until the attempt comes home. This key is what says before
+then that the job is running."""
+
 _ALLOWED_TRANSITIONS: dict[ExecutionStatus, frozenset[ExecutionStatus]] = {
     ExecutionStatus.QUEUED: frozenset({ExecutionStatus.RUNNING}),
     ExecutionStatus.RUNNING: frozenset({ExecutionStatus.FINALIZING}),

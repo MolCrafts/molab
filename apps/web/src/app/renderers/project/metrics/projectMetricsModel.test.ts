@@ -1,191 +1,109 @@
 import { describe, expect, it } from "@rstest/core";
-import type { MetricsView } from "@/api/projects";
+import type { SeriesRead } from "@/app/renderers/metrics/metricGroups";
 import type { WorkspaceRunRow } from "@/app/runs/types";
-import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
-import {
-  chartRows,
-  kindCaption,
-  legendOf,
-  type MetricsRun,
-  metricsRunsOf,
-  rowParameters,
-  rowRuns,
-  rowsOf,
-  runFor,
-  scopedRuns,
-  selectLines,
-  unionExtent,
-  xExtent,
-} from "./projectMetricsModel";
+import { metricsRunsOf, projectGroups, shareAmongExperiments } from "./projectMetricsModel";
 
 const run = (
   id: string,
+  experiment: string,
   parameters: Record<string, unknown>,
-  status: string,
-  finishedAt: string,
-  experimentName = "peo-gen0",
+  statuses: string[] = ["succeeded"],
 ): WorkspaceRunRow =>
   ({
     id,
     name: id,
     projectId: "p",
-    experimentId: "e",
-    experimentName,
+    experimentId: experiment,
+    experimentName: experiment,
     parameters,
-    executions: [{ executionId: "e01", status, createdAt: finishedAt, finishedAt }],
+    executions: statuses.map((status, index) => ({
+      executionId: `e0${index + 1}`,
+      status,
+      createdAt: `2026-12-1${index}T10:00:00Z`,
+      finishedAt: null,
+    })),
   }) as unknown as WorkspaceRunRow;
 
-const VIEW: MetricsView = {
-  name: "PEO size scan",
-  rowsBy: "system",
-  experiments: ["peo-gen0"],
-  overlay: { metric: "eval/F_RMSE", unit: "meV/Å", source: "train-monitor" },
-  panels: [
-    { metric: "rho", title: "density", unit: "g/cm³", source: "teacher-md", xPerStep: 0.001 },
-    { metric: "F_RMSE", unit: "meV/Å", source: "train-monitor" },
-  ],
-  sharedX: false,
-  planned: ["peo_dp25_n10"],
-};
-
-// The lab's shapes: a failed monitor superseded by a stopped rerun, teacher MD per system.
-const RUNS: MetricsRun[] = metricsRunsOf([
-  run(
-    "m1",
-    { job: 6852000, kind: "train-monitor", system: "peo_dp5_n4" },
-    "failed",
-    "2026-12-17T10:00:00Z",
-  ),
-  run(
-    "m2",
-    { job: 6852172, kind: "train-monitor", system: "peo_dp5_n4", step: 500000 },
-    "stopped",
-    "2026-12-16T10:00:00Z",
-  ),
-  run(
-    "t1",
-    { job: 6825291, kind: "teacher-md", system: "peo_dp5_n4" },
-    "succeeded",
-    "2026-12-10T10:00:00Z",
-  ),
-  run(
-    "m3",
-    { job: 6853500, kind: "train-monitor", system: "peo_dp25_n25" },
-    "succeeded",
-    "2026-12-16T10:00:00Z",
-  ),
-  run(
-    "m4",
-    { job: 6852861, kind: "train-monitor", system: "peo_dp25_n4" },
-    "succeeded",
-    "2026-12-16T10:00:00Z",
-  ),
-  run("x", { kind: "train-monitor", system: "other" }, "succeeded", "2026-12-16T10:00:00Z", "cell"),
-]);
-
-const series = (key: string, points: [number, number][]): ScalarSeries => ({
-  key,
-  group: key.includes("/") ? key.slice(0, key.indexOf("/")) : "",
-  points: points.map(([step, y]) => ({ step, y })) as ScalarSeries["points"],
-  latest: points.at(-1)?.[1] ?? 0,
+const ended = (y: number): SeriesRead => ({
+  series: [{ key: "pressure", group: "", points: [{ step: 9, wall: 9, y }], latest: y }],
 });
 
-describe("project metrics rows", () => {
-  it("keeps the view's experiments and orders rows naturally, planned last", () => {
-    const scoped = scopedRuns(VIEW, RUNS);
-    expect(scoped.map((item) => item.run.id)).not.toContain("x");
-    expect(rowsOf(VIEW, scoped)).toEqual([
-      { value: "peo_dp5_n4", index: 0, planned: false },
-      { value: "peo_dp25_n4", index: 1, planned: false },
-      { value: "peo_dp25_n25", index: 2, planned: false },
-      { value: "peo_dp25_n10", index: 3, planned: true },
+const ROWS = [
+  run("a", "size", { n: 100, seed: 1 }),
+  run("b", "size", { n: 100, seed: 2 }),
+  run("c", "size", { n: 200, seed: 1 }),
+  run("d", "heat", { temperature: 1 }),
+  run("e", "heat", { temperature: 2 }),
+];
+const READS = new Map(
+  Object.entries({ a: 1, b: 3, c: 4, d: 10, e: 20 }).map(([id, y]) => [id, ended(y)]),
+);
+
+describe("metricsRunsOf", () => {
+  it("reads the latest attempt that succeeded, else the latest", () => {
+    const rows = [
+      run("x", "size", {}, ["succeeded", "failed"]),
+      run("y", "size", {}, ["failed", "running"]),
+      run("z", "size", {}, []),
+    ];
+    expect(metricsRunsOf(rows).map((item) => [item.id, item.attempt.executionId])).toEqual([
+      ["x", "e01"],
+      ["y", "e02"],
     ]);
   });
-
-  it("offers parameters that vary, never the job id", () => {
-    const keys = rowParameters(RUNS);
-    expect(keys).toContain("system");
-    expect(keys).toContain("kind");
-    expect(keys).not.toContain("job");
-  });
-
-  it("feeds a panel from the newest run with a result, not a newer failure", () => {
-    const scoped = scopedRuns(VIEW, RUNS);
-    const monitor = VIEW.panels?.[1];
-    if (!monitor) throw new Error("fixture");
-    expect(runFor(VIEW, scoped, "peo_dp5_n4", monitor)?.run.id).toBe("m2");
-    expect(rowRuns(VIEW, scoped, "peo_dp5_n4").map((item) => item.run.id)).toEqual(["m2", "t1"]);
-    expect(runFor(VIEW, scoped, "peo_dp25_n4", VIEW.panels?.[0] ?? monitor)).toBeNull();
-  });
 });
 
-describe("series selection", () => {
-  const read = [
-    series("train/F_RMSE", [
-      [5000, 900],
-      [10000, 400],
-    ]),
-    series("train/F_RMSE_sd", [
-      [5000, 90],
-      [10000, 40],
-    ]),
-    series("eval/F_RMSE", [[10000, 380]]),
-    series("eval/F_RMSE_sd", [[10000, 30]]),
-    series("rho/T573", [[0, 0.7]]),
-    series("rho/T363b", [[0, 1.02]]),
-    series("rho/T250", [[0, 1.18]]),
-    series("rho/T363a", [[0, 1.0]]),
-    series("rho/T473", [[0, 0.9]]),
-  ];
+describe("projectGroups", () => {
+  const runs = metricsRunsOf(ROWS);
 
-  it("draws train as a band and eval as dots under a bare name", () => {
-    const lines = selectLines("F_RMSE", read);
-    expect(lines.map((line) => [line.label, line.dot, line.spread?.key])).toEqual([
-      ["train", false, "train/F_RMSE_sd"],
-      ["eval", true, "eval/F_RMSE_sd"],
+  it("draws each experiment against what it sweeps, repeats as one point", () => {
+    const [group] = projectGroups(runs, READS, { by: "metric", sharedY: false, mode: "light" });
+    expect(group?.charts.map((chart) => [chart.title, chart.panel.x])).toEqual([
+      ["size", "n"],
+      ["heat", "temperature"],
     ]);
+    const line = group?.charts[0]?.panel.lines[0];
+    expect(line?.series.points.map((point) => [point.step, point.y])).toEqual([
+      [100, 2],
+      [200, 4],
+    ]);
+    expect(line?.series.spread?.map((point) => point.step)).toEqual([100]);
   });
 
-  it("reads a group as one line per ramp temperature, cold to hot, once each", () => {
-    const lines = selectLines("rho", read);
-    expect(lines.map((line) => line.label)).toEqual(["250 K", "363 K", "473 K"]);
-    expect(lines[1]?.key).toBe("rho/T363a");
+  it("puts reported results before the ends of curves, the last task's first", () => {
+    const curve = (key: string, task: string) => ({
+      key,
+      task,
+      group: "",
+      points: [1, 2].map((y) => ({ step: y, wall: y, y })),
+      latest: 2,
+    });
+    const read: SeriesRead = {
+      series: [
+        curve("volume", "melt"),
+        curve("energy", "produce"),
+        { ...curve("diffusion", "analyse"), points: [{ step: 0, wall: 0, y: 2 }] },
+      ],
+      order: ["volume", "energy", "diffusion"],
+    };
+    const reads = new Map(runs.map((item) => [item.id, read]));
+    const groups = projectGroups(runs, reads, { by: "metric", sharedY: false, mode: "light" });
+    expect(groups.map((group) => group.title)).toEqual(["diffusion", "energy", "volume"]);
   });
 
-  it("takes an exact key alone", () => {
-    expect(selectLines("eval/F_RMSE", read).map((line) => line.key)).toEqual(["eval/F_RMSE"]);
-  });
-
-  it("scales x per step, spreads the sd band and names the legend mark", () => {
-    const [train] = selectLines("F_RMSE", read);
-    if (!train) throw new Error("fixture");
-    const line = { id: "m2:train", label: "train", color: "c", dash: 0, line: train };
-    const rows = chartRows([line], 0.001, "meV/Å");
-    expect(rows[0]).toMatchObject({ x: 5, y: 900, lo: 810, hi: 990, dash: "0", dot: false });
-    expect(legendOf(line)).toMatchObject({ label: "train ± sd", mark: "band" });
-    expect(legendOf({ ...line, legend: "peo_dp5_n4" }).label).toBe("peo_dp5_n4");
+  it("shares one y range that holds every experiment's error bars", () => {
+    const [group] = projectGroups(runs, READS, { by: "metric", sharedY: true, mode: "light" });
+    const ranges = group?.charts.map((chart) => chart.axes?.y) ?? [];
+    expect(ranges[0]).toEqual(ranges[1]);
+    expect(ranges[0]?.[0]).toBeCloseTo(2 - Math.SQRT2);
+    expect(ranges[0]?.[1]).toBe(20);
   });
 });
 
-describe("axes", () => {
-  it("starts a step or time axis at zero and unions shared extents", () => {
-    const rows = chartRows(
-      selectLines("eval/F_RMSE", [
-        series("eval/F_RMSE", [
-          [50000, 400],
-          [500000, 120],
-        ]),
-      ]).map((line) => ({ id: "a", label: "eval", color: "c", dash: 0, line })),
-      null,
-      null,
-    );
-    expect(xExtent(rows)).toEqual([0, 500000]);
-    expect(unionExtent([[0, 60], null, [0, 270]])).toEqual([0, 270]);
-    expect(unionExtent([null])).toBeNull();
-  });
-
-  it("captions a run kind for readers", () => {
-    expect(kindCaption("teacher-md")).toBe("teacher MD");
-    expect(kindCaption("train-monitor")).toBe("train monitor");
+describe("shareAmongExperiments", () => {
+  it("takes from every experiment before a second from any", () => {
+    const shared = shareAmongExperiments(metricsRunsOf(ROWS), 3);
+    expect(new Set(shared.map((item) => item.run.experimentId))).toEqual(new Set(["size", "heat"]));
+    expect(shared).toHaveLength(3);
   });
 });

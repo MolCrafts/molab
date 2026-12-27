@@ -5,7 +5,7 @@ import {
   STATUS,
   type StatusBearer,
   type StatusKey,
-  statusColor,
+  statusGlyphColor,
   statusSpec,
 } from "@/app/status/vocabulary";
 
@@ -68,7 +68,7 @@ export function StatusBadge(props: StatusBadgeProps) {
         appearance="outline"
         shape="rounded"
         size="large"
-        icon={<Icon color={statusColor(key)} />}
+        icon={<Icon color={statusGlyphColor(key)} />}
       >
         {word}
       </Badge>
@@ -83,7 +83,7 @@ export function StatusIcon(props: StatusBadgeProps) {
   const { word, glyph: Icon } = STATUS[key];
   return (
     <Tooltip content={<StatusTip status={key} count={props.count} />} relationship="description">
-      <Icon role="img" aria-label={word} className={styles.glyph} color={statusColor(key)} />
+      <Icon role="img" aria-label={word} className={styles.glyph} color={statusGlyphColor(key)} />
     </Tooltip>
   );
 }
@@ -102,7 +102,12 @@ export function ProblemIcon({ detail }: { detail?: string }) {
       }
       relationship="description"
     >
-      <Icon role="img" aria-label={word} className={styles.glyph} color={statusColor("problem")} />
+      <Icon
+        role="img"
+        aria-label={word}
+        className={styles.glyph}
+        color={statusGlyphColor("problem")}
+      />
     </Tooltip>
   );
 }

@@ -31,31 +31,14 @@ describe("buildTrail", () => {
     registerCoreNavigation(createPluginAPI("core").api);
   });
 
-  it("walks from the project to the explicitly selected attempt", () => {
-    const trail = buildTrail(
-      { objectType: "run", objectId: "r1", attemptId: "e02" },
-      "projects",
-      snapshot,
-    );
+  it("walks from the project to the run, and only the ancestors navigate", () => {
+    const trail = buildTrail({ objectType: "run", objectId: "r1" }, "projects", snapshot);
     expect(trail.map((item) => [item.kind, item.label])).toEqual([
       ["project", "NVE Drift"],
       ["experiment", "Integrator Benchmark"],
       ["run", "ase · nve · 2 fs"],
-      ["attempt", "#2 · resume"],
     ]);
-    // Every ancestor navigates; the attempt opens the run's attempts view.
-    expect(trail[0]?.to).toBeTruthy();
-    expect(trail[1]?.to).toBeTruthy();
-    expect(trail[3]?.to).toContain("tab=attempts");
-  });
-
-  it("names a run that has no attempt yet without an attempt segment", () => {
-    const fresh = {
-      ...snapshot,
-      runs: [{ ...snapshot.runs[0], executionHistory: [] }],
-    } as unknown as WorkspaceSnapshot;
-    const trail = buildTrail({ objectType: "run", objectId: "r1" }, "projects", fresh);
-    expect(trail.map((item) => item.kind)).toEqual(["project", "experiment", "run"]);
+    expect(trail.map((item) => Boolean(item.to))).toEqual([true, true, false]);
   });
 
   it("puts a task under its run", () => {
@@ -71,24 +54,6 @@ describe("buildTrail", () => {
     const trail = buildTrail({ objectType: "asset", objectId: "a1" }, "asset", snapshot);
     expect(trail.map((item) => item.kind)).toEqual(["section", "asset"]);
     expect(trail[1]?.label).toBe("trajectory.xyz");
-  });
-
-  it("names an attempt that recorded no mode by its order alone", () => {
-    const bare = {
-      ...snapshot,
-      runs: [
-        {
-          ...snapshot.runs[0],
-          executionHistory: [{ executionId: "e01" }, { executionId: "e02" }],
-        },
-      ],
-    } as unknown as WorkspaceSnapshot;
-    const trail = buildTrail(
-      { objectType: "run", objectId: "r1", attemptId: "e02" },
-      "projects",
-      bare,
-    );
-    expect(trail.at(-1)?.label).toBe("#2");
   });
 
   it("names a project with that project alone", () => {

@@ -53,7 +53,6 @@ package stays gone and that molab boots, serves and runs science with every
 - Re-tests of dependencies (pydantic validation mechanics, stdlib behavior) or of lower layers from upper suites.
 - Timing/threshold tests (flaky by construction; performance belongs in a
   dedicated bench repo, not this suite).
-- More than one test per deprecation alias.
 - UI source-contract tests that assert component source as text — test pure
   logic modules instead; extract logic out of components to make it testable.
 

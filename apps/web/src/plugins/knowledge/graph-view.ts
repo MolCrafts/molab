@@ -1,5 +1,6 @@
+import { tokens } from "@fluentui/react-components";
 import { plot } from "@/lib/chart-tokens";
-import { RELATION_COLORS } from "./graph-colors";
+import { ROLE_LABELS } from "./documentLinks";
 import type { MapEdge, MapNode, ResearchMap } from "./research-map";
 
 export const RELATION_GROUPS = [
@@ -8,8 +9,8 @@ export const RELATION_GROUPS = [
     roles: [
       {
         value: "derived_from",
-        label: "Leads to",
-        color: RELATION_COLORS.derived_from,
+        label: ROLE_LABELS.derived_from,
+        color: tokens.colorPaletteBlueForeground2,
         dash: plot.relation.solid,
         offset: 0,
       },
@@ -20,15 +21,15 @@ export const RELATION_GROUPS = [
     roles: [
       {
         value: "supports",
-        label: "Supports",
-        color: RELATION_COLORS.supports,
+        label: ROLE_LABELS.supports,
+        color: tokens.colorStatusSuccessForeground1,
         dash: plot.relation.long,
         offset: -plot.relation.near,
       },
       {
         value: "contradicts",
-        label: "Contradicts",
-        color: RELATION_COLORS.contradicts,
+        label: ROLE_LABELS.contradicts,
+        color: tokens.colorStatusDangerForeground1,
         dash: plot.relation.mixed,
         offset: plot.relation.near,
       },
@@ -39,15 +40,15 @@ export const RELATION_GROUPS = [
     roles: [
       {
         value: "cites",
-        label: "Cites",
-        color: RELATION_COLORS.cites,
+        label: ROLE_LABELS.cites,
+        color: tokens.colorPaletteGrapeForeground2,
         dash: plot.relation.short,
         offset: -plot.relation.far,
       },
       {
         value: "references",
-        label: "References",
-        color: RELATION_COLORS.references,
+        label: ROLE_LABELS.references,
+        color: tokens.colorNeutralForeground3,
         dash: plot.relation.dots,
         offset: plot.relation.far,
       },

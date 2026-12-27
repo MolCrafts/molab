@@ -2,6 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 import {
   experimentRunCompleteness,
   projectSnapshotCompleteness,
+  varyingParameterKeys,
 } from "@/app/renderers/entityWorkbenchData";
 import type {
   ExperimentSummary,
@@ -146,5 +147,16 @@ describe("lazy snapshot completeness", () => {
     expect(experimentRunCompleteness(summary, 2).runsComplete).toBe(false);
     expect(experimentRunCompleteness(summary, 3).runsComplete).toBe(true);
     expect(experimentRunCompleteness(summary, 4).runsComplete).toBe(false);
+  });
+});
+
+describe("varyingParameterKeys", () => {
+  it("keeps only parameters whose value differs between runs", () => {
+    const runs = [
+      { parameters: { lr: 0.1, seed: 1, precision: "fp16" } },
+      { parameters: { lr: 0.2, seed: 1, precision: "fp16" } },
+    ];
+    expect(varyingParameterKeys(runs)).toEqual(["lr"]);
+    expect(varyingParameterKeys(runs.slice(0, 1))).toEqual([]);
   });
 });

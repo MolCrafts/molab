@@ -12,7 +12,7 @@ import platform
 import pytest
 
 from molab.plugins.submit_molq.cancel import classify, try_cancel
-from molab.plugins.submit_molq.submit import encode_job_ref
+from molab.plugins.submit_molq.metadata import encode_job_ref
 from molab.workspace import Workspace
 from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, ExecutionMode, ExecutionStatus
 from molab.workspace.execution_repository import ExecutionRepository

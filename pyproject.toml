@@ -35,7 +35,7 @@ dependencies = [
     "molcrafts-molq>=0.9.0",
     # Science plugins (molab.plugins.molpy / molvis / submit_molq) import
     # these products directly. molrs is reached only through molpy.
-    "molcrafts-molpy>=0.16.0",
+    "molcrafts-molpy>=0.20.1",
     "zarr>=3",
     # molrec is a protocol, not a library — never a runtime dependency.
     # A conformance suite, if added, is a test-only extra (not imported from src/).

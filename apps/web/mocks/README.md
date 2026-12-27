@@ -49,7 +49,7 @@ The failed submission link in the catalog opens a resumable attempt with `mock=s
 - `db/index.ts` owns projects, experiments, logical runs, canonical execution records, managed assets/versions, files and logs. Entity paths use display-name directories; IDs come from definitions rather than path parsing.
 - Domain handlers implement the current generated API. `execution.ts` owns attempt operations and reads products from the same file tree the explorer uses. The old mock-only run execution, pre-parsed LAMMPS and rerun endpoints are removed.
 - `workspaceRoute.ts` composes MSW's public `matchRequestUrl` with the explicit `/api/workspaces/feature-showcase/…` prefix, so comparisons and flat reads share resolvers and data.
-- `workspace.ts` derives dashboard execution statistics from those canonical records. `molq.ts` derives queue jobs from the same Molq attempts; it does not maintain a second job fixture list.
+- `workspace.ts` derives dashboard execution statistics from those canonical records. `molq.ts` reads the job of an attempt off the same record; it does not maintain a second job fixture list.
 - `feature_showcase.ts` owns document operations and the cross-domain read models. Unknown API operations still return an explicit 501 so missing coverage is visible.
 - `fflate` is a development-only dependency used for real ZIP exports; exports contain the file bytes shown by previews.
 

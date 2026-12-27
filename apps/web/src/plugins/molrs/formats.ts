@@ -13,42 +13,74 @@ import type { ThermoTable } from "@/lib/molrs";
 const STEP_COLUMN = "Step";
 
 /**
- * Decides which samples survive the viewer's requested step resolution.
+ * Record types that are discrete events rather than samples on a curve.
  *
- * Per series, because series are emitted interleaved and each must be thinned
- * on its own timeline. A sample with no step is always kept — it is a one-off
- * scalar, not a point on a curve. A series' newest sample is always kept as
- * well (`tail`): it is the reading a view reports ("step 75 001", the current
- * steps/s) and where the curve ends, and thinning must not move either back
- * to the last multiple of the interval.
+ * Each was written on purpose — a note, a config, an image — so there is no
+ * resolution to reduce: thinning a gallery would
+ * just lose images. Every other type is thinned like a scalar.
  */
-class StepGate {
-  private readonly lastKept = new Map<string, number>();
-  private readonly held = new Map<string, { step: number; record: MetricRecordSample }>();
+const UNTHINNED_TYPES = new Set(["text", "json", "image_ref"]);
 
-  constructor(private readonly interval: number | undefined) {}
+/** Series are emitted interleaved: each record type and key is a curve of its own. */
+const seriesOf = (record: MetricRecordSample): string => `${record.t}\u0000${record.k}`;
 
-  keeps(key: string, step: number | undefined, record?: MetricRecordSample): boolean {
-    if (!this.interval || this.interval <= 0 || step === undefined) {
-      return true;
-    }
-    const previous = this.lastKept.get(key);
-    if (previous !== undefined && step - previous < this.interval) {
-      if (record) this.held.set(key, { step, record });
-      return false;
-    }
-    this.lastKept.set(key, step);
-    this.held.delete(key);
+/** The steps of each series that has more records than `max`, in written order. */
+const longSeries = (
+  records: readonly MetricRecordSample[],
+  max: number,
+): Map<string, { start: number; interval: number; last: MetricRecordSample }> => {
+  const spans = new Map<
+    string,
+    { lo: number; hi: number; count: number; last: MetricRecordSample }
+  >();
+  for (const record of records) {
+    if (typeof record.s !== "number" || UNTHINNED_TYPES.has(record.t)) continue;
+    const span = spans.get(seriesOf(record));
+    spans.set(seriesOf(record), {
+      lo: Math.min(span?.lo ?? record.s, record.s),
+      hi: Math.max(span?.hi ?? record.s, record.s),
+      count: (span?.count ?? 0) + 1,
+      last: record,
+    });
+  }
+  return new Map(
+    [...spans]
+      .filter(([, { count, lo, hi }]) => count > max && hi > lo)
+      .map(([key, { lo, hi, last }]) => [key, { start: lo, interval: (hi - lo) / max, last }]),
+  );
+};
+
+/**
+ * Each series thinned to the resolution the viewer asked for: its steps are cut
+ * into `max` equal intervals and the first record written in each stays. In
+ * steps, not rows, so a stretch written more often is not drawn denser.
+ *
+ * A record with no step is a one-off value and always stays; so does a series'
+ * newest record: it is the reading a view reports and where the curve ends.
+ */
+const thinned = (records: MetricRecordSample[], max: number | undefined): MetricRecordSample[] => {
+  if (max === undefined) return records;
+  const long = longSeries(records, max);
+  if (long.size === 0) return records;
+  const lastKept = new Map<string, number>();
+  return records.filter((record) => {
+    const key = seriesOf(record);
+    const series = long.get(key);
+    if (!series || record.s === undefined) return true;
+    const interval = Math.floor((record.s - series.start) / series.interval);
+    if (lastKept.get(key) === interval && record !== series.last) return false;
+    lastKept.set(key, interval);
     return true;
-  }
+  });
+};
 
-  /** Each series' newest sample the interval dropped, if it is newer than the last one kept. */
-  tail(): MetricRecordSample[] {
-    return [...this.held.entries()].flatMap(([key, { step, record }]) =>
-      step > (this.lastKept.get(key) ?? Number.NEGATIVE_INFINITY) ? [record] : [],
-    );
-  }
-}
+const sliced = (
+  records: MetricRecordSample[],
+  request: MetricReadRequest,
+): MetricRecordSample[] => {
+  const kept = thinned(records, request.maxPoints);
+  return request.limit === undefined ? kept : kept.slice(0, request.limit);
+};
 
 /**
  * Map LAMMPS thermo tables to metric records.
@@ -57,10 +89,6 @@ class StepGate {
  * never a series of its own. **Thermo rows carry no wall clock** — LAMMPS
  * records simulation steps, so no `w` is emitted; synthesizing one from
  * `Loop time` would be fabricated data.
- *
- * A row is one sample of every column at once, so the stride is applied to
- * *rows*. Striding the flattened records would land on the same column every
- * time and drop the other curves entirely.
  */
 export const thermoRecords = (
   tables: ThermoTable[],
@@ -69,7 +97,6 @@ export const thermoRecords = (
 ): MetricRecordSample[] => {
   const wanted = request.keys && request.keys.length > 0 ? new Set(request.keys) : null;
   const records: MetricRecordSample[] = [];
-  const gate = new StepGate(request.stepInterval);
 
   for (const table of tables) {
     const stepAt = table.columns.indexOf(STEP_COLUMN);
@@ -86,25 +113,12 @@ export const thermoRecords = (
           v: row[position],
           tags: { run_index: table.runIndex, wall_time_source: "read", source },
         };
-        if (!gate.keeps(key, step, record)) continue;
         records.push(record);
-        if (request.limit !== undefined && records.length >= request.limit) {
-          return records;
-        }
       }
     }
   }
-  return [...records, ...gate.tail()];
+  return sliced(records, request);
 };
-
-/**
- * Record types that are discrete events rather than samples on a curve.
- *
- * Each was written on purpose — a note, a config, an image — so there is no
- * resolution to reduce: thinning a gallery to "one image every 10 000 steps"
- * would just lose images. Every other type is thinned like a scalar.
- */
-const UNTHINNED_TYPES = new Set(["text", "json", "image_ref"]);
 
 /**
  * Read molab's own metrics WAL.
@@ -112,11 +126,6 @@ const UNTHINNED_TYPES = new Set(["text", "json", "image_ref"]);
  * It is already in record form, so there is nothing to map — but it gets no
  * special treatment for that: it arrives through the same contribution as
  * every other format.
- *
- * Series interleave line by line, so the stride is counted **per series** —
- * per record type *and* key, so a scalar `rdf` being thinned never drops a
- * histogram or an image that shares its name. Striding the file would keep one
- * key and drop the rest.
  */
 export const walRecords = (
   text: string,
@@ -124,7 +133,6 @@ export const walRecords = (
   source: string,
 ): MetricRecordSample[] => {
   const wanted = request.keys && request.keys.length > 0 ? new Set(request.keys) : null;
-  const gate = new StepGate(request.stepInterval);
   const records: MetricRecordSample[] = [];
 
   for (const line of text.split("\n")) {
@@ -138,16 +146,8 @@ export const walRecords = (
     }
     if (typeof record?.k !== "string") continue;
     if (wanted && !wanted.has(record.k)) continue;
-    const step = typeof record.s === "number" ? record.s : undefined;
     record.tags = { source, ...(record.tags ?? {}) };
-    if (
-      !UNTHINNED_TYPES.has(record.t) &&
-      !gate.keeps(`${record.t}\u0000${record.k}`, step, record)
-    ) {
-      continue;
-    }
     records.push(record);
-    if (request.limit !== undefined && records.length >= request.limit) return records;
   }
-  return [...records, ...gate.tail()];
+  return sliced(records, request);
 };

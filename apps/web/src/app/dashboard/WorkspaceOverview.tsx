@@ -1,308 +1,227 @@
 /**
- * The workspace Overview (Figma L01-1, L01-2, L01-4, L01-6, L01-7): the L02
- * project Overview one level up. A verdict over every run of the workspace —
- * whose counts open Runs filtered to them — and one line naming the projects
- * the runs needing attention sit in; the three gauges; Activity (started above,
- * finished below); then Outcome by project, Backends and Duration by project.
- * Dragging over Activity, or picking a backend, narrows the whole page; a strip
- * says so and clears it. Lists of runs live in the side bar, not here.
+ * The workspace Overview: every run as one whole (donut, counts, times), what
+ * needs a person, what is running now, then one row per project and, when runs
+ * went to several places, one per target.
  */
-import {
-  Accordion,
-  AccordionHeader,
-  AccordionItem,
-  AccordionPanel,
-  Button,
-  makeStyles,
-  shorthands,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
-import { type JSX, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { GaugeSection, MixChart, OverviewCanvas, StatusGlyphLegend } from "@/app/components/entity";
-import { EmptyState } from "@/app/components/entity/EmptyState";
-import { RunList } from "@/app/dashboard/DashboardExplorer";
-import { dashboardLists } from "@/app/dashboard/dashboardLists";
-import {
-  ActivityPanel,
-  backendGroups,
-  DurationsBy,
-  EmptyLine,
-} from "@/app/dashboard/dashboardWidgets";
-import {
-  applyOverviewFilter,
-  isFiltered,
-  NO_FILTER,
-  type OverviewFilter,
-} from "@/app/dashboard/overviewFilter";
-import { Gauges, Verdict } from "@/app/dashboard/scopeGauges";
-import {
-  type NamedGroup,
-  outcomeByGroup,
-  PROJECTS,
-  scopeRunsOf,
-  scopeVerdict,
-} from "@/app/renderers/scopeStory";
-import type { WorkspaceRunRow } from "@/app/runs/types";
-import { ui } from "@/lib/ui-tokens";
 
-const useLayoutStyles = makeStyles({
-  overviewFilter: {
-    display: "flex",
-    height: ui.row.small,
-    minWidth: "0",
-    flexShrink: "0",
+import { Button, Link, makeStyles, tokens } from "@fluentui/react-components";
+import { CubeMultipleRegular } from "@fluentui/react-icons";
+import { type JSX, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { DataTable, type DataTableColumn, EmptyState } from "@/app/components/entity";
+import {
+  countsOf,
+  Muted,
+  StatusBand,
+  StatusCounts,
+  ViewScroll,
+  ViewSection,
+} from "@/app/components/entity/view";
+import { projectPath, runPath } from "@/app/entities/paths";
+import type { RunFacts } from "@/app/renderers/experiment/runFacts";
+import { AttentionSection } from "@/app/renderers/overview/AttentionSection";
+import { RunningNow } from "@/app/renderers/overview/RunningNow";
+import { computeSeconds, medianSeconds, timeLeft } from "@/app/renderers/overview/scopeOverview";
+import { runLabel } from "@/app/runs/runTitle";
+import type { WorkspaceRunRow } from "@/app/runs/types";
+import { workspaceFacts } from "@/app/runs/workspaceFacts";
+import type { ProjectSummary } from "@/app/types";
+import { RelativeTime } from "@/components/RelativeTime";
+import { formatDuration } from "@/lib/format";
+import { ui } from "@/lib/ui-tokens";
+import { type ProjectRow, projectRows, type TargetRow, targetRows } from "./workspaceOverviewModel";
+
+const useStyles = makeStyles({
+  // The cells' own padding, taken back so the text sits on the section inset.
+  table: { marginInline: `calc(-1 * ${tokens.spacingHorizontalS})` },
+  name: {
+    display: "inline-flex",
+    verticalAlign: "middle",
     alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    borderBottomStyle: "solid",
-    borderBottomWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    backgroundColor: tokens.colorBrandBackground2,
-    paddingInline: tokens.spacingHorizontalXXL,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground1,
-  },
-  icon: {
-    width: ui.glyph.small,
-    height: ui.glyph.small,
-    color: tokens.colorNeutralForeground2,
-  },
-  label: {
-    minWidth: "0",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+    columnGap: tokens.spacingHorizontalS,
     whiteSpace: "nowrap",
   },
-  b: {
-    fontVariantNumeric: "tabular-nums",
-  },
-  clearFilter: {
-    marginLeft: "auto",
-  },
-  column: {
-    display: "flex",
-    height: "100%",
-    minHeight: "0",
-    flexDirection: "column",
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
-  needsAttention: {
-    marginInline: `calc(-1 * ${tokens.spacingHorizontalL})`,
-    borderBlockStyle: "solid",
-    borderBlockWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    [ui.media.regular]: {
-      display: "none",
-    },
-  },
-  h3: {
-    paddingInline: tokens.spacingHorizontalL,
-    paddingTop: tokens.spacingVerticalS,
-    paddingBottom: tokens.spacingVerticalXS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightMedium,
-    color: tokens.colorNeutralForeground2,
-  },
-  grid: {
-    display: "grid",
-    minWidth: "0",
-    columnGap: ui.row.spacious,
-    rowGap: tokens.spacingVerticalXXXL,
-    [ui.media.large]: {
-      gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)",
-    },
-  },
-  statusGlyphLegend: {
-    paddingTop: tokens.spacingVerticalL,
-  },
+  icon: { fontSize: ui.glyph.regular, color: tokens.colorNeutralForeground3 },
 });
 
-const RUN_WORDING = { unit: ["run", "runs"] } as const;
-const ATTEMPT_WORDING = { unit: ["attempt", "attempts"] } as const;
+const RunCounts = ({ counts }: Pick<ProjectRow, "counts">): JSX.Element =>
+  counts.length > 0 ? <StatusCounts counts={counts} /> : <Muted>No runs yet</Muted>;
+
+const useProjectColumns = (onOpen: (projectId: string) => void): DataTableColumn<ProjectRow>[] => {
+  const styles = useStyles();
+  return [
+    {
+      key: "project",
+      header: "Project",
+      cell: ({ project }) => (
+        <span className={styles.name}>
+          <CubeMultipleRegular aria-hidden className={styles.icon} />
+          <Link
+            as="button"
+            appearance="subtle"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(project.id);
+            }}
+          >
+            {project.name}
+          </Link>
+        </span>
+      ),
+    },
+    {
+      key: "experiments",
+      header: "Experiments",
+      align: "right",
+      cell: ({ experiments }) => (experiments > 0 ? experiments : ""),
+    },
+    {
+      key: "ended",
+      header: "Ended",
+      align: "right",
+      cell: ({ ended, runs }) => (runs > 0 ? `${ended} of ${runs}` : ""),
+    },
+    { key: "runs", header: "Runs", cell: RunCounts },
+    {
+      key: "time",
+      header: "Compute time",
+      align: "right",
+      cell: ({ computeSeconds: spent }) => formatDuration(spent),
+    },
+    {
+      key: "last",
+      header: "Last activity",
+      align: "right",
+      cell: ({ running, lastActivity }) =>
+        running
+          ? "now"
+          : lastActivity !== null && <RelativeTime iso={new Date(lastActivity).toISOString()} />,
+    },
+  ];
+};
+
+const TARGET_COLUMNS: DataTableColumn<TargetRow>[] = [
+  { key: "target", header: "Target", cell: ({ target }) => target },
+  { key: "runs", header: "Runs", cell: RunCounts },
+  {
+    key: "time",
+    header: "Compute time",
+    align: "right",
+    cell: ({ computeSeconds: spent }) => formatDuration(spent),
+  },
+];
 
 export interface WorkspaceOverviewProps {
   rows: readonly WorkspaceRunRow[];
-  projects: readonly NamedGroup[];
-  /** The inventory is a truncated page, or part of it failed to load. */
-  partial: boolean;
-  inventoryBlocked: boolean;
-  onOpenRuns: (filter?: string) => void;
-  onPreviewProject: (projectId: string) => void;
+  projects: readonly ProjectSummary[];
+  writeDeniedReason?: string | null;
+  /** Open Runs narrowed by one facet of its URL. */
+  onOpenRuns: (facet: "status" | "target", value: string) => void;
   onNewProject: () => void;
+  onChanged: () => void;
 }
-
-const pad2 = (value: number): string => value.toString().padStart(2, "0");
-const clock = (ms: number): string => {
-  const date = new Date(ms);
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
-
-/** “Showing 9 of 21 runs · ran 15:00–18:00 · on molq ✕”: a run counts when an attempt was alive in the window. */
-const FilterStrip = ({
-  filter,
-  shown,
-  total,
-  onClear,
-}: {
-  filter: OverviewFilter;
-  shown: number;
-  total: number;
-  onClear: () => void;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <div role="status" aria-label="Overview filter" className={layoutStyles.overviewFilter}>
-      <FilterRegular aria-hidden className={layoutStyles.icon} />
-      <span className={layoutStyles.label}>
-        Showing <b className={layoutStyles.b}>{shown}</b> of {total} runs
-        {filter.window ? ` · ran ${clock(filter.window[0])}–${clock(filter.window[1])}` : ""}
-        {filter.backend ? ` · on ${filter.backend}` : ""}
-      </span>
-      <Tooltip content="Clear filter" relationship="label">
-        <Button
-          className={layoutStyles.clearFilter}
-          onClick={onClear}
-          appearance="subtle"
-          size="small"
-          aria-label="Clear filter"
-          icon={<DismissRegular aria-hidden />}
-        />
-      </Tooltip>
-    </div>
-  );
-};
 
 export const WorkspaceOverview = ({
   rows,
   projects,
-  partial,
-  inventoryBlocked,
+  writeDeniedReason,
   onOpenRuns,
-  onPreviewProject,
   onNewProject,
+  onChanged,
 }: WorkspaceOverviewProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
+  const styles = useStyles();
   const navigate = useNavigate();
+  const model = useMemo(() => {
+    const now = Date.now();
+    return {
+      facts: workspaceFacts(rows, now),
+      projects: projectRows(projects, rows, now),
+      targets: targetRows(rows, now),
+    };
+  }, [rows, projects]);
+  const openProject = (projectId: string): void => void navigate(projectPath(projectId));
+  const columns = useProjectColumns(openProject);
 
-  const [filter, setFilter] = useState<OverviewFilter>(NO_FILTER);
-  // Activity keeps its whole window as context for the brush; the backend pick narrows it.
-  const byBackend = useMemo(
-    () => applyOverviewFilter(rows, { window: null, backend: filter.backend }),
-    [rows, filter.backend],
-  );
-  const scoped = useMemo(() => applyOverviewFilter(rows, filter), [rows, filter]);
-  // Backends are counted before the backend pick, so the picked bar stays among its peers.
-  const backends = useMemo(
-    () => backendGroups(applyOverviewFilter(rows, { window: filter.window, backend: null })),
-    [rows, filter.window],
-  );
-  const runs = useMemo(() => scopeRunsOf(scoped, "project"), [scoped]);
-  const verdict = useMemo(() => {
-    const told = scopeVerdict(runs, projects, PROJECTS);
-    return partial ? { ...told, subject: `${told.subject} (partial)` } : told;
-  }, [runs, projects, partial]);
-  const groups = useMemo(() => outcomeByGroup(runs, projects), [runs, projects]);
-  const attention = useMemo(() => dashboardLists(rows).attention, [rows]);
+  if (projects.length === 0)
+    return (
+      <EmptyState
+        title="Create your first project"
+        action={
+          <Button disabled={Boolean(writeDeniedReason)} onClick={onNewProject}>
+            New project
+          </Button>
+        }
+      />
+    );
 
-  const nothingRan = rows.length === 0;
+  const { facts } = model;
+  const rowOf = new Map(facts.map((fact, index) => [fact.id, rows[index]]));
+  const experimentOf = (fact: RunFacts): string =>
+    rowOf.get(fact.id)?.experimentName || fact.run.experimentId;
+  const openRun = ({ run }: RunFacts, create?: "resume"): void =>
+    void navigate(
+      runPath(run.projectId, run.experimentId, run.id, undefined, create && { create }),
+    );
+  const times = [
+    { label: "Time left", seconds: timeLeft(facts), about: "≈ " },
+    { label: "Compute time", seconds: computeSeconds(facts), about: "" },
+    { label: "Median run", seconds: medianSeconds(facts), about: "" },
+  ];
   return (
-    <div className={layoutStyles.column}>
-      {isFiltered(filter) ? (
-        <FilterStrip
-          filter={filter}
-          shown={scoped.length}
-          total={rows.length}
-          onClear={() => setFilter(NO_FILTER)}
+    <ViewScroll>
+      {facts.length > 0 && (
+        <StatusBand
+          counts={countsOf(facts.map((fact) => fact.status))}
+          total={String(facts.length)}
+          facts={times.flatMap(({ label, seconds, about }) =>
+            seconds === null ? [] : [{ label, value: `${about}${formatDuration(seconds)}` }],
+          )}
         />
-      ) : null}
-      <OverviewCanvas>
-        {!nothingRan && <Verdict verdict={verdict} onOpenRuns={onOpenRuns} />}
-        {/* Phones have no side bar on screen: its first list sits under the verdict (L01-8). */}
-        {attention.length > 0 ? (
-          <section aria-label="Needs attention" className={layoutStyles.needsAttention}>
-            <h3 className={layoutStyles.h3}>Needs attention · {attention.length}</h3>
-            <RunList runs={attention} more="more in Runs" empty="" />
-          </section>
-        ) : null}
-        {nothingRan ? (
-          <EmptyState
-            title={projects.length ? "No runs yet" : "Create your first project"}
-            action={
-              <Button
-                appearance="primary"
-                onClick={projects.length ? () => navigate("/projects") : onNewProject}
-              >
-                {projects.length ? "Open projects" : "New project"}
-              </Button>
-            }
+      )}
+      <AttentionSection
+        facts={facts}
+        where={(members) => [...new Set(members.map(experimentOf))].join(", ")}
+        writeDeniedReason={writeDeniedReason}
+        onShow={(status) => onOpenRuns("status", status)}
+        onResume={(fact) => openRun(fact, "resume")}
+        onChanged={onChanged}
+      />
+      <RunningNow
+        running={facts.filter((fact) => fact.status === "running")}
+        nameOf={(fact) => {
+          const row = rowOf.get(fact.id);
+          return row ? runLabel(row) : fact.label;
+        }}
+        whereOf={experimentOf}
+        onOpenRun={(fact) => openRun(fact)}
+        onOpenAll={() => onOpenRuns("status", "running")}
+      />
+      <ViewSection title="Projects">
+        <div className={styles.table}>
+          <DataTable
+            columns={columns}
+            data={model.projects}
+            getRowKey={({ project }) => `${project.workspaceKey ?? ""}:${project.id}`}
+            getRowLabel={({ project }) => `Open ${project.name}`}
+            onRowActivate={({ project }) => openProject(project.id)}
+            empty={null}
           />
-        ) : (
-          <>
-            <Gauges
-              runs={runs}
-              rows={scoped}
-              partial={partial}
-              onOpenRuns={onOpenRuns}
-              label="Workspace gauges"
+        </div>
+      </ViewSection>
+      {model.targets.length > 1 && (
+        <ViewSection title="Targets">
+          <div className={styles.table}>
+            <DataTable
+              columns={TARGET_COLUMNS}
+              data={model.targets}
+              getRowKey={({ target }) => target}
+              getRowLabel={({ target }) => `Show the runs on ${target}`}
+              onRowActivate={({ target }) => onOpenRuns("target", target)}
+              empty={null}
             />
-            <ActivityPanel
-              rows={byBackend}
-              inventoryBlocked={inventoryBlocked}
-              selection={filter.window}
-              onSelect={(window) => setFilter((current) => ({ ...current, window }))}
-            />
-            <Accordion collapsible>
-              <AccordionItem value="breakdown">
-                <AccordionHeader>Project and backend breakdown</AccordionHeader>
-                <AccordionPanel>
-                  <div className={layoutStyles.grid}>
-                    <GaugeSection title="Outcome by project" readout="latest attempt of each run">
-                      {groups.length === 0 ? (
-                        <EmptyLine>No runs in this view.</EmptyLine>
-                      ) : (
-                        <>
-                          <MixChart
-                            groups={groups}
-                            label="Outcome by project"
-                            onPick={onPreviewProject}
-                            wording={RUN_WORDING}
-                          />
-                          <StatusGlyphLegend className={layoutStyles.statusGlyphLegend} />
-                        </>
-                      )}
-                    </GaugeSection>
-                    <GaugeSection title="Backends" readout="attempts · a bar narrows the page">
-                      {backends.length === 0 ? (
-                        <EmptyLine>No executor recorded yet.</EmptyLine>
-                      ) : (
-                        <MixChart
-                          groups={backends}
-                          label="Attempts by backend"
-                          selected={filter.backend}
-                          wording={ATTEMPT_WORDING}
-                          onPick={(backend) =>
-                            setFilter((current) => ({
-                              ...current,
-                              backend: current.backend === backend ? null : backend,
-                            }))
-                          }
-                        />
-                      )}
-                    </GaugeSection>
-                  </div>
-                  <GaugeSection title="Duration by project" readout="each finished run">
-                    <DurationsBy rows={scoped} groupBy="project" />
-                  </GaugeSection>
-                </AccordionPanel>
-              </AccordionItem>
-            </Accordion>
-          </>
-        )}
-      </OverviewCanvas>
-    </div>
+          </div>
+        </ViewSection>
+      )}
+    </ViewScroll>
   );
 };

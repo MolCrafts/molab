@@ -1,18 +1,16 @@
 // Generated from the distil-mace-les lab (real runs, owner-approved statuses). Do not edit by hand.
 // Personal paths read /home/me/lab.
 // biome-ignore-all lint/suspicious/noApproximativeNumericConstant: measured values, not constants
+import type { ExperimentResponse } from "../../src/api/generated/models/ExperimentResponse";
 import type { ManagedAssetResponse } from "../../src/api/generated/models/ManagedAssetResponse";
-import type {
-  ApiExperimentResponse,
-  ApiProjectResponse,
-  ApiRunResponse,
-} from "../../src/app/types";
+import type { ProjectResponse } from "../../src/api/generated/models/ProjectResponse";
+import type { MockRun } from "./types";
 
 /** When the data was read: a run that finished 20 h before it reads "20 h ago". */
 export const DISTIL_REFERENCE = "2026-12-17T13:55:40+00:00";
 export const DISTIL_REFERENCE_AGE_HOURS = 20;
 
-export const DISTIL_PROJECT: ApiProjectResponse = {
+export const DISTIL_PROJECT: ProjectResponse = {
   id: "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
   name: "distil-mace-les",
   path: "projects/distil-mace-les",
@@ -25,7 +23,7 @@ export const DISTIL_PROJECT: ApiProjectResponse = {
   ref: "molab:project/01a274ba-c39c-7ec2-9020-b6aaf6accf28",
 };
 
-export const DISTIL_EXPERIMENTS: ApiExperimentResponse[] = [
+export const DISTIL_EXPERIMENTS: ExperimentResponse[] = [
   {
     id: "01a274ba-d0ed-7e20-8f56-b153922c4a25",
     projectId: "01a274ba-c39c-7ec2-9020-b6aaf6accf28",
@@ -1613,7 +1611,7 @@ export const DISTIL_RUNS = [
     ],
     ref: "molab:experiment/01a27e63-3ac9-7593-9ff2-a679d786c9cb/run/01a28137-a091-7ab0-b518-7ac06cde3bee",
   },
-] as unknown as ApiRunResponse[];
+] as unknown as MockRun[];
 
 /** Metric keys, indexed by the first field of each record below. */
 export const DISTIL_METRIC_KEYS = [

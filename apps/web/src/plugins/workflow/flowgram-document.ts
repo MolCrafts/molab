@@ -19,8 +19,13 @@
  *   - cyclic IR never throws — residual nodes still receive a position.
  */
 
-import { toTaskGraphJson } from "@/components/workflow/graph-utils";
-import type { TaskGraphJson, TaskNodeJson } from "@/components/workflow/task-graph-ir";
+import type {
+  EdgeJson,
+  LoopJson,
+  ParallelJson,
+  TaskGraphJson,
+  TaskNodeJson,
+} from "./task-graph-ir";
 
 export interface FlowgramNodeData extends Record<string, unknown> {
   /** Display title (the task id). */
@@ -59,6 +64,8 @@ export interface FlowgramNode {
 export interface FlowgramEdge {
   sourceNodeID: string;
   targetNodeID: string;
+  sourcePortID?: string;
+  targetPortID?: string;
   /** Typed edge kind (data / control / branch / loop / parallel). */
   kind?: string;
   /** Runtime edge status carried from workflow.json. */
@@ -106,6 +113,53 @@ export const parseTaskGraphIr = (source: string | null | undefined): TaskGraphJs
   return normalizeTaskGraph(parsed);
 };
 
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter(isRecord) : [];
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+const optionalText = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
+
+const loopsOf = (raw: Record<string, unknown>): LoopJson[] =>
+  records(raw.loops).map((loop) => ({
+    until: String(loop.until),
+    body: strings(loop.body),
+    onExit: String(loop.on_exit),
+    maxRounds: Number(loop.max_iters),
+    rounds: records(loop.iterations).map((round) => ({
+      status: String(round.status),
+      startedAt: optionalText(round.started_at),
+      finishedAt: optionalText(round.finished_at),
+    })),
+  }));
+
+const parallelsOf = (raw: Record<string, unknown>): ParallelJson[] =>
+  records(raw.parallels).map((parallel) => ({
+    mapOver: String(parallel.map_over),
+    body: String(parallel.body),
+    join: String(parallel.join),
+    maxConcurrency: Number(parallel.max_concurrency),
+    width: typeof parallel.width === "number" ? parallel.width : null,
+    elements: isRecord(parallel.elements)
+      ? Object.entries(parallel.elements).map(([status, count]) => ({
+          status,
+          count: Number(count),
+        }))
+      : [],
+  }));
+
+/** The links a loop and a parallel block stand for; an attempt's journal records only the blocks. */
+const blockLinks = (loops: readonly LoopJson[], parallels: readonly ParallelJson[]): EdgeJson[] => [
+  ...loops.flatMap(({ until, body, onExit }) => [
+    ...(body[0] ? [{ from: until, to: body[0], kind: "loop" }] : []),
+    { from: until, to: onExit, kind: "loop" },
+  ]),
+  ...parallels.flatMap(({ mapOver, body, join }) => [
+    { from: mapOver, to: body, kind: "parallel" },
+    { from: body, to: join, kind: "parallel" },
+  ]),
+];
+
 /**
  * Normalize a raw workflow-IR object into a {@link TaskGraphJson}. Tolerant of
  * both IR shapes and both field-name conventions:
@@ -124,6 +178,7 @@ export const normalizeTaskGraph = (raw: Record<string, unknown>): TaskGraphJson 
       : [];
   const rawLinks = Array.isArray(raw.links) ? raw.links : Array.isArray(raw.edges) ? raw.edges : [];
 
+  const seeded = isRecord(raw.seeded_from) ? raw.seeded_from : {};
   const task_configs: TaskNodeJson[] = [];
   for (const item of rawTasks) {
     if (!isRecord(item)) continue;
@@ -164,12 +219,16 @@ export const normalizeTaskGraph = (raw: Record<string, unknown>): TaskGraphJson 
       startedAt: typeof item.started_at === "string" ? item.started_at : undefined,
       finishedAt: typeof item.finished_at === "string" ? item.finished_at : undefined,
       error: typeof item.error === "string" ? item.error : undefined,
-      source: typeof item.source === "string" ? item.source : undefined,
+      source: optionalText(item.source),
+      reusedFrom:
+        optionalText(item.seeded_from) ??
+        (isRecord(seeded[id]) ? optionalText(seeded[id].execution_id) : undefined),
+      outputPreview: optionalText(item.output_preview),
       subworkflow,
     });
   }
 
-  const links = [];
+  const links: EdgeJson[] = [];
   for (const item of rawLinks) {
     if (!isRecord(item)) continue;
     const from =
@@ -189,10 +248,21 @@ export const normalizeTaskGraph = (raw: Record<string, unknown>): TaskGraphJson 
     });
   }
 
+  const loops = loopsOf(raw);
+  const parallels = parallelsOf(raw);
+  const missing = blockLinks(loops, parallels).filter(
+    (link) =>
+      !links.some(
+        ({ from, to, kind }) => from === link.from && to === link.to && kind === link.kind,
+      ),
+  );
   return {
     name: typeof raw.name === "string" ? raw.name : undefined,
     task_configs,
-    links,
+    links: [...links, ...missing],
+    loops,
+    parallels,
+    entries: strings(raw.entries),
     metadata: isRecord(raw.metadata) ? raw.metadata : undefined,
   };
 };
@@ -318,32 +388,93 @@ export const buildFlowgramDocument = (ir: TaskGraphJson): FlowgramDocument => {
   return { nodes, edges };
 };
 
+/** Links as a reader needs them: one per pair, without those a longer path already says. */
+export const readableLinks = (graph: TaskGraphJson): { forward: EdgeJson[]; back: EdgeJson[] } => {
+  const returns = (link: EdgeJson): boolean =>
+    (graph.loops ?? []).some((loop) => loop.until === link.from && loop.body[0] === link.to);
+  const once = graph.links.filter(
+    (link, index) =>
+      graph.links.findIndex((other) => other.from === link.from && other.to === link.to) === index,
+  );
+  const forward = once.filter((link) => !returns(link));
+  const next = new Map<string, string[]>();
+  for (const { from, to } of forward) next.set(from, [...(next.get(from) ?? []), to]);
+  const implied = ({ from, to }: EdgeJson): boolean => {
+    const seen = new Set<string>([from]);
+    const queue = (next.get(from) ?? []).filter((id) => id !== to);
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+      if (id === to) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(...(next.get(id) ?? []));
+    }
+    return false;
+  };
+  return { forward: forward.filter((link) => !implied(link)), back: once.filter(returns) };
+};
+
+/** Ports a loop leaves from and returns to, under the nodes; the canvas reads them off the type. */
+export const LOOP_PORT = "loop";
+const LOOP_OUT = "loop-out";
+const LOOP_IN = "loop-in";
+export const loopPortsOf = (type: string): { out: boolean; in: boolean } => {
+  const parts = type.split(":");
+  return { out: parts.includes(LOOP_OUT), in: parts.includes(LOOP_IN) };
+};
+
 /**
- * Reverse of {@link buildFlowgramDocument}: lower an (edited) flowgram document
- * back to the canonical {@link TaskGraphJson}. Delegates the node/edge → IR
- * construction to the shared {@link toTaskGraphJson} helper so there is exactly
- * one place that builds task_configs / links (no duplicate IR construction).
+ * The document of a graph that is only read: implied links are left out, and
+ * the link that repeats a loop runs under the nodes. Editing uses
+ * {@link buildFlowgramDocument}, which keeps every link.
+ */
+export const readingDocument = (graph: TaskGraphJson): FlowgramDocument => {
+  const { forward, back } = readableLinks(graph);
+  const document = buildFlowgramDocument({ ...graph, links: [...forward, ...back] });
+  const isBack = (edge: FlowgramEdge): boolean =>
+    back.some((link) => link.from === edge.sourceNodeID && link.to === edge.targetNodeID);
+  return {
+    nodes: document.nodes.map((node) => ({
+      ...node,
+      type: [
+        "task",
+        back.some((link) => link.from === node.id) ? LOOP_OUT : "",
+        back.some((link) => link.to === node.id) ? LOOP_IN : "",
+      ]
+        .filter(Boolean)
+        .join(":"),
+    })),
+    edges: document.edges.map((edge) =>
+      isBack(edge) ? { ...edge, sourcePortID: LOOP_PORT, targetPortID: LOOP_PORT } : edge,
+    ),
+  };
+};
+
+/**
+ * Reverse of {@link buildFlowgramDocument}: lower an edited document back to
+ * the canonical graph. Loops and parallel blocks are not drawn as nodes, so
+ * they come from the graph the edit started from.
  */
 export const flowgramDocToTaskGraphJson = (
   doc: FlowgramDocument,
-  name = "Workflow",
-): TaskGraphJson =>
-  toTaskGraphJson(
-    doc.nodes.map((node) => ({
-      id: node.id,
-      type: node.type,
-      position: node.meta.position,
-      data: { config: node.data.config, label: node.data.taskType },
-    })),
-    doc.edges.map((edge) => ({
-      id: `${edge.sourceNodeID}->${edge.targetNodeID}`,
-      source: edge.sourceNodeID,
-      target: edge.targetNodeID,
-      kind: edge.kind,
-      status: edge.status,
-    })),
-    name,
-  );
+  source: Pick<TaskGraphJson, "name" | "loops" | "parallels" | "entries">,
+): TaskGraphJson => ({
+  name: source.name,
+  loops: source.loops,
+  parallels: source.parallels,
+  entries: source.entries,
+  task_configs: doc.nodes.map((node) => ({
+    id: node.id,
+    type: node.type,
+    position: node.meta.position,
+    config: node.data.config ?? {},
+  })),
+  links: doc.edges.map((edge) => ({
+    from: edge.sourceNodeID,
+    to: edge.targetNodeID,
+    kind: edge.kind,
+    status: edge.status,
+  })),
+});
 
 /**
  * Convert a canonical {@link TaskGraphJson} (client field names: id / type /
@@ -359,23 +490,28 @@ export const taskGraphToWireDocument = (ir: TaskGraphJson): Record<string, unkno
     status: "pending",
     ...(task.position ? { position: task.position } : {}),
   })),
-  links: ir.links.map((link) => ({
-    source: link.from,
-    target: link.to,
-    kind: link.kind ?? "data",
-    mapping: {},
-    status: link.status ?? "pending",
+  // The loop and parallel blocks below say these links; as links they would read as inputs.
+  links: ir.links
+    .filter((link) => link.kind !== "loop" && link.kind !== "parallel")
+    .map((link) => ({
+      source: link.from,
+      target: link.to,
+      kind: link.kind ?? "data",
+      mapping: {},
+      status: link.status ?? "pending",
+    })),
+  entries: ir.entries ?? [],
+  loops: (ir.loops ?? []).map(({ until, body, onExit, maxRounds }) => ({
+    until,
+    body,
+    on_exit: onExit,
+    max_iters: maxRounds,
   })),
-  entries: [],
-  loops: [],
-  parallels: [],
+  parallels: (ir.parallels ?? []).map(({ mapOver, body, join, maxConcurrency }) => ({
+    map_over: mapOver,
+    body,
+    join,
+    max_concurrency: maxConcurrency,
+  })),
   metadata: { label: ir.name ?? null, description: null, tags: [], custom: {} },
 });
-
-export const buildWorkflowDocument = (
-  source: string | null | undefined,
-): FlowgramDocument | undefined => {
-  const ir = parseTaskGraphIr(source);
-  if (!ir) return undefined;
-  return buildFlowgramDocument(ir);
-};

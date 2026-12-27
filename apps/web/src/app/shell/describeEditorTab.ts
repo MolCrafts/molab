@@ -7,7 +7,6 @@
 import type { ComponentType, SVGProps } from "react";
 import { entityMeta } from "@/app/entities/kinds";
 import { listAllNavigationContributions } from "@/app/navigation/sections";
-import { listEntityTabs } from "@/app/registry";
 import { runLabel } from "@/app/runs/runTitle";
 import type { WorkspaceSnapshot } from "@/app/types";
 import { runJobId } from "@/lib/format";
@@ -47,22 +46,11 @@ export const describeEditorTab = (tab: EditorTab, snapshot: TabSnapshot): Editor
   }
   const icon = entityMeta(tab.kind).icon as EditorTabPresentation["icon"];
   switch (tab.kind) {
-    case "project": {
-      const params = new URLSearchParams(tab.path.split("?")[1]);
-      const plugin = params.get("plugin");
-      if (plugin) {
-        const project = snapshot.projects.find(
-          (candidate) => candidate.id === params.get("project"),
-        );
-        const view = listEntityTabs("project").find((view) => view.value === plugin);
-        return {
-          label: `${view?.label ?? plugin} · ${project?.name ?? params.get("project")}`,
-          icon: view?.Icon ?? icon,
-        };
-      }
-      const project = snapshot.projects.find((candidate) => candidate.id === id);
-      return { label: project?.name ?? tab.label, icon };
-    }
+    case "project":
+      return {
+        label: snapshot.projects.find((candidate) => candidate.id === id)?.name ?? tab.label,
+        icon,
+      };
     case "experiment": {
       const experiment = snapshot.experiments.find((candidate) => candidate.id === id);
       const project = experiment

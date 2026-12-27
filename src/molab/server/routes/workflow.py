@@ -36,7 +36,7 @@ from molab.workspace import (
     ProjectNotFoundError as WorkspaceProjectNotFoundError,
 )
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..exceptions import ConflictError, ExperimentNotFoundError
 from ..schemas import WorkflowDocumentRequest, WorkflowDocumentResponse, WorkflowDryRunResponse
 from ..workflow_documents import compile_workflow_document

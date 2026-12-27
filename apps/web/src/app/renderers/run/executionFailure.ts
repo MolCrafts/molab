@@ -1,6 +1,6 @@
 import type { ExecutionOutputsResponse } from "@/api/generated/models/ExecutionOutputsResponse";
 import { normalizeStatus, type StatusKey } from "@/app/status/vocabulary";
-import type { TaskGraphJson } from "@/components/workflow/task-graph-ir";
+import type { TaskGraphJson } from "@/plugins/workflow/task-graph-ir";
 
 /** Outcomes that ended without the result, whose evidence is worth showing. */
 const FAILURE_KEYS: readonly StatusKey[] = ["failed", "cancelled", "interrupted"];

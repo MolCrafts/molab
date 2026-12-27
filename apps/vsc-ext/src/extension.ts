@@ -2,8 +2,8 @@
  * Molab Workflow Preview — VSCode extension entry.
  *
  * Registers a read-only custom editor for `*workflow.json` files. The editor
- * hosts a webview that mounts the molab UI's `<WorkflowPreview>` component
- * (bundled from `apps/web/src/components/workflow`), so the DAG renders with
+ * hosts a webview (`webview/WorkflowPreview.tsx`) on the molab UI's workflow canvas
+ * (bundled from `apps/web/src/plugins/workflow`), so the DAG renders with
  * the same FlowGram canvas and Fluent controls as `molab serve`.
  *
  * Data flow: the extension owns the file text and pushes it to the webview on

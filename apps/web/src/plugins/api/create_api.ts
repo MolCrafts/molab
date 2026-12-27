@@ -3,8 +3,6 @@ import {
   type Disposer,
   type EditorContribution,
   type EntityTabContribution,
-  type ExecutionColumnContribution,
-  type ExecutionDetailContribution,
   type FilePreviewContribution,
   type FileTypeContribution,
   type InspectorContribution,
@@ -23,15 +21,11 @@ import {
 import type { RendererKey } from "@/app/types";
 import {
   registerEntityTabContribution,
-  registerExecutionColumnContribution,
-  registerExecutionDetailContribution,
   registerFilePreviewContribution,
   registerFileTypeContribution,
   registerRendererContribution,
   registerRunViewContribution,
   unregisterEntityTabContribution,
-  unregisterExecutionColumnContribution,
-  unregisterExecutionDetailContribution,
   unregisterFilePreviewContribution,
   unregisterFileTypeContribution,
   unregisterRendererContribution,
@@ -40,8 +34,6 @@ import {
 import type {
   FilePreviewPlugin,
   EntityTabContribution as HostEntityTab,
-  ExecutionColumnContribution as HostExecutionColumn,
-  ExecutionDetailContribution as HostExecutionDetail,
   FileTypeContribution as HostFileType,
   RendererContribution,
 } from "@/lib/contribution-types";
@@ -224,29 +216,6 @@ export function createPluginAPI(pluginId: string): CreatedPluginAPI {
         registerEntityTabContribution(stamped);
         track(() => {
           unregisterEntityTabContribution(stamped.id);
-        });
-      },
-    },
-
-    execution: {
-      registerColumn(spec: ExecutionColumnContribution) {
-        const stamped = {
-          ...spec,
-          pluginId: spec.pluginId ?? pluginId,
-        } as HostExecutionColumn;
-        registerExecutionColumnContribution(stamped);
-        track(() => {
-          unregisterExecutionColumnContribution(stamped.id);
-        });
-      },
-      registerDetail(spec: ExecutionDetailContribution) {
-        const stamped = {
-          ...spec,
-          pluginId: spec.pluginId ?? pluginId,
-        } as HostExecutionDetail;
-        registerExecutionDetailContribution(stamped);
-        track(() => {
-          unregisterExecutionDetailContribution(stamped.id);
         });
       },
     },

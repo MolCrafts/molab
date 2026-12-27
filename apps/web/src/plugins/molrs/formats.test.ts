@@ -31,7 +31,7 @@ describe("thermoRecords", () => {
   });
 
   it("thins by simulation step, keeping every curve and each curve's newest point", () => {
-    const records = thermoRecords([table], { stepInterval: 2000 }, "x");
+    const records = thermoRecords([table], { maxPoints: 2 }, "x");
     expect(new Set(records.map((r) => r.k)).size).toBe(2);
     expect(records.filter((r) => r.k === "lammps/Temp").map((r) => r.s)).toEqual([0, 2000, 3000]);
   });
@@ -51,7 +51,7 @@ describe("thermoRecords", () => {
         [6000, 6],
       ],
     };
-    const steps = thermoRecords([dense], { stepInterval: 2000 }, "x").map((r) => r.s);
+    const steps = thermoRecords([dense], { maxPoints: 2 }, "x").map((r) => r.s);
     expect(steps).toEqual([4000, 6000]);
   });
 
@@ -88,7 +88,7 @@ describe("walRecords", () => {
     const stepped = [0, 500, 1000, 1500, 2000]
       .flatMap((s) => ["energy", "temp"].map((k) => JSON.stringify({ t: "scalar", k, s, v: s })))
       .join("\n");
-    const records = walRecords(stepped, { stepInterval: 1000 }, "x");
+    const records = walRecords(stepped, { maxPoints: 2 }, "x");
     expect(new Set(records.map((r) => r.k))).toEqual(new Set(["energy", "temp"]));
     expect(records.filter((r) => r.k === "energy").map((r) => r.s)).toEqual([0, 1000, 2000]);
   });
@@ -105,7 +105,7 @@ describe("walRecords", () => {
         JSON.stringify({ t: "json", k: "rdf", s, v: { s } }),
       ])
       .join("\n");
-    const records = walRecords(lines, { stepInterval: 1000 }, "x");
+    const records = walRecords(lines, { maxPoints: 1 }, "x");
     const stepsOf = (t: string) => records.filter((r) => r.t === t).map((r) => r.s);
     expect(stepsOf("scalar")).toEqual([0, 1000]);
     expect(stepsOf("histogram")).toEqual([0, 1000]);
@@ -116,26 +116,32 @@ describe("walRecords", () => {
   });
 
   it("keeps each series' newest record, so the last step and reading survive thinning", () => {
-    // A monitor writes every 5000 steps; viewed every 10 000 steps, the run that
-    // lost contact after step 75 001 must still read 75 001, not 70 001.
+    // The run that lost contact after step 75 001 must still read 75 001.
     const lines = [1, 5001, 10001, 15001, 70001, 75001]
       .flatMap((s) => [
         JSON.stringify({ t: "scalar", k: "train/F_RMSE", s, v: s }),
         JSON.stringify({ t: "scalar", k: "speed/steps_per_s", s, v: 2 }),
       ])
       .join("\n");
-    const records = walRecords(lines, { stepInterval: 10_000 }, "x");
+    const records = walRecords(lines, { maxPoints: 3 }, "x");
     expect(records.filter((r) => r.k === "train/F_RMSE").map((r) => r.s)).toEqual([
-      1, 10001, 70001, 75001,
+      1, 70001, 75001,
     ]);
     expect(records.filter((r) => r.k === "speed/steps_per_s").at(-1)?.s).toBe(75001);
+  });
+
+  it("reads a short run whole, whatever its steps", () => {
+    const lines = Array.from({ length: 77 }, (_, i) =>
+      JSON.stringify({ t: "scalar", k: "temperature", s: (i + 1) * 100, v: i }),
+    ).join("\n");
+    expect(walRecords(lines, { maxPoints: 2000 }, "x")).toHaveLength(77);
   });
 
   it("always keeps a record that has no step", () => {
     // A one-off scalar (an atom count) is not a point on a curve; thinning it
     // away would lose the only sample there is.
     const line = JSON.stringify({ t: "scalar", k: "n_atoms", v: 7400 });
-    expect(walRecords(`${line}\n${line}`, { stepInterval: 1000 }, "x")).toHaveLength(2);
+    expect(walRecords(`${line}\n${line}`, { maxPoints: 1 }, "x")).toHaveLength(2);
   });
 
   it("skips a torn trailing line rather than failing", () => {

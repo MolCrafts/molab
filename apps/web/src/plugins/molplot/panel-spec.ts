@@ -13,8 +13,11 @@ import {
   type OverviewPalette,
 } from "@/app/components/entity/gauges/vega/common";
 import { BAND_OPACITY } from "@/lib/chart-tokens";
-import { STEP_TICK_EXPR } from "@/lib/format";
 import { DASH_PATTERNS } from "./panel-data";
+
+/** An x tick, each alone: "0.05", "300", "20k" (an SI prefix below 1 would read "50m"). */
+const X_TICK_EXPR =
+  "abs(datum.value) >= 1000 ? format(datum.value, '~s') : format(datum.value, '~g')";
 
 /** The raw trace behind a smoothed line. */
 const RAW_OPACITY = plot.emphasis.raw;
@@ -33,6 +36,8 @@ export interface SeriesSpecOptions {
   yDomain?: readonly [number, number];
   /** The y tick values (a log axis at 1-2-5); Vega's own ticks otherwise. */
   yValues?: readonly number[];
+  /** A full-width plot: room for more x ticks. */
+  wide?: boolean;
 }
 
 const config = (p: OverviewPalette) => ({
@@ -46,16 +51,16 @@ const config = (p: OverviewPalette) => ({
   },
 });
 
-const xEncoding = (time: boolean, title: string, domain?: readonly [number, number]) => ({
+const xEncoding = ({ time, xTitle, xDomain: domain, wide }: SeriesSpecOptions) => ({
   field: "x",
   type: time ? "temporal" : "quantitative",
   scale: { nice: false, zero: false, ...(domain ? { domain: [...domain] } : {}) },
   axis: {
     // The x axis is always titled ("step", "time (ps)").
-    title,
+    title: xTitle ?? (time ? "time" : "step"),
     // Each tick formatted alone: an axis `format` shares one SI prefix ("0k").
-    ...(time ? {} : { labelExpr: STEP_TICK_EXPR }),
-    tickCount: plot.axis.few,
+    ...(time ? {} : { labelExpr: X_TICK_EXPR }),
+    tickCount: wide ? plot.axis.dense : plot.axis.few,
     grid: false,
     ticks: false,
     labelPadding: plot.inset.xs,
@@ -107,11 +112,7 @@ const spread = (log: boolean) => [
  * clipped to the plot area. No event or annotation marks: data only.
  */
 export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): VegaLiteSpec => {
-  const x = xEncoding(
-    options.time,
-    options.xTitle ?? (options.time ? "time" : "step"),
-    options.xDomain,
-  );
+  const x = xEncoding(options);
   const y = yEncoding("y", options);
   const rawLayer = {
     transform: [{ filter: "!datum.dot" }, ...positive("raw", options.log)],
@@ -120,8 +121,9 @@ export const seriesSpec = (p: OverviewPalette, options: SeriesSpecOptions): Vega
   };
   const colour = { field: "color", type: "nominal", scale: null, legend: null };
   return asSpec({
-    autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: 0 },
+    // `resize`: new rows can bring wider tick labels, and the axis must make room for them.
+    autosize: { type: "fit", contains: "padding", resize: true },
+    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: plot.inset.xs },
     data: { name: "rows" },
     layer: [
       {
@@ -199,7 +201,7 @@ export const figureSpec = (
   return asSpec({
     ...rest,
     autosize: { type: "fit", contains: "padding" },
-    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: 0 },
+    padding: { left: 0, right: plot.inset.xs, top: plot.inset.xs, bottom: plot.inset.xs },
     config: {
       ...config(p),
       ...markColors(color),

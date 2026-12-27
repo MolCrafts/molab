@@ -19,6 +19,7 @@ from mollog import get_logger
 from molab.plugins import discover_ui_plugin_dirs
 
 from .handlers import register_exception_handlers
+from .job_watch import job_watch
 from .routes import create_api_router
 from .schemas import HealthResponse
 
@@ -87,6 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:  # noqa: ARG001
         await run_in_threadpool(get_client)
     for plugin in plugins:
         await _run_plugin_hook(plugin, "startup")
+    job_watch.start()
     logger.info("Molab server starting up")
     try:
         yield
@@ -101,6 +103,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:  # noqa: ARG001
         from molab.server.sync_schedule import stop_sync_schedules
 
         stop_sync_schedules()
+        job_watch.stop()
         from molab.workspace.connection import close_client
 
         close_client()

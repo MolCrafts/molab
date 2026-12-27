@@ -38,7 +38,6 @@ export function fakePluginAPI(overrides: Partial<PluginAPI> = {}): PluginAPI {
     runViews: { register() {} },
     fileTypes: { register() {} },
     entityTabs: { register() {} },
-    execution: { registerColumn() {}, registerDetail() {} },
     filePreviews: { register() {} },
     ...overrides,
   };

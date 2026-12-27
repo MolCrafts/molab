@@ -5,13 +5,9 @@
 
 import type { ExperimentResponse } from "@/api/generated/models/ExperimentResponse";
 import type { ProjectResponse } from "@/api/generated/models/ProjectResponse";
-import type {
-  ApiAssetResponse,
-  ApiRunResponse,
-  ExperimentSummary,
-  ProjectSummary,
-  RunSummary,
-} from "@/app/types";
+import type { RunResponse } from "@/api/generated/models/RunResponse";
+import { RunStatus } from "@/api/generated/models/RunStatus";
+import type { ApiAssetResponse, ExperimentSummary, ProjectSummary, RunSummary } from "@/app/types";
 
 export const fixtureProject: ProjectResponse = {
   id: "proj-alpha",
@@ -52,7 +48,9 @@ export const fixtureExperimentNoDescription: ExperimentResponse = {
 };
 
 /** A run as the server sends it: the summary counts and the attempts they count. */
-const fixtureAttempts = (runId: string, statuses: readonly string[]) => ({
+const fixtureAttempts = (runId: string, statuses: readonly RunStatus[]) => ({
+  displayStatus: statuses.at(-1) ?? RunStatus.PENDING,
+  ref: `molab:experiment/exp-001/run/${runId}`,
   statusSummary: {
     total: statuses.length,
     active: statuses.filter((status) => ["queued", "running", "finalizing"].includes(status))
@@ -74,7 +72,7 @@ const fixtureAttempts = (runId: string, statuses: readonly string[]) => ({
   })),
 });
 
-export const fixtureRun: ApiRunResponse = {
+export const fixtureRun: RunResponse = {
   id: "run-abc",
   name: "lr=0.001",
   path: "projects/proj-alpha/experiments/exp-001/runs/lr=0.001",
@@ -82,14 +80,13 @@ export const fixtureRun: ApiRunResponse = {
   experimentId: "exp-001",
   definitionHash: "def-run-abc",
   experimentRevisionId: "rev-exp-001",
-  ...fixtureAttempts("run-abc", ["succeeded"]),
+  ...fixtureAttempts("run-abc", [RunStatus.SUCCEEDED]),
   created: "2026-03-01T11:00:00Z",
   finished: "2026-03-01T12:00:00Z",
   parameters: { lr: 0.001 },
-  ref: "molab:experiment/exp-001/run/run-abc",
 };
 
-export const fixtureRunPending: ApiRunResponse = {
+export const fixtureRunPending: RunResponse = {
   id: "run-def",
   name: "lr=0.01",
   path: "projects/proj-alpha/experiments/exp-001/runs/lr=0.01",
@@ -102,7 +99,7 @@ export const fixtureRunPending: ApiRunResponse = {
 };
 
 /** An earlier success followed by a failure: the run reads failed. */
-export const fixtureRunFailedAfterSuccess: ApiRunResponse = {
+export const fixtureRunFailedAfterSuccess: RunResponse = {
   id: "run-mno",
   name: "lr=2",
   path: "projects/proj-alpha/experiments/exp-001/runs/lr=2",
@@ -110,7 +107,7 @@ export const fixtureRunFailedAfterSuccess: ApiRunResponse = {
   experimentId: "exp-001",
   definitionHash: "def-run-mno",
   experimentRevisionId: "rev-exp-001",
-  ...fixtureAttempts("run-mno", ["succeeded", "failed"]),
+  ...fixtureAttempts("run-mno", [RunStatus.SUCCEEDED, RunStatus.FAILED]),
   created: "2026-03-01T16:00:00Z",
 };
 

@@ -111,6 +111,16 @@ molab run train.py --profile smoke --rerun --run seed=3 --compute-target hpc
 
 `--resume` and `--rerun` are mutually exclusive. Both are profile-aware: the resolved profile is part of the run's identity, so a different profile addresses a different run.
 
+## Scheduler Jobs
+
+```bash
+molab run train.py --compute-target hpc --time 12:00:00 -p cpu -A my-account
+```
+
+What a job asks for (time limit, partition, account, QoS, CPUs, memory, GPUs, `--python`, `--preamble`) is kept on the attempt. A `--resume` or `--rerun` on the same target asks for the same again, and a flag given then replaces that one option. A target can hold defaults for all of them: *Settings › Compute targets › Edit*. Set a time limit there or on the command line: without one the partition's default applies, and it is often short.
+
+While a job runs, `molab serve` brings its logs, metrics and task states home every 15 seconds; the run's *Molq* tab says why a job waits, when it should start, and why it ended.
+
 ## Why Content-Addressed IDs Matter
 
 The CLI folds parameters, profile, and replica index into the run id. Running `molab run train.py` twice with the same params discovers the *same* run — the second invocation sees it's already `succeeded` and skips it. That idempotence means CI scripts can call `molab run` without guards.

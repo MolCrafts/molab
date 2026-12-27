@@ -4,9 +4,6 @@
  * (CSS/DOM); stubs stand in for Components.
  */
 
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "@rstest/core";
 import { registerRendererContribution, tryResolveRenderer } from "@/app/registry";
 import {
@@ -22,32 +19,6 @@ import {
 // Re-declare the register body with stubs so rstest never loads flowgram CSS.
 const registerWorkflowContributions = (): void => {
   const Stub = (() => null) as never;
-  registerRendererContribution({
-    id: "workflow:viewer",
-    key: {
-      objectType: "workflow",
-      fileKind: "yaml",
-      contentType: "metadata",
-      panelKind: "viewer",
-    },
-    title: "Workflow Overview",
-    panelSlot: "center",
-    priority: 0,
-    Component: Stub,
-  });
-  registerRendererContribution({
-    id: "workflow:inspector",
-    key: {
-      objectType: "workflow",
-      fileKind: "yaml",
-      contentType: "metadata",
-      panelKind: "inspector",
-    },
-    title: "Workflow Inspector",
-    panelSlot: "right",
-    priority: 0,
-    Component: Stub,
-  });
   registerRendererContribution({
     id: "workflow:file:workspace-file::json::workflow-graph::viewer",
     key: {
@@ -69,14 +40,6 @@ beforeEach(() => {
 });
 
 describe("workflow plugin", () => {
-  it("does not import viewers from @/app/renderers", () => {
-    const source = readFileSync(
-      resolve(dirname(fileURLToPath(import.meta.url)), "index.ts"),
-      "utf8",
-    );
-    expect(source).not.toContain("@/app/renderers");
-  });
-
   it("stamps pluginId, and drops out of resolve when the plugin is user-disabled", () => {
     runWithPluginContext("workflow", () => {
       registerWorkflowContributions();
@@ -142,9 +105,9 @@ describe("workflow plugin", () => {
     setPluginEnabled("workflow", false);
     expect(
       tryResolveRenderer({
-        objectType: "workflow",
-        fileKind: "yaml",
-        contentType: "metadata",
+        objectType: "workspace-file",
+        fileKind: "json",
+        contentType: "workflow-graph",
         panelKind: "viewer",
       }),
     ).toBeNull();

@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
+from pydantic import ValidationError
+from rich.markup import escape
 
 from molab._typing import JSONValue
 from molab.cli._app import app
@@ -17,6 +19,7 @@ from molab.cli._common import rprint
 from molab.cli._out import err_console
 from molab.cli._target import TargetOption, resolve_workspace_target
 from molab.profile import ProfileConfig
+from molab.workspace.job_request import JobRequest
 from molab.workspace.target import LocalTarget
 
 from .dispatch import (
@@ -297,19 +300,18 @@ def _submit_to_scheduler(
     selected_target: ComputeTarget | None,
     selected_scheduler: str | None,
     cluster: str | None,
-    resources: dict[str, JSONValue],
-    scheduling: dict[str, JSONValue],
     block: bool,
+    job: JobRequest | None = None,
     fresh: bool = False,
-    worker_python: str | None = None,
-    preamble: list[str] | None = None,
     selected_tasks: tuple[str, ...] = (),
     task_executor: Mapping[str, JSONValue] | None = None,
     run_selectors: tuple[str, ...] = (),
 ) -> None:
     """Submit the run plan through molq and report (or monitor) the result."""
+    from molq import MolqError
+
     from molab.plugins.submit_molq.metadata import supported_schedulers
-    from molab.plugins.submit_molq.submit import make_submit_handler
+    from molab.plugins.submit_molq.submit import SubmitHandler
 
     available_schedulers = supported_schedulers()
     if available_schedulers and selected_scheduler not in available_schedulers:
@@ -321,35 +323,40 @@ def _submit_to_scheduler(
 
     assert selected_scheduler is not None
     try:
-        submit_handler = make_submit_handler(
-            scheduler=selected_scheduler,
-            cluster=cluster,
-            resources=resources,
-            scheduling=scheduling,
-            target=selected_target,
-            preamble=preamble or None,
-            python=worker_python,
+        handler: RunHandler = SubmitHandler(
+            scheduler=selected_scheduler, cluster=cluster, job=job, target=selected_target
         )
     except ValueError as exc:
         err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from None
-    handler: RunHandler = submit_handler
     mode_label = _profile_mode_label(profile_cfg, f"[magenta]{selected_scheduler}[/magenta]")
 
-    n, submitted = _dispatch_runs(
-        script=script,
-        profile_cfg=profile_cfg,
-        continue_verb=continue_verb,
-        workspace=target_path,
-        explicit_workspace=explicit_ws,
-        run_handler=handler,
-        mode_label=mode_label,
-        fresh=fresh,
-        require_recoverable=True,
-        selected_tasks=selected_tasks,
-        task_executor=task_executor,
-        run_selectors=run_selectors,
-    )
+    try:
+        n, submitted = _dispatch_runs(
+            script=script,
+            profile_cfg=profile_cfg,
+            continue_verb=continue_verb,
+            workspace=target_path,
+            explicit_workspace=explicit_ws,
+            run_handler=handler,
+            mode_label=mode_label,
+            fresh=fresh,
+            require_recoverable=True,
+            selected_tasks=selected_tasks,
+            task_executor=task_executor,
+            run_selectors=run_selectors,
+        )
+    except MolqError as exc:
+        # The rest of the plan would be refused for the same reason.
+        if exc.outcome == "unknown":
+            err_console.print(
+                f"[yellow]Not confirmed:[/yellow] {escape(str(exc))}\n"
+                "The job may exist. `molab runs list` asks the scheduler again; "
+                "it is never submitted twice."
+            )
+        else:
+            err_console.print(f"[red]Not submitted:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from None
     if n == 0:
         verb = {"resume": "resumed", "rerun": "reran"}.get(continue_verb or "", "submitted")
         rprint(f"\n[dim]No runs {verb}.[/dim]")
@@ -710,7 +717,24 @@ def run(
         )
         return
 
-    selected_queue = partition if partition is not None else queue
+    given = {
+        "cpus": cpus,
+        "mem": mem,
+        "gpus": gpus,
+        "gpu_type": gpu_type,
+        "time": time,
+        "partition": partition if partition is not None else queue,
+        "account": account,
+        "qos": qos,
+        "python": worker_python,
+        "preamble": preamble or None,
+    }
+    try:
+        job = JobRequest.model_validate({k: v for k, v in given.items() if v is not None})
+    except ValidationError as exc:
+        for problem in exc.errors():
+            err_console.print(f"[red]Error:[/red] --{problem['loc'][0]}: {problem['msg']}")
+        raise typer.Exit(1) from None
     _submit_to_scheduler(
         script=script,
         profile_cfg=profile_cfg,
@@ -720,12 +744,9 @@ def run(
         selected_target=selected_target,
         selected_scheduler=selected_scheduler,
         cluster=cluster,
-        resources={"cpus": cpus, "mem": mem, "gpus": gpus, "gpu_type": gpu_type, "time": time},
-        scheduling={"queue": selected_queue, "account": account, "qos": qos},
         block=block,
+        job=job,
         fresh=fresh,
-        worker_python=worker_python,
-        preamble=preamble or [],
         selected_tasks=selected_tasks,
         task_executor=task_executor,
         run_selectors=run_selectors,

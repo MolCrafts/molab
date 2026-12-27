@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from molab.plugins.submit_molq.submit import encode_job_ref
+from molab.plugins.submit_molq.metadata import encode_job_ref
 from molab.workspace import AgentRef, ComputeTarget, Workspace
 from molab.workspace.domain import ExecutionMode
 from molab.workspace.execution_repository import ExecutionRepository
@@ -111,13 +111,11 @@ def _remote_target() -> ComputeTarget:
 
 
 def _remote_handler():
-    from molab.plugins.submit_molq.submit import make_submit_handler
+    from molab.plugins.submit_molq.submit import SubmitHandler
 
-    return make_submit_handler(
+    return SubmitHandler(
         scheduler="ignored-when-target-set",
         cluster="local",
-        resources={},
-        scheduling={},
         target=_remote_target(),
     )
 
@@ -193,13 +191,11 @@ class TestSubmitHandler:
         captured_submit: dict[str, Any] = {}
         _install_fake_session(monkeypatch, run, captured_submit)
 
-        from molab.plugins.submit_molq.submit import make_submit_handler
+        from molab.plugins.submit_molq.submit import SubmitHandler
 
-        handler = make_submit_handler(
+        handler = SubmitHandler(
             scheduler="ignored-when-target-set",
             cluster="local",
-            resources={},
-            scheduling={},
             target=target,
         )
         handler(None, run, experiment, project)
@@ -236,13 +232,11 @@ class TestSubmitHandler:
         captured: dict[str, Any] = {}
         _install_fake_session(monkeypatch, run, captured)
 
-        from molab.plugins.submit_molq.submit import make_submit_handler
+        from molab.plugins.submit_molq.submit import SubmitHandler
 
-        handler = make_submit_handler(
+        handler = SubmitHandler(
             scheduler="shell",
             cluster="local",
-            resources={},
-            scheduling={},
             target=None,
         )
         handler(None, run, experiment, project)
@@ -451,10 +445,15 @@ class TestReconcileReleasesTheStagedRun:
         _install_fake_session(monkeypatch, run, {})
         _remote_handler()(None, run, experiment, project, execution_id="e01")
 
-        class _EndedJob:
-            def status(self) -> dict[str, Any]:
-                return {"snapshots": [{"state": worker_status, "terminal": True}]}
+        class _EndedJobs:
+            def __init__(self, refs: list[dict[str, str]]) -> None:
+                self.refs = refs
 
+            def status(self, **_kw: object) -> dict[str, Any]:
+                said = {"state": worker_status, "terminal": True}
+                return {"snapshots": [{"ref": ref, **said} for ref in self.refs]}
+
+        class _EndedJob:
             def logs(self, *, stream: str, offset: int) -> dict[str, Any]:
                 return {"text": "", "next_offset": offset, "bytes_read": 0}
 
@@ -462,7 +461,12 @@ class TestReconcileReleasesTheStagedRun:
             def job(self, _ref: object) -> _EndedJob:
                 return _EndedJob()
 
-        def _stage_out(_transport: object, mol_run: Any, _target: object, eid: str) -> bool:
+            def jobs(self, refs: list[dict[str, str]]) -> _EndedJobs:
+                return _EndedJobs(refs)
+
+        def _stage_out(
+            _transport: object, mol_run: Any, _target: object, eid: str, **_kw: object
+        ) -> bool:
             repo = mol_run._execution_repository()
             repo.start(eid)
             repo.seal(eid, ExecutionStatus(worker_status))

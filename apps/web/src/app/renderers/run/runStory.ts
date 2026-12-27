@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // What a run's page says about one attempt, derived once and without React:
 // the verdict line (level 2), its one line of evidence (level 3), the tasks on
-// a clock, and the run result. Comparison with siblings lives in `runCompare`.
+// a clock, and the run result. Comparison with siblings lives in the Parameters tab.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { executionErrorText } from "@/app/renderers/run/executionFailure";
@@ -19,7 +19,8 @@ import type { TaskGraphJson, TaskNodeJson } from "@/plugins/workflow/task-graph-
 
 /** A journal status (`completed`, `skipped`, none yet) in the vocabulary. */
 const taskStatus = (task: TaskNodeJson): StatusKey => normalizeStatus(task.status ?? "pending");
-const taskReused = (task: TaskNodeJson): boolean => isReused(task.status);
+const taskReused = (task: TaskNodeJson): boolean =>
+  Boolean(task.reusedFrom) || isReused(task.status);
 
 const taskName = (task: TaskNodeJson): string => task.label || task.id;
 
@@ -280,7 +281,8 @@ export const taskClock = (
 ): ClockRow[] =>
   (graph?.task_configs ?? []).map((task) => {
     const status = taskStatus(task);
-    const start = parseInstant(task.startedAt);
+    // A reused result is stamped when it was copied in, not when it was computed.
+    const start = taskReused(task) ? null : parseInstant(task.startedAt);
     const live = status === "running";
     const end = start === null || live ? null : parseInstant(task.finishedAt);
     const seconds = start === null ? null : Math.max(0, (end ?? now) - start) / 1000;

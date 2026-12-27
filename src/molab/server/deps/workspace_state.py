@@ -5,7 +5,7 @@ This module is the **single owner** of the mutable active-workspace globals
 ``_workspace_descriptor_override``, ``_active_workspace_subscribers``).
 All writes happen through the functions defined here so singleton semantics
 hold across both import paths (this module and the
-``molab.server.dependencies`` facade).
+``molab.server.deps`` facade).
 """
 
 from __future__ import annotations

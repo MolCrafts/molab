@@ -170,7 +170,7 @@ def test_frontmatter_has_one_implementation() -> None:
     assert "_dump_yaml" not in source
 
 
-_IMPORT = "from molab.workspace.base import atomic_write_json"
+_IMPORT = "from molab.workspace.base import _record_payload"
 
 
 @pytest.mark.parametrize(

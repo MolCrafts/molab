@@ -25,7 +25,10 @@ test("Retry recovers a failed project inventory without leaking into the next pa
   await page.getByRole("button", { name: "Refresh projects" }).click();
   await expect(page.getByRole("row", { name: /AlphaFold Baseline/ })).toBeVisible();
   await page.goto("/projects/review/experiments/review-grid/runs?mock=grid");
-  await expect(page.getByRole("table", { name: "Runs" }).getByRole("row")).toHaveCount(257);
+  const grid = page.getByRole("table", { name: "Runs" });
+  await grid.getByRole("button", { name: "Open use_cache true" }).click();
+  // 256 runs in two groups, below the header.
+  await expect(grid.getByRole("row")).toHaveCount(1 + 2 + 256);
   await page.goto("/mock");
   await expect(page.getByText(/52 个运行/)).toBeVisible();
 });

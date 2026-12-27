@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 import type { KnowledgeGraphResponse as KnowledgeGraph } from "@/api/generated/models/KnowledgeGraphResponse";
-import { foldedReferences, layoutKnowledgeMap } from "./map-layout";
+import { lanesBetween, layoutKnowledgeMap } from "./map-layout";
 import { buildResearchMap } from "./research-map";
 
 const node = (relPath: string, cls: string, name: string, excerpt = "", title = "") => ({
@@ -96,33 +96,19 @@ describe("research map", () => {
     expect(titled.nodes.map((entry) => entry.title)).toEqual(["交联降低干态自由体积", "ffv-psd"]);
   });
 
-  it("breaks a long column into shorter ones, one class after another, without moving anything past what refers to it", () => {
-    const many = [...Array(9).keys()].map((index) =>
+  it("breaks a long column into shorter ones, without moving anything past what refers to it", () => {
+    const many = [...Array(20).keys()].map((index) =>
       node(`h${index}.md`, "Hypothesis", `h${index}`),
     );
-    const observations = [...Array(5).keys()].map((index) =>
-      node(`o${index}.md`, "Observation", `o${index}`),
-    );
     const wide = buildResearchMap({
-      nodes: [
-        node("plan.md", "Plan", "plan"),
-        ...observations,
-        ...many,
-        node("finding.md", "Finding", "finding"),
-      ],
-      edges: [...many, ...observations]
-        .map((doc) => link(doc.relPath, "plan.md"))
-        .concat([link("finding.md", "h0.md", "supports"), link("finding.md", "o0.md")]),
+      nodes: [node("plan.md", "Plan", "plan"), ...many, node("finding.md", "Finding", "finding")],
+      edges: [...many.map((doc) => link(doc.relPath, "plan.md")), link("finding.md", "h0.md")],
     });
     const laid = layoutKnowledgeMap(wide);
-    const x = (id: string) => byId(laid, id).x;
     const perColumn = new Map<number, number>();
     for (const entry of laid) perColumn.set(entry.x, (perColumn.get(entry.x) ?? 0) + 1);
-    expect(Math.max(...perColumn.values())).toBeLessThanOrEqual(6);
-    // Hypotheses come before observations, and a class does not share a column with another unless both fit.
-    expect(Math.max(...many.map((doc) => x(doc.relPath)))).toBeLessThan(
-      Math.min(...observations.map((doc) => x(doc.relPath))),
-    );
+    expect([...perColumn.values()]).toEqual([1, 9, 9, 2, 1]);
+    const x = (id: string) => byId(laid, id).x;
     for (const edge of wide.edges) expect(x(edge.to)).toBeLessThan(x(edge.from));
   });
 
@@ -150,33 +136,16 @@ describe("research map", () => {
     expect(at(PLAN).note).toBe("");
   });
 
-  it("reads a hypothesis's verdict from its fields, and the class default when they do not say", () => {
-    const H = "knowledges/h-dry-ffv.md";
-    const H_BARE = "knowledges/h-water-model.md";
-    const reasoned = buildResearchMap(
-      {
-        nodes: [
-          node(PLAN, "Plan", "plan"),
-          node(H, "Hypothesis", "Crosslinking lowers dry FFV"),
-          node(FFV, "Finding", "ffv"),
-          node(H_BARE, "Hypothesis", "Flexible TIP3P suffices"),
-        ],
-        edges: [link(H, PLAN), link(FFV, H, "contradicts"), link(H_BARE, PLAN)],
-      },
-      { [H]: { verdict: "refuted" }, [H_BARE]: {} },
-    );
-    const state = (id: string) => byId(reasoned.nodes, id).state;
-    expect(state(H)).toBe("refuted");
-    // Fields that do not say are the class's default, as Molab reads it.
-    expect(state(H_BARE)).toBe("open");
-    expect(state(FFV)).toBeNull();
-    expect(reasoned.edges).toContainEqual({ from: FFV, to: H, role: "contradicts" });
-    // Evidence sits to the right of the claim it judges.
-    const laid = layoutKnowledgeMap(reasoned);
-    const x = (id: string) => byId(laid, id).x;
-    expect(x(PLAN)).toBeLessThan(x(H));
-    expect(x(H)).toBeLessThan(x(FFV));
-    expect(foldedReferences(reasoned)).toEqual([false, false, false]);
+  it("reads a document's state from its verdict, else its status", () => {
+    const reasoned = buildResearchMap({
+      nodes: [
+        { ...node(HYP, "Hypothesis", "claim"), verdict: "refuted" },
+        { ...node("m.md", "Plan", "plan"), status: "met" },
+        node(FFV, "Finding", "ffv"),
+      ],
+      edges: [link(FFV, HYP, "contradicts")],
+    });
+    expect(reasoned.nodes.map((entry) => entry.state)).toEqual(["refuted", "met", null]);
   });
 
   it("does not mutate its input and is empty, not broken, for an empty workspace", () => {
@@ -206,25 +175,53 @@ describe("research map layout", () => {
       ]);
   });
 
-  it("does not let a mention move a document: the plan stays leftmost though it cites literature", () => {
+  it("places a document right of what it cites, as of what it rests on", () => {
     const cited = buildResearchMap({
-      nodes: [
-        node("plan.md", "Plan", "plan"),
-        node("paper.md", "Literature", "paper"),
-        node("finding.md", "Finding", "finding"),
-      ],
-      edges: [
-        link("plan.md", "paper.md", "cites"),
-        link("finding.md", "plan.md"),
-        link("finding.md", "paper.md", "cites"),
-      ],
+      nodes: [node("plan.md", "Plan", "plan"), node("paper.md", "Literature", "paper")],
+      edges: [link("plan.md", "paper.md", "cites")],
     });
     const laid = layoutKnowledgeMap(cited);
-    const x = (id: string) => byId(laid, id).x;
-    expect(x("plan.md")).toBe(0);
-    expect(x("finding.md")).toBeGreaterThan(x("plan.md"));
-    // A document nothing rests on, and that rests on nothing, sits in the first column.
-    expect(x("paper.md")).toBe(0);
+    expect(byId(laid, "paper.md").x).toBeLessThan(byId(laid, "plan.md").x);
+  });
+
+  it("runs a link past the columns in between without touching a node", () => {
+    // Columns of 3 and 2 rows sit between the ends, so a straight line would cross nodes.
+    const chain = ["a0", "a1", "a2"].map((id) => node(id, "Finding", id));
+    const next = ["b0", "b1"].map((id) => node(id, "Finding", id));
+    const crossing = buildResearchMap({
+      nodes: [
+        node("paper", "Literature", "paper"),
+        ...chain,
+        ...next,
+        node("end", "Report", "end"),
+      ],
+      edges: [
+        ...chain.map((doc) => link(doc.relPath, "paper")),
+        ...next.map((doc) => link(doc.relPath, "a1")),
+        link("end", "b0"),
+        link("end", "paper", "cites"),
+      ],
+    });
+    const laid = layoutKnowledgeMap(crossing);
+    for (const [from, to] of [
+      ["end", "paper"],
+      ["paper", "end"],
+    ]) {
+      const lanes = lanesBetween(laid, byId(laid, from), byId(laid, to));
+      expect(lanes).toHaveLength(2);
+      for (const lane of lanes)
+        for (const entry of laid) {
+          const crosses =
+            entry.x >= Math.min(lane.enter, lane.leave) &&
+            entry.x < Math.max(lane.enter, lane.leave) &&
+            entry.y <= lane.y &&
+            lane.y <= entry.y + entry.height;
+          expect([entry.id, crosses]).toEqual([entry.id, false]);
+        }
+      // In the direction of the link.
+      expect(Math.sign(lanes[1].enter - lanes[0].enter)).toBe(from === "paper" ? 1 : -1);
+    }
+    expect(lanesBetween(laid, byId(laid, "a0"), byId(laid, "paper"))).toEqual([]);
   });
 
   it("never overlaps two nodes", () => {
@@ -240,70 +237,7 @@ describe("research map layout", () => {
       }
   });
 
-  it("gives each class of document its own shape", () => {
-    expect(at(PLAN).shape).toBe("question");
-    expect(at(HYP).shape).toBe("card");
-    expect(at(FFV).shape).toBe("pill");
-  });
-
-  it("folds away a reference another chain of references already implies, and every mere mention", () => {
-    const folded = foldedReferences(map);
-    const state = (from: string, to: string) =>
-      folded[map.edges.findIndex((edge) => edge.from === from && edge.to === to)];
-    // The report rests on the finding and on the plan directly: both are its only route to each, so both stay.
-    expect(state(REPORT, FFV)).toBe(false);
-    expect(state(HYP, PLAN)).toBe(false);
-    expect(state(REVISED, PLAN)).toBe(false);
-    const chain = buildResearchMap({
-      nodes: [
-        node("plan.md", "Plan", "plan"),
-        node("finding.md", "Finding", "finding"),
-        node("report.md", "Report", "report"),
-        node("paper.md", "Literature", "paper"),
-      ],
-      edges: [
-        link("finding.md", "plan.md"),
-        link("report.md", "finding.md"),
-        link("report.md", "plan.md"),
-        link("finding.md", "paper.md", "cites"),
-        link("report.md", "paper.md", "references"),
-      ],
-    });
-    expect(
-      chain.edges.map((edge, index) => [edge.from, edge.to, foldedReferences(chain)[index]]),
-    ).toEqual([
-      ["finding.md", "plan.md", false],
-      ["report.md", "finding.md", false],
-      ["report.md", "plan.md", true],
-      ["finding.md", "paper.md", true],
-      ["report.md", "paper.md", true],
-    ]);
-  });
-
-  it("keeps only the nearest column's arrows when more than six documents rest on the same one", () => {
-    const hypotheses = [...Array(5).keys()].map((index) =>
-      node(`h${index}.md`, "Hypothesis", `h${index}`),
-    );
-    const observations = [...Array(4).keys()].map((index) =>
-      node(`o${index}.md`, "Observation", `o${index}`),
-    );
-    const hub = buildResearchMap({
-      nodes: [node("plan.md", "Plan", "plan"), ...hypotheses, ...observations],
-      edges: [...hypotheses, ...observations].map((doc) => link(doc.relPath, "plan.md")),
-    });
-    const folded = foldedReferences(hub);
-    expect(hub.edges.filter((_edge, index) => !folded[index]).map((edge) => edge.from)).toEqual(
-      hypotheses.map((doc) => doc.relPath),
-    );
-    // Six or fewer is not a crowd: every arrow stays.
-    const few = buildResearchMap({
-      nodes: [node("plan.md", "Plan", "plan"), ...hypotheses],
-      edges: hypotheses.map((doc) => link(doc.relPath, "plan.md")),
-    });
-    expect(foldedReferences(few)).toEqual(hypotheses.map(() => false));
-  });
-
-  it("terminates on a circle of references, folding neither half", () => {
+  it("terminates on a circle of references", () => {
     const circular = buildResearchMap({
       nodes: [node("a.md", "Finding", "a"), node("b.md", "Finding", "b")],
       edges: [link("a.md", "b.md"), link("b.md", "a.md")],
@@ -311,6 +245,5 @@ describe("research map layout", () => {
     const laid = layoutKnowledgeMap(circular);
     expect(laid.map((entry) => entry.id).sort()).toEqual(["a.md", "b.md"]);
     expect(new Set(laid.map((entry) => entry.x)).size).toBe(2);
-    expect(foldedReferences(circular)).toEqual([false, false]);
   });
 });

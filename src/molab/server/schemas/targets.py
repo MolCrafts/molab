@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from molab.workspace.job_request import JobRequest
 from molab.workspace.models import ComputeTarget
 
 from ._wire import ApiModel
@@ -21,6 +22,10 @@ class TargetCreateRequest(ApiModel):
     scratch_root: str = Field(alias="scratchRoot")
     registry_id: str | None = Field(default=None, alias="registryId")
     cluster_id: str | None = Field(default=None, alias="clusterId")
+    job: JobRequest = Field(
+        default_factory=JobRequest,
+        description="What every job on this target asks for unless its submission says otherwise",
+    )
 
 
 class TargetResponse(TargetCreateRequest):
@@ -34,6 +39,7 @@ class TargetResponse(TargetCreateRequest):
             registryId=target.registry_id,
             clusterId=target.cluster_id,
             isRemote=target.is_remote,
+            job=target.job,
         )
 
 

@@ -188,7 +188,8 @@ const fetchProjectsList = async (
   return perWorkspace.flat();
 };
 
-const activeWorkspaceProjects = (snapshot: WorkspaceSnapshot): ProjectSummary[] => {
+/** The projects of the workspace the API answers for. */
+export const activeWorkspaceProjects = (snapshot: WorkspaceSnapshot): ProjectSummary[] => {
   if (snapshot.workspaces.length <= 1) return snapshot.projects;
   const activeKey = snapshot.workspaces.find((ws) => ws.active)?.key;
   return snapshot.projects.filter((project) => project.workspaceKey === activeKey);

@@ -1,104 +1,91 @@
-import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Caption1, Link, makeStyles, Subtitle1, tokens } from "@fluentui/react-components";
+import { Fragment, type JSX, type ReactNode } from "react";
+import { useHref, useLinkClickHandler } from "react-router-dom";
+import type { BreadcrumbItem } from "@/app/types";
+import { embedded, workbenchUrl } from "@/lib/mount";
 import { ui } from "@/lib/ui-tokens";
-/**
- * Page header — one title and one action cluster for a work surface.
- *
- * Domain-free block. Products decide the icon, title, and actions; this block
- * keeps title hierarchy and toolbar geometry consistent without adding cards.
- */
 
-import type { ComponentType, JSX, ReactNode } from "react";
+/** A page's title row: its ancestors as links, the title, its status, its main action. */
 
-const useLayoutStyles = makeStyles({
+const useStyles = makeStyles({
   header: {
-    backgroundColor: tokens.colorNeutralBackground1,
-  },
-  row: {
     display: "flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    flexShrink: 0,
+    minWidth: 0,
     minHeight: ui.row.regular,
-    minWidth: "0",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-    paddingInline: tokens.spacingHorizontalS,
-    paddingBlock: tokens.spacingVerticalXS,
+    paddingTop: tokens.spacingVerticalM,
+    paddingInline: tokens.spacingHorizontalXXL,
   },
-  text: {
-    display: "none",
-    width: ui.row.small,
-    height: ui.row.small,
-    flex: "none",
-    alignItems: "center",
-    justifyContent: "center",
-    color: tokens.colorNeutralForeground2,
-    [ui.media.regular]: {
-      display: "flex",
-    },
-  },
-  icon: {
-    width: ui.glyph.regular,
-    height: ui.glyph.regular,
-  },
-  pageHeaderRow: {
-    display: "flex",
-    minWidth: "0",
-    flex: "1",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalS,
-  },
-  h1: {
+  crumb: {
+    flexShrink: 1,
+    minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightMedium,
-    color: tokens.colorNeutralForeground1,
   },
-  pageHeaderRow2: {
-    display: "flex",
-    flex: "none",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalXXS,
+  separator: { color: tokens.colorNeutralForeground3 },
+  title: {
+    margin: 0,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
+  grow: { flexGrow: 1 },
 });
 
 export interface PageHeaderProps {
-  icon?: ComponentType<{ className?: string }>;
   title: string;
   titleTooltip?: string;
-  /** Sits immediately after the title (tags, a badge). */
-  afterTitle?: ReactNode;
-  actions?: ReactNode;
-  className?: string;
+  trail?: readonly BreadcrumbItem[];
+  status?: ReactNode;
+  primary?: ReactNode;
 }
 
+const AncestorLink = ({ label, to }: { label: string; to: string }): JSX.Element => {
+  const styles = useStyles();
+  const href = useHref(to);
+  const follow = useLinkClickHandler<HTMLAnchorElement>(to);
+  // The embedded page has no ancestors of its own: they open in the workbench.
+  const target = embedded
+    ? { href: workbenchUrl(to), target: "_blank", rel: "noopener" }
+    : { href, onClick: follow };
+  return (
+    <Link as="a" appearance="subtle" className={styles.crumb} {...target}>
+      {label}
+    </Link>
+  );
+};
+
+const Crumb = ({ item }: { item: BreadcrumbItem }): JSX.Element =>
+  item.to ? <AncestorLink label={item.label} to={item.to} /> : <span>{item.label}</span>;
+
 export function PageHeader({
-  icon: Icon,
   title,
   titleTooltip,
-  afterTitle,
-  actions,
-  className,
+  trail = [],
+  status,
+  primary,
 }: PageHeaderProps): JSX.Element {
-  const layoutStyles = useLayoutStyles();
-
+  const styles = useStyles();
   return (
-    <header className={mergeClasses(layoutStyles.header, className)} data-slot="page-header">
-      <div className={layoutStyles.row}>
-        {Icon ? (
-          <div className={layoutStyles.text}>
-            <Icon className={layoutStyles.icon} aria-hidden />
-          </div>
-        ) : null}
-        <div className={layoutStyles.pageHeaderRow}>
-          <h1 className={layoutStyles.h1} title={titleTooltip ?? title}>
-            {title}
-          </h1>
-          {afterTitle}
-        </div>
-        {actions ? <div className={layoutStyles.pageHeaderRow2}>{actions}</div> : null}
-      </div>
+    <header className={styles.header} data-slot="page-header">
+      {trail.map((item) => (
+        <Fragment key={`${item.kind}:${item.label}`}>
+          <Crumb item={item} />
+          <Caption1 aria-hidden className={styles.separator}>
+            /
+          </Caption1>
+        </Fragment>
+      ))}
+      <Subtitle1 as="h1" className={styles.title} title={titleTooltip ?? title}>
+        {title}
+      </Subtitle1>
+      {status}
+      <span className={styles.grow} />
+      {primary}
     </header>
   );
 }

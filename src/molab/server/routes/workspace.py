@@ -26,7 +26,7 @@ from molab.workspace.fs_prefetch import prefetch_workspace_indices
 from molab.workspace.run_attention import RunState, run_states
 from molab.workspace.scope import as_folder, descendants, display_name, open_serve_root
 
-from ..dependencies import (
+from ..deps import (
     get_remote_fs_factory,
     get_served_workspaces,
     get_workspace,
@@ -35,6 +35,7 @@ from ..dependencies import (
     set_workspace_path_override,
 )
 from ..deps.auth import get_optional_user
+from ..job_watch import job_watch
 from ..preview import resolve_sidecar
 from ..schemas import (
     FileContentResponse,
@@ -303,6 +304,8 @@ def list_workspace_runs(
             experiment_name=display_name(experiment),
             state=states.get(run.id),
         )
+        if row.executions and row.executions[-1].status == "queued":
+            job_watch.note(run)
         if backend and not any(
             (execution.backend or "").lower() == backend.lower() for execution in row.executions
         ):
@@ -637,7 +640,7 @@ def open_workspace(
 
     Switching the active workspace drains any registered workspace
     subscribers (SSE streams, file watchers — registered via
-    :func:`~molab.server.dependencies.register_workspace_subscriber`)
+    :func:`~molab.server.deps.register_workspace_subscriber`)
     *before* the cache is reset, so the new workspace starts from a
     clean subscriber slate.
     """

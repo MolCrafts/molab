@@ -23,15 +23,15 @@ from typing import Any
 import pytest
 from molq import MolqError
 
+from molab.plugins.submit_molq.metadata import encode_job_ref
 from molab.plugins.submit_molq.submit import (
     SubmitHandler,
-    encode_job_ref,
-    make_submit_handler,
 )
 from molab.workspace import ComputeTarget, Workspace
 from molab.workspace.domain import Execution, ExecutionStatus
 from molab.workspace.execution_repository import ExecutionRepository
 from molab.workspace.experiment import Experiment
+from molab.workspace.job_request import JobRequest
 from molab.workspace.project import Project
 from molab.workspace.run import Run
 
@@ -213,11 +213,9 @@ def _remote_target() -> ComputeTarget:
 
 
 def _handler(target: ComputeTarget | None = None) -> SubmitHandler:
-    return make_submit_handler(
+    return SubmitHandler(
         scheduler="local",
         cluster="local",
-        resources={},
-        scheduling={},
         target=target,
     )
 
@@ -263,7 +261,13 @@ class TestSubmitHandler:
         assert record.id == "e01"
         assert record.status.value == "queued"
         assert record.mode.value == "initial"
-        assert record.executor == {"backend": "molq", "target": None}
+        assert record.executor == {
+            "backend": "molq",
+            "target": None,
+            "job": {},
+            "scheduler": "local",
+            "cluster_name": "local",
+        }
         assert record.environment.get("submit_cwd") == str(tmp_path.resolve())
         assert spy.metadata is not None
         assert spy.metadata["MOLAB_EXECUTION_ID"] == "e01"
@@ -283,12 +287,10 @@ class TestSubmitHandler:
         """An x86 login node submitting to aarch64 GPUs names the node's python."""
         _ws, project, experiment, run = _make_run(tmp_path)
         spy = _install_fake_molq(monkeypatch, run)
-        handler = make_submit_handler(
+        handler = SubmitHandler(
             scheduler="local",
             cluster="local",
-            resources={},
-            scheduling={},
-            python="/venvs/aarch64/bin/python",
+            job=JobRequest(python="/venvs/aarch64/bin/python"),
         )
 
         handler(None, run, experiment, project)
@@ -311,11 +313,10 @@ class TestSubmitHandler:
     ) -> None:
         _ws, project, experiment, run = _make_run(tmp_path)
         spy = _install_fake_molq(monkeypatch, run)
-        handler = make_submit_handler(
+        handler = SubmitHandler(
             scheduler="local",
             cluster="local",
-            resources={"time": written, "mem": "8GB"},
-            scheduling={},
+            job=JobRequest(time=written, mem="8GB"),
         )
 
         handler(None, run, experiment, project)
@@ -323,25 +324,13 @@ class TestSubmitHandler:
         assert spy.spec.resources.time_limit_seconds == seconds
         assert spy.spec.resources.memory_bytes == "8000000000"
 
-    @pytest.mark.parametrize(
-        "resources",
-        [{"time": "12:00"}, {"time": ""}, {"mem": "8XB"}],
-    )
-    def test_an_unreadable_resource_is_refused_before_any_attempt_exists(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, resources: dict[str, str]
-    ) -> None:
+    @pytest.mark.parametrize("option", [{"time": "12:00"}, {"time": ""}, {"mem": "8XB"}])
+    def test_an_unreadable_option_is_no_request(self, option: dict[str, str]) -> None:
         """A limit molab cannot read must not become a job with the scheduler's default."""
-        _ws, _project, _experiment, run = _make_run(tmp_path)
-        spy = _install_fake_molq(monkeypatch, run)
-        (value,) = resources.values()
+        (value,) = option.values()
 
         with pytest.raises(ValueError, match=re.escape(repr(value))):
-            make_submit_handler(
-                scheduler="local", cluster="local", resources=resources, scheduling={}
-            )
-
-        assert spy.submits == 0
-        assert _execution_ids(run) == []
+            JobRequest.model_validate(option)
 
     def test_second_submit_after_terminal_is_rerun(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -438,12 +427,17 @@ class TestSubmitHandler:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         _ws, project, experiment, run = _make_run(tmp_path)
-        _install_fake_molq(monkeypatch, run)
 
         def fail_update(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("late")
 
-        monkeypatch.setattr(ExecutionRepository, "update_operational", fail_update)
+        _install_fake_molq(
+            monkeypatch,
+            run,
+            on_submit=lambda: monkeypatch.setattr(
+                ExecutionRepository, "update_operational", fail_update
+            ),
+        )
 
         with pytest.raises(RuntimeError, match="late"):
             _handler()(None, run, experiment, project)
@@ -543,7 +537,7 @@ _TERMINAL_TO_STATUS = [
 
 @dataclass
 class RefreshSpy:
-    """Job refs ``Job.status`` was asked about."""
+    """Job refs the scheduler was asked about."""
 
     queried: list[str] = field(default_factory=list)
 
@@ -556,11 +550,13 @@ def _install_refreshing_molq(
     logs: dict[str, str] | None = None,
     logs_error: Exception | None = None,
     source: str = "queue",
+    snapshot: dict[str, object] | None = None,
 ) -> RefreshSpy:
     """Replace the application client with a fake whose ``status`` reports *state*.
 
     ``logs`` is the scheduler's own output per stream, served in 4-byte chunks.
     ``source`` is molq's snapshot source (``absent``: the scheduler forgot the job).
+    ``snapshot`` adds what else the scheduler says of the job.
     """
     spy = RefreshSpy()
     served = logs or {}
@@ -575,16 +571,23 @@ def _install_refreshing_molq(
             text = served.get(stream, "")[offset : offset + 4]
             return {"text": text, "next_offset": offset + len(text), "bytes_read": len(text)}
 
+    class _Jobs:
+        def __init__(self, refs: list[dict[str, str]]) -> None:
+            self.refs = refs
+
         def status(self, **_kw: object) -> dict[str, object]:
             if refresh_error is not None:
                 raise refresh_error
-            spy.queried.append(encode_job_ref(self.ref))
-            snapshot = {"ref": self.ref, "state": state, "terminal": state in _TERMINAL}
-            return {"snapshots": [{**snapshot, "source": source}]}
+            spy.queried.extend(encode_job_ref(ref) for ref in self.refs)
+            said = {"state": state, "terminal": state in _TERMINAL, "source": source}
+            return {"snapshots": [{"ref": ref, **said, **(snapshot or {})} for ref in self.refs]}
 
     class _Molq:
         def job(self, ref: dict[str, str]) -> _Job:
             return _Job(ref)
+
+        def jobs(self, refs: list[dict[str, str]]) -> _Jobs:
+            return _Jobs(refs)
 
     def _session(_registry_id=None) -> _Molq:
         return _Molq()
@@ -687,14 +690,14 @@ class TestReconcileSubmission:
         assert returned.record.status.value == "failed"
         assert not (run.execution_dir("e01") / "jobs" / "fake-sched-id.out").exists()
 
-    def test_non_terminal_job_leaves_record_unchanged(
+    def test_a_waiting_job_leaves_record_unchanged(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         from molab.plugins.submit_molq.submit import reconcile_submission
 
         _ws, _project, run = _submit_local(monkeypatch, tmp_path)
         before = _record_bytes(run, "e01")
-        spy = _install_refreshing_molq(monkeypatch, state="running")
+        spy = _install_refreshing_molq(monkeypatch, state="queued")
 
         returned = reconcile_submission(run, "e01")
 
@@ -896,12 +899,51 @@ class TestReconcileSubmission:
 
         returned = reconcile_submission(run, "e01")
 
-        assert returned.error is None
+        assert (returned.error is None) is cancel_requested, "a job gone missing is said"
         e01 = run.execution("e01")
         assert e01.status.value == sealed
         if cancel_requested:
             assert e01.error is not None
             assert "no longer knows the job" in str(e01.error["message"])
+
+    def test_a_scheduler_that_cannot_answer_is_said(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """molq reports an expired login in the snapshot, not as an exception."""
+        from molab.plugins.submit_molq.submit import reconcile_submission
+
+        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
+        failure = {"kind": "AUTH_REQUIRED", "message": "log in to hpc first"}
+        _install_refreshing_molq(
+            monkeypatch, state="unknown", source="unavailable", snapshot={"error": failure}
+        )
+
+        returned = reconcile_submission(run, "e01")
+
+        assert returned.error is not None
+        assert "log in to hpc first" in returned.error
+        assert returned.record.status is ExecutionStatus.QUEUED
+
+    def test_output_molq_cannot_read_is_kept_from_the_jobs_files(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from molq import MolqError
+
+        from molab.plugins.submit_molq.submit import reconcile_submission
+
+        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
+        jobs = Path(run.execution_dir("e01")) / "jobs"
+        files = jobs / ".molq" / "jobs" / "r1"
+        files.mkdir(parents=True)
+        (files / "stdout").write_text("step 9 done")
+        _install_refreshing_molq(
+            monkeypatch, state="failed", logs_error=MolqError("AUTH_REQUIRED", "log in first")
+        )
+
+        assert reconcile_submission(run, "e01").error is None
+
+        assert (jobs / "fake-sched-id.out").read_text() == "step 9 done"
+        assert not (jobs / ".molq").exists()
 
     def test_programming_error_propagates(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -931,25 +973,216 @@ def test_unknown_submission_is_not_sealed_or_automatically_repeated(monkeypatch,
     assert record.status.value == "queued" and record.executor["submission_outcome"] == "unknown"
 
 
-def test_reconcile_uses_the_recorded_destination_and_stops_after_uncertain_transfer(
-    monkeypatch, tmp_path
+@pytest.mark.parametrize(
+    ("kind", "outcome", "status"),
+    [
+        ("OUTCOME_UNKNOWN", "unknown", "queued"),
+        ("RUNTIME_UNAVAILABLE", "not_applied", "queued"),
+        ("SUBMIT_REJECTED", "not_applied", "failed"),
+    ],
+)
+def test_an_unconfirmed_submission_is_sealed_only_when_it_was_refused(
+    monkeypatch, tmp_path, kind, outcome, status
 ):
     from molq import MolqError
 
     from molab.plugins.submit_molq.submit import reconcile_submission
 
-    run, transport = _submit_remote(monkeypatch, tmp_path)
-    ws = run.experiment.project.workspace
-    ws.remove_target("hpc")
-    _install_refreshing_molq(monkeypatch, state="succeeded")
-    seen = []
+    _, project, experiment, run = _make_run(tmp_path)
+    lost = MolqError("OUTCOME_UNKNOWN", "Lost response", outcome="unknown")
+    _install_fake_molq(monkeypatch, run, submit_error=lost)
+    with pytest.raises(MolqError):
+        _handler()(None, run, experiment, project)
 
-    def uncertain_download(*args: object, **_kwargs: object):
-        seen.append(args)
+    class _Client:
+        def rpc(self, _method: str, **_params: object) -> dict[str, object]:
+            raise MolqError(kind, "what molq says now", outcome=outcome)
+
+    monkeypatch.setattr("molab.workspace.connection.get_client", lambda _r=None: _Client())
+    returned = reconcile_submission(run, "e01")
+
+    assert returned.record.status.value == status
+    said = returned.error or str((returned.record.error or {}).get("message"))
+    assert "what molq says now" in said
+
+
+def test_a_transfer_that_broke_off_is_pulled_again_from_the_recorded_destination(
+    monkeypatch, tmp_path
+):
+    """An SSH session that drops must not strand a finished job's results."""
+    from molq import MolqError
+
+    from molab.plugins.submit_molq.submit import reconcile_submission
+
+    run, transport = _submit_remote(monkeypatch, tmp_path)
+    run.experiment.project.workspace.remove_target("hpc")
+    _install_refreshing_molq(monkeypatch, state="failed")
+    transport.texts["execution.json"] = _record_bytes(run, "e01").decode()
+    works = transport.download
+
+    def drops(*_args: object, **_kwargs: object) -> None:
         raise MolqError("OUTCOME_UNKNOWN", "Lost transfer response", outcome="unknown")
 
-    transport.download = uncertain_download
+    transport.download = drops
     first = reconcile_submission(run, "e01")
+    transport.download = works
     second = reconcile_submission(run, "e01")
-    assert first.error and second.error and len(seen) == 1
-    assert run.execution("e01").executor["transfer_outcome"] == "unknown"
+
+    assert first.error is not None
+    assert first.record.status is ExecutionStatus.QUEUED
+    assert second.error is None
+    assert second.record.status is ExecutionStatus.FAILED
+
+
+class TestJobRequest:
+    """What a job asks for: its target's defaults, what it continues from, what was given."""
+
+    @staticmethod
+    def _target(job: JobRequest) -> ComputeTarget:
+        return _remote_target().model_copy(update={"job": job})
+
+    def _submit(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        target: ComputeTarget,
+        job: JobRequest,
+    ) -> tuple[SubmitSpy, Run]:
+        ws, project, experiment, run = _make_run(tmp_path)
+        ws.add_target(target)
+        monkeypatch.setattr(
+            "molab.workspace.targets.to_filesystem", lambda _t: RecordingTransport()
+        )
+        spy = _install_fake_molq(monkeypatch, run)
+        SubmitHandler(scheduler="", cluster=None, job=job, target=target)(
+            None, run, experiment, project
+        )
+        return spy, run
+
+    def test_the_targets_defaults_reach_the_scheduler(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        target = self._target(
+            JobRequest(
+                time="12:00:00",
+                partition="cpu",
+                account="naiss",
+                python="/venv/bin/python",
+                preamble=("source env.sh",),
+            )
+        )
+
+        spy, run = self._submit(monkeypatch, tmp_path, target, JobRequest(time="1h"))
+
+        assert spy.spec.resources.time_limit_seconds == 3600, "what was given wins"
+        assert (spy.spec.scheduling.partition, spy.spec.scheduling.account) == ("cpu", "naiss")
+        script = str(spy.spec.execution.units[0].command)
+        assert script.index("source env.sh") < script.index("/venv/bin/python")
+        assert run.execution("e01").executor["job"] == {
+            "time": "1h",
+            "partition": "cpu",
+            "account": "naiss",
+            "python": "/venv/bin/python",
+            "preamble": ["source env.sh"],
+        }
+
+    def test_the_next_attempt_asks_for_what_the_last_one_did(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        target = self._target(JobRequest(partition="cpu"))
+        given = JobRequest(time="1h", account="naiss", mem="8GB")
+        _spy, run = self._submit(monkeypatch, tmp_path, target, given)
+        run.cancel("e01")
+        spy = _install_fake_molq(monkeypatch, run)
+
+        # A longer limit, and no memory option any more.
+        again = JobRequest.model_validate({"time": "12h", "mem": None})
+        SubmitHandler(scheduler="", cluster=None, job=again, target=target)(
+            None, run, run.experiment, run.experiment.project
+        )
+
+        assert run.execution("e02").based_on_execution_id == "e01"
+        assert run.execution("e02").executor["job"] == {
+            "time": "12h",
+            "partition": "cpu",
+            "account": "naiss",
+        }
+        assert spy.spec.resources.memory_bytes is None
+
+    def test_another_cluster_does_not_inherit_the_request(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        _ws, project, experiment, run = _make_run(tmp_path)
+        _install_fake_molq(monkeypatch, run)
+        given = JobRequest(partition="cpu", account="naiss")
+        SubmitHandler(scheduler="slurm", cluster="a", job=given)(None, run, experiment, project)
+        run.cancel("e01")
+
+        SubmitHandler(scheduler="slurm", cluster="b")(None, run, experiment, project)
+
+        assert run.execution("e02").executor["job"] == {}
+
+    def test_another_target_does_not_inherit_the_request(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """A partition name means nothing on another cluster."""
+        first = self._target(JobRequest(partition="cpu"))
+        _spy, run = self._submit(monkeypatch, tmp_path, first, JobRequest())
+        run.cancel("e01")
+        spy = _install_fake_molq(monkeypatch, run)
+        other = first.model_copy(update={"name": "other", "job": JobRequest(partition="main")})
+
+        SubmitHandler(scheduler="", cluster=None, target=other)(
+            None, run, run.experiment, run.experiment.project
+        )
+
+        assert spy.spec.scheduling.partition == "main"
+
+
+class TestFollowingARunningJob:
+    def test_a_started_job_reads_running_before_it_comes_home(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from molab.plugins.submit_molq.submit import reconcile_submission
+        from molab.workspace.run_attention import execution_display_status, execution_started_at
+
+        run, transport = _submit_remote(monkeypatch, tmp_path)
+        before = execution_display_status(run.execution("e01"))
+        _install_refreshing_molq(
+            monkeypatch, state="running", snapshot={"started_at": "2026-12-24T08:00:00Z"}
+        )
+
+        returned = reconcile_submission(run, "e01", follow=True)
+
+        assert returned.error is None
+        assert returned.record.status is ExecutionStatus.QUEUED, "the worker's record is away"
+        assert (before, execution_display_status(returned.record)) == ("queued", "running")
+        assert execution_started_at(returned.record) == "2026-12-24T08:00:00Z"
+        assert [Path(local).name for _remote, local in transport.downloads] == ["e01"]
+
+    def test_what_ended_the_job_stays_on_the_attempt(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from molab.plugins.submit_molq.submit import reconcile_submission
+
+        _ws, _project, run = _submit_local(monkeypatch, tmp_path)
+        _install_refreshing_molq(
+            monkeypatch,
+            state="failed",
+            snapshot={
+                "failure_reason": "out_of_memory",
+                "raw_state": "OUT_OF_MEMORY",
+                "native_diagnostic": {"reason": "OutOfMemory"},
+            },
+        )
+
+        record = reconcile_submission(run, "e01").record
+
+        assert record.executor["job_outcome"] == {
+            "state": "failed",
+            "raw_state": "OUT_OF_MEMORY",
+            "failure_reason": "out_of_memory",
+            "reason": "OutOfMemory",
+        }
+        assert record.error is not None
+        assert "out_of_memory" in str(record.error["message"])

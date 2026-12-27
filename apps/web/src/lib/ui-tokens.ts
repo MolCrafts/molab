@@ -20,12 +20,6 @@ const breakpoint = {
   extraWide: rem(viewportPx.extraWide),
   ultraWide: rem(viewportPx.ultraWide),
 } as const;
-const shape = {
-  question: { width: 240, height: 124 },
-  card: { width: 224, height: 104 },
-  pill: { width: 264, height: 46 },
-} as const;
-
 export const ui = {
   viewportPx,
   list: { brief: 3, short: 5, compact: 6, initial: 7, collapsed: 8, regular: 12 },
@@ -33,8 +27,6 @@ export const ui = {
     lines: 11,
     logLines: 5_000,
     textBytes: 256_000,
-    table: { thumb: 6, full: 200 },
-    text: { thumb: 14, full: 2_000 },
   },
   timing: {
     clock: 30_000,
@@ -77,6 +69,7 @@ export const ui = {
     compact: "1.5rem",
     small: "1.75rem",
     regular: "2rem",
+    table: "2.125rem",
     medium: "2.25rem",
     large: "2.5rem",
     touch: "2.75rem",
@@ -113,6 +106,9 @@ export const ui = {
     comfortable: "300px",
     maximum: "384px",
   },
+  /** The details pane under a view, in px: the pane drags from it. */
+  bottomPane: { short: 264, regular: 300 },
+  donut: { size: 84, inner: 33 },
   measure: {
     narrow: "14rem",
     small: "15rem",
@@ -157,6 +153,7 @@ export const ui = {
     fifth: "20%",
     quarter: "25%",
     third: "30%",
+    field: "33%",
     label: "40%",
     legend: "45%",
     split: "48%",
@@ -176,20 +173,16 @@ export const ui = {
     popover: 40,
     notification: 50,
   },
-  opacity: { subdued: 0.45, pulse: 0.5, disabled: 0.38, muted: 0.6 },
+  opacity: { subdued: 0.45, pulse: 0.5, muted: 0.6 },
   skeleton: { compact: 3, short: 4, regular: 5, long: 6 },
   graph: {
-    shape,
-    focusOffset: shape.question.width + 2,
-    focusFraction: 0.25,
-    previewHeight: "clamp(12rem, 35dvh, 30rem)",
-    columnGap: 84,
-    rowGap: 22,
-    maxRows: 6,
-    readableZoom: 0.75,
+    node: { width: 192, height: 48 },
+    columnGap: 46,
+    rowGap: 10,
+    maxRows: 9,
     gridOpacity: 0.8,
     edgeWidth: 1.75,
-    progressAngle: "100deg",
+    linePadding: 12,
   },
   offset: { center: "-50%", hidden: "-200%", visuallyHidden: "-1px" },
 } as const;

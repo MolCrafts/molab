@@ -1,5 +1,5 @@
 /**
- * The runs beside a run, as the comparison reads them (`runCompare`): every
+ * The runs beside a run, as a chart of an experiment reads them: every
  * run of its experiment with its title, parameters, status and — when asked —
  * the scalar results of its run-result attempt. One outputs query per sibling,
  * shared with every other view of that attempt through its query key.
@@ -8,11 +8,20 @@
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useScopeRuns } from "@/app/dashboard/useScopeRuns";
-import type { ComparedRun } from "@/app/renderers/run/runCompare";
 import { runPresentationStatus } from "@/app/runs/projections";
 import { runLabel } from "@/app/runs/runTitle";
 import { executionOutputsQueryOptions } from "@/app/state/entityQueries";
 import { normalizeStatus } from "@/app/status/vocabulary";
+
+export interface ComparedRun {
+  id: string;
+  title: string;
+  parameters: Record<string, unknown>;
+  /** The run's status (its latest attempt's). */
+  status: string;
+  /** Scalar results of its latest successful attempt, when loaded. */
+  results: Record<string, unknown> | null;
+}
 
 /** Siblings whose results are read; past this the chart would not be legible anyway. */
 const MAX_SIBLINGS_READ = 60;

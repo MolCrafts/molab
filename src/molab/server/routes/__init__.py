@@ -6,7 +6,7 @@ This package contains all the modularized API routes organized by domain.
 from fastapi import APIRouter, Depends, Request
 from mollog import get_logger
 
-from ..dependencies import assert_served_workspace, assert_workspace_writable
+from ..deps import assert_served_workspace, assert_workspace_writable
 from ..deps.auth import require_user_if_enabled
 from . import (
     auth,
@@ -30,7 +30,7 @@ _logger = get_logger(__name__)
 
 
 # Domain routers that address entities *inside* one workspace. They are
-# mounted twice: flat (active/default workspace, back-compat) and again under
+# mounted twice: flat (the active workspace) and again under
 # the ``/workspaces/{ws}`` prefix (the aggregate surface). Process-global or
 # active-workspace-management routers (molq, registry, targets, workspace,
 # workspaces) are NOT namespaced, and neither is anything a server plugin

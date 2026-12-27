@@ -1,346 +1,168 @@
 /**
- * The project Metrics tab, as data: which rows a saved view has (one per value
- * of its `rowsBy` parameter), which run feeds each panel of a row, and the
- * chart rows (`PanelRow`) each panel draws. Pure: no React, no network.
- *
- * A panel's `metric` selects series from a run the way readers name them:
- *
- * - exactly (`eval/F_RMSE`): that series;
- * - as a name under any group (`F_RMSE`): `train/F_RMSE` as a line on its
- *   ± sd band, `eval/F_RMSE` as dots with error bars;
- * - as a group (`rho`): every series under it, `rho/T250` … one line per
- *   temperature, coloured by the absolute ramp, dashed by rank.
- *
- * A `<key>_sd` series is the spread of `<key>`, never a line of its own.
+ * The project Metrics tab as data: what each experiment's runs ended at, one
+ * chart per experiment and metric, against the parameter that experiment
+ * sweeps. Pure: no React, no network.
  */
 
-import type { MetricsPanel, MetricsView } from "@/api/projects";
-import type { WorkspaceRunRow } from "@/app/runs/types";
-import { hasResult, normalizeStatus, type StatusKey } from "@/app/status/vocabulary";
-import { TEMPERATURE_RAMP } from "@/lib/chart-tokens";
 import {
-  buildRunLabel,
-  formatMetricName,
-  formatMetricTitle,
-  formatQuantity,
-  formatValue,
-} from "@/lib/format";
-import type { PanelRow } from "@/plugins/molplot/panel-data";
-import type { ScalarSeries } from "@/plugins/molplot/scalar-series";
+  groupBy,
+  groupTitle,
+  isCurve,
+  latestFirst,
+  linesOfRead,
+  type MetricChart,
+  type MetricGroup,
+  type SeriesRead,
+} from "@/app/renderers/metrics/metricGroups";
+import { type RunLine, resultChart } from "@/app/renderers/metrics/resultChart";
+import {
+  colorGroups,
+  type ParameterRun,
+  resultAxis,
+  sweepColor,
+} from "@/app/renderers/metrics/runParameters";
+import type { WorkspaceExecutionRow, WorkspaceRunRow } from "@/app/runs/types";
+import { normalizeStatus } from "@/app/status/vocabulary";
+import type { ChartMode } from "@/lib/chart-tokens";
+import { metricId } from "@/plugins/molplot/metric-address";
 
-/** Parameters that identify a job, not a choice: never offered as Rows by. */
-const NOT_A_ROW = new Set(["job", "jobs", "job_id", "job_ids"]);
-
-/** Series groups that are evaluations: drawn as dots with error bars. */
-const EVAL_GROUPS = new Set(["eval", "test", "valid", "validation"]);
-
-/** A run as the tab uses it: its row, status and the attempt whose files it reads. */
-export interface MetricsRun {
+/** A run as the tab uses it: its row and the attempt whose files it reads. */
+export interface MetricsRun extends ParameterRun {
   run: WorkspaceRunRow;
-  status: StatusKey;
-  executionId: string;
-  /** Kind of the run (`train-monitor`), or null. */
-  kind: string | null;
-  /** When the latest attempt finished (ms), or created. */
-  at: number;
+  attempt: WorkspaceExecutionRow;
 }
 
-const paramText = (value: unknown): string | null =>
-  typeof value === "string" && value !== ""
-    ? value
-    : typeof value === "number" && Number.isFinite(value)
-      ? String(value)
-      : null;
+/** The attempt that speaks for a run: the latest that succeeded, else the latest. */
+const speakingAttempt = (run: WorkspaceRunRow): WorkspaceExecutionRow | undefined => {
+  const newest = [...run.executions].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  );
+  return newest.find((item) => normalizeStatus(item.status) === "succeeded") ?? newest[0];
+};
 
-const latestAttempt = (run: WorkspaceRunRow) =>
-  [...run.executions].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).at(-1);
-
-/** Runs with an attempt, with their status and the attempt to read. */
+/** Runs with an attempt to read. */
 export const metricsRunsOf = (rows: readonly WorkspaceRunRow[]): MetricsRun[] =>
   rows.flatMap((run) => {
-    const attempt = latestAttempt(run);
-    if (!attempt) return [];
-    const display = (attempt as { displayStatus?: string | null }).displayStatus;
-    return [
-      {
-        run,
-        status: normalizeStatus(display ?? attempt.status),
-        executionId: attempt.executionId,
-        kind: paramText(run.parameters.kind),
-        at: Date.parse(attempt.finishedAt ?? attempt.createdAt) || 0,
-      },
-    ];
+    const attempt = speakingAttempt(run);
+    return attempt ? [{ id: run.id, parameters: run.parameters, run, attempt }] : [];
   });
 
-/** Runs the view is about: its experiments (all when it names none). */
-export const scopedRuns = (view: MetricsView, runs: readonly MetricsRun[]): MetricsRun[] => {
-  const experiments = new Set(view.experiments ?? []);
-  return experiments.size === 0
-    ? [...runs]
-    : runs.filter((item) => experiments.has(item.run.experimentName));
+/** At most `max` runs, the experiments taking turns so none is left out. */
+export const shareAmongExperiments = (runs: readonly MetricsRun[], max: number): MetricsRun[] => {
+  const experiments = [...groupBy(runs, (item) => item.run.experimentId).values()];
+  const longest = Math.max(0, ...experiments.map((items) => items.length));
+  return Array.from({ length: longest }, (_, round) =>
+    experiments.flatMap((items) => items.slice(round, round + 1)),
+  )
+    .flat()
+    .slice(0, max);
 };
 
-const panelsOf = (view: MetricsView): MetricsPanel[] => [
-  ...(view.overlay ? [view.overlay] : []),
-  ...(view.panels ?? []),
-];
+export type ProjectGrouping = "metric" | "experiment";
 
-const fromSource = (item: MetricsRun, panel: MetricsPanel): boolean =>
-  !panel.source || item.kind === panel.source;
-
-/** Parameters whose values could make the rows, most shared first. */
-export const rowParameters = (runs: readonly MetricsRun[]): string[] => {
-  const counts = new Map<string, Set<string>>();
-  for (const { run } of runs) {
-    for (const [key, value] of Object.entries(run.parameters)) {
-      const text = paramText(value);
-      if (NOT_A_ROW.has(key) || text === null) continue;
-      counts.set(key, (counts.get(key) ?? new Set()).add(text));
-    }
-  }
-  return [...counts.entries()]
-    .filter(([, values]) => values.size > 1)
-    .sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))
-    .map(([key]) => key);
-};
-
-export interface MetricsRow {
-  value: string;
-  /** Category colour index: the row's place among rows that have runs. */
-  index: number;
-  /** No run has this value yet (`view.planned`). */
-  planned: boolean;
+interface ExperimentChart {
+  experiment: string;
+  group: string;
+  chart: MetricChart;
 }
 
-const natural = (a: string, b: string): number =>
-  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-
-/**
- * The view's rows: every value of `rowsBy` among runs some panel reads,
- * in natural order (dp5 before dp25), then the planned values with no run.
- */
-export const rowsOf = (view: MetricsView, runs: readonly MetricsRun[]): MetricsRow[] => {
-  const panels = panelsOf(view);
-  const values = new Set<string>();
-  for (const item of runs) {
-    const value = paramText(item.run.parameters[view.rowsBy]);
-    if (value === null) continue;
-    if (panels.length === 0 || panels.some((panel) => fromSource(item, panel))) values.add(value);
-  }
-  const present = [...values].sort(natural);
-  const planned = (view.planned ?? []).filter((value) => !values.has(value));
-  return [
-    ...present.map((value, index) => ({ value, index, planned: false })),
-    ...planned.map((value, index) => ({ value, index: present.length + index, planned: true })),
-  ];
-};
-
-/**
- * The run that feeds `panel` in the row `value`: of that row's runs of the
- * panel's kind, the newest with a result (succeeded or stopped), else the
- * newest at all. A superseded failure therefore never outranks its rerun.
- */
-export const runFor = (
-  view: MetricsView,
+/** Every metric of one experiment as a chart of its runs' latest values. */
+const experimentCharts = (
   runs: readonly MetricsRun[],
-  value: string,
-  panel: MetricsPanel,
-): MetricsRun | null => {
-  const candidates = runs
-    .filter(
-      (item) => paramText(item.run.parameters[view.rowsBy]) === value && fromSource(item, panel),
-    )
-    .sort((a, b) => Number(hasResult(b.status)) - Number(hasResult(a.status)) || b.at - a.at);
-  return candidates[0] ?? null;
-};
-
-/** The runs behind a row, one per distinct run, in panel order. */
-export const rowRuns = (
-  view: MetricsView,
-  runs: readonly MetricsRun[],
-  value: string,
-): MetricsRun[] => {
-  const seen = new Map<string, MetricsRun>();
-  for (const panel of panelsOf(view)) {
-    const item = runFor(view, runs, value, panel);
-    if (item && !seen.has(item.run.id)) seen.set(item.run.id, item);
-  }
-  return [...seen.values()];
-};
-
-/** What follows the job id under a row: the label's parts past kind and row value ("500k"). */
-export const runQualifier = (item: MetricsRun, rowValue: string): string => {
-  const parts = buildRunLabel(item.run.parameters).label.split(" · ");
-  return parts
-    .filter((part, index) => !(index === 0 && part === item.kind) && part !== rowValue)
-    .join(" · ");
-};
-
-// ── Series selection ───────────────────────────────────────────────────────
-
-export interface SelectedLine {
-  key: string;
-  series: ScalarSeries;
-  spread: ScalarSeries | null;
-  /** Legend text: "train", "eval", "250 K". */
-  label: string;
-  /** Evaluations: dots with error bars. */
-  dot: boolean;
-  /** A temperature series' kelvin, when its name carries one (`T250`, `T363a`). */
-  kelvin: number | null;
-}
-
-const TEMPERATURE = /^T(\d+(?:\.\d+)?)[a-z]?$/i;
-const RAMP_MIN = TEMPERATURE_RAMP.light[0]?.kelvin ?? 0;
-const RAMP_MAX = TEMPERATURE_RAMP.light.at(-1)?.kelvin ?? Number.POSITIVE_INFINITY;
-
-const groupOf = (key: string): string => (key.includes("/") ? key.slice(0, key.indexOf("/")) : "");
-const nameOf = (key: string): string => (key.includes("/") ? key.slice(key.indexOf("/") + 1) : key);
-
-/**
- * The lines one panel draws from one run's series. A temperature outside the
- * ramp (250–473 K) has no colour of its own and is left out; a temperature
- * logged twice (T363a, T363b) is drawn once, from the first in name order.
- */
-export const selectLines = (metric: string, series: readonly ScalarSeries[]): SelectedLine[] => {
-  const byKey = new Map(series.map((item) => [item.key, item]));
-  const lines: SelectedLine[] = [];
-  const kelvins = new Set<number>();
-  for (const item of [...series].sort((a, b) => natural(a.key, b.key))) {
-    if (item.key.endsWith("_sd")) continue;
-    const exact = item.key === metric;
-    const named = !exact && nameOf(item.key) === metric && groupOf(item.key) !== "";
-    const grouped = !exact && groupOf(item.key) === metric;
-    if (!exact && !named && !grouped) continue;
-    const spread = byKey.get(`${item.key}_sd`) ?? null;
-    if (grouped) {
-      const match = TEMPERATURE.exec(nameOf(item.key));
-      const kelvin = match ? Number(match[1]) : null;
-      if (kelvin !== null) {
-        if (kelvin < RAMP_MIN || kelvin > RAMP_MAX || kelvins.has(kelvin)) continue;
-        kelvins.add(kelvin);
-      }
-      lines.push({
-        key: item.key,
-        series: item,
-        spread,
-        label: kelvin !== null ? `${kelvin} K` : nameOf(item.key),
-        dot: false,
-        kelvin,
+  reads: ReadonlyMap<string, SeriesRead>,
+  mode: ChartMode,
+): ExperimentChart[] => {
+  const colorBy = sweepColor(runs);
+  const x = resultAxis(runs, colorBy);
+  const colors = colorGroups(runs, colorBy, mode);
+  const parameters = new Map(runs.map((item) => [item.id, item.parameters]));
+  const entries = runs.flatMap((item) => {
+    const read = reads.get(item.id);
+    if (!read) return [];
+    return linesOfRead(item.id, read).map(
+      (series): RunLine => ({ run: { id: item.id, label: item.run.name }, series }),
+    );
+  });
+  const experiment = runs[0]?.run;
+  if (!experiment) return [];
+  // What a run reports once is its result; the ends of its curves follow, latest task first.
+  const [curves, results] = [true, false].map((curve) =>
+    entries.filter((entry) => isCurve(entry.series) === curve),
+  ) as [RunLine[], RunLine[]];
+  const ends = latestFirst(groupBy(curves, (entry) => entry.series.address.group));
+  const ordered = [...results, ...ends.flatMap(([, own]) => own)];
+  return [...groupBy(ordered, (entry) => metricId(entry.series.address)).values()].flatMap(
+    (own) => {
+      const address = (own[0] as RunLine).series.address;
+      const chart = resultChart(address, own, {
+        colors,
+        colorBy,
+        x,
+        parametersOf: (id) => parameters.get(id),
       });
-      continue;
-    }
-    const group = groupOf(item.key);
-    lines.push({
-      key: item.key,
-      series: item,
-      spread,
-      label: group || formatMetricName(item.key),
-      dot: EVAL_GROUPS.has(group),
-      kelvin: null,
-    });
-  }
-  // Temperatures read cold to hot; lines before dots so dots sit on top.
-  return lines.sort(
-    (a, b) =>
-      (a.kelvin ?? 0) - (b.kelvin ?? 0) || Number(a.dot) - Number(b.dot) || natural(a.key, b.key),
+      return chart
+        ? [
+            {
+              experiment: experiment.experimentName,
+              group: address.group,
+              chart: { ...chart, id: `${experiment.experimentId}:${chart.id}` },
+            },
+          ]
+        : [];
+    },
   );
 };
 
-export interface ChartLine {
-  id: string;
-  label: string;
-  color: string;
-  /** Index into the chart's dash patterns: 0 solid, 1 long dash, 2 short dash. */
-  dash: number;
-  line: SelectedLine;
-  /** The legend's text when it is not the line's own ("peo_dp5_n4", not "… ± sd"). */
-  legend?: string;
-}
-
-/** Chart rows for `seriesSpec`, x scaled by `xPerStep` (steps when null). */
-export const chartRows = (
-  lines: readonly ChartLine[],
-  xPerStep: number | null | undefined,
-  unit: string | null | undefined,
-): PanelRow[] =>
-  lines.flatMap(({ id, label, color, dash, line }) => {
-    const spreads = new Map((line.spread?.points ?? []).map((point) => [point.step, point.y]));
-    return line.series.points.map((point) => {
-      const sd = spreads.get(point.step);
-      const x = xPerStep ? point.step * xPerStep : point.step;
-      return {
-        key: id,
-        label,
-        x,
-        y: point.y,
-        raw: point.y,
-        color,
-        dash: String(dash),
-        tip: `${label} · ${formatValue(point.y, unit ?? undefined)}`,
-        lo: sd === undefined ? null : point.y - sd,
-        hi: sd === undefined ? null : point.y + sd,
-        dot: line.dot,
-      };
+const yExtent = (charts: readonly MetricChart[]): readonly [number, number] | undefined => {
+  const ys = charts
+    .flatMap((chart) => chart.panel.lines)
+    .flatMap(({ series }) => {
+      const spread = new Map((series.spread ?? []).map((point) => [point.step, point.y]));
+      return series.points.flatMap((point) => {
+        const sd = spread.get(point.step) ?? 0;
+        return [point.y - sd, point.y + sd];
+      });
     });
+  return ys.length > 0 ? [Math.min(...ys), Math.max(...ys)] : undefined;
+};
+
+/** Charts of one metric on one y range. */
+const onSharedY = (charts: readonly ExperimentChart[]): ExperimentChart[] => {
+  const ranges = new Map(
+    [...groupBy(charts, (item) => item.chart.metric)].map(([metric, own]) => [
+      metric,
+      yExtent(own.map((item) => item.chart)),
+    ]),
+  );
+  return charts.map((item) => {
+    const y = ranges.get(item.chart.metric);
+    return y ? { ...item, chart: { ...item.chart, axes: { y } } } : item;
   });
-
-/** The legend entry a line draws: "train ± sd" on a band, "eval ± sd" as a dot. */
-export const legendOf = (line: ChartLine) => ({
-  id: line.id,
-  label: line.legend ?? (line.line.spread ? `${line.label} ± sd` : line.label),
-  color: line.color,
-  mark: line.line.dot
-    ? ("errdot" as const)
-    : line.line.spread
-      ? ("band" as const)
-      : ("line" as const),
-  dash: line.dash,
-});
-
-/** A panel's title: quantity and unit, "F RMSE (meV/Å)", "density (g/cm³)". */
-export const panelTitle = (panel: MetricsPanel): string =>
-  panel.title
-    ? formatQuantity(panel.title, panel.unit)
-    : formatMetricTitle(panel.metric, panel.unit);
-
-/** x extent of rows, for Shared x. */
-export const xExtent = (rows: readonly PanelRow[]): [number, number] | null => {
-  if (rows.length === 0) return null;
-  let lo = Number.POSITIVE_INFINITY;
-  let hi = Number.NEGATIVE_INFINITY;
-  for (const row of rows) {
-    lo = Math.min(lo, row.x);
-    hi = Math.max(hi, row.x);
-  }
-  // Steps and times count from zero: the axis starts there, so a run that
-  // began late reads as late.
-  return [Math.min(lo, 0), hi];
 };
 
-/** A run kind as a caption: "teacher-md" reads "teacher MD". */
-export const kindCaption = (kind: string): string =>
-  kind
-    .split(/[-_]/)
-    .map((word) => (/^(md|nve|npt|nvt|dft|mlp)$/i.test(word) ? word.toUpperCase() : word))
-    .join(" ");
-
-/** The union of extents; null when none. */
-export const unionExtent = (
-  extents: readonly ([number, number] | null)[],
-): [number, number] | null => {
-  const present = extents.filter((extent): extent is [number, number] => extent !== null);
-  if (present.length === 0) return null;
-  return [Math.min(...present.map((e) => e[0])), Math.max(...present.map((e) => e[1]))];
+/** A group per metric with a chart per experiment, or the other way round. */
+export const projectGroups = (
+  runs: readonly MetricsRun[],
+  reads: ReadonlyMap<string, SeriesRead>,
+  options: { by: ProjectGrouping; sharedY: boolean; mode: ChartMode },
+): MetricGroup[] => {
+  const own = [...groupBy(runs, (item) => item.run.experimentId).values()].flatMap((items) =>
+    experimentCharts(items, reads, options.mode),
+  );
+  const charts = options.sharedY ? onSharedY(own) : own;
+  if (options.by === "experiment")
+    return [...groupBy(charts, (item) => item.experiment)].map(([experiment, items]) => ({
+      id: experiment,
+      title: experiment,
+      charts: items.map((item) => ({ ...item.chart, title: item.chart.metric })),
+    }));
+  return [...groupBy(charts, (item) => item.chart.metric)].map(([metric, items]) => {
+    const [first] = items as [ExperimentChart, ...ExperimentChart[]];
+    return {
+      id: metric,
+      title: first.chart.title,
+      note: first.group ? groupTitle(first.group) : undefined,
+      charts: items.map((item) => ({ ...item.chart, title: item.experiment })),
+    };
+  });
 };
-
-/** The view a project with no saved view starts from: rows by its most varied parameter. */
-export const defaultView = (runs: readonly MetricsRun[]): MetricsView => ({
-  name: "Metrics",
-  rowsBy: rowParameters(runs)[0] ?? "system",
-  experiments: [],
-  overlay: null,
-  panels: [],
-  sharedX: false,
-  planned: [],
-});

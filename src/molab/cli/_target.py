@@ -19,15 +19,12 @@ from molab.workspace.target import (
 if TYPE_CHECKING:
     from molab.workspace import Workspace
 
-#: Shared ``--workspace/-ws`` option (``-t/--target`` kept as a hidden,
-#: back-compatible alias). Defaults to the current directory.
+#: Shared ``--workspace/-ws`` option. Defaults to the current directory.
 TargetOption = Annotated[
     str,
     typer.Option(
         "--workspace",
         "-ws",
-        "--target",
-        "-t",
         help="Workspace: a path, cluster:path, or @target-name (default: cwd).",
     ),
 ]

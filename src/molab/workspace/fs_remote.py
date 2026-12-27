@@ -16,6 +16,10 @@ from molab.fs.base import select_ls_entries, select_ls_names
 
 from .fs import DirEntry, PathArg, StatResult
 
+STALL_TIMEOUT = "--timeout=300"
+"""rsync gives up after 300 s without a byte: a dropped SSH session (a laptop
+that slept) must not hold a transfer until its one-hour deadline."""
+
 
 class RemoteFS:
     """A destination-bound filesystem; molq owns transport and native operations."""
@@ -215,7 +219,7 @@ class RemoteFS:
                 raise IsADirectoryError(os.fspath(src))
             if not dirs_exist_ok and self.exists(dst):
                 raise FileExistsError(os.fspath(dst))
-        source.transfer(self._path(dst), "-aL", timeout=3600)
+        source.transfer(self._path(dst), "-aL", STALL_TIMEOUT, timeout=3600)
 
     def stat(self, path: PathArg) -> StatResult:
         s = self._path(path).stat()
@@ -310,6 +314,7 @@ def rsync_options(
     """
     options = [
         "-a",
+        STALL_TIMEOUT,
         *_pattern_options("--include", include),
         *_pattern_options("--exclude", exclude),
     ]

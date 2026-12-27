@@ -1,5 +1,5 @@
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
-import { ArrowDownloadRegular, DocumentTextRegular, OpenRegular } from "@fluentui/react-icons";
+import { ArrowDownloadRegular, OpenRegular } from "@fluentui/react-icons";
 import { ErrorBar } from "@molcrafts/ui/react-error";
 import { type JSX, useMemo, useState } from "react";
 import { knowledgeApi } from "@/api";
@@ -10,7 +10,6 @@ import { useNavigationState } from "@/app/state/useNavigationState";
 import type { RendererProps } from "@/app/types";
 import { WorkbenchOperationState } from "@/components/workbench";
 import { ui } from "@/lib/ui-tokens";
-import { KNOWLEDGE_CLASS_ICON } from "@/plugins/knowledge/knowledgeClassIcon";
 import {
   useKnowledgeBibliographyQuery,
   useKnowledgeListQuery,
@@ -21,6 +20,7 @@ import { TexDocumentView } from "@/plugins/knowledge/TexDocumentView";
 import { bibliographyName, isTexDocument, withBibliography } from "@/plugins/knowledge/texDocument";
 import { DocPage } from "./doc/DocPage";
 import { VersionBanner, VersionDiff, VersionSwitcher } from "./doc/DocVersions";
+import { documentTrail } from "./documentTrail";
 import { NoDocumentOpen } from "./NoDocumentOpen";
 
 const useLayoutStyles = makeStyles({
@@ -159,6 +159,8 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
       objectId: relPath,
       ...(next === null ? {} : { version: next }),
     });
+  const at = relPath.lastIndexOf("/knowledges/");
+  const trail = documentTrail(snapshot, at >= 0 ? relPath.slice(0, at) : "");
   const versionKey = `${relPath}@${version}`;
 
   // --- Manuscript ----------------------------------------------------------
@@ -167,8 +169,8 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
     const fileName = relPath.split("/").pop() ?? relPath;
     return (
       <EntityPage
-        icon={KNOWLEDGE_CLASS_ICON.Manuscript}
         title={note?.name ?? fileName}
+        trail={trail}
         actions={
           <>
             {history && history.versions.length > 0 ? (
@@ -264,7 +266,7 @@ export const KnowledgeViewer = ({ selection, snapshot }: RendererProps): JSX.Ele
   if (relPath && selectedReference) {
     const ref = selectedReference;
     return (
-      <EntityPage icon={DocumentTextRegular} title={ref.title ?? ref.name}>
+      <EntityPage title={ref.title ?? ref.name} trail={trail}>
         <div className={layoutStyles.knowledgeViewerScrollArea}>
           <DashboardCanvas>
             <p className={layoutStyles.knowledgeViewerText2}>{formatReference(ref)}</p>

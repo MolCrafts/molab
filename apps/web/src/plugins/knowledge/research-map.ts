@@ -7,6 +7,7 @@
  * a document's references to them are listed with the document, not drawn.
  */
 import type { KnowledgeGraphResponse as KnowledgeGraph } from "@/api/generated/models/KnowledgeGraphResponse";
+import { documentState } from "./documentState";
 
 /** The classes that are research content. Plain notes are not drawn. */
 export const MAP_CLASSES: ReadonlySet<string> = new Set([
@@ -18,14 +19,6 @@ export const MAP_CLASSES: ReadonlySet<string> = new Set([
   "Literature",
 ]);
 
-/**
- * The classes whose fields carry the state of the reasoning: the field that
- * holds it and what Molab reads when the document does not say.
- */
-export const STATEFUL: Readonly<Record<string, { field: string; initial: string }>> = {
-  Hypothesis: { field: "verdict", initial: "open" },
-};
-
 export interface MapNode {
   /** The document's workspace path. */
   id: string;
@@ -35,7 +28,7 @@ export interface MapNode {
   excerpt: string;
   /** One recorded fact worth a line on the node. */
   note: string;
-  /** A Hypothesis's verdict (`open`, `supported`, `refuted`, `unsettled`); null for every other class. */
+  /** Its verdict or status ("supported", "met"); null when it declares none. */
   state: string | null;
   /** The experiment this document is filed under, by name. */
   host: string | null;
@@ -59,13 +52,9 @@ export interface ResearchMap {
 
 const EXPERIMENT_KNOWLEDGE = /(?:^|\/)experiments\/([^/]+)\/knowledges\//;
 
-/**
- * Build the map from Molab's knowledge graph and the own fields of the documents
- * in {@link STATEFUL} classes, by path.
- */
+/** Build the map from Molab's knowledge graph. */
 export function buildResearchMap(
   graph: KnowledgeGraph,
-  fields: Readonly<Record<string, Record<string, unknown>>> = {},
   classes: ReadonlySet<string> = MAP_CLASSES,
 ): ResearchMap {
   const docs = graph.nodes.filter((doc) => classes.has(doc.cls));
@@ -75,20 +64,13 @@ export function buildResearchMap(
 
   const nodes: MapNode[] = docs.map((doc) => {
     const host = doc.relPath.match(EXPERIMENT_KNOWLEDGE)?.[1] ?? null;
-    const stateful = STATEFUL[doc.cls];
-    const value = stateful === undefined ? undefined : fields[doc.relPath]?.[stateful.field];
     return {
       id: doc.relPath,
       cls: doc.cls,
       title: doc.title || doc.name,
       excerpt: doc.excerpt,
       note: host === null ? "" : `Filed under ${host}`,
-      state:
-        stateful === undefined
-          ? null
-          : typeof value === "string" && value !== ""
-            ? value
-            : stateful.initial,
+      state: documentState(doc),
       host,
       refs: graph.edges
         .filter((edge) => edge.source === doc.relPath && !onMap(edge))

@@ -219,20 +219,10 @@ describe("offline showcase contracts", () => {
     );
   });
 
-  it("links queue jobs to the same executions and exposes logs and history", async () => {
-    const queue = await json<{
-      jobs: Array<{ jobId: string; runId: string; executionId: string }>;
-    }>("/plugins/molq/jobs");
-    expect(queue.jobs.length).toBeGreaterThan(0);
-    for (const job of queue.jobs) {
-      const detail = await json<{ metadata: { run_id: string } }>(
-        `/plugins/molq/jobs/${job.jobId}`,
-      );
-      expect(detail.metadata.run_id).toBe(job.runId);
-    }
-    expect(
-      await (await request(`/plugins/molq/jobs/${queue.jobs[0].jobId}/logs`)).text(),
-    ).toContain("data:");
+  it("answers for the job of a Molq attempt only, and lists history", async () => {
+    const job = await json<{ state: string; startedAt: string }>(`${attempt}/job`);
+    const record = await json<ExecutionResponse>(attempt);
+    expect([job.state, job.startedAt]).toEqual([record.status, record.startedAt]);
     const history = await json<unknown[]>("/history");
     expect(history.length).toBeGreaterThan(10);
   });

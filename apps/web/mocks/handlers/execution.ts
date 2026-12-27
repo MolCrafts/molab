@@ -73,6 +73,7 @@ export const executionHandlers = [
       executor: {
         backend: body.target === "hpc-slurm" ? "molq" : "local",
         target: body.target ?? "laptop",
+        ...(body.job ? { job: body.job } : {}),
       },
       environment: { mock: true },
       error: null,

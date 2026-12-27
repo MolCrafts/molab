@@ -8,6 +8,7 @@
 import { isOpenAttention, latestStatus, type StatusKey } from "@/app/status/vocabulary";
 import type { RunSummary } from "@/app/types";
 import { attemptsSeconds, buildRunLabel, parseInstant } from "@/lib/format";
+import { THIN_SPACE } from "@/lib/format/numbers";
 
 export type FactRun = Pick<
   RunSummary,
@@ -79,41 +80,38 @@ export const runFacts = (run: FactRun, now = Date.now()): RunFacts => {
   };
 };
 
-/** Newest first; a run that never moved goes last. */
-export const byFinishedDesc = (a: RunFacts, b: RunFacts): number =>
-  (b.finished ?? -Infinity) - (a.finished ?? -Infinity);
+export const factsOf = (runs: readonly FactRun[], now = Date.now()): RunFacts[] =>
+  runs.map((run) => runFacts(run, now));
 
-/** Values in reading order: numbers inside names compare as numbers (dp5 < dp25). */
-export const naturalCompare = (a: string, b: string): number =>
-  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const NUMBER = /(\d+(?:\.\d+)?)/;
 
-/** A column of the experiment's Runs table. */
-export type SortKey = "run" | "job" | "attempts" | "duration" | "metric" | "finished";
+/** A text cut at its numbers, digit groups joined: ["dp", "20000", ""]. */
+const numberParts = (text: string): string[] =>
+  text.replace(new RegExp(`(?<=\\d)${THIN_SPACE}(?=\\d)`, "g"), "").split(NUMBER);
 
-/** Rows in a column's order; empty values sort last whichever way. */
+/** Values in reading order: numbers inside names compare as numbers (dp5 < dp25, 1.25 < 1.5). */
+export const naturalCompare = (a: string, b: string): number => {
+  const right = numberParts(b);
+  // `split` with a capture puts the numbers at the odd places of both texts.
+  for (const [index, part] of numberParts(a).entries()) {
+    const other = right[index];
+    if (other === undefined) return 1;
+    const order =
+      index % 2 === 1
+        ? Number(part) - Number(other)
+        : part.localeCompare(other, undefined, { sensitivity: "base" });
+    if (order !== 0) return order;
+  }
+  return right.length > numberParts(a).length ? -1 : 0;
+};
+
+/** Rows by one column's value; empty values sort last whichever way. */
 export const orderFacts = (
   facts: readonly RunFacts[],
-  key: SortKey,
+  value: (fact: RunFacts) => number | string | null,
   desc: boolean,
-  metricValue: (fact: RunFacts) => number | null,
-): RunFacts[] => {
-  const value = (fact: RunFacts): number | string | null => {
-    switch (key) {
-      case "run":
-        return fact.label;
-      case "job":
-        return fact.jobId;
-      case "attempts":
-        return fact.attempts;
-      case "duration":
-        return fact.seconds;
-      case "metric":
-        return metricValue(fact);
-      default:
-        return fact.finished;
-    }
-  };
-  return [...facts].sort((a, b) => {
+): RunFacts[] =>
+  [...facts].sort((a, b) => {
     const left = value(a);
     const right = value(b);
     if (left === null || left === "") return right === null || right === "" ? 0 : 1;
@@ -124,21 +122,3 @@ export const orderFacts = (
         : naturalCompare(String(left), String(right));
     return desc ? -order : order;
   });
-};
-
-/**
- * The runs whose metrics the table reads: the first rows in the order shown,
- * up to the read limit. Sorting by the metric itself cannot decide what to
- * read (its values come from the read), so that order reads by Finished.
- */
-export const runsToRead = (
-  shown: readonly RunFacts[],
-  sort: { key: SortKey; desc: boolean },
-  limit: number,
-): string[] =>
-  (sort.key === "metric"
-    ? orderFacts(shown, "finished", true, () => null)
-    : orderFacts(shown, sort.key, sort.desc, () => null)
-  )
-    .slice(0, limit)
-    .map((fact) => fact.id);

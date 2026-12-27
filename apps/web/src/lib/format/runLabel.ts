@@ -110,7 +110,9 @@ export const sharedSystemPrefix = (systems: readonly (string | null | undefined)
  * `sharedSystemPrefix` over the row's siblings; pass "" to keep the system whole.
  */
 export const buildTreeRowLabel = (params: Params, prefix = "", fallback = ""): RunLabel => {
-  const parts = qualifiers(params, prefix);
+  // A sweep's run names no kind or subject: its step limit alone would name every one alike.
+  const named = Boolean(text(params?.kind) || subjectOf(params));
+  const parts = named ? qualifiers(params, prefix) : [];
   return {
     label: parts.length > 0 ? parts.join(SEPARATOR) : text(params?.kind) || fallback,
     jobId: runJobId(params),

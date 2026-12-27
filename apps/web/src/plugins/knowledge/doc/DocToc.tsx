@@ -1,4 +1,5 @@
 import { Button, makeStyles, mergeClasses, shorthands, tokens } from "@fluentui/react-components";
+import { PaneSection } from "@/app/components/entity/view";
 import { ui } from "@/lib/ui-tokens";
 
 /**
@@ -41,26 +42,11 @@ const useLayoutStyles = makeStyles({
     color: tokens.colorBrandForegroundLink,
   },
   tocLinksA4: {
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
+    ...shorthands.borderColor("transparent"),
     color: tokens.colorNeutralForeground2,
     "&:hover": {
       color: tokens.colorNeutralForeground1,
     },
-  },
-  onThisPage: {
-    position: "sticky",
-    top: tokens.spacingVerticalXXL,
-    width: ui.column.wide,
-    flex: "none",
-    paddingTop: tokens.spacingVerticalS,
-  },
-  caption: {
-    paddingBottom: tokens.spacingVerticalS,
-    paddingLeft: tokens.spacingHorizontalM,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground2,
   },
   content: {
     marginBottom: tokens.spacingVerticalL,
@@ -157,16 +143,12 @@ export const DocToc = ({
 }: {
   headings: readonly DocHeading[];
   scrollRoot: RefObject<HTMLElement | null>;
-}): JSX.Element | null => {
-  const layoutStyles = useLayoutStyles();
-
+}): JSX.Element => {
   const active = useActiveHeading(headings, scrollRoot);
-  if (headings.length === 0) return null;
   return (
-    <nav aria-label="On this page" className={layoutStyles.onThisPage}>
-      <p className={layoutStyles.caption}>On this page</p>
+    <PaneSection title="On this page">
       <TocLinks headings={headings} active={active} />
-    </nav>
+    </PaneSection>
   );
 };
 

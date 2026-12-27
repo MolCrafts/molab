@@ -18,6 +18,7 @@ import { ApiError } from "@/api/generated";
 import { workspaceApi } from "@/api/workspace";
 import { usePermissions, withWriteGate } from "@/app/auth";
 import { EMPTY_COPY } from "@/app/components/entity";
+import { KNOWLEDGE_MAP_VIEW } from "@/app/entities/paths";
 import type { NavigationExplorerProps } from "@/app/navigation/sections";
 import { type TreeNode, type TreeNodeAction, TreeView } from "@/app/panels/TreeView";
 import { prefetchRenderer } from "@/app/renderers/lazyRenderers";
@@ -503,8 +504,7 @@ export const FilesExplorer = (props: FilesExplorerProps): JSX.Element => {
       props.onSelect({
         objectType: "project",
         objectId: projectId,
-        pluginView: "relations",
-        pluginExplorer: "files",
+        projectView: KNOWLEDGE_MAP_VIEW,
       }),
     onSelect: props.onSelect,
     onDownload: (path) =>

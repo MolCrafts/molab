@@ -1,7 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { HttpResponse, http } from "msw";
 import type { RunCreateRequest } from "../../src/api/generated/models/RunCreateRequest";
-import type { ApiRunResponse } from "../../src/app/types";
 import {
   createDirectory,
   deleteRun,
@@ -14,6 +13,7 @@ import {
   setRun,
   writeFile,
 } from "../db";
+import type { MockRun } from "../db/types";
 import { workspaceRoute } from "./workspaceRoute";
 
 const BASE = "/api/projects/:projectId/experiments/:experimentId/runs";
@@ -32,7 +32,7 @@ export const runHandlers = [
     const body = (await request.json()) as RunCreateRequest;
     const id = `run-${crypto.randomUUID()}`;
     const name = mockRunSlug(id, body.params ?? {});
-    const run: ApiRunResponse = {
+    const run: MockRun = {
       id,
       name,
       path: `${experiment.path}/runs/${name}`,

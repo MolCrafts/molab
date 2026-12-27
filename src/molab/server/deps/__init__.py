@@ -9,9 +9,6 @@ Modules (each is the single owner of its mutable singleton state):
 - :mod:`.resolution` — request-aware workspace resolution (FastAPI deps).
 - :mod:`.targets` — workspace-target registry singleton + remote FS factory.
 - :mod:`.folder_store` — in-memory :class:`WorkspaceFolderStore` singleton.
-
-The historical flat import path ``molab.server.dependencies`` remains a
-facade re-exporting this entire surface; importers may use either path.
 """
 
 from __future__ import annotations

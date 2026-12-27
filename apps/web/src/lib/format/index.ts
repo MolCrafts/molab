@@ -6,14 +6,12 @@
 
 export { attemptsSeconds, formatDuration, formatElapsed } from "./duration";
 export { formatJobRange, jobIdsOf } from "./jobs";
-export { formatMetricName, formatMetricTitle, formatQuantity, isLogByDefault } from "./metric";
+export { formatMetricName, formatQuantity, isLogByDefault } from "./metric";
 export {
   formatInteger,
   formatKeyedNumber,
   formatNumber,
-  formatPercent,
   formatSignificant,
-  formatSize,
   formatSpread,
   formatStep,
   formatStepShort,
@@ -32,4 +30,4 @@ export {
   sharedSystemPrefix,
 } from "./runLabel";
 export { formatClock, formatDate, formatDateTime, formatRelative, parseInstant } from "./time";
-export { durationExpr, STEP_TICK_EXPR, VALUE_TICK_EXPR } from "./vega";
+export { VALUE_TICK_EXPR } from "./vega";

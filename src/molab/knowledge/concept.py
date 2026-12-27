@@ -932,7 +932,6 @@ class Concept:
         path: PathArg,
         *,
         under: object | None = None,
-        now: object | None = None,
     ) -> list[Literature]:
         """Import a local Zotero library as Literature markdown files.
 
@@ -945,7 +944,6 @@ class Concept:
         Args:
             path: The ``zotero.sqlite`` to read (opened read-only).
             under: Host to write under. ``None`` uses this handle.
-            now: Unused; accepted so callers matching the old signature keep working.
 
         Returns:
             The :class:`Literature` records created or updated.
@@ -954,7 +952,6 @@ class Concept:
         from .write import write_knowledge
         from .zotero import ZoteroLibrary
 
-        _ = now
         host: object = self if under is None else under
         refs: list[Literature] = []
         for item in ZoteroLibrary(path).items():

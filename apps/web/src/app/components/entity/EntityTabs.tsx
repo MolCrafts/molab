@@ -22,25 +22,11 @@ import {
   Activity,
   type ComponentProps,
   createContext,
-  type ReactNode,
   startTransition,
   useContext,
   useState,
 } from "react";
-import { ui } from "@/lib/ui-tokens";
 import { ViewLabel } from "./ViewLabel";
-
-const useLayoutStyles = makeStyles({
-  row: {
-    display: "flex",
-    flex: "none",
-    alignItems: "center",
-    paddingLeft: tokens.spacingHorizontalS,
-    [ui.media.compact]: {
-      display: "none",
-    },
-  },
-});
 
 const useStyles = makeStyles({
   root: {
@@ -51,7 +37,8 @@ const useStyles = makeStyles({
     overflow: "hidden",
   },
   bar: {
-    paddingInline: tokens.spacingHorizontalM,
+    paddingInline: tokens.spacingHorizontalMNudge,
+    paddingTop: tokens.spacingVerticalXS,
     borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     display: "flex",
     alignItems: "center",
@@ -76,9 +63,6 @@ export interface EntityTabItem {
   count?: number;
   dirty?: boolean;
   disabled?: boolean;
-  /** A rule before this tab: the entity's own views end, contributed views begin. */
-  dividerBefore?: boolean;
-  menuOnly?: boolean;
 }
 
 const TabState = createContext<{
@@ -120,8 +104,6 @@ export const EntityTabs = ({
 
 interface EntityTabBarProps {
   tabs: EntityTabItem[];
-  /** Right end of the row (the run's attempt, L14); hidden on phones. */
-  trailing?: ReactNode;
   className?: string;
   listClassName?: string;
   triggerClassName?: string;
@@ -130,7 +112,7 @@ interface EntityTabBarProps {
 function MoreItem({ tab }: { tab: EntityTabItem }) {
   const visible = useIsOverflowItemVisible(tab.value);
   const state = useContext(TabState);
-  return !tab.menuOnly && visible ? null : (
+  return visible ? null : (
     <MenuItem disabled={tab.disabled} onClick={() => state?.select(tab.value)}>
       {tab.label}
     </MenuItem>
@@ -139,7 +121,7 @@ function MoreItem({ tab }: { tab: EntityTabItem }) {
 
 function MoreViews({ tabs }: { tabs: EntityTabItem[] }) {
   const { ref, isOverflowing } = useOverflowMenu<HTMLButtonElement>();
-  if (!isOverflowing && !tabs.some((tab) => tab.menuOnly)) return null;
+  if (!isOverflowing) return null;
   return (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
@@ -165,46 +147,41 @@ function MoreViews({ tabs }: { tabs: EntityTabItem[] }) {
 
 export const EntityTabBar = ({
   tabs,
-  trailing,
   className,
   listClassName,
   triggerClassName,
 }: EntityTabBarProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
   const styles = useStyles();
   const state = useContext(TabState);
   return (
     <div className={mergeClasses(styles.bar, className)}>
       <Overflow>
         <TabList
+          size="small"
           aria-label="Views"
           selectedValue={state?.active}
           onTabSelect={(_, data) => state?.select(String(data.value))}
           className={mergeClasses(styles.list, listClassName)}
         >
-          {tabs
-            .filter((tab) => !tab.menuOnly)
-            .map((tab) => (
-              <OverflowItem
-                key={tab.value}
-                id={tab.value}
-                priority={state?.active === tab.value ? 1 : 0}
+          {tabs.map((tab) => (
+            <OverflowItem
+              key={tab.value}
+              id={tab.value}
+              priority={state?.active === tab.value ? 1 : 0}
+            >
+              <Tab
+                value={tab.value}
+                data-value={tab.value}
+                disabled={tab.disabled}
+                className={triggerClassName}
               >
-                <Tab
-                  value={tab.value}
-                  data-value={tab.value}
-                  disabled={tab.disabled}
-                  className={triggerClassName}
-                >
-                  <ViewLabel {...tab} />
-                </Tab>
-              </OverflowItem>
-            ))}
+                <ViewLabel {...tab} />
+              </Tab>
+            </OverflowItem>
+          ))}
           <MoreViews tabs={tabs} />
         </TabList>
       </Overflow>
-      {trailing ? <div className={layoutStyles.row}>{trailing}</div> : null}
     </div>
   );
 };

@@ -2,6 +2,9 @@
  * Utility functions for mock data manipulation
  */
 
+import type { ExperimentResponse } from "../../src/api/generated/models/ExperimentResponse";
+import type { ProjectResponse } from "../../src/api/generated/models/ProjectResponse";
+import type { MockRun } from "../db/types";
 import {
     setProject,
     setExperiment,
@@ -12,11 +15,6 @@ import {
     setRunStatus as dbSetRunStatus,
     resetDatabase,
 } from "../db";
-import type {
-    ApiProjectResponse,
-    ApiExperimentResponse,
-    ApiRunResponse,
-} from "../../src/app/types";
 
 /**
  * Seed workspace with custom data
@@ -31,9 +29,9 @@ import type {
  * ```
  */
 export function seedWorkspace(config: {
-    projects?: Partial<ApiProjectResponse>[];
-    experiments?: Partial<ApiExperimentResponse>[];
-    runs?: Partial<ApiRunResponse>[];
+    projects?: Partial<ProjectResponse>[];
+    experiments?: Partial<ExperimentResponse>[];
+    runs?: Partial<MockRun>[];
 }): void {
     // Reset to clean state
     resetDatabase();
@@ -41,7 +39,7 @@ export function seedWorkspace(config: {
     // Add custom projects
     if (config.projects) {
         config.projects.forEach((p) => {
-            const project: ApiProjectResponse = {
+            const project: ProjectResponse = {
                 id: p.id || `project-${Date.now()}`,
                 projectId: p.projectId || p.id || `project-${Date.now()}`,
                 name: p.name || "Test Project",
@@ -60,7 +58,7 @@ export function seedWorkspace(config: {
     // Add custom experiments
     if (config.experiments) {
         config.experiments.forEach((e) => {
-            const experiment: ApiExperimentResponse = {
+            const experiment: ExperimentResponse = {
                 id: e.id || `exp-${Date.now()}`,
                 experimentId: e.experimentId || e.id || `exp-${Date.now()}`,
                 projectId: e.projectId || "",
@@ -83,7 +81,7 @@ export function seedWorkspace(config: {
     // Add custom runs
     if (config.runs) {
         config.runs.forEach((r) => {
-            const run: ApiRunResponse = {
+            const run: MockRun = {
                 id: r.id || `run-${Date.now()}`,
                 runId: r.runId || r.id || `run-${Date.now()}`,
                 projectId: r.projectId || "",
@@ -136,8 +134,8 @@ export function setRunStatus(id: string, status: string): void {
 /**
  * Add a project to the database
  */
-export function addProject(data: Partial<ApiProjectResponse>): ApiProjectResponse {
-    const project: ApiProjectResponse = {
+export function addProject(data: Partial<ProjectResponse>): ProjectResponse {
+    const project: ProjectResponse = {
         id: data.id || data.name?.toLowerCase().replace(/\s+/g, "-") || `project-${Date.now()}`,
         projectId: data.projectId || data.id || `project-${Date.now()}`,
         name: data.name || "New Project",
@@ -156,8 +154,8 @@ export function addProject(data: Partial<ApiProjectResponse>): ApiProjectRespons
 /**
  * Add an experiment to the database
  */
-export function addExperiment(data: Partial<ApiExperimentResponse>): ApiExperimentResponse {
-    const experiment: ApiExperimentResponse = {
+export function addExperiment(data: Partial<ExperimentResponse>): ExperimentResponse {
+    const experiment: ExperimentResponse = {
         id: data.id || `exp-${Date.now()}`,
         experimentId: data.experimentId || data.id || `exp-${Date.now()}`,
         projectId: data.projectId || "",
@@ -180,8 +178,8 @@ export function addExperiment(data: Partial<ApiExperimentResponse>): ApiExperime
 /**
  * Add a run to the database
  */
-export function addRun(data: Partial<ApiRunResponse>): ApiRunResponse {
-    const run: ApiRunResponse = {
+export function addRun(data: Partial<MockRun>): MockRun {
+    const run: MockRun = {
         id: data.id || `run-${Date.now()}`,
         runId: data.runId || data.id || `run-${Date.now()}`,
         projectId: data.projectId || "",

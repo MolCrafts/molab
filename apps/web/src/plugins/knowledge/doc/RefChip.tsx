@@ -9,7 +9,12 @@ import { ui } from "@/lib/ui-tokens";
  * dashed, muted chip. Used inline (markdown links) and by components.
  */
 
-import { ArchiveRegular, BeakerRegular, CubeMultipleRegular } from "@fluentui/react-icons";
+import {
+  ArchiveRegular,
+  BeakerRegular,
+  CubeMultipleRegular,
+  PlayCircleRegular,
+} from "@fluentui/react-icons";
 import type { JSX, MouseEvent, ReactNode } from "react";
 
 import { usePreview } from "@/app/preview/PreviewContext";
@@ -63,10 +68,12 @@ const useLayoutStyles = makeStyles({
   },
 });
 
-const KIND_ICON = {
+/** The icon of a workspace entity a document refers to. */
+export const REF_ICON = {
   project: CubeMultipleRegular,
   experiment: BeakerRegular,
   asset: ArchiveRegular,
+  run: PlayCircleRegular,
 } as const;
 
 export interface ResolvedRef {
@@ -144,7 +151,7 @@ export const RefChip = ({
     );
   }
   const { resolved, status, target } = hit;
-  const Icon = resolved.kind === "run" ? null : KIND_ICON[resolved.kind];
+  const Icon = resolved.kind === "run" ? null : REF_ICON[resolved.kind];
   const onClick = (event: MouseEvent): void => {
     if (!target) return;
     event.preventDefault();

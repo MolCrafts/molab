@@ -42,6 +42,21 @@ class TestListAndGetProjectAssets:
         assert got.status_code == 200, got.text
         assert got.json()["title"] == "raw"
 
+    def test_lists_what_its_experiments_registered_newest_first(
+        self, served, fresh_run, tmp_path: Path
+    ) -> None:
+        ws, exp, run = fresh_run
+        project = _project_of(exp)
+        src = tmp_path / "hello.txt"
+        src.write_bytes(HELLO)
+        imported = project.assets.import_asset("raw", src)
+        with run.start() as ctx:
+            produced = ctx.register(b"produced", title="hello.txt")
+        with served(ws) as client:
+            listed = client.get(f"/api/projects/{project.id}/assets").json()
+        assert [item["id"] for item in listed] == [produced.id, imported.id]
+        assert listed[0]["runId"] == run.id
+
 
 class TestDownloadProjectAsset:
     def test_imported_asset_returns_hello(self, served, fresh_run, tmp_path: Path) -> None:

@@ -155,6 +155,71 @@ class TestSubmitStatusLogsStageOut:
         assert not (attempt / "jobs" / ".molq").exists()
 
 
+class TestALostAnswer:
+    def test_the_job_is_found_again_and_not_submitted_twice(
+        self, lab: Lab, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """SSH drops after the scheduler took the job and before molab heard of it."""
+        from molq import Cluster, MolqError
+
+        works = Cluster.submit
+
+        def loses_the_answer(self: Cluster, *args: object, **kwargs: object) -> None:
+            works(self, *args, **kwargs)
+            raise MolqError("OUTCOME_UNKNOWN", "RPC connection failed", outcome="unknown")
+
+        script = lab.root / "probe.py"
+        script.write_text(_SCRIPT.format(hold=str(lab.hold), seed=1))
+        lab.hold.write_text("")
+        with monkeypatch.context() as patch:
+            patch.setattr(Cluster, "submit", loses_the_answer)
+            code, output = _molab(
+                "run", str(script), "--compute-target", "here", "-ws", str(lab.root)
+            )
+        assert code == 1, output
+        assert "Not confirmed" in output
+        [project] = Workspace.load(lab.root).list_projects()
+        [experiment] = project.list_experiments()
+        [run] = experiment.list_runs()
+        assert run.executions[-1].status is ExecutionStatus.QUEUED
+
+        code, output = _molab("runs", "list", "-ws", str(lab.root))
+
+        assert code == 0, output
+        assert "job_id" in run.executions[-1].executor
+        assert len(list(lab.scratch.rglob("jobs/.molq/jobs/*"))) == 1
+        lab.hold.unlink()
+        assert _settle(run) is ExecutionStatus.SUCCEEDED
+
+
+class TestTheConnection:
+    @pytest.fixture
+    def connection(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[object]:
+        from molq import Molq
+
+        from molab.workspace import connection
+
+        connection.close_client()
+        monkeypatch.setattr(connection, "_open", lambda: Molq(registry=tmp_path / "registry.db"))
+        yield connection
+        connection.close_client()
+
+    def test_a_session_whose_process_died_is_opened_again(self, connection: object) -> None:
+        client = connection.get_client()
+        client._wire.process.kill()
+        client._wire.process.wait()
+
+        assert connection.get_client().clusters.list() == []
+
+    def test_a_long_call_on_a_threads_own_session_holds_up_nobody(self, connection: object) -> None:
+        shared = connection.get_client()
+        with connection.own_client():
+            own = connection.get_client()
+            assert own is not shared
+            assert own._wire.lock is not shared._wire.lock
+        assert connection.get_client() is shared
+
+
 class TestCancel:
     def test_a_cancelled_job_comes_home_like_any_ended_job(self, lab: Lab) -> None:
         lab.hold.write_text("")
@@ -204,7 +269,7 @@ def _forget(remote: Path) -> None:
 
 class TestCancelTheSchedulerForgot:
     def test_a_cancelled_job_the_scheduler_no_longer_knows_is_sealed_cancelled(
-        self, lab: Lab
+        self, lab: Lab, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from molab.plugins.submit_molq.cancel import try_cancel
         from molab.workspace.lifecycle_ops import cancel_run
@@ -221,6 +286,8 @@ class TestCancelTheSchedulerForgot:
             time.sleep(0.05)
         _forget(remote)
         assert job.status()["snapshots"][0]["source"] == "absent"
+        # The answer from before the scheduler forgot the job is seconds old: do not reuse it.
+        monkeypatch.setattr("molab.plugins.submit_molq.submit.SNAPSHOT_MAX_AGE", 0.001)
 
         assert _settle(run) is ExecutionStatus.CANCELLED
         record = run.executions[-1]
@@ -230,7 +297,7 @@ class TestCancelTheSchedulerForgot:
 
 
 class TestCancelledBeforeItCameHome:
-    """An attempt an older molab sealed CANCELLED at the cancel, left on the target."""
+    """An attempt ``Run.cancel`` sealed CANCELLED while it was still on the target."""
 
     def _sealed_away(self, lab: Lab, *, signal: bool) -> tuple[Run, Path]:
         from molab.plugins.submit_molq.cancel import try_cancel
@@ -244,7 +311,7 @@ class TestCancelledBeforeItCameHome:
             while job.status()["snapshots"][0]["state"] != "cancelled":
                 assert time.monotonic() < deadline, job.status()
                 time.sleep(0.05)
-        run.cancel(run.executions[-1].id)  # the old cancel: sealed here at once
+        run.cancel(run.executions[-1].id)  # sealed here at once
         remote = _remote_attempt(lab, run)
         assert (remote / "jobs" / ".molq").is_dir()
         return run, remote
@@ -300,21 +367,42 @@ class TestDeleteBringsTheAttemptHomeFirst:
         assert not (remote / "jobs" / ".molq").exists(), "it came home before the delete"
 
 
+class TestFollowingARunningJob:
+    def test_its_output_and_journal_are_here_while_it_runs(self, lab: Lab) -> None:
+        from molab.plugins.submit_molq.submit import reconcile_latest
+        from molab.workspace.run_attention import execution_display_status
+
+        lab.hold.write_text("")
+        run = _submit(lab, seed=1)
+        _running(lab, run)
+        attempt = Path(run.execution_dir(run.executions[-1].id))
+
+        def printed() -> str:
+            return "".join(p.read_text() for p in attempt.glob("jobs/.molq/jobs/*/stdout"))
+
+        deadline = time.monotonic() + 15
+        while "probe stdout" not in printed():
+            assert time.monotonic() < deadline, sorted(map(str, attempt.rglob("*")))
+            outcome = reconcile_latest(run, follow=True)
+            assert outcome is not None
+            assert outcome.error is None, outcome.error
+            time.sleep(0.05)
+
+        assert run.executions[-1].status is ExecutionStatus.QUEUED
+        assert execution_display_status(run.executions[-1]) == "running"
+        assert (attempt / "workflow.json").is_file()
+        lab.hold.unlink()
+        assert _settle(run) is ExecutionStatus.SUCCEEDED
+        [kept] = attempt.glob("jobs/*.out")
+        assert "probe stdout" in kept.read_text()
+        assert not (attempt / "jobs" / ".molq").exists(), "the mirrored copy goes at the end"
+
+
 class TestExec:
     def test_exec_prints_the_command_output_and_leaves_no_job_files(self, lab: Lab) -> None:
-        code, output = _molab("target", "exec", "-t", "@here", "--", "echo", "molq-exec-ok")
+        code, output = _molab("target", "exec", "-ws", "@here", "--", "echo", "molq-exec-ok")
 
         assert code == 0, output
         assert "molq-exec-ok" in output
         assert not list(lab.scratch.rglob(".molq")), "exec cleans up the job it owned"
         assert not list(lab.scratch.rglob("*")), "nothing of the exec is left in the scratch"
-
-
-class TestDashboard:
-    def test_a_shell_destination_is_listed_without_a_queue_error(self, lab: Lab) -> None:
-        from molab.plugins.submit_molq.dashboard import list_jobs, list_targets
-
-        [target] = list_targets()
-
-        assert target.healthy, target.health_reason
-        assert list_jobs() == []

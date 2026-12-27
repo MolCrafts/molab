@@ -15,7 +15,12 @@ from molab.workspace import Run
 from molab.workspace.domain import ACTIVE_EXECUTION_STATUSES, Execution, RunStatusSummary
 from molab.workspace.folder import WORKSPACE_EXPERIMENT_KIND, WORKSPACE_PROJECT_KIND
 from molab.workspace.models import RunStatus
-from molab.workspace.run_attention import RunState, execution_display_status, run_state
+from molab.workspace.run_attention import (
+    RunState,
+    execution_display_status,
+    execution_started_at,
+    run_state,
+)
 
 from ._wire import ApiModel
 from .responses import RunAttentionFields, RunStatusSummaryResponse, workspace_relative
@@ -142,7 +147,7 @@ def _build_execution_row(run: Run, record: Execution) -> WorkspaceExecutionRow:
         status=record.status.value,
         displayStatus=execution_display_status(record),
         createdAt=record.created_at.isoformat(),
-        startedAt=started.isoformat() if started else None,
+        startedAt=execution_started_at(record),
         finishedAt=finished.isoformat() if finished else None,
         errorMessage=message if isinstance(message, str) else None,
         outcomeReason=record.outcome_reason,

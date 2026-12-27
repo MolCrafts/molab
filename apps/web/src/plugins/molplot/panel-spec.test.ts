@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
+import { parse, View } from "vega";
 import { compileChart } from "@/__fixtures__/compileChart";
 import locality from "@/__fixtures__/data/locality.mlp.vl.json";
 import type { OverviewPalette } from "@/app/components/entity/gauges/vega/common";
@@ -82,6 +83,25 @@ describe("seriesSpec", () => {
     expect(line.encoding.y.scale.domain).toEqual([80, 2500]);
     expect(line.encoding.y.axis.values).toEqual([100, 200, 500, 1000, 2000]);
     await expect(compileChart(spec)).resolves.toBeDefined();
+  });
+
+  it("makes room for wider tick labels when new rows arrive", async () => {
+    const rowsAt = (scale: number) =>
+      [0, 1, 2].map((step) => ({
+        x: step,
+        y: scale * (step + 1),
+        raw: 0,
+        color: "#000",
+        dash: "0",
+      }));
+    const view = new View(parse(await compileChart(seriesSpec(palette, options))), {
+      renderer: "none",
+    });
+    const plotWidth = () => view.signal("width") as number;
+    await view.width(300).height(200).data("rows", rowsAt(1)).runAsync();
+    const narrowLabels = plotWidth();
+    await view.data("rows", rowsAt(-1234567)).runAsync();
+    expect(plotWidth()).toBeLessThan(narrowLabels);
   });
 
   it("draws in the app's type, never Vega's serif default", () => {

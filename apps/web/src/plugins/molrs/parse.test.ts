@@ -44,7 +44,7 @@ describe("parseSource", () => {
   it("re-slices a file it parsed instead of parsing it again", async () => {
     const job = { kind: "lammps_log" as const, path: "log.lammps", text: "300 x", revision: 5 };
     await parseSource({ ...job, request: {} });
-    await parseSource({ ...job, request: { stepInterval: 10 } });
+    await parseSource({ ...job, request: { maxPoints: 10 } });
     expect(parseCalls).toHaveLength(1);
   });
 

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from molab.server.dependencies import get_workspace
+from molab.server.deps import get_workspace
 from molab.services.document_history import DocumentHistory, document_history
 from molab.workspace.history import GitHistory
 

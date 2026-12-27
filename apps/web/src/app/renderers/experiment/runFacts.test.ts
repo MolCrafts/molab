@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@rstest/core";
-import { orderFacts, type RunFacts, runsToRead } from "./runFacts";
+import { naturalCompare, orderFacts, type RunFacts } from "./runFacts";
 
 const fact = (id: string, finished: number | null, seconds: number | null = null): RunFacts =>
   ({
@@ -19,13 +19,13 @@ const fact = (id: string, finished: number | null, seconds: number | null = null
 describe("orderFacts", () => {
   it("puts empty values last both ways, and keeps the comparator consistent", () => {
     const rows = [fact("a", 1), fact("b", null), fact("c", 3), fact("d", null)];
-    expect(orderFacts(rows, "finished", true, () => null).map((r) => r.id)).toEqual([
+    expect(orderFacts(rows, (row) => row.finished, true).map((r) => r.id)).toEqual([
       "c",
       "a",
       "b",
       "d",
     ]);
-    expect(orderFacts(rows, "finished", false, () => null).map((r) => r.id)).toEqual([
+    expect(orderFacts(rows, (row) => row.finished, false).map((r) => r.id)).toEqual([
       "a",
       "c",
       "b",
@@ -34,22 +34,21 @@ describe("orderFacts", () => {
   });
 });
 
-describe("runsToRead", () => {
-  const rows = Array.from({ length: 40 }, (_, i) =>
-    fact(`r${String(i).padStart(2, "0")}`, i, 40 - i),
-  );
-
-  it("reads the first rows in the order shown", () => {
-    expect(runsToRead(rows, { key: "finished", desc: true }, 3)).toEqual(["r39", "r38", "r37"]);
-    expect(runsToRead(rows, { key: "duration", desc: true }, 3)).toEqual(["r00", "r01", "r02"]);
-  });
-
-  it("reads by Finished when the table is sorted by the metric itself", () => {
-    expect(runsToRead(rows, { key: "metric", desc: false }, 2)).toEqual(["r39", "r38"]);
-  });
-
-  it("reads only rows that are shown", () => {
-    expect(runsToRead(rows.slice(0, 2), { key: "run", desc: false }, 30)).toEqual(["r00", "r01"]);
-    expect(runsToRead([], { key: "run", desc: false }, 30)).toEqual([]);
+describe("naturalCompare", () => {
+  it("reads decimals and grouped digits as the numbers they are", () => {
+    const sorted = (names: string[]): string[] => [...names].sort(naturalCompare);
+    expect(sorted(["T 1.5", "T 2", "T 1.25", "T 1", "T 0.85"])).toEqual([
+      "T 0.85",
+      "T 1",
+      "T 1.25",
+      "T 1.5",
+      "T 2",
+    ]);
+    expect(sorted(["n 2\u2009048", "n 500", "n 10\u2009000", "n"])).toEqual([
+      "n",
+      "n 500",
+      "n 2\u2009048",
+      "n 10\u2009000",
+    ]);
   });
 });

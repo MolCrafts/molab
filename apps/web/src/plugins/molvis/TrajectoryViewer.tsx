@@ -8,15 +8,17 @@ import { makeStyles, tokens } from "@fluentui/react-components";
 import type { Molvis } from "@molcrafts/molvis-stage";
 import { useEffect, useRef, useState } from "react";
 import { FramePlayer } from "./FramePlayer";
-import { collectZarrStore, scopedZarrSource, workspaceZarrSource } from "./host-zarr";
+import { scopedMrecSource, workspaceMrecSource } from "./host-mrec";
 import { loadMolvisCore, type MolvisCore } from "./loadMolvisCore";
 import {
   applyAxes,
   applyGround,
   applyPipelineStyle,
-  applyProjection,
   atomColumns,
+  atomCount,
   SCENE_CONFIG,
+  type SceneActions,
+  sceneActions,
 } from "./sceneControls";
 import { useSceneGround } from "./sceneGround";
 import type { MolvisStyle } from "./sceneStyle";
@@ -62,6 +64,8 @@ export type SceneSource =
 export interface SceneInfo {
   representations: readonly { id: string; name: string }[];
   columns: readonly string[];
+  atoms: number;
+  actions: SceneActions;
 }
 
 interface TrajectoryViewerProps {
@@ -85,12 +89,8 @@ const loadSource = async (core: MolvisCore, app: Molvis, source: SceneSource): P
     await core.loadFileContent(target, source.content, source.name);
     return;
   }
-  const store = scopedZarrSource(workspaceZarrSource(source.attemptDir), source.storeRoot);
-  if (core.loadDirectory) {
-    await core.loadDirectory(target, store, source.name);
-    return;
-  }
-  await core.loadFileContent(target, await collectZarrStore(store), source.name);
+  const store = scopedMrecSource(workspaceMrecSource(source.attemptDir), source.storeRoot);
+  await core.loadMrecSource(target, store, source.name);
 };
 
 export const TrajectoryViewer = ({
@@ -133,6 +133,8 @@ export const TrajectoryViewer = ({
         callbacks.current.onLoaded({
           representations: core.representations.map(({ id, name }) => ({ id, name })),
           columns: atomColumns(app),
+          atoms: atomCount(app),
+          actions: sceneActions(app, core),
         });
       } catch (reason) {
         if (!cancelled) callbacks.current.onFailed(message(reason));
@@ -165,7 +167,7 @@ export const TrajectoryViewer = ({
   }, [stage, model, bonds, cell, colourBy]);
 
   useEffect(() => {
-    if (stage) applyProjection(stage.app, projection);
+    if (stage) stage.core.setCameraProjection(stage.app, projection);
   }, [stage, projection]);
 
   useEffect(() => {
@@ -183,7 +185,7 @@ export const TrajectoryViewer = ({
           </div>
         )}
       </div>
-      {stage ? <FramePlayer app={stage.app} speed={style.speed} /> : null}
+      {stage ? <FramePlayer app={stage.app} speed={style.speed} loop={style.loop} /> : null}
     </div>
   );
 };

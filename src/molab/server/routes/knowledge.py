@@ -49,7 +49,7 @@ from molab.knowledge.concepts import (
     TodoFields,
 )
 from molab.knowledge.edges import EdgeRole
-from molab.server.dependencies import get_workspace
+from molab.server.deps import get_workspace
 from molab.workspace import Workspace
 
 from ..deps.served import active_served_key, assert_workspace_writable

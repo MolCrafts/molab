@@ -9,9 +9,8 @@
  *    structures, molplot reaches it for solver logs. Routing either through
  *    the other's package would make a chart product depend on a 3D viewer.
  *
- * Everything is feature-detected. A missing export degrades to "this format
- * is unavailable" rather than crashing the app at import time — callers ask
- * {@link molrsCapabilities} before offering a format.
+ * The package is imported on first use, so a page that reads no solver log
+ * never downloads it.
  */
 
 export interface ThermoTable {
@@ -34,44 +33,16 @@ interface LammpsRun {
   thermo?: LammpsThermo;
 }
 
+/** The part of `readLammpsLog`'s result read here (the binding types it `any`). */
 interface LammpsLog {
-  runs?: LammpsRun[];
+  runs: LammpsRun[];
 }
 
-interface MolwasmModule {
-  readLammpsLog?: (text: string) => LammpsLog;
-  isLammpsLog?: (text: string) => boolean;
-}
+let loading: Promise<typeof import("@molcrafts/molwasm")> | null = null;
 
-let loading: Promise<MolwasmModule | null> | null = null;
-
-/**
- * Load the WASM binding once. Resolves to `null` when it is unavailable, so a
- * browser without it still renders everything that does not need it.
- */
-export const loadMolrs = (): Promise<MolwasmModule | null> => {
-  if (!loading) {
-    loading = import("@molcrafts/molwasm")
-      .then((module) => module as unknown as MolwasmModule)
-      .catch(() => null);
-  }
+const loadMolwasm = (): Promise<typeof import("@molcrafts/molwasm")> => {
+  loading ??= import("@molcrafts/molwasm");
   return loading;
-};
-
-/** Which WASM-backed formats this build can actually read. */
-export interface MolrsCapabilities {
-  lammpsLog: boolean;
-}
-
-/**
- * What the loaded binding supports.
- *
- * An export added after the installed package was built reports `false`
- * here; the format is then not offered.
- */
-export const molrsCapabilities = async (): Promise<MolrsCapabilities> => {
-  const wasm = await loadMolrs();
-  return { lammpsLog: typeof wasm?.readLammpsLog === "function" };
 };
 
 /**
@@ -79,35 +50,11 @@ export const molrsCapabilities = async (): Promise<MolrsCapabilities> => {
  *
  * `readLammpsLog` returns one record per run. Tables are the runs that
  * printed thermo, keyed by that run's index.
- *
- * @throws When the installed binding has no LAMMPS log reader — check
- *   {@link molrsCapabilities} before offering the format.
  */
 export const readLammpsLogThermo = async (text: string): Promise<ThermoTable[]> => {
-  const wasm = await loadMolrs();
-  if (typeof wasm?.readLammpsLog !== "function") {
-    throw new Error(
-      "This @molcrafts/molwasm build has no LAMMPS log reader; upgrade the WASM package.",
-    );
-  }
-  const log = wasm.readLammpsLog(text);
-  return (log.runs ?? []).flatMap((run) =>
+  const { readLammpsLog } = await loadMolwasm();
+  const log: LammpsLog = readLammpsLog(text);
+  return log.runs.flatMap((run) =>
     run.thermo ? [{ runIndex: run.index, columns: run.thermo.columns, rows: run.thermo.rows }] : [],
   );
-};
-
-/** Cheap content check for a LAMMPS log, when the binding offers one. */
-export const isLammpsLog = async (text: string): Promise<boolean> => {
-  const wasm = await loadMolrs();
-  if (typeof wasm?.isLammpsLog === "function") {
-    return wasm.isLammpsLog(text);
-  }
-  // The thermo marker is what makes a log plottable — a run that died during
-  // setup prints the banner and nothing to draw.
-  return text.includes("Per MPI rank memory allocation");
-};
-
-/** Forget the cached module so a test can load a stub (tests only). */
-export const resetMolrsForTests = (): void => {
-  loading = null;
 };

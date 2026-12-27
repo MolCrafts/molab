@@ -1,225 +1,120 @@
-import {
-  Field,
-  makeStyles,
-  Radio,
-  RadioGroup,
-  Select,
-  Slider,
-  SpinButton,
-  Subtitle2,
-  Switch,
-  tokens,
-} from "@fluentui/react-components";
+/** MolPlot's settings: Lines, Axes, Numbers, and the task when the records name some. */
+
 import type { JSX } from "react";
-import { ui } from "@/lib/ui-tokens";
+import { PaneSection } from "@/app/components/entity/view";
+import { PickField, SliderField, SwitchField } from "@/components/run/SettingFields";
 import type { MolplotStyle, XAxis, YAxis } from "./panel-data";
 import type { ScalarNotation } from "./scalar-format";
 
-const useLayoutStyles = makeStyles({
-  smoothing: {
-    minWidth: "0",
-    flex: "1",
-  },
-  spikeThresholdInSigma: {
-    width: ui.row.spacious,
-    fontFamily: tokens.fontFamilyMonospace,
-  },
-});
-
 const ALL_TASKS = "\u0000all";
 
-const RAW_OPTIONS = [
-  { value: "show", label: "Show" },
-  { value: "hide", label: "Hide" },
-] as const;
 const X_OPTIONS: readonly { value: XAxis; label: string }[] = [
   { value: "step", label: "Step" },
   { value: "time", label: "Time" },
 ];
 const Y_OPTIONS: readonly { value: YAxis; label: string }[] = [
   // Log for RMSE, MAE and loss; linear for the rest.
-  { value: "auto", label: "Auto" },
+  { value: "auto", label: "Automatic" },
   { value: "linear", label: "Linear" },
   { value: "log", label: "Log" },
 ];
 const NOTATIONS: readonly { value: ScalarNotation; label: string }[] = [
-  { value: "auto", label: "Auto" },
+  { value: "auto", label: "Automatic" },
   { value: "scientific", label: "Scientific" },
   { value: "decimal", label: "Decimal" },
 ];
 
-interface StyleProps {
+interface FieldProps {
   style: MolplotStyle;
   onChange: (patch: Partial<MolplotStyle>) => void;
-  /** Tasks the records name; the Data group shows only when there are some. */
+}
+
+/** How lines are drawn; the Metrics tabs' Chart settings show these too. */
+export const LineFields = ({ style, onChange }: FieldProps): JSX.Element => (
+  <>
+    <SliderField
+      label="Smoothing"
+      min={0}
+      max={0.99}
+      step={0.01}
+      value={style.smoothing}
+      onChange={(smoothing) => onChange({ smoothing })}
+    />
+    <SwitchField label="Raw values" checked={style.raw} onChange={(raw) => onChange({ raw })} />
+    <SwitchField
+      label="Spike filter"
+      checked={style.spikeFilter}
+      onChange={(spikeFilter) => onChange({ spikeFilter })}
+    />
+  </>
+);
+
+export const YAxisField = ({ style, onChange }: FieldProps): JSX.Element => (
+  <PickField label="Y" value={style.y} options={Y_OPTIONS} onChange={(y) => onChange({ y })} />
+);
+
+export const MolplotStylePanel = ({
+  style,
+  onChange,
+  tasks,
+  timed,
+}: FieldProps & {
   tasks: readonly string[];
   /** Some series measured a wall clock, so a Time axis can draw it. */
   timed: boolean;
-}
-
-const LinesGroup = ({ style, onChange }: StyleProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <section>
-      <Subtitle2 as="h3" block>
-        Lines
-      </Subtitle2>
-      <Field label="Smoothing" hint={style.smoothing.toFixed(2)}>
-        <Slider
-          min={0}
-          max={0.99}
-          input={{ step: 0.01 }}
-          className={layoutStyles.smoothing}
-          value={style.smoothing}
-          onChange={(_, { value }) => onChange({ smoothing: value })}
-          aria-label="Smoothing"
-        />
-      </Field>
-      <Field label="Raw">
-        <RadioGroup
-          layout="horizontal"
-          aria-label="Raw"
-          value={style.raw ? "show" : "hide"}
-          onChange={(_, data) => onChange({ raw: data.value === "show" })}
-        >
-          {RAW_OPTIONS.map((option) => (
-            <Radio key={option.value} value={option.value} label={option.label} />
-          ))}
-        </RadioGroup>
-      </Field>
-      <Field label="Spike filter">
-        <Switch
-          aria-label={"Spike filter"}
-          checked={style.spikeFilter}
-          onChange={(_, data) => onChange({ spikeFilter: data.checked })}
-        />
-      </Field>
-      {style.spikeFilter ? (
-        <Field label="Spike threshold (σ)">
-          <SpinButton
-            appearance="underline"
-            aria-label="Spike threshold in sigma"
-            value={style.spikeSigma}
-            min={2}
-            max={8}
-            step={0.5}
-            onChange={(_, data) => {
-              const value = data.value ?? Number(data.displayValue);
-              if (Number.isFinite(value))
-                onChange({ spikeSigma: Math.min(8, Math.max(2, Math.round(value * 2) / 2)) });
-            }}
-            className={layoutStyles.spikeThresholdInSigma}
-          />
-        </Field>
-      ) : null}
-    </section>
-  );
-};
-
-const AxesGroup = ({ style, onChange, timed }: StyleProps): JSX.Element => (
-  <section>
-    <Subtitle2 as="h3" block>
-      Axes
-    </Subtitle2>
-    {timed ? (
-      <Field label="X">
-        <RadioGroup
-          layout="horizontal"
-          aria-label="X axis"
-          value={style.x}
-          onChange={(_, data) => onChange({ x: data.value as XAxis })}
-        >
-          {X_OPTIONS.map((option) => (
-            <Radio key={option.value} value={option.value} label={option.label} />
-          ))}
-        </RadioGroup>
-      </Field>
-    ) : null}
-    <Field label="Y">
-      <RadioGroup
-        layout="horizontal"
-        aria-label="Y axis"
-        value={style.y}
-        onChange={(_, data) => onChange({ y: data.value as YAxis })}
-      >
-        {Y_OPTIONS.map((option) => (
-          <Radio key={option.value} value={option.value} label={option.label} />
-        ))}
-      </RadioGroup>
-    </Field>
-  </section>
-);
-
-const NumbersGroup = ({ style, onChange }: StyleProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <section>
-      <Subtitle2 as="h3" block>
-        Numbers
-      </Subtitle2>
-      <Field label="Notation">
-        <Select
-          appearance="underline"
-          value={style.notation}
-          aria-label="Notation"
-          className={layoutStyles.smoothing}
-          onChange={(_, { value }) => onChange({ notation: value as ScalarNotation })}
-        >
-          {NOTATIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Digits" hint={String(style.digits)}>
-        <Slider
-          min={1}
-          max={8}
-          step={1}
-          className={layoutStyles.smoothing}
-          value={style.digits}
-          onChange={(_, { value }) => onChange({ digits: value })}
-          aria-label="Significant digits"
-        />
-      </Field>
-    </section>
-  );
-};
-
-const DataGroup = ({ style, onChange, tasks }: StyleProps): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-  return (
-    <section>
-      <Subtitle2 as="h3" block>
-        Data
-      </Subtitle2>
-      <Field label="Task">
-        <Select
-          appearance="underline"
-          value={style.task ?? ALL_TASKS}
-          aria-label="Task"
-          className={layoutStyles.smoothing}
-          onChange={(_, { value }) => onChange({ task: value === ALL_TASKS ? null : value })}
-        >
-          <option value={ALL_TASKS}>All tasks</option>
-          {tasks.map((task) => (
-            <option key={task} value={task}>
-              {task}
-            </option>
-          ))}
-        </Select>
-      </Field>
-    </section>
-  );
-};
-
-/** The Style panel's content. */
-export const MolplotStylePanel = (props: StyleProps): JSX.Element => (
+}): JSX.Element => (
   <>
-    <LinesGroup {...props} />
-    <AxesGroup {...props} />
-    <NumbersGroup {...props} />
-    {props.tasks.length > 0 ? <DataGroup {...props} /> : null}
+    <PaneSection title="Lines">
+      <LineFields style={style} onChange={onChange} />
+      {style.spikeFilter ? (
+        <SliderField
+          label="Threshold (σ)"
+          min={2}
+          max={8}
+          step={0.5}
+          value={style.spikeSigma}
+          onChange={(spikeSigma) => onChange({ spikeSigma })}
+        />
+      ) : null}
+    </PaneSection>
+    <PaneSection title="Axes">
+      <PickField
+        label="X"
+        value={style.x}
+        options={X_OPTIONS}
+        disabled={!timed}
+        onChange={(x) => onChange({ x })}
+      />
+      <YAxisField style={style} onChange={onChange} />
+    </PaneSection>
+    <PaneSection title="Numbers">
+      <PickField
+        label="Notation"
+        value={style.notation}
+        options={NOTATIONS}
+        onChange={(notation) => onChange({ notation })}
+      />
+      <SliderField
+        label="Digits"
+        min={1}
+        max={8}
+        step={1}
+        value={style.digits}
+        onChange={(digits) => onChange({ digits })}
+      />
+    </PaneSection>
+    {tasks.length > 0 ? (
+      <PaneSection title="Data">
+        <PickField
+          label="Task"
+          value={style.task ?? ALL_TASKS}
+          options={[
+            { value: ALL_TASKS, label: "All tasks" },
+            ...tasks.map((task) => ({ value: task, label: task })),
+          ]}
+          onChange={(task) => onChange({ task: task === ALL_TASKS ? null : task })}
+        />
+      </PaneSection>
+    ) : null}
   </>
 );

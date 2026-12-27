@@ -56,7 +56,7 @@ describe("file preview hosts", () => {
     try {
       const html = renderWorkbench(
         <QueryClientProvider client={client}>
-          <AssetContent asset={asset} kind="data" mode="full" />
+          <AssetContent asset={asset} kind="data" />
         </QueryClientProvider>,
       );
       expect(html.getByRole("status").textContent).toBe("0,255,128,195,40");
@@ -124,7 +124,7 @@ describe("file preview hosts", () => {
     try {
       const html = renderWorkbench(
         <QueryClientProvider client={client}>
-          <AssetContent asset={{ ...asset, file: "payload.custom" }} kind="data" mode="full" />
+          <AssetContent asset={{ ...asset, file: "payload.custom" }} kind="data" />
         </QueryClientProvider>,
       );
       expect(html.getByRole("status").textContent).toBe("300001");

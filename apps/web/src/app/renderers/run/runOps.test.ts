@@ -4,16 +4,10 @@ import type { MetricRecordSample } from "@/lib/contribution-types";
 import { formatClock, formatDateTime } from "@/lib/format";
 import {
   attemptOrigin,
-  attemptSentence,
   causeSentence,
   heartbeatAt,
   metricFacts,
   NO_FACTS,
-  type OverviewInput,
-  overviewActions,
-  progressSentence,
-  queuedSentence,
-  readouts,
   rerunNote,
   supersededSentence,
 } from "./runOps";
@@ -97,57 +91,6 @@ describe("metric facts", () => {
   });
 });
 
-describe("readouts", () => {
-  it("say a stopped run's state, total duration and where it was last heard from", () => {
-    const e01 = attempt();
-    const input: OverviewInput = {
-      run: run({ executionHistory: [e01, STOPPED_E02] }),
-      attempt: STOPPED_E02,
-      facts: { ...NO_FACTS, speed: 10.94, speedPerSeed: true },
-      now: Date.parse("2026-12-18T10:00:00Z"),
-    };
-    const strip = Object.fromEntries(readouts(input).map((item) => [item.key, item]));
-    expect([strip.status?.value, strip.status?.sub]).toEqual(["Stopped", "Not converged"]);
-    expect([strip.duration?.value, strip.duration?.sub]).toEqual(["1 h 21 m", "sum of 2 attempts"]);
-    expect(strip.attempts?.value).toBe("2");
-    expect(strip.heard?.sub).toBe("from e02");
-    expect([strip.speed?.value, strip.speed?.sub]).toEqual(["10.9", "per seed"]);
-  });
-
-  it("say a live attempt's progress against its stop rule", () => {
-    const live = attempt({ status: "running", finishedAt: null });
-    const input: OverviewInput = {
-      run: run({ executionHistory: [live] }),
-      attempt: live,
-      facts: { ...NO_FACTS, lastStep: 450001, speed: 10.9, speedPerSeed: true },
-      now: Date.parse("2026-12-17T11:50:00Z"),
-    };
-    const strip = Object.fromEntries(readouts(input).map((item) => [item.key, item]));
-    expect([strip.status?.value, strip.status?.sub]).toEqual(["Running", "on n401"]);
-    expect(strip.duration?.sub).toBe("so far");
-    expect(strip.ended?.value).toBe("");
-    expect(progressSentence(input)).toBe(
-      "At step 450\u2009001 of 500\u2009000. The stop rule is checked at step 500\u2009000, in about 1 h 16 m at the current speed.",
-    );
-  });
-
-  it("say what a queued attempt waits for", () => {
-    const queued = attempt({ status: "queued", startedAt: null, finishedAt: null });
-    const input: OverviewInput = {
-      run: run({
-        parameters: { kind: "teacher-md", jobs: "6835667,6835668,6835669,6835670,6835671" },
-        executionHistory: [queued],
-      }),
-      attempt: queued,
-      facts: NO_FACTS,
-      now: Date.parse("2026-12-16T17:40:00Z"),
-    };
-    expect(queuedSentence(input)).toBe(
-      "Waiting for resources: the scheduler has not started any of the 5 jobs (6835667\u201371) yet.",
-    );
-  });
-});
-
 describe("an interrupted attempt", () => {
   const interrupted = attempt({
     status: "failed",
@@ -167,42 +110,22 @@ describe("an interrupted attempt", () => {
     parameters: { kind: "train-monitor", min_step: 100000, job: "6853500" },
     executionHistory: [attempt({ status: "succeeded", displayStatus: "stopped" })],
   });
-  const input: OverviewInput = {
-    run: run({ executionHistory: [interrupted], attention: "open", supersededBy: superseded }),
-    attempt: interrupted,
-    facts: { ...NO_FACTS, lastStep: 71001, lastEvalStep: 70000 },
-    now: Date.parse("2026-12-18T10:00:00Z"),
-  };
+  const now = Date.parse("2026-12-18T10:00:00Z");
 
   it("names the lost contact, the heartbeat and the last evaluation", () => {
-    expect(causeSentence(input)).toBe(
+    expect(causeSentence(interrupted, { ...NO_FACTS, lastStep: 71001, lastEvalStep: 70000 })).toBe(
       // Wall-clock times in the machine's zone: 17 Dec 09:41 and 13:15 in Stockholm.
       `Lost contact after step 71\u2009001 on n239. Last heartbeat ${formatDateTime("2026-12-17T08:41:00Z")}; molab marked it interrupted at ${formatClock("2026-12-17T12:15:00Z")}. Last evaluation: step 70\u2009000.`,
     );
   });
 
   it("names the rerun that redid its work, here and in the Resume dialog", () => {
-    expect(supersededSentence(superseded, rerun, input.now)).toBe(
+    expect(supersededSentence(superseded, rerun, now)).toBe(
       "Superseded: rerun 6853500 with the same parameters stopped at step 100\u2009000.",
     );
-    expect(rerunNote(superseded, rerun, input.now)).toBe(
+    expect(rerunNote(superseded, rerun, now)).toBe(
       "Rerun 6853500 already reached step 100\u2009000 with the same parameters. Resuming repeats that work.",
     );
-  });
-
-  it("offers Resume, Mark resolved while open, the rerun and the scheduler message", () => {
-    expect(overviewActions("interrupted", input.run, { metrics: true, message: true })).toEqual([
-      "resume",
-      "resolve",
-      "openRerun",
-      "schedulerMessage",
-      "openMetrics",
-    ]);
-    const resolved = { ...input.run, attention: "resolved" as const };
-    expect(overviewActions("interrupted", resolved, { metrics: false, message: false })).toEqual([
-      "resume",
-      "openRerun",
-    ]);
   });
 });
 
@@ -225,29 +148,9 @@ describe("heartbeat", () => {
   });
 });
 
-describe("actions by state", () => {
-  it("stopped continues, live cancels, failed opens its log", () => {
-    const plain = run();
-    expect(overviewActions("stopped", plain, { metrics: true, message: false })).toEqual([
-      "continue",
-      "openMetrics",
-    ]);
-    expect(overviewActions("running", plain, { metrics: true, message: false })).toEqual([
-      "cancel",
-      "openMetrics",
-    ]);
-    expect(
-      overviewActions("failed", { ...plain, attention: "open" }, { metrics: false, message: true }),
-    ).toEqual(["openLog", "resolve"]);
-  });
-});
-
 describe("attempt lines", () => {
-  it("say where an attempt came from and what it did", () => {
+  it("say where an attempt came from", () => {
     expect(attemptOrigin(STOPPED_E02)).toBe("resumed from e01");
     expect(attemptOrigin(attempt())).toBe("first attempt");
-    expect(attemptSentence(STOPPED_E02, NO_FACTS, 1)).toBe(
-      `${STOPPED_E02.outcomeReason} 1 product registered.`,
-    );
   });
 });

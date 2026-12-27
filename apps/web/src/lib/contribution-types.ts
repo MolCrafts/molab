@@ -144,54 +144,6 @@ export interface FileTypeContribution {
  * for this row; `metadata` carries scheduler-specific fields (cluster,
  * scheduler_job_id, queue, …) for table cells and detail panels.
  */
-export interface ExecutionRowData {
-  executionId: string;
-  runId: string;
-  status: string;
-  startedAt: string;
-  finishedAt: string | null;
-  durationSeconds: number | null;
-  schedulerJobId: string | null;
-  backend: string | null;
-  metadata: Record<string, string>;
-}
-
-export interface ExecutionColumnRenderProps {
-  execution: ExecutionRowData;
-}
-
-export interface ExecutionColumnContribution {
-  id: string;
-  /** Owning UI plugin id — stamped at register time for enable/disable. */
-  pluginId?: string;
-  /** Backend discriminator (e.g. "molq"). Undefined = always render. */
-  backend?: string;
-  /** Stable column key used for header + ordering. */
-  columnId: string;
-  header: string;
-  priority?: number;
-  /** Optional fixed pixel width hint for the column header cell. */
-  width?: number;
-  align?: "left" | "right" | "center";
-  Cell: React.ComponentType<ExecutionColumnRenderProps>;
-}
-
-export interface ExecutionDetailRenderProps {
-  execution: ExecutionRowData;
-  /** Parent run id for plugins that need run-level context. */
-  runId: string;
-}
-
-export interface ExecutionDetailContribution {
-  id: string;
-  /** Owning UI plugin id — stamped at register time for enable/disable. */
-  pluginId?: string;
-  backend?: string;
-  title: string;
-  priority?: number;
-  Component: React.ComponentType<ExecutionDetailRenderProps>;
-}
-
 export const buildRendererRegistryKey = (key: RendererKey): string => {
   return `${key.objectType}::${key.fileKind}::${key.contentType}::${key.panelKind}`;
 };
@@ -225,19 +177,15 @@ export interface MetricRecordSample {
  */
 export interface MetricReadRequest {
   /**
-   * Emit at most one sample per this many simulation steps, per series.
-   *
-   * The viewer states resolution in the data's own units — "a point every
-   * 10 000 steps" — not in rows. It cannot state rows: it does not know how
-   * many a file has, and a solver's output frequency changes between restart
-   * blocks, so every Nth *row* would sample one stretch of the run more
-   * densely than another. Every Nth *step* is uniform in simulation time
-   * whatever the writing frequency was.
+   * About how many samples of each series the viewer can use; a longer series
+   * is thinned to one sample per equal interval of its own steps, so a stretch
+   * the solver wrote more often is not drawn denser. Not an interval in steps:
+   * a run may be a thousand steps long or a billion.
    *
    * A record with no step is not a time series (a one-off scalar like an atom
    * count) and is always kept.
    */
-  stepInterval?: number;
+  maxPoints?: number;
   /** Stop after this many records. */
   limit?: number;
   /** Keep only these series keys. Empty or absent means every series. */

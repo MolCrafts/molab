@@ -7,23 +7,12 @@ import { ui } from "@/lib/ui-tokens";
  * can draw it, what it is and how to get it.
  */
 
-import {
-  Button,
-  makeStyles,
-  SkeletonItem,
-  shorthands,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-  tokens,
-} from "@fluentui/react-components";
+import { Button, makeStyles, SkeletonItem, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
 import { type JSX, useMemo } from "react";
 import { assetsApi } from "@/api";
-import { resultTableLayout } from "@/app/components/entity/resultTableLayout";
+import { NumberedText } from "@/app/components/file/NumberedText";
+import { TableRows } from "@/app/components/file/TableViews";
 import {
   assetBytesQueryOptions,
   assetTextQueryOptions,
@@ -32,31 +21,10 @@ import {
 import type { AssetSummary } from "@/app/types";
 import { useContributionGeneration } from "@/lib/contribution-runtime";
 import { filePreviewPayload, filePreviewPluginRegistry } from "@/lib/file-preview-plugins";
-import { occurrences } from "@/lib/occurrences";
 import { ASSET_KIND_META, type AssetKind, assetFileName } from "./assetKinds";
 import { parseTablePreview } from "./tablePreview";
 
 const useLayoutStyles = makeStyles({
-  column: {
-    display: "flex",
-    height: "100%",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: tokens.spacingHorizontalS,
-    padding: tokens.spacingHorizontalL,
-    textAlign: "center",
-  },
-  text: {
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground1,
-  },
-  caption: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
   row: {
     display: "flex",
     height: "100%",
@@ -68,71 +36,6 @@ const useLayoutStyles = makeStyles({
     maxHeight: "100%",
     maxWidth: "100%",
     objectFit: "contain",
-  },
-  tableContentColumn: {
-    display: "flex",
-    height: "100%",
-    minHeight: "0",
-    flexDirection: "column",
-  },
-  scrollArea: {
-    minHeight: "0",
-    flex: "1",
-    overflow: "auto",
-  },
-  table: {
-    ...resultTableLayout.table,
-    borderCollapse: "collapse",
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-  },
-  thead: {
-    position: "sticky",
-    top: "0",
-    backgroundColor: tokens.colorNeutralBackground2,
-  },
-  th: {
-    borderBottomStyle: "solid",
-    borderBottomWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: tokens.spacingVerticalXS,
-    textAlign: "left",
-    fontWeight: tokens.fontWeightMedium,
-    whiteSpace: "nowrap",
-  },
-  tr: {
-    "&:nth-child(even)": {
-      backgroundColor: tokens.colorNeutralBackground2,
-    },
-  },
-  td: {
-    paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: tokens.spacingVerticalXS,
-    fontFamily: tokens.fontFamilyMonospace,
-    whiteSpace: "nowrap",
-    fontVariantNumeric: "tabular-nums",
-  },
-  tableContentCaption: {
-    flex: "none",
-    borderTopStyle: "solid",
-    borderTopWidth: ui.marker.hairline,
-    ...shorthands.borderColor(tokens.colorNeutralStroke2),
-    paddingInline: tokens.spacingHorizontalM,
-    paddingBlock: tokens.spacingVerticalXS,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground2,
-  },
-  pre: {
-    height: "100%",
-    overflow: "auto",
-    padding: tokens.spacingHorizontalM,
-    fontFamily: tokens.fontFamilyMonospace,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase300,
-    whiteSpace: "pre",
-    color: tokens.colorNeutralForeground1,
   },
   loadingPreview: {
     height: "100%",
@@ -148,15 +51,11 @@ const useLayoutStyles = makeStyles({
 
 /** Text read for a table or a text file; a structure is read whole (up to its cap). */
 const TEXT_CAP = ui.preview.textBytes;
-const TABLE_ROWS = ui.preview.table;
-const TEXT_LINES = ui.preview.text;
-
-type Mode = "thumb" | "full";
+const TABLE_ROWS = ui.preview.logLines;
 
 interface AssetContentProps {
   asset: AssetSummary;
   kind: AssetKind;
-  mode: Mode;
 }
 
 const Message = ({ asset, title }: { asset: AssetSummary; title: string }): JSX.Element => (
@@ -179,67 +78,7 @@ const ImageContent = ({ asset }: { asset: AssetSummary }): JSX.Element => {
   );
 };
 
-const TableContent = ({
-  name,
-  text,
-  partial,
-  mode,
-}: {
-  name: string;
-  text: string;
-  partial: boolean;
-  mode: Mode;
-}): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const table = useMemo(
-    () => parseTablePreview(text, name, TABLE_ROWS[mode], partial),
-    [text, name, mode, partial],
-  );
-  const shown = table.rows.length;
-  return (
-    <div className={layoutStyles.tableContentColumn}>
-      <div className={layoutStyles.scrollArea}>
-        <Table className={layoutStyles.table}>
-          <TableHeader className={layoutStyles.thead}>
-            <TableRow>
-              {occurrences(table.header, String).map(({ value: cell, key }) => (
-                <TableHeaderCell key={key} className={layoutStyles.th}>
-                  {cell}
-                </TableHeaderCell>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {occurrences(table.rows, JSON.stringify).map(({ value: row, key }) => (
-              <TableRow key={key} className={layoutStyles.tr}>
-                {occurrences(row, String).map(({ value: cell, key }) => (
-                  <TableCell key={key} className={layoutStyles.td}>
-                    {cell}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <p className={layoutStyles.tableContentCaption}>
-        {shown < table.totalRows || table.partial
-          ? `First ${shown} of ${table.partial ? "more than " : ""}${table.totalRows.toLocaleString()} rows`
-          : `${shown} rows`}
-      </p>
-    </div>
-  );
-};
-
-const TextContent = ({ text, mode }: { text: string; mode: Mode }): JSX.Element => {
-  const layoutStyles = useLayoutStyles();
-
-  const lines = text.split(/\r?\n/).slice(0, TEXT_LINES[mode]);
-  return <pre className={layoutStyles.pre}>{lines.join("\n")}</pre>;
-};
-
-export const AssetContent = ({ asset, kind, mode }: AssetContentProps): JSX.Element => {
+export const AssetContent = ({ asset, kind }: AssetContentProps): JSX.Element => {
   const layoutStyles = useLayoutStyles();
 
   const generation = useContributionGeneration();
@@ -262,6 +101,7 @@ export const AssetContent = ({ asset, kind, mode }: AssetContentProps): JSX.Elem
     !tooLarge &&
     (kind === "table" ||
       kind === "text" ||
+      kind === "json" ||
       (kind === "structure" && plugin !== null) ||
       (plugin !== null && kind !== "image"));
   const text = useQuery({
@@ -295,7 +135,12 @@ export const AssetContent = ({ asset, kind, mode }: AssetContentProps): JSX.Elem
     );
   const { text: body, partial } = text.data ?? { text: "", partial: false };
   if (kind === "table" && !wantsBytes)
-    return <TableContent name={fileName} text={body} partial={partial} mode={mode} />;
+    return (
+      <TableRows
+        label={asset.name}
+        table={parseTablePreview(body, fileName, TABLE_ROWS, partial)}
+      />
+    );
   if (plugin) {
     const Preview = plugin.Component;
     return (
@@ -311,5 +156,5 @@ export const AssetContent = ({ asset, kind, mode }: AssetContentProps): JSX.Elem
       </div>
     );
   }
-  return <TextContent text={body} mode={mode} />;
+  return <NumberedText text={body} />;
 };

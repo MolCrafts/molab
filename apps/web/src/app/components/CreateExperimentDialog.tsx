@@ -20,7 +20,7 @@ import { experimentsApi } from "@/api";
 import type { TargetResponse } from "@/api/generated/models/TargetResponse";
 import { TargetsService } from "@/api/generated/services/TargetsService";
 import { parseWorkflowDocumentInput } from "@/app/components/workflowDocumentInput";
-import { AddTargetDialog } from "@/app/settings/AddTargetDialog";
+import { TargetDialog } from "@/app/settings/TargetDialog";
 import { isSubmitShortcut } from "@/components/dialog/dialogKeys";
 
 const NO_TARGET_VALUE = "__none__";
@@ -195,9 +195,9 @@ export function CreateExperimentDialog({
                 ))}
               </Select>
             </Field>
-            <AddTargetDialog
+            <TargetDialog
               trigger={<Button icon={<AddRegular />}>Add new target</Button>}
-              onCreated={(target) => {
+              onSaved={(target) => {
                 void refreshTargets();
                 setDefaultTarget(target.name);
               }}

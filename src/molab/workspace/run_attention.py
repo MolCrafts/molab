@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from .domain import Execution, ExecutionStatus
+from .execution_fields import JOB_STARTED
 
 if TYPE_CHECKING:
     from molab._typing import JSONValue
@@ -46,6 +47,7 @@ __all__ = [
     "SupersededBy",
     "display_status",
     "execution_display_status",
+    "execution_started_at",
     "run_state",
     "run_states",
 ]
@@ -93,13 +95,28 @@ class RunState:
 
 
 def execution_display_status(execution: Execution) -> str:
-    """One attempt's status as a person reads it (a lost owner reads ``interrupted``)."""
+    """One attempt's status as a person reads it.
+
+    A lost owner reads ``interrupted``. An attempt whose job has left the
+    scheduler's queue reads ``running``, though its record here stays QUEUED
+    until it comes home from its target.
+    """
+    if execution.status is ExecutionStatus.QUEUED and JOB_STARTED in execution.executor:
+        return ExecutionStatus.RUNNING.value
     if (
         execution.status is ExecutionStatus.FAILED
         and (execution.error or {}).get("type") == _LOST_CONTACT
     ):
         return ExecutionStatus.INTERRUPTED.value
     return execution.status.value
+
+
+def execution_started_at(execution: Execution) -> str | None:
+    """When the attempt started (ISO 8601): the worker's word, else the scheduler's."""
+    if execution.started_at is not None:
+        return execution.started_at.isoformat()
+    started = execution.executor.get(JOB_STARTED)
+    return started if isinstance(started, str) else None
 
 
 def display_status(executions: Sequence[Execution]) -> str:

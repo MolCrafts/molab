@@ -1,75 +1,63 @@
-import { tokens } from "@fluentui/react-components";
 /**
  * What an asset is, for people (L08): a structure, a table, model weights, an
  * image, text, or plain data. Decided from the name and the recorded media
- * type; the kind picks the icon, the tint and the preview.
+ * type; the kind picks the icon and the preview.
  */
 
 import {
   BoardRegular,
+  BracesRegular,
+  CubeRegular,
   DatabaseRegular,
+  DocumentTableRegular,
   DocumentTextRegular,
   type FluentIcon,
   ImageRegular,
-  MoleculeRegular,
-  TableRegular,
 } from "@fluentui/react-icons";
 import { isStructurePreviewName } from "@/lib/structure-files";
 
-export type AssetKind = "structure" | "table" | "model" | "image" | "text" | "data";
+export type AssetKind = "structure" | "table" | "model" | "image" | "json" | "text" | "data";
 
 export interface AssetKindMeta {
   label: string;
   icon: FluentIcon;
-  /** Icon foreground. */
-  ink: string;
-  /** Tile ground: the ink washed into the surface. */
-  ground: string;
 }
 
 export const ASSET_KIND_META: Record<AssetKind, AssetKindMeta> = {
   structure: {
     label: "Structure",
-    icon: MoleculeRegular,
-    ink: tokens.colorPaletteGreenForeground2,
-    ground: tokens.colorPaletteGreenBackground2,
+    icon: CubeRegular,
   },
   table: {
     label: "Table",
-    icon: TableRegular,
-    ink: tokens.colorBrandForeground1,
-    ground: tokens.colorBrandBackground2,
+    icon: DocumentTableRegular,
   },
   model: {
     label: "Model weights",
     icon: BoardRegular,
-    ink: tokens.colorPalettePurpleForeground2,
-    ground: tokens.colorPalettePurpleBackground2,
   },
   image: {
     label: "Image",
     icon: ImageRegular,
-    ink: tokens.colorPaletteBerryForeground2,
-    ground: tokens.colorPaletteBerryBackground2,
+  },
+  json: {
+    label: "JSON",
+    icon: BracesRegular,
   },
   text: {
     label: "Text",
     icon: DocumentTextRegular,
-    ink: tokens.colorNeutralForeground2,
-    ground: tokens.colorNeutralBackground3,
   },
   data: {
     label: "Data",
     icon: DatabaseRegular,
-    ink: tokens.colorNeutralForeground2,
-    ground: tokens.colorNeutralBackground3,
   },
 };
 
 const TABLE = /\.(csv|tsv)$/i;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
 const MODEL = /\.(pt|pth|ckpt|onnx|safetensors|h5|keras|pb|joblib|pkl|pickle|npz)$/i;
-const TEXT = /\.(txt|log|out|err|md|markdown|json|jsonl|ya?ml|toml|ini|cfg|py|sh|tex|in)$/i;
+const TEXT = /\.(txt|log|out|err|md|markdown|jsonl|ya?ml|toml|ini|cfg|py|sh|tex|in)$/i;
 
 /** The kind of an asset, from its name first and its media type second. */
 export const assetKindOf = (name: string, mediaType?: string | null): AssetKind => {
@@ -79,7 +67,8 @@ export const assetKindOf = (name: string, mediaType?: string | null): AssetKind 
     return "table";
   if (IMAGE.test(name) || media.startsWith("image/")) return "image";
   if (MODEL.test(name)) return "model";
-  if (TEXT.test(name) || media.startsWith("text/") || media === "application/json") return "text";
+  if (/\.json$/i.test(name) || media === "application/json") return "json";
+  if (TEXT.test(name) || media.startsWith("text/")) return "text";
   return "data";
 };
 

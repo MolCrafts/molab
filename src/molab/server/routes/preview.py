@@ -19,7 +19,7 @@ from molab.fs.window import iter_file_chunks
 from molab.workspace import Asset, ExternalOrigin, Workspace
 from molab.workspace.refs import InvalidRefError, MolabRef
 
-from ..dependencies import get_workspace
+from ..deps import get_workspace
 from ..exceptions import AssetNotFoundError
 from ..preview import (
     DEFAULT_PREVIEW_LIMIT,

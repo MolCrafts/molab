@@ -8,7 +8,13 @@ import { plot } from "@/lib/chart-tokens";
  * processed ones so the raw trace can sit faded behind the smoothed line.
  */
 
-import { formatDateTime, formatSpread, formatStep, isLogByDefault } from "@/lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  formatSpread,
+  formatStep,
+  isLogByDefault,
+} from "@/lib/format";
 import { hitBudget, keepIndices, markHits, perLineBudget } from "./decimate";
 import type { PanelLine, PanelModel } from "./figure-model";
 import { normalizeSeries } from "./normalize";
@@ -48,7 +54,7 @@ export const DEFAULT_STYLE: MolplotStyle = {
   x: "step",
   y: "auto",
   notation: DEFAULT_SCALAR_FORMAT.notation,
-  digits: DEFAULT_SCALAR_FORMAT.significantDigits,
+  digits: 4,
   task: null,
 };
 
@@ -75,7 +81,8 @@ export const isProcessed = (style: MolplotStyle): boolean =>
   style.smoothing > 0 || style.spikeFilter;
 
 /** Draw the faded raw trace. */
-export const showsRaw = (style: MolplotStyle): boolean => style.raw && isProcessed(style);
+export const showsRaw = (style: MolplotStyle, panel?: PanelModel): boolean =>
+  style.raw && isProcessed(panel ? styleFor(panel, style) : style);
 
 const allPositive = (panel: PanelModel): boolean =>
   panel.lines.every((line) => line.series.points.every((point) => point.y > 0));
@@ -132,15 +139,23 @@ export const processLine = (
   return { raw, y: style.smoothing > 0 ? smoothEma(cleaned, style.smoothing) : cleaned };
 };
 
-const xLabel = (x: number, axis: XAxis): string =>
-  axis === "time" ? formatDateTime(x) : `step ${formatStep(x)}`;
+const xLabel = (x: number, axis: XAxis, name: string | undefined): string => {
+  if (name) return `${name} ${formatNumber(x)}`;
+  return axis === "time" ? formatDateTime(x) : `step ${formatStep(x)}`;
+};
+
+/** A panel on its own x column is a table or a set of results: nothing to smooth or time. */
+const styleFor = (panel: PanelModel, style: MolplotStyle): MolplotStyle =>
+  panel.x ? { ...style, x: "step", smoothing: 0, spikeFilter: false } : style;
 
 const lineRows = (
   line: PanelLine,
-  normalised: boolean,
-  style: MolplotStyle,
+  panel: PanelModel,
+  chosen: MolplotStyle,
   maxPoints?: number,
 ): PanelRow[] => {
+  const { normalised } = panel;
+  const style = styleFor(panel, chosen);
   // A Time axis draws only what measured a wall clock; a position is no time.
   if (style.x === "time" && !line.series.timed) return [];
   const points = line.series.points;
@@ -185,7 +200,7 @@ const lineRows = (
       y: value,
       color: line.color,
       dash: String(line.dash % DASH_PATTERNS.length),
-      tip: `${line.label} · ${xLabel(x, style.x)} · ${shown}`,
+      tip: `${line.label} · ${xLabel(x, style.x, panel.x)} · ${shown}`,
       lo: sd === undefined ? null : value - sd,
       hi: sd === undefined ? null : value + sd,
       dot,
@@ -195,7 +210,7 @@ const lineRows = (
 
 /** Every row of a panel's chart, one per point. */
 export const panelRows = (panel: PanelModel, style: MolplotStyle): PanelRow[] =>
-  panel.lines.flatMap((line) => lineRows(line, panel.normalised, style));
+  panel.lines.flatMap((line) => lineRows(line, panel, style));
 
 /**
  * The rows a panel's chart draws: each line thinned to the chart's budget
@@ -207,7 +222,7 @@ export const panelChartRows = (panel: PanelModel, style: MolplotStyle): PanelRow
   const hits = hitBudget(perLine);
   return panel.lines.flatMap((line) =>
     markHits(
-      lineRows(line, panel.normalised, style, perLine),
+      lineRows(line, panel, style, perLine),
       line.mark === "errdot" ? Number.POSITIVE_INFINITY : hits,
     ),
   );
@@ -239,10 +254,12 @@ export const panelLegend = (
     });
 };
 
-/** The latest value a panel shows in its header, when its values are its own. */
+/** The latest value a panel shows in its header: the mean of its lines', when they are values. */
 export const panelValue = (panel: PanelModel, style: MolplotStyle): string | undefined => {
-  const first = panel.lines[0];
-  return first && !panel.normalised
-    ? formatScalar(first.series.latest, scalarFormatOf(style))
-    : undefined;
+  if (panel.normalised || panel.x || panel.lines.length === 0) return undefined;
+  const latest = panel.lines.map((line) => line.series.latest);
+  return formatScalar(
+    latest.reduce((sum, value) => sum + value, 0) / latest.length,
+    scalarFormatOf(style),
+  );
 };

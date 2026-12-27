@@ -32,7 +32,7 @@ from molab.workspace import Workspace
 from molab.workspace.refs import ref_of
 
 from .app import _mount_webapp, create_app
-from .dependencies import ServedWorkspace, set_served_workspaces, set_workspace_path_override
+from .deps import ServedWorkspace, set_served_workspaces, set_workspace_path_override
 from .sharing_boundary import SharingBoundary
 
 logger = get_logger(__name__)
