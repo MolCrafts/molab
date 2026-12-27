@@ -1,6 +1,7 @@
-# Install both stages with pre-commit install or prek install.
+# On commit: the staged files. On push: the pushed files, then the checks of
+# .github/ci.toml that the push affects. master tests everything.
 default_install_hook_types: [pre-commit, pre-push]
-default_stages: [pre-commit]
+default_stages: [pre-commit, pre-push]
 exclude: '^apps/web/src/api/(generated|sharing-generated)/'
 
 repos:
@@ -18,7 +19,7 @@ repos:
       - id: check-toml
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.10
+    rev: v0.17.8
     hooks:
       - id: ruff-format
       - id: ruff-check
@@ -26,25 +27,11 @@ repos:
 
   - repo: local
     hooks:
-      - id: ui-tokens
-        name: UI design tokens
+      - id: molci
+        name: molci push
+        entry: molci push
         language: system
-        entry: npm run check:tokens
-        files: &web '^(apps/|vendor/molcrafts-ui/|scripts/check-ui|package(-lock)?\.json$|\.pre-commit-config\.yaml$)'
         pass_filenames: false
-
-      - id: web-checks
-        name: Web lint, Fluent conformance, typecheck and unit tests
-        language: system
-        entry: bash -c 'npm run lint && npm run typecheck && npm run test:web'
-        files: *web
-        pass_filenames: false
-        stages: [pre-push]
-
-      - id: web-browser
-        name: Browser tests with the production build
-        language: system
-        entry: npm run test:browser -- --workers=3
-        files: *web
-        pass_filenames: false
+        always_run: true
+        verbose: true
         stages: [pre-push]
