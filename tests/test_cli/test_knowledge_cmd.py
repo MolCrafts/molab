@@ -46,7 +46,7 @@ class TestKnowledgeInit:
             knowledge_app, ["init", str(experiment.resolve()), "--title", "Cooling"]
         )
         assert result.exit_code == 1
-        assert "lives on a host" in result.output
+        assert "lives on a host" in " ".join(result.output.split())
         after = {path for path in Path(str(experiment.resolve())).rglob("*") if path.is_file()}
         assert after == before
 
