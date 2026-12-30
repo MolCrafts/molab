@@ -77,7 +77,7 @@ export const EditorArea = ({
   onRefresh,
 }: EditorAreaProps): JSX.Element => {
   const styles = useStyles();
-  const { state, scope, pendingDiscard } = editorTabs;
+  const { state, frontKey, scope, pendingDiscard } = editorTabs;
   const tabSnapshot = useTabSnapshot(snapshot);
   const dirtyEditors = useDirtyEditors();
 
@@ -135,7 +135,7 @@ export const EditorArea = ({
         aria-label="Open editors"
         documents={documents}
         renderDocument={renderDocument}
-        activeId={state.activeKey ?? undefined}
+        activeId={frontKey ?? undefined}
         onActiveChange={onActiveChange}
         onCloseRequest={editorTabs.close}
         onPinRequest={editorTabs.pin}
