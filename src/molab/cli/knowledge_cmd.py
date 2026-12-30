@@ -659,7 +659,7 @@ def knowledge_read(
         int | None,
         typer.Option(
             "--version",
-            min=1,
+            ge=1,
             help="Print this git version (v1 is the oldest; see `molab knowledge versions`).",
         ),
     ] = None,
@@ -735,7 +735,7 @@ def knowledge_versions(
     ref: Annotated[str, typer.Argument(help="Workspace-relative document path.")],
     diff: Annotated[
         int | None,
-        typer.Option("--diff", min=1, help="Print this version's diff against the working copy."),
+        typer.Option("--diff", ge=1, help="Print this version's diff against the working copy."),
     ] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Print the versions as JSON.")] = False,
     path: Annotated[
