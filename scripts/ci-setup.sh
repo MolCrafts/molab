@@ -13,6 +13,8 @@ npm_install() { (cd "$1" && if [ -f package-lock.json ]; then npm ci; else npm i
 
 case "${1:-}" in
 python)
+    # GitHub's macOS runners come without Go.
+    if [ -n "${GITHUB_ACTIONS:-}" ] && ! command -v go >/dev/null; then brew install --quiet go; fi
     # The editable molq looks for this binary; uv does not run setup.py's go build.
     mkdir -p ../molq/src/molq/_bin
     (cd ../molq && CGO_ENABLED=0 go build -o src/molq/_bin/molq ./cmd/molq)
