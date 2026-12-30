@@ -7,16 +7,16 @@ MATURIN_PEP517_ARGS = "--locked"
 python = "3.12"
 node = "22"
 
-# [tool.uv.sources] and apps/web take these from the sibling checkouts: full
-# commits, never a branch.
+# [tool.uv.sources] and apps/web take these from the sibling checkouts: a
+# version tag, never a branch.
 [partners]
-molpy = "MolCrafts/molpy@5381bd51a4aa84369169a8f40a1009435fadb6ba"
-mollog = "MolCrafts/mollog@011ca6c511cbbd862364e1580249d77a27d1c81b"
-molcfg = "MolCrafts/molcfg@70b7377eb3d8046675a9cf1d58900873ba96fe1c"
-molvis = "MolCrafts/molvis@86c18d0aad7bdafdb5936c692d45af0767c2e148"
-molq = "MolCrafts/molq@250c9a3a0db26af19bd528098c2f7a36a63eb68f"
+molpy = "MolCrafts/molpy@0.20.1-dev.1"
+mollog = "MolCrafts/mollog@v1.3.1"
+molcfg = "MolCrafts/molcfg@v1.5.1"
+molvis = "MolCrafts/molvis@0.4.0-dev.1"
+molq = "MolCrafts/molq@0.9.0-dev.1"
 # Its stop hooks run molab: tests/test_cli/test_harness_contract.py.
-molcrafts-harness = "MolCrafts/molcrafts-harness@638c6a86c8991a58b85317855cb883ea9bd51bd8"
+molcrafts-harness = "MolCrafts/molcrafts-harness@v0.4.0"
 
 # These run in the .venv and node_modules as they are; the setup scripts make them.
 [check.python]
