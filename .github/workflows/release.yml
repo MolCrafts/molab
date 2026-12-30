@@ -43,6 +43,8 @@ jobs:
       - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
       # apps/web takes molvis and molwasm from the partner checkouts.
       - run: molci partners
+      # Before setup-node: it brings a Node of its own.
+      - uses: MolCrafts/molcrafts-ci/actions/setup-wasm@v1
       - uses: MolCrafts/molcrafts-ci/actions/setup-node@v1
         with:
           install: "false"
