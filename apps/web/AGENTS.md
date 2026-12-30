@@ -12,7 +12,7 @@ You are an expert in JavaScript, Rsbuild, and web application development. You w
 | `npm run dev:web` | Web UI with **MSW mock** + seeded showcase (offline; not a real API) |
 | `npm run dev:api` | Web UI against a real API (`/api` proxy; start API separately or use `molab serve --dev`) |
 | `npm run build:web` | Production build → `src/molab/dist/` (editable: no reinstall; wheel: `-C build-web=true`) |
-| `npm run build:molwasm` | Build `@molcrafts/molwasm` from the sibling `../molpy` into `../molpy/molwasm/pkg` with molvis's build command. The web app depends on that package (`file:`); run it before `npm install` and after the molpy checkout moves. CI builds it at the pinned `MOLPY_REF` |
+| `npm run build:molwasm` | Build `@molcrafts/molwasm` from the sibling `../molpy` into `../molpy/molwasm/pkg` with molvis's build command. The web app depends on that package (`file:`); run it before `npm install` and after the molpy checkout moves. CI builds it at the version `[partners]` in `.github/ci.toml` names |
 | `npm run build:rsdoctor` | Production build with Rsdoctor brief JSON (`RSDOCTOR=true`) |
 | `npm run preview:web` | Preview the production build |
 | `npm run typecheck:web` / `test:web` / `lint` / `lint:fix` / `format` | Checks |

@@ -28,8 +28,8 @@ macOS. Windows is not a target (termios, process groups). A pull request from a
 fork gets the push checks on Linux. The scheme is described in
 [molcrafts-ci](https://github.com/MolCrafts/molcrafts-ci/blob/dev/docs/ci.md).
 
-`[partners]` in `.github/ci.toml` pins molpy, mollog, molcfg, molvis and molq at
-full commits. CI checks them out as siblings, the layout the `[tool.uv.sources]`
+`[partners]` in `.github/ci.toml` names molpy, mollog, molcfg, molvis and molq by
+version tag. CI checks them out as siblings, the layout the `[tool.uv.sources]`
 path dependencies expect. Locally `molci partners` clones the missing ones; an
 existing checkout is used as it is. `scripts/ci-setup.sh python` and
 `scripts/ci-setup.sh web` build them and install the environment of the checks.
