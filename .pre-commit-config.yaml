@@ -1,8 +1,8 @@
-# Managed by prek: `prek install`
-# CI parity with .github/workflows/ci.yml (UV_NO_SOURCES=1 for path-free installs).
-
+# On commit: the staged files. On push: the pushed files, then the checks of
+# .github/ci.toml that the push affects. master tests everything.
 default_install_hook_types: [pre-commit, pre-push]
-exclude: '^ui/src/api/generated/'
+default_stages: [pre-commit, pre-push]
+exclude: '^apps/web/src/api/(generated|sharing-generated)/'
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -19,7 +19,7 @@ repos:
       - id: check-toml
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.12
+    rev: v0.17.8
     hooks:
       - id: ruff-format
       - id: ruff-check
@@ -27,38 +27,11 @@ repos:
 
   - repo: local
     hooks:
-      # Matches the ci.yml lint job and mol_project.build.check. Whole-tree
-      # (not per-file): a type error is usually raised by the *caller* of the
-      # file you edited.
-      - id: ty
-        name: "ty check src/"
-        entry: uv run ty check src/
-        language: system
-        pass_filenames: false
-        files: '\.py$'
-
-      # UV_NO_SOURCES=1 reproduces the CI resolution (published deps, no
-      # `[tool.uv.sources]` path overrides). It runs in its OWN environment:
-      # syncing that resolution into .venv would silently replace the editable
-      # sibling checkouts (molpy / molrs) a dev is working against.
-      - id: ci-test
-        name: "CI test (uv sync + pytest, UV_NO_SOURCES=1)"
-        entry: bash -c 'export UV_NO_SOURCES=1 UV_PROJECT_ENVIRONMENT=.venv-ci; uv sync --extra dev && uv run pytest tests/ -q --cov=src/molexp --cov-report=xml'
+      - id: molci
+        name: molci push
+        entry: molci push
         language: system
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
-
-      # Mirrors the ci.yml `ui` job command for command. That job is
-      # `continue-on-error` because the UI depends on @molcrafts/molplot and
-      # molvis through `file:../../` paths a CI clone does not have — so this
-      # hook is currently the ONLY place UI regressions are actually caught.
-      # Make the CI job blocking (and drop this note) once those packages are
-      # published.
-      - id: ui-checks
-        name: "CI ui (biome lint + tsc + vitest)"
-        entry: bash -c 'npm run lint && npm run typecheck && npm run test:ui'
-        language: system
-        pass_filenames: false
-        files: '^ui/'
+        verbose: true
         stages: [pre-push]

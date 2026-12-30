@@ -1,0 +1,167 @@
+"""Typed edge roles for the OKF markdown-link knowledge graph.
+
+The Open Knowledge Format graph lives as markdown links in each document's
+body (see :mod:`molab.knowledge.concept`). This module gives every edge
+a typed *role* — a declared relation (``derived_from`` / ``cites`` /
+``supports`` / ``contradicts`` / ``references``) — encoded in the link's
+``[label]`` channel, so the writer (:func:`molab.knowledge.concept.append_link`)
+and the reader (:meth:`molab.knowledge.concept.Concept.links`) share one format
+and can never drift.
+
+Design notes:
+
+- The vocabulary mirrors the *shape* of ``workflow/ir.py``'s ``EdgeKind`` (a
+  plain lowercase-snake :data:`typing.Literal`, never an ``Enum``) **without
+  importing it** — the layer DAG forbids ``knowledge → workflow``.
+- ``EdgeRole`` is a relation *label*, **not** a concept *type*, so it is
+  deliberately absent from ``knowledge/types.py``.
+- :data:`DEFAULT_EDGE_ROLE` (``"references"``) is the role assigned to any
+  untyped link — such a link is **defaulted, never dropped**
+  (the project "no silent fallback" rule).
+- Only the trailing relations block carries role sigils. Its default role
+  uses a bare label. Prose links always have the default role.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast, get_args
+
+if TYPE_CHECKING:
+    from .concept import Concept
+
+EdgeRole = Literal["derived_from", "cites", "supports", "contradicts", "references"]
+"""A declared relation on an OKF knowledge-graph edge.
+
+What a document rests on — the run that made its bytes, the document it
+revises — is ``derived_from``.
+"""
+
+DEFAULT_EDGE_ROLE: EdgeRole = "references"
+"""Role assigned to any untyped link — defaulted, never dropped."""
+
+_EDGE_ROLES: frozenset[str] = frozenset(get_args(EdgeRole))
+
+_ROLE_SIGIL = "@"
+
+
+class Edge(NamedTuple):
+    """A resolved typed out-edge: a path, a ``molab:`` ref, or an https URL.
+
+    Attributes:
+        target: An absolute in-tree path (optionally ``#fragment``), a
+            ``molab:`` reference verbatim, or an https URL.
+        role: The declared :data:`EdgeRole` of the edge.
+    """
+
+    target: str
+    role: EdgeRole
+
+    @property
+    def is_ref(self) -> bool:
+        """Whether *target* is a ``molab:`` reference (not a ``molab://`` URI)."""
+        from molab.workspace.refs import is_ref as scheme_is_ref
+
+        return scheme_is_ref(self.target)
+
+
+class Backlink(NamedTuple):
+    """One resolved reverse edge: the source document and the edge's role.
+
+    Attributes:
+        source: The document whose narrative holds the edge.
+        role: The declared :data:`EdgeRole` of that edge.
+    """
+
+    source: Concept
+    role: EdgeRole
+
+
+def link_line(label: str, target: str) -> str:
+    """The one markdown link-line formatter.
+
+    ``SourceRef.link_line`` and ``append_link`` both render through here, so
+    the ``- [label](target)`` spelling cannot drift.
+
+    Args:
+        label: The already-encoded label channel (role sigil included).
+        target: The link target, verbatim.
+
+    Returns:
+        One markdown list item.
+    """
+    return f"- [{label}]({target})"
+
+
+def validate_role(role: str) -> EdgeRole:
+    """Return *role* if it is a known :data:`EdgeRole`, else raise ``ValueError``.
+
+    Fails loudly on any token outside the vocabulary — in the spirit of
+    ``folder._validate_kind`` — so a corrupt role is never written to disk.
+
+    Args:
+        role: The candidate role token.
+
+    Returns:
+        The validated role (narrowed to :data:`EdgeRole`).
+
+    Raises:
+        ValueError: If *role* is not one of the known roles.
+    """
+    if role not in _EDGE_ROLES:
+        raise ValueError(f"invalid edge role {role!r}: must be one of {sorted(_EDGE_ROLES)}")
+    return cast("EdgeRole", role)
+
+
+def encode_label(role: EdgeRole, label: str) -> str:
+    """Encode *role* + human *label* into the markdown link's label channel.
+
+    The default role uses the bare label. Other roles prefix ``@<role> ``.
+
+    Args:
+        role: The edge role to encode.
+        label: The human-readable link label.
+
+    Returns:
+        The text to place in the markdown ``[...]`` label channel.
+
+    Raises:
+        ValueError: If *role* is not a known role.
+    """
+    validate_role(role)
+    if any(char in label for char in "[]\r\n"):
+        raise ValueError("relation labels cannot contain brackets or newlines")
+    if parse_role(label)[1] != label:
+        raise ValueError("a relation label cannot begin with a typed relation sigil")
+    if role == DEFAULT_EDGE_ROLE:
+        return label
+    return f"{_ROLE_SIGIL}{role} {label}" if label else f"{_ROLE_SIGIL}{role}"
+
+
+def parse_role(label: str) -> tuple[EdgeRole, str]:
+    """Recover ``(role, human_label)`` from a markdown link's label channel.
+
+    An absent or unrecognized sigil yields ``(DEFAULT_EDGE_ROLE, label)`` — an
+    untyped link is never dropped, only defaulted.
+
+    Args:
+        label: The raw text from a markdown link's ``[...]`` label channel.
+
+    Returns:
+        The recovered ``(role, human_label)`` pair.
+    """
+    if label.startswith(_ROLE_SIGIL):
+        token, _, rest = label[len(_ROLE_SIGIL) :].partition(" ")
+        if token in _EDGE_ROLES:
+            return (cast("EdgeRole", token), rest)
+    return (DEFAULT_EDGE_ROLE, label)
+
+
+__all__ = [
+    "DEFAULT_EDGE_ROLE",
+    "Edge",
+    "EdgeRole",
+    "encode_label",
+    "link_line",
+    "parse_role",
+    "validate_role",
+]

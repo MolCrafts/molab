@@ -1,0 +1,73 @@
+name: release
+
+# A `v*` tag on MolCrafts builds the sdist and the wheel with the web UI
+# bundled (src/molab/dist) and publishes them to PyPI (trusted publishing,
+# release.yml and the `pypi` environment). workflow_dispatch is a dry run
+# anywhere: the same build, kept as a workflow artifact, and no environment.
+'on':
+  push:
+    tags:
+    - v*
+  workflow_dispatch: null
+
+permissions:
+  contents: read
+
+# One group per file, workflow, event and ref; a release is never cancelled.
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # On a tag: it is the version, it is on master, and the checks passed there.
+  guard:
+    name: release / guard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: molci release-ready --version-file pyproject.toml
+
+  build:
+    name: release / build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      # apps/web takes molvis and molwasm from the partner checkouts.
+      - run: molci partners
+      - uses: MolCrafts/molcrafts-ci/actions/setup-node@v1
+        with:
+          install: "false"
+      - uses: MolCrafts/molcrafts-ci/actions/setup-python@v1
+      - run: scripts/ci-setup.sh web
+      - run: npm run build:web
+      - run: test -s src/molab/dist/index.html
+      - run: uv build --out-dir dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi:
+    name: release / pypi
+    needs: [guard, build]
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

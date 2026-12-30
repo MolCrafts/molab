@@ -1,5 +1,5 @@
 """Full-graph IR + Mermaid export — ``CompiledWorkflow.to_graph_ir`` /
-``to_graph_mermaid`` (``molexp.workflow.ir``).
+``to_graph_mermaid`` (``molab.workflow.ir``).
 
 Unlike the DAG-only wire IR (``Workflow.to_ir``, covered by
 ``test_ir_roundtrip`` / ``test_codec``), this surface captures the complete
@@ -11,16 +11,16 @@ from __future__ import annotations
 
 import pytest
 
-from molexp.workflow import (
+from molab.workflow import (
     GraphLoopIR,
     GraphParallelIR,
-    WorkflowCompiler,
+    Workflow,
     WorkflowGraphIR,
 )
 
 
-def _branchy_builder() -> WorkflowCompiler:
-    wf = WorkflowCompiler(name="pipeline", mode="batch", version="3", entry="fetch")
+def _branchy_builder() -> Workflow:
+    wf = Workflow(name="pipeline", mode="batch", version="3", entry="fetch")
 
     @wf.task
     async def fetch(ctx):
@@ -52,15 +52,17 @@ class _Noop:
 
 class TestToGraphIR:
     @pytest.mark.unit
-    def test_exports_all_nodes_without_slug_and_marks_actors(self):
+    def test_exports_branchy_graph(self):
         """Decorator tasks carry no slug yet all export (in order, ``task_type``
-        None), and actor nodes are flagged ``is_actor``."""
-        spec = _branchy_builder().compile()
+        None), actor nodes are flagged ``is_actor``, entries / dependencies /
+        branch routes are captured, and the split collections project into one
+        ``kind``-tagged edge set: depends_on→data, branch routes→branch(+condition)."""
+        spec = (_branchy_builder()).compile()
         ir = spec.to_graph_ir()
 
         assert isinstance(ir, WorkflowGraphIR)
         assert ir.name == "pipeline"
-        assert ir.workflow_id == spec.workflow_id
+        assert {"workflow_id", "workflow_hash"}.isdisjoint(type(ir).model_fields)
 
         by_name = {t.name: t for t in ir.tasks}
         assert [t.name for t in ir.tasks] == ["fetch", "validate", "publish", "rollback", "stream"]
@@ -68,18 +70,21 @@ class TestToGraphIR:
         assert by_name["stream"].is_actor is True
         assert by_name["fetch"].is_actor is False
 
-    @pytest.mark.unit
-    def test_captures_entries_dependencies_and_branch_routes(self):
-        ir = _branchy_builder().compile().to_graph_ir()
-        by_name = {t.name: t for t in ir.tasks}
         assert by_name["validate"].depends_on == ("fetch",)
         assert ir.entries == ("fetch",)
         assert ("validate", "ok", "publish") in ir.branch_edges
         assert ("validate", "fail", "rollback") in ir.branch_edges
 
+        data_edges = {(e.source, e.target) for e in ir.edges if e.kind == "data"}
+        branch_edges = {(e.source, e.condition, e.target) for e in ir.edges if e.kind == "branch"}
+        assert ("fetch", "validate") in data_edges
+        assert ("validate", "ok", "publish") in branch_edges
+        assert ("validate", "fail", "rollback") in branch_edges
+        assert {e.kind for e in ir.edges} <= {"data", "control", "branch", "loop", "parallel"}
+
     @pytest.mark.unit
     def test_captures_control_edges(self):
-        wf = WorkflowCompiler(name="cf")
+        wf = Workflow(name="cf")
 
         @wf.task
         async def a(ctx):
@@ -91,12 +96,15 @@ class TestToGraphIR:
 
         wf.entry("a")
         wf.control(src="a", to="b")
-        ir = wf.compile().to_graph_ir()
+        ir = (wf).compile().to_graph_ir()
         assert ("a", "b") in ir.control_edges
 
     @pytest.mark.unit
     def test_captures_loops_and_parallels(self):
-        wf = WorkflowCompiler(name="lp")
+        """ac-001/002: besides the loop/parallel records, the unified edge set
+        tags both map_over→body and body→join edges kind="parallel"; the
+        data-DAG wire format (to_ir) deliberately omits that fan-out."""
+        wf = Workflow(name="lp")
 
         @wf.task
         async def seed(ctx):
@@ -127,7 +135,8 @@ class TestToGraphIR:
 
         wf.loop(body=["compute"], until="check_done", max_iters=10)
         wf.parallel(map_over="items", body="process", join="gather", max_concurrency=4)
-        ir = wf.compile().to_graph_ir()
+        compiled = (wf).compile()
+        ir = compiled.to_graph_ir()
 
         assert ir.loops == (
             GraphLoopIR(body=("compute",), until="check_done", max_iters=10, on_exit="_end"),
@@ -136,48 +145,9 @@ class TestToGraphIR:
             GraphParallelIR(map_over="items", body="process", join="gather", max_concurrency=4),
         )
 
-    @pytest.mark.unit
-    def test_projects_unified_kind_tagged_edge_set(self):
-        """``build_workflow_graph_ir`` projects the split collections into one
-        ``kind``-tagged edge set: depends_on→data, branch routes→branch(+condition)."""
-        ir = _branchy_builder().compile().to_graph_ir()
-        data_edges = {(e.source, e.target) for e in ir.edges if e.kind == "data"}
-        branch_edges = {(e.source, e.condition, e.target) for e in ir.edges if e.kind == "branch"}
-        assert ("fetch", "validate") in data_edges
-        assert ("validate", "ok", "publish") in branch_edges
-        assert ("validate", "fail", "rollback") in branch_edges
-        assert {e.kind for e in ir.edges} <= {"data", "control", "branch", "loop", "parallel"}
-
-    @pytest.mark.unit
-    def test_parallel_fanout_in_unified_edges_and_omitted_from_wire_ir(self):
-        """ac-001/002: to_graph_ir tags both map_over→body and body→join edges
-        kind="parallel"; to_ir's data-DAG wire format omits them (by-design)."""
-        wf = WorkflowCompiler(name="par")
-
-        @wf.task
-        async def items(ctx):
-            return [1, 2]
-
-        @wf.task
-        async def process(ctx):
-            return 3
-
-        @wf.task(depends_on=["items"])
-        async def gather(ctx):
-            return 4
-
-        wf.parallel(map_over="items", body="process", join="gather")
-        compiled = wf.compile()
-
-        parallel_pairs = {
-            (e.source, e.target) for e in compiled.to_graph_ir().edges if e.kind == "parallel"
-        }
+        parallel_pairs = {(e.source, e.target) for e in ir.edges if e.kind == "parallel"}
         assert ("items", "process") in parallel_pairs
         assert ("process", "gather") in parallel_pairs
-
-        # The data-DAG wire format (to_ir) deliberately omits the parallel
-        # fan-out: it never tags an edge "parallel", and the map_over→body edge
-        # is absent.
         links = compiled.to_ir(strict=False).get("links", [])
         assert all(link.get("kind") != "parallel" for link in links if isinstance(link, dict))
         data_pairs = {(link["source"], link["target"]) for link in links if isinstance(link, dict)}
@@ -187,7 +157,7 @@ class TestToGraphIR:
     def test_carries_node_position_from_wire_ir(self):
         """A position set on the wire IR survives into the full graph IR's nodes
         (exposed as a GraphNodePosition)."""
-        from molexp.workflow import CompiledWorkflow, GraphNodePosition
+        from molab.workflow import CompiledWorkflow, GraphNodePosition
 
         ir = {
             "workflow_id": "workflow_00000000",
@@ -210,8 +180,8 @@ class TestToGraphIR:
 
     @pytest.mark.unit
     def test_carries_config_for_registered_oop_task(self):
-        from molexp.workflow import Task
-        from molexp.workflow.registry import default_registry
+        from molab.workflow import Task
+        from molab.workflow.registry import default_registry
 
         class Adder(Task):
             def __init__(self, value: int = 0) -> None:
@@ -223,28 +193,22 @@ class TestToGraphIR:
         # Slug lives with the type, declared once; resolved at compile time.
         default_registry.register("test.adder", Adder)
 
-        wf = WorkflowCompiler(name="oop")
+        wf = Workflow(name="oop")
         # Config is the instance's captured __init__ args — IR carries them.
         wf.add(Adder(value=10), name="adder")
-        ir = wf.compile().to_graph_ir()
+        ir = (wf).compile().to_graph_ir()
         adder = next(t for t in ir.tasks if t.name == "adder")
         assert adder.task_type == "test.adder"
         assert adder.config == {"value": 10}
-
-    @pytest.mark.unit
-    def test_json_round_trip_is_exact(self):
-        ir = _branchy_builder().compile().to_graph_ir()
-        restored = WorkflowGraphIR.model_validate_json(ir.model_dump_json())
-        assert restored == ir
 
     @pytest.mark.unit
     def test_embeds_subworkflow_inner_graph(self):
         """A SubWorkflow node exposes the full inner WorkflowGraphIR under
         ``GraphTaskIR.subworkflow`` (UI drill-down); ordinary nodes carry
         ``subworkflow=None``. The embedding round-trips through JSON."""
-        from molexp.workflow import SubWorkflow
+        from molab.workflow import SubWorkflow
 
-        inner = WorkflowCompiler(name="inner")
+        inner = Workflow(name="inner")
 
         @inner.task
         async def load(ctx):
@@ -255,11 +219,10 @@ class TestToGraphIR:
             return ctx.inputs
 
         outer = (
-            WorkflowCompiler(name="outer")
+            Workflow(name="outer")
             .add(SubWorkflow(inner), name="sub")
             .add(_Noop(), name="after", depends_on=["sub"])
-            .compile()
-        )
+        ).compile()
         ir = outer.to_graph_ir()
         by_name = {t.name: t for t in ir.tasks}
 
@@ -282,7 +245,7 @@ class TestToGraphMermaid:
     def test_renders_nodes_entry_dependencies_and_branch_routes(self):
         """Nodes + start marker + dependency edges render; branch routes carry
         their label and suppress the plain duplicate edge on the same pair."""
-        out = _branchy_builder().compile().to_graph_mermaid()
+        out = (_branchy_builder()).compile().to_graph_mermaid()
 
         assert 'n_fetch["fetch"]' in out
         assert "__start((start))" in out

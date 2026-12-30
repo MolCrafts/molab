@@ -1,0 +1,7 @@
+{"hook_event_name":"Stop","session_id":"session","cwd":"CWD","dsh_events":[
+{"type":"working-directory/change","time":1767225599000,"data":{"cwd":"CWD"}},
+{"type":"tool/call","time":1767225599000,"data":{"callId":"denied","name":"edit","arguments":"{\"file_path\":\"debt.py\"}"}},
+{"type":"tool/result","time":1767225599000,"data":{"message":{"source":{"kind":"tool","callId":"denied"},"isError":true}}},
+{"type":"tool/call","time":1767225600000,"data":{"callId":"w","name":"write","arguments":"{\"file_path\":\"new.py\"}"}},
+{"type":"tool/ptc-dispatch-start","time":1767225601000,"data":{"subCallId":"e","name":"edit","arguments":{"file_path":"edited.py"}}},
+{"type":"tool/call","time":1767225602000,"data":{"callId":"b","name":"bash","arguments":"{\"command\":\"touch shell.py\"}"}}]}

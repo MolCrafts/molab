@@ -1,15 +1,14 @@
-"""Error traces, checkpoint chaining, content-hash lookup, multi-scope asset queries.
+"""Imports, checkpoints, digest lookup, and what an attempt registered.
 
-Matches ``docs/guide/assets.md``.
+Walks through:
 
-Demonstrates:
-
-1. ``ErrorTraceAsset`` — produced automatically on task failure.
-2. Checkpoint chaining — ``parent_ckpt_id`` links sequential checkpoints.
-3. ``scan.find_by_content_hash`` — resolve an asset from its hash.
-4. ``DataAsset`` import with different actions — ``copy`` (default), ``symlink``.
-5. ``scan.scan_assets`` with kind+scope filtering.
-6. Multi-scope asset resolution — run → experiment → project → workspace.
+1. ``import_asset`` for bytes that did not come from a run; the same bytes
+   imported again return the existing asset.
+2. Checkpoints via ``ctx.checkpoint``.
+3. A content-digest lookup with ``asset_by_digest``.
+4. ``run.produced_assets`` for the assets an attempt registered.
+5. Every asset host in tree order with ``scan_asset_repositories``.
+6. Title lookup on ``ws.assets.list``.
 
 Run directly::
 
@@ -22,14 +21,12 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-import molexp as me
-from molexp.workflow import WorkflowCompiler, WorkflowRuntime
-from molexp.workspace.assets import scan
+import molab as me
+from molab.ids import compute_content_hash
+from molab.workflow import Workflow, WorkflowRuntime
+from molab.workspace.asset_repository import asset_by_digest, scan_asset_repositories
 
-# ── Workflow with both success and failure paths ─────────────────────────────
-wf = WorkflowCompiler(name="extended")
-
-GOOD = True  # flip to False to see ErrorTraceAsset in action
+wf = Workflow(name="extended")
 
 
 @wf.task
@@ -38,9 +35,7 @@ def prepare(seed: int = 42) -> dict:
 
 
 @wf.task(depends_on=["prepare"])
-def risky(data: list[float]) -> float:
-    if not GOOD:
-        raise ValueError("simulated failure — see ErrorTraceAsset")
+def total(data: list[float]) -> float:
     return sum(data)
 
 
@@ -48,55 +43,49 @@ compiled = wf.compile()
 
 
 async def main() -> None:
-    root = Path(tempfile.mkdtemp(prefix="molexp-assets-ext-"))
+    root = Path(tempfile.mkdtemp(prefix="molab-assets-ext-"))
     ws = me.Workspace(root, name="assets-ext-demo")
 
-    # ── 1. Import data assets with different actions ─────────────────────
     external = root / "dataset.csv"
-    external.write_text("x,y\n1,2\n3,4\n")
-    ws.data_assets.import_asset("dataset-copy", external)  # default: copy
-    ws.data_assets.import_asset("dataset-link", external, action="symlink")
-
+    external.write_text("x,y\n1,2\n3,4\n", encoding="utf-8")
+    dataset = ws.assets.import_asset("dataset", external)
+    again = ws.assets.import_asset("dataset-again", external)
     print(f"workspace root: {root}")
+    print(f"imported:       {dataset.ref}  origin={dataset.origin.kind}")
+    print(f"same bytes:     {again.ref}  same asset={again.id == dataset.id}")
 
-    # ── 2. Execute workflow — success path ───────────────────────────────
-    exp = ws.project("demo").experiment("train").run(compiled, params={"seed": [42]})
+    exp = ws.add_project("demo").add_experiment("train").define(compiled, params={"seed": [42]})
     run = exp.list_runs()[0]
     with run.start() as ctx:
-        result = await WorkflowRuntime().execute(compiled, run_context=ctx)
+        await WorkflowRuntime().execute(compiled, run_context=ctx)
+        first = ctx.checkpoint("epoch-1", data={"step": 1, "loss": 0.5})
+        second = ctx.checkpoint("epoch-2", data={"step": 2, "loss": 0.2})
+        ctx.register({"ok": True}, title="result.json")
+        ctx.log("run").append("training complete")
+    print(f"\ncheckpoints: {first.name}, {second.name}")
 
-        # 3. Checkpoints with parent chaining
-        ctx.checkpoint("epoch-1", data={"step": 1, "loss": 0.5})
-        ctx.checkpoint("epoch-2", data={"step": 2, "loss": 0.2})
-        ctx.checkpoint("epoch-3", data={"step": 3, "loss": 0.08})
+    query = root / "query-me.txt"
+    query.write_text("hello reproducibility", encoding="utf-8")
+    digest = compute_content_hash(query)
+    ws.assets.import_asset("query-target", query)
+    found = asset_by_digest(ws, digest)
+    print(f"\ncontent-digest lookup: {digest[:20]}...")
+    if found is not None:
+        print(f"  found: {found.title} at {ws.assets.payload_path(found.id)}")
 
-        # 4. Artifacts and logs
-        ctx.artifact.save("result.json", result.outputs)
-        log = ctx.log("train")
-        log.append("training complete")
+    produced = run.produced_assets()
+    print(f"\nregistered by the latest attempt: {len(produced)}")
+    for asset in produced:
+        print(f"  {asset.title}  {asset.ref}")
 
-    # ── 5. Content-hash lookup ───────────────────────────────────────────
-    from molexp.ids import compute_content_hash
+    print("\nassets by host:")
+    for repository in scan_asset_repositories(ws):
+        for asset in repository.list():
+            print(f"  [{asset.scope.kind:<10}] {asset.title:<15} origin={asset.origin.kind}")
 
-    test_file = root / "query-me.txt"
-    test_file.write_text("hello reproducibility")
-    file_hash = compute_content_hash(test_file)
-    ws.data_assets.import_asset("query-target", test_file)
-    found = scan.find_by_content_hash(ws.root, file_hash)
-    print(f"\ncontent-hash lookup: {file_hash[:20]}...")
-    if found:
-        print(f"  found: {found.name} at {found.path}")
-
-    # ── 6. Scan with kind filtering ──────────────────────────────────────
-    all_assets = scan.scan_assets(ws.root)
-    print(f"\ntotal assets: {len(all_assets)}")
-    for asset in all_assets:
-        kind = type(asset).__name__.removesuffix("Asset").lower()
-        print(f"  [{kind:<15}] {asset.name:<25} scope={asset.scope.kind}")
-
-    # ── 7. Multi-scope resolution (run → experiment → project → ws) ──────
-    dataset = ctx.find_asset("dataset-copy")
-    print(f"\nfind_asset 'dataset-copy': {dataset.path if dataset else 'not found'}")
+    by_title = next((asset for asset in ws.assets.list() if asset.title == "dataset"), None)
+    source = by_title.origin.uri if by_title is not None else "not found"
+    print(f"\nlist title 'dataset': imported from {source}")
 
 
 if __name__ == "__main__":

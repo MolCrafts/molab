@@ -1,0 +1,2 @@
+{"timestamp":"2026-01-01T00:00:00Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"completed","changes":{"new.py":{"type":"add","content":"x"},"old.py":{"type":"update","move_path":"edited.py"}}}}}
+{"timestamp":"2026-01-01T00:00:03Z","type":"event_msg","payload":{"type":"item_completed","started_at_ms":1767225602000,"item":{"type":"CommandExecution","command":["/bin/bash","-lc","touch shell.py"],"cwd":"file://CWD","status":"completed"}}}

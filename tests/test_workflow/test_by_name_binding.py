@@ -12,16 +12,74 @@ from __future__ import annotations
 
 import asyncio
 
-from molexp.workflow import WorkflowCompiler, WorkflowRuntime
+import pytest
+
+from molab.workflow import Workflow, WorkflowRuntime
 
 
-def _run(wf: WorkflowCompiler):
-    return asyncio.run(WorkflowRuntime().execute(wf.compile()))
+def _run(wf: Workflow):
+    return asyncio.run(WorkflowRuntime().execute((wf).compile()))
 
 
 class TestByNameBinding:
+    def test_a_parameter_named_after_a_task_is_the_dependency(self) -> None:
+        wf = Workflow(name="inferred")
+
+        @wf.task
+        async def prepare() -> int:
+            return 1
+
+        @wf.task
+        async def analyze(prepare: int, scale: int = 10) -> int:
+            # The scalar binds to its task name; ``scale`` beside it keeps its default.
+            return prepare * scale
+
+        compiled = (wf).compile()
+        assert compiled.registration_by_name["analyze"].depends_on == ["prepare"]
+        assert wf._tasks[1].depends_on == []
+        result = _run(wf)
+        assert result.status == "succeeded"
+        assert result.outputs["analyze"] == 10
+
+    def test_a_dict_binds_whole_to_its_task_name_when_no_key_matches(self) -> None:
+        wf = Workflow(name="dict-whole")
+
+        @wf.task
+        async def simulate() -> dict:
+            return {"energy": -1.0}
+
+        @wf.task
+        async def analyse(simulate: dict) -> float:
+            return simulate["energy"]
+
+        result = _run(wf)
+        assert result.status == "succeeded", result
+        assert result.outputs["analyse"] == -1.0
+
+    def test_a_key_still_wins_over_the_whole_output(self) -> None:
+        wf = Workflow(name="key-wins")
+
+        @wf.task
+        async def produce() -> dict:
+            return {"produce": 5, "other": 6}
+
+        @wf.task(depends_on=["produce"])
+        async def consume(produce: int, unset: int = 0) -> int:
+            return produce + unset
+
+        assert _run(wf).outputs["consume"] == 5
+
+    def test_a_missing_run_parameter_downstream_names_the_remedy(self) -> None:
+        from molab.workflow._engine.node import MissingTaskInputError, _bind_call_args
+
+        def compare(simulate: float, temperature: float) -> float:
+            return simulate * temperature
+
+        with pytest.raises(MissingTaskInputError, match=r"'simulate' return it"):
+            _bind_call_args(compare, None, 1.0, {}, ["simulate"])  # type: ignore[arg-type]
+
     def test_single_upstream_dict_binds_present_keys_by_name(self) -> None:
-        wf = WorkflowCompiler(name="byname")
+        wf = Workflow(name="byname")
 
         @wf.task
         async def produce(ctx) -> dict:
@@ -38,7 +96,7 @@ class TestByNameBinding:
 
     def test_multi_upstream_dicts_merge_by_name(self) -> None:
         """``c(**a_out, **b_out)``: two upstream dicts merge into c's params; no ctx."""
-        wf = WorkflowCompiler(name="merge")
+        wf = Workflow(name="merge")
 
         @wf.task
         async def a(ctx) -> dict:
@@ -57,7 +115,7 @@ class TestByNameBinding:
         assert result.outputs["c"] == {"r": 3}
 
     def test_var_keyword_param_absorbs_all_inputs(self) -> None:
-        wf = WorkflowCompiler(name="kw")
+        wf = Workflow(name="kw")
 
         @wf.task
         async def src(ctx) -> dict:
@@ -71,7 +129,7 @@ class TestByNameBinding:
         assert result.outputs["sink"] == {"keys": ["a", "b"]}
 
     def test_default_used_when_named_input_absent(self) -> None:
-        wf = WorkflowCompiler(name="default")
+        wf = Workflow(name="default")
 
         @wf.task
         async def src(ctx) -> dict:
@@ -83,17 +141,3 @@ class TestByNameBinding:
 
         result = _run(wf)
         assert result.outputs["sink"] == {"out": 2.0}
-
-    def test_missing_required_input_fails_the_run(self) -> None:
-        wf = WorkflowCompiler(name="missing")
-
-        @wf.task
-        async def src(ctx) -> dict:
-            return {"a": 1}
-
-        @wf.task(depends_on=["src"])
-        async def sink(ctx, b: int) -> dict:  # 'b' was never produced upstream
-            return {"b": b}
-
-        result = _run(wf)
-        assert result.status == "failed"

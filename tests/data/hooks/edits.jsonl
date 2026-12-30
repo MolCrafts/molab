@@ -1,0 +1,1 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"n","name":"NotebookEdit","input":{"notebook_path":"plot.ipynb"}},{"type":"tool_use","id":"m","name":"MultiEdit","input":{"file_path":"knowledges/notes.md"}}]}}
