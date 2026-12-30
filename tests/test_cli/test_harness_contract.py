@@ -1,8 +1,9 @@
-"""Exercise the actual sibling harness stop command with molab on PATH."""
+"""Exercise the actual sibling harness stop commands with molab on PATH."""
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,23 +15,31 @@ from molab.workspace import Workspace
 
 pytestmark = pytest.mark.integration
 
-HOOKS = Path(__file__).resolve().parents[2].parent / "molcrafts-harness" / "hooks" / "hooks.json"
+HOOKS = Path(__file__).resolve().parents[2].parent / "molcrafts-harness/hooks/hooks.json"
+DATA = Path(__file__).parents[1] / "data/hooks"
 
 
-@pytest.fixture(scope="module")
-def hooks() -> dict[str, str]:
-    """The command hooks.json runs for each event."""
+def _missing(reason: str) -> None:
+    """CI checks the harness out (.github/ci.toml), so there a skip would hide the contract."""
+    if os.environ.get("CI"):
+        pytest.fail(reason)
+    pytest.skip(reason)
+
+
+@pytest.fixture(params=["claude", "codex"])
+def host(request: pytest.FixtureRequest) -> str:
     if not HOOKS.is_file():
-        pytest.skip(f"sibling harness checkout absent: {HOOKS}")
+        _missing(f"sibling harness checkout absent: {HOOKS}")
     if not shutil.which("molab"):
-        pytest.skip("molab is not on PATH")
-    declared = json.loads(HOOKS.read_text(encoding="utf-8"))["hooks"]
-    return {name: groups[0]["hooks"][0]["command"] for name, groups in declared.items()}
+        _missing("molab is not on PATH")
+    return request.param
 
 
-def _hook(hooks: dict[str, str], event: dict[str, Any]) -> dict[str, Any] | None:
+def _hook(event: dict[str, Any]) -> dict[str, Any] | None:
+    """What the command the harness registers for this event answers."""
+    groups = json.loads(HOOKS.read_text(encoding="utf-8"))["hooks"][event["hook_event_name"]]
     done = subprocess.run(
-        ["sh", "-c", hooks[event["hook_event_name"]]],
+        ["sh", "-c", groups[0]["hooks"][0]["command"]],
         input=json.dumps(event),
         capture_output=True,
         text=True,
@@ -40,16 +49,19 @@ def _hook(hooks: dict[str, str], event: dict[str, Any]) -> dict[str, Any] | None
     return json.loads(done.stdout) if done.stdout.strip() else None
 
 
-def test_stop(hooks: dict[str, str], tmp_path: Path) -> None:
-    assert set(hooks) == {"Stop"}
+@pytest.mark.parametrize("name", ["Stop", "SubagentStop"])
+def test_stop(host: str, name: str, tmp_path: Path) -> None:
     ws = Workspace(tmp_path / "lab")
     ws.materialize()
     cwd = Path(str(ws.add_project("p").add_experiment("e").resolve()))
-    data = Path(__file__).parents[1] / "data/hooks"
-    event = json.loads((data / "claude.json").read_text())
-    event.update(cwd=str(cwd), transcript_path=str(data / "claude.jsonl"))
-    subprocess.run(["sh", "-c", "touch shell.py"], cwd=cwd, check=True)
-    block = _hook(hooks, event)
+    record = tmp_path / "session.jsonl"
+    record.write_text((DATA / f"{host}.jsonl").read_text().replace("CWD", str(cwd)))
+    event = json.loads((DATA / f"{host}.json").read_text())
+    event.update(cwd=str(cwd), hook_event_name=name, transcript_path=str(record))
+    if name == "SubagentStop":
+        event["agent_transcript_path"] = str(record)
+    (cwd / "shell.py").touch()
+    block = _hook(event)
     assert block and block["decision"] == "block" and "shell.py" in block["reason"]
     (cwd / "shell.py").unlink()
-    assert _hook(hooks, event) is None
+    assert _hook(event) is None

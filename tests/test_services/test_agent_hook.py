@@ -13,13 +13,13 @@ DATA = Path(__file__).parents[1] / "data/hooks"
 START = 1767225602
 
 
-@pytest.mark.parametrize("host", ["claude", "codex", "child", "dsh"])
+@pytest.mark.parametrize("host", ["claude", "claude-child", "codex", "codex-child", "dsh"])
 def test_stop(host: str, tmp_path: Path) -> None:
     ws = Workspace(tmp_path / "lab")
     ws.materialize()
     exp = ws.add_project("p").add_experiment("e")
     cwd = Path(str(exp.resolve()))
-    source = "codex" if host == "child" else host
+    source, _, child = host.partition("-")
     event = json.loads((DATA / f"{source}.json").read_text())
     event["cwd"] = str(cwd)
     if host == "dsh":
@@ -28,8 +28,14 @@ def test_stop(host: str, tmp_path: Path) -> None:
     if host != "dsh":
         record = tmp_path / "session.jsonl"
         record.write_text((DATA / f"{source}.jsonl").read_text().replace("CWD", str(cwd)))
-        if host == "child":
-            event.update(hook_event_name="SubagentStop", agent_transcript_path=str(record))
+        if child:
+            parent = tmp_path / "parent.jsonl"
+            parent.touch()
+            event.update(
+                hook_event_name="SubagentStop",
+                transcript_path=str(parent),
+                agent_transcript_path=str(record),
+            )
         else:
             event["transcript_path"] = str(record)
     debt = cwd / "debt.py"

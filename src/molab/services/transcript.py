@@ -134,6 +134,6 @@ def read_stop(event: Row) -> SessionWrites:
     cwd = Path(event["cwd"])
     child = event["hook_event_name"] == "SubagentStop"
     path = event["agent_transcript_path" if child else "transcript_path"]
-    reader = _codex if child or "turn_id" in event else _claude
+    reader = _codex if "turn_id" in event else _claude
     with Path(path).open(encoding="utf-8") as stream:
         return reader((json.loads(line) for line in stream if line.strip()), cwd)
