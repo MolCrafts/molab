@@ -29,7 +29,7 @@ def _store(config: Path) -> SharingStore:
 @app.command()
 def gateway(
     config: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
-    port: Annotated[int, typer.Option(min=1024, max=65535)] = 8080,
+    port: Annotated[int, typer.Option(ge=1024, le=65535)] = 8080,
     uds: Annotated[
         Path | None, typer.Option(help="Site-managed Unix socket instead of loopback TCP.")
     ] = None,
@@ -51,7 +51,7 @@ def gateway(
 def worker(
     root: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
     config: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
-    port: Annotated[int, typer.Option(min=1024, max=65535)] = 8081,
+    port: Annotated[int, typer.Option(ge=1024, le=65535)] = 8081,
     uds: Annotated[Path | None, typer.Option()] = None,
 ) -> None:
     """Serve only as this process's UID. Launch separately for each user."""
@@ -86,7 +86,7 @@ def source_add(
     config: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
     principal: Annotated[str, typer.Option()],
     cluster: Annotated[str, typer.Option()],
-    uid: Annotated[int, typer.Option(min=1)],
+    uid: Annotated[int, typer.Option(ge=1)],
     credential_file: Annotated[
         Path, typer.Option(help="New private file; token is never printed.")
     ],

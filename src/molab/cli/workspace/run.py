@@ -505,7 +505,7 @@ def run(
         int | None,
         typer.Option(
             "--max-workers",
-            min=1,
+            ge=1,
             help="Worker threads / processes at most (process: default CPU count).",
             rich_help_panel="Execution Backend",
         ),
