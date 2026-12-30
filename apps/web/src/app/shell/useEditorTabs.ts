@@ -71,6 +71,8 @@ const emptyEditorRoute = (view: LeftPanelView): string => {
 
 export interface EditorTabsControls {
   state: EditorTabsState;
+  /** The tab in front: the one just activated, else the URL's (`state.activeKey`). */
+  frontKey: string | null;
   /** The served workspace whose open set this is (its stable key; empty until one is known). */
   scope: string;
   /** The tab whose unsaved edits a close would discard, waiting for `discard` or `keep`. */
@@ -150,10 +152,19 @@ export const useEditorTabs = (
     if (persistable && loadedKey === key) writeTabs(key, state);
   }, [key, loadedKey, persistable, state]);
 
+  // The URL follows an activated tab in a transition, which a refresh can hold
+  // up. Until any navigation lands, the tab stays in front.
+  const [activated, setActivated] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new location ends the wait
+  useEffect(() => setActivated(null), [location]);
+  const frontKey = state.tabs.some((tab) => tab.key === activated) ? activated : state.activeKey;
+
   const activate = useCallback(
     (target: string) => {
       const tab = state.tabs.find((candidate) => candidate.key === target);
-      if (tab) navigate(tab.path);
+      if (!tab) return;
+      setActivated(target);
+      navigate(tab.path);
     },
     [navigate, state.tabs],
   );
@@ -233,6 +244,7 @@ export const useEditorTabs = (
 
   return {
     state,
+    frontKey,
     scope: workspace?.key ?? "",
     pendingDiscard: state.tabs.find((tab) => tab.key === pendingDiscard) ?? null,
     discard,
