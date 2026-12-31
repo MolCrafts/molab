@@ -321,8 +321,8 @@ npm run generate:api                                   # regenerate the web API 
 npm run dev:web                                        # dev server, http://localhost:5173 (MSW mock)
 ```
 
-The checks are listed in `.github/ci.toml`: the quick ones run on push, all of
-them on `master` (`docs/en/development/index.md`, "CI and release"). `molci check`
+The checks are listed in `.github/ci.toml`: a push runs all that it can break, and
+GitHub repeats them (`docs/en/development/index.md`, "CI and release"). `molci check`
 runs them by hand.
 
 ## Architecture

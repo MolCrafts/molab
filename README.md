@@ -109,7 +109,7 @@ sessions, the compute-target registry) are kept under `~/.molcrafts/.molab/`.
 
 ## Building from source
 
-The Python package is built with uv, and the web interface with Node.js 22 and
+The Python package is built with uv, and the web interface with Node.js 26 and
 npm. `[tool.uv.sources]` resolves molpy, MolVis, mollog, molcfg and molq from
 checkouts placed next to this repository, at the commits recorded in
 `.github/ci.toml`; `molci partners` makes them
@@ -132,7 +132,7 @@ npm test
 `npm run build:web` writes the web interface to `src/molab/dist/`, from which
 `molab serve` serves it; `molab serve ./lab --dev` instead starts the
 interface with live reload against the running API.
-`molci check python` and `molci check web` run the checks of a push, and
+`molci check python` and `molci check web` run one check each, and
 `scripts/ci-setup.sh` prepares their environment as CI does.
 See [Serve and rebuild the UI](docs/en/development/ui-serve.md) and the
 [development notes](docs/en/development/index.md).
