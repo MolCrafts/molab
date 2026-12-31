@@ -57,6 +57,19 @@ def join(l: int, right: list) -> int:  # noqa: E741 - left's dict output binds b
     return l + sum(right)
 
 
+PARAMS = Workflow(name="executor-params")
+
+
+@PARAMS.task
+def seed(x: int) -> int:
+    return x + 1
+
+
+@PARAMS.task(depends_on=["seed"])
+def scaled(seed: int, factor: int = 1) -> int:  # ``factor`` is a run param
+    return seed * factor
+
+
 RENDEZVOUS = Workflow(name="executor-rendezvous")
 
 
@@ -209,6 +222,12 @@ class TestSameRecordsUnderEveryExecutor:
                 else:
                     assert record["worker_pid"] == os.getpid()
         assert records["thread"] == records["process"] == records["inline"]
+
+    def test_dependent_task_binds_a_run_param_in_every_executor(self, tmp_path: Path) -> None:
+        for executor in ("thread", "process", "inline"):
+            run = _run(tmp_path, name=f"p-{executor}", params={"x": 2, "factor": 3})
+            result = execute_run(PARAMS, run, executor=executor)
+            assert result.outputs["scaled"] == 9
 
     def test_unknown_executor_is_refused(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="executor"):

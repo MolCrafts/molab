@@ -63,7 +63,7 @@ def build_workflow() -> Workflow:
         ctx.register({"temperature": temperature, "energy": trace}, title="energy-trace")
         sampled = trace[BURN_IN:]
         # A dict output binds by key: ``compare`` receives ``energy`` and
-        # ``temperature`` (a run parameter reaches only the root task).
+        # ``temperature``.
         return {"energy": sum(sampled) / len(sampled), "temperature": temperature}
 
     @wf.task(depends_on=["simulate"])

@@ -112,7 +112,7 @@ A run's `index.md` record is the logical definition. Status lives on each attemp
 
 After any attempt, molab knows what every task received and returned. Each task record in `executions/eNN/workflow.json` carries:
 
-- `input_refs` — written when the task **starts**, so a failed task keeps it: `{"upstream": {dep: ref}, "root": ref, "delivered": ref, "config": ref}` — each upstream output it consumed, its run parameters (root tasks), a trigger-delivered value, its effective config.
+- `input_refs` — written when the task **starts**, so a failed task keeps it: `{"upstream": {dep: ref}, "root": ref, "params": ref, "delivered": ref, "config": ref}` — each upstream output it consumed, its run parameters (`root` for a root task; `params` for the ones a dependent task binds, present only when it binds any), a trigger-delivered value, its effective config.
 - `output_ref` / `output_encoding` (`json` or `pickle`) / `output_preview` (pickled values) — on completion.
 - `queued_at` — when the engine launched the task; `started_at` / `finished_at` — the span the body itself ran, stamped by the executor (a task waiting for the inline lock or a busy pool is queued, not running), so the web app's timeline shows computing time.
 
