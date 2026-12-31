@@ -61,7 +61,7 @@ How a downstream parameter is filled, in order:
 2. A required parameter still empty and named after an upstream task receives that task's **whole output**, so `analyse(simulate: dict)` gets the dict and `compare(simulate: float, exact: float = 1.0)` gets the scalar.
 3. A lone remaining scalar binds to the one free parameter, whatever its name.
 
-A run parameter (from `params=`) reaches only a task with no upstream. A later task that needs it gets it from upstream: return it, for example in a dict next to the result, and it binds by key.
+A run parameter (from `params=`) binds by name in every task. In a task with an upstream it sits beneath the upstream outputs: an upstream dict key of the same name wins. A `**kwargs` parameter of such a task does not absorb run parameters.
 
 For instance registration, chain `.add(...)` calls and compile with `workflow.compile()`:
 

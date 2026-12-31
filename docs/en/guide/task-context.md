@@ -15,10 +15,10 @@ class Record(Task):
         return value * scale
 ```
 
-`value` and `scale` are filled from one merged map, `{build-time config} | {upstream outputs | run params}`, where the dynamic inputs (upstream outputs / run params) **win** over build-time config. A parameter with no matching key falls back to its declared default; a *required* parameter (no default) with no match raises `MissingTaskInputError`. The three sources each bind by name:
+`value` and `scale` are filled from one merged map, `{build-time config} | {run params} | {upstream outputs}`, where the dynamic inputs **win** over build-time config and an upstream output wins over a run param of the same name. A parameter with no matching key falls back to its declared default; a *required* parameter (no default) with no match raises `MissingTaskInputError`. The three sources each bind by name:
 
 - **Upstream task outputs**, keyed by the upstream task's name (its `depends_on` entry). With a single upstream, a `dict` output binds by field name and a scalar output binds positionally to the sole free parameter. With multiple upstreams, each dep's `dict` output merges into one flat map (later deps win) and a scalar dep is keyed by its dep name; a `**kwargs` parameter absorbs whatever is left.
-- **Run sweep params** on a root task bind by name: `params={"base": [1]}` fills `async def seed(base: int = 1)`. (The engine still wraps a root envelope internally, but the body reads run params *as named parameters*, never by indexing into an inputs mapping.)
+- **Run sweep params** bind by name on every task: `params={"base": [1]}` fills `async def seed(base: int = 1)`, and a downstream `def report(seed: int, base: int = 1)` gets the same `base`. (The engine still wraps a root envelope internally, but the body reads run params *as named parameters*, never by indexing into an inputs mapping.)
 - **Build-time config** — the `config=` kwarg of `WorkflowRuntime.execute(...)`, or a tracked run's resolved `ProfileConfig` — binds by name: `config={"scale": 10}` fills a parameter `scale: int = 1`.
 
 ## The Only Thing on `ctx`: the Workdir

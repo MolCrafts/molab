@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from mollog import get_logger
 
-from .node import NO_OUTPUT
+from .node import NO_OUTPUT, _collect_upstream_outputs, _dependent_run_params
 from .node_cache import _canonical_config, _canonical_root_inputs
 from .values import UnrecordableValueError, preview
 
@@ -109,9 +109,13 @@ def input_fields(
     store = _recording(deps)
     if store is None:
         return None
+    params: dict[str, object] = {}
     if upstream is None:
         registration = deps.registration_by_name.get(name)
         upstream = tuple(registration.depends_on) if registration is not None else ()
+        if upstream and registration is not None:
+            inputs = _collect_upstream_outputs(registration, state)
+            params = _dependent_run_params(deps, registration, inputs)
     refs: dict[str, JSONValue] = {}
     problems: dict[str, JSONValue] = {}
 
@@ -131,6 +135,8 @@ def input_fields(
         refs["upstream"] = ups
     if name in state.root_inputs:
         _slot("root", _canonical_root_inputs(state.root_inputs[name]))
+    if params:
+        _slot("params", params)
     if delivered is not NO_OUTPUT:
         _slot("delivered", delivered)
     _slot("config", _canonical_config(effective_config))
@@ -148,7 +154,7 @@ def _warn_if_inputs_differ(state: WorkflowState, name: str, refs: Mapping[str, J
         return
     differ = [
         slot
-        for slot in ("upstream", "root", "delivered", "config")
+        for slot in ("upstream", "root", "params", "delivered", "config")
         if slot in expected and expected.get(slot) != refs.get(slot)
     ]
     if differ:

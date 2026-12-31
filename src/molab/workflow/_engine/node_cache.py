@@ -9,7 +9,8 @@ live with the asset, so a hit does not copy files again. Kept apart from
 the dispatch core in :mod:`.node`.
 
 The cache ``inputs`` payload covers every runtime input of a task: upstream
-outputs, engine-injected root inputs (run params), a trigger-delivered value
+outputs, engine-injected root inputs (run params), the run params a dependent
+task binds, a trigger-delivered value
 and the task's **effective config** — the profile data with any
 ``dependent_params`` overlay *value* applied. Two terms are deliberately out:
 the profile *name* (only its data is config) and the execution location (the
@@ -32,6 +33,7 @@ from .node import (
     _UNRESOLVED_CONFIG,
     NO_OUTPUT,
     _collect_upstream_outputs,
+    _dependent_run_params,
     run_task_body,
 )
 from .node_params import _resolve_dependent_params
@@ -111,6 +113,7 @@ def _cache_inputs(
     delivered: TaskInput = NO_OUTPUT,
     *,
     config: JSONMapping | None = None,
+    params: Mapping[str, object] | None = None,
 ) -> dict[str, JSONValue]:
     """Build the cache ``inputs`` mapping — the task's FULL runtime-input identity.
 
@@ -128,7 +131,10 @@ def _cache_inputs(
     :func:`_canonical_root_inputs`). A trigger-*delivered* value (branch-routed
     / loop-back input for a dep-less task) likewise joins the identity under a
     ``"delivered"`` key — two different routed values must never share a cache
-    entry. The execution location is not part of the identity: the workdir is
+    entry. The run params a dependent task binds (see
+    :func:`~.node._dependent_run_params`) join under a ``"params"`` key, only
+    when there are any, so a dependent task that binds none keeps its key. The
+    execution location is not part of the identity: the workdir is
     stripped and the effective config carries no ``run_dir``. Determinism: the
     downstream ``Caching._compute_input_hash`` serializes with
     ``sort_keys=True``, so key insertion order never moves the hash.
@@ -145,6 +151,8 @@ def _cache_inputs(
             payload["asset_digests"] = cast("JSONValue", state.asset_digests)
     if delivered is not NO_OUTPUT:
         payload["delivered"] = cast("JSONValue", delivered)
+    if params:
+        payload["params"] = cast("JSONValue", dict(params))
     return payload
 
 
@@ -271,7 +279,14 @@ async def run_task_body_cached(
             state=state,
             base_config=deps.config,
         )
-    cache_inputs = _cache_inputs(name, state, inputs, delivered, config=effective_config)
+    cache_inputs = _cache_inputs(
+        name,
+        state,
+        inputs,
+        delivered,
+        config=effective_config,
+        params=_dependent_run_params(deps, registration, inputs),
+    )
     cacheable = _is_json_safe(cache_inputs)
 
     # ``bypass_cache`` (the --fresh escape hatch) skips the READ only: the

@@ -227,7 +227,8 @@ async def run_task_body(
     * *element* (``wf.parallel`` fan-out) is used as ``ctx.inputs`` directly;
     * engine-injected ``root_inputs`` (run params + content-addressed
       workdir) come next, merged with *delivered* when one was carried;
-    * a non-empty ``depends_on`` collects the declared upstream outputs;
+    * a non-empty ``depends_on`` collects the declared upstream outputs, and
+      the run params the body names bind beneath them;
     * otherwise *delivered* — the value carried on the activating trigger
       edge (a branch-routed value or a loop-back from the previous
       iteration) — becomes ``ctx.inputs``.
@@ -247,6 +248,7 @@ async def run_task_body(
         raise UnknownTaskError(f"run_task_body: unknown task {name!r}")
 
     body = registration.fn_or_class
+    run_params: dict[str, Any] = {}
     if element is not NO_OUTPUT:
         inputs: TaskInput = element
         effective_config = deps.config
@@ -260,6 +262,7 @@ async def run_task_body(
                 inputs = _merge_delivered(inputs, delivered)
         elif registration.depends_on:
             inputs = _collect_upstream_outputs(registration, state)
+            run_params = _dependent_run_params(deps, registration, inputs)
         elif delivered is not NO_OUTPUT:
             # Values-on-edges: the activating edge carried the upstream's
             # recorded output (branch-routed value / loop-back iteration).
@@ -312,6 +315,9 @@ async def run_task_body(
     # asyncio task (or ``to_thread`` call, which copies the context), so the
     # task scope is per body even when same-level tasks run in parallel. It
     # covers ``_promote_outputs`` too, so deferred markers name this task.
+    # Binding only: ``ctx`` keeps the effective config, the run params sit
+    # beneath the upstream outputs.
+    bind_config = {**(effective_config or {}), **run_params} if run_params else effective_config
     with tracking_state.task_scope(name):
         if deps.executor_of(name) == "process":
             from .process_dispatch import run_in_worker
@@ -322,7 +328,7 @@ async def run_task_body(
                 state,
                 task_ctx,
                 inputs,
-                effective_config or {},
+                bind_config or {},
                 element=element,
                 delivered=delivered,
             )
@@ -333,7 +339,7 @@ async def run_task_body(
                 registration,
                 task_ctx,
                 inputs,
-                effective_config or {},
+                bind_config or {},
                 runner=deps.runners.get(deps.executor_of(name)),
                 on_start=lambda: mark_task_status(deps.journal_dir, name, "running", started=True),
                 on_end=lambda: mark_task_status(deps.journal_dir, name, "running", ended=True),
@@ -505,6 +511,48 @@ def _upstream_outputs(inputs: TaskInput, depends_on: list[str]) -> dict[str, Any
     return {dep: inputs[dep] for dep in depends_on if inputs.get(dep) is not None}
 
 
+def _dependent_run_params(
+    deps: WorkflowDeps, registration: TaskRegistration, inputs: TaskInput
+) -> dict[str, Any]:
+    """The run params a task with ``depends_on`` binds by name.
+
+    A root task receives its run params in the engine envelope; a dependent
+    task receives them here, as the layer between build-time config and its
+    upstream outputs. Kept: each run param the body names as a parameter,
+    minus every name an upstream output (or upstream task) supplies, since
+    upstream outputs win. A ``**kwargs`` does not absorb run params. ``{}``
+    when nothing is bound, so the cache key and the journal record of a task
+    that binds no run param stay as they were.
+    """
+    run_params = getattr(deps.run_context, "params", None)
+    if not run_params or not registration.depends_on:
+        return {}
+    from ..compiler import _body_callable
+
+    fn = _body_callable(registration.fn_or_class)
+    if fn is None:
+        return {}
+    try:
+        params = [
+            p
+            for p in inspect.signature(fn).parameters.values()
+            if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+        ]
+    except (TypeError, ValueError):
+        return {}
+    if params and _is_ctx_param(params[0]):
+        params = params[1:]
+    supplied = set(registration.depends_on)
+    raw = _binding_source(inputs, registration.depends_on)
+    if isinstance(raw, dict):
+        supplied.update(raw)
+    return {
+        p.name: run_params[p.name]
+        for p in params
+        if p.name in run_params and p.name not in supplied
+    }
+
+
 def _is_ctx_param(p: inspect.Parameter) -> bool:
     """True if *p* is the optional leading ``ctx`` (TaskContext) parameter."""
     if p.name == "ctx":
@@ -524,8 +572,10 @@ def _bind_call_args(
 
     The optional leading ``ctx`` parameter receives the ``TaskContext`` (workdir
     / artifacts); every other parameter is filled by name from the merged map
-    {build-time config (incl. ``dependent_params`` overlay)} | {upstream outputs
-    | run params}, where the dynamic inputs win. A single non-dict upstream value
+    {build-time config (incl. ``dependent_params`` overlay)} | {run params} |
+    {upstream outputs}, where the dynamic inputs win. A root task's run params
+    arrive in its envelope; a dependent task's are already folded into
+    *config* (:func:`_dependent_run_params`). A single non-dict upstream value
     binds positionally to the sole remaining free parameter; a ``**kwargs``
     parameter absorbs the rest (the ``task(**upstream)`` shape). A required
     parameter with no matching input and no default raises
@@ -588,15 +638,9 @@ def _bind_call_args(
             bound.add(remaining[0].name)
     for p in named:
         if p.name not in bound and p.default is inspect.Parameter.empty:
-            hint = (
-                f"; a run parameter reaches only a task with no upstream, so have "
-                f"{' or '.join(repr(d) for d in depends_on)} return it"
-                if depends_on
-                else ""
-            )
             raise MissingTaskInputError(
                 f"task body {getattr(func, '__qualname__', func)!r} requires "
-                f"{p.name!r} but it was not delivered (have: {sorted(name_source)}){hint}"
+                f"{p.name!r} but it was not delivered (have: {sorted(name_source)})"
             )
     # ``**kwargs`` soaks up everything not already bound (the task(**upstream) shape).
     if has_var_kw:
@@ -676,7 +720,7 @@ async def _drain_stream(
     batch task.
 
     An actor is therefore on the SAME input contract as a task — its parameters
-    bind from {build-time config} | {upstream outputs | run params} — and the
+    bind from {build-time config} | {run params} | {upstream outputs} — and the
     only streaming-specific behaviour is that the LAST yielded value becomes the
     task output (``None`` if the generator never yields). A body whose sole
     parameter is ``ctx`` reduces to ``fn(ctx)``, so ctx-only actors are
