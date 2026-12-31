@@ -1,7 +1,7 @@
 """Dataflow-by-name: a batch task body's params bind by name from inputs.
 
-A task body's non-``ctx`` parameters are bound **by name** from {upstream
-outputs} | {run params}; ``ctx`` is an optional leading parameter (workdir /
+A task body's non-``ctx`` parameters are bound **by name** from {run params} |
+{upstream outputs}; ``ctx`` is an optional leading parameter (workdir /
 artifacts only, never the data channel). Upstream dicts feeding a multi-dep task
 are merged (``task(**a_out, **b_out)``). Pins ``_engine.node._bind_call_args`` /
 ``_binding_source`` for the batch dispatch path (the streaming-actor dual lives
@@ -69,13 +69,13 @@ class TestByNameBinding:
 
         assert _run(wf).outputs["consume"] == 5
 
-    def test_a_missing_run_parameter_downstream_names_the_remedy(self) -> None:
+    def test_a_missing_parameter_downstream_names_it(self) -> None:
         from molab.workflow._engine.node import MissingTaskInputError, _bind_call_args
 
         def compare(simulate: float, temperature: float) -> float:
             return simulate * temperature
 
-        with pytest.raises(MissingTaskInputError, match=r"'simulate' return it"):
+        with pytest.raises(MissingTaskInputError, match=r"requires 'temperature'"):
             _bind_call_args(compare, None, 1.0, {}, ["simulate"])  # type: ignore[arg-type]
 
     def test_single_upstream_dict_binds_present_keys_by_name(self) -> None:
