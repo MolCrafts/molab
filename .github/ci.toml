@@ -1,11 +1,10 @@
 # The checks of this repository: MolCrafts/molcrafts-ci/docs/ci.md.
-# Windows is not a target (termios, process groups).
 [env]
 MATURIN_PEP517_ARGS = "--locked"
 
 [tools]
 python = "3.12"
-node = "22"
+node = "26"
 
 # [tool.uv.sources] and apps/web take these from the sibling checkouts: a
 # version tag, never a branch.
@@ -32,7 +31,7 @@ run = [
 ]
 
 [check.web]
-paths = ["apps/*", "vendor/molcrafts-ui/*", "scripts/check-ui*", "package*.json"]
+paths = ["apps/*", "vendor/*", "scripts/*", "package*.json", "sharing.openapi.json"]
 rust = true
 wasm = true
 timeout = 60
@@ -44,7 +43,7 @@ run = [
 ]
 
 [check.integration]
-stage = "master"
+paths = ["src/*", "tests/*", "examples/*", "docs/*", "scripts/*", "setup.py", "pyproject.toml"]
 os = ["linux", "macos"]
 rust = true
 go = "../molq/go.mod"
@@ -53,7 +52,7 @@ setup = "scripts/ci-setup.sh python"
 run = "scripts/ci-integration.sh"
 
 [check.browser]
-stage = "master"
+paths = ["apps/*", "vendor/*", "scripts/*", "package*.json", "sharing.openapi.json"]
 rust = true
 wasm = true
 timeout = 60
@@ -61,12 +60,11 @@ setup = "scripts/ci-setup.sh web && cd apps/web && npx playwright install --with
 run = "npm run test:browser"
 
 [check.docs]
-stage = "master"
+paths = ["docs/*", "src/*", "zensical*.toml", "pyproject.toml", "*.md"]
 run = [
   "uv run --only-group docs zensical build --strict -f zensical.toml",
   "uv run --only-group docs zensical build --strict -f zensical.zh.toml",
 ]
 
 [check.lint]
-stage = "master"
 run = "uvx pre-commit run --all-files --show-diff-on-failure"

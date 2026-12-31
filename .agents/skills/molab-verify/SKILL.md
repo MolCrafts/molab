@@ -7,8 +7,7 @@ description: Runs the molab Python, web, partner and docs gates that CI and the 
 
 See AGENTS.md and `.github/ci.toml`. Install both hook stages with
 `uvx pre-commit install`. Commit hooks check file hygiene, Python formatting and
-lint. The push hook runs the push checks the change affects; the rest runs on
-`master`. Never use `--no-verify`.
+lint. The push hook runs every check the change can break; GitHub repeats them. Never use `--no-verify`.
 
 ## Steps
 
